@@ -1,0 +1,40 @@
+import { cn } from '@/lib/cn';
+import type { CallStatus, JobStatus, ScreeningStatus } from '@/types';
+
+type BadgeStatus = JobStatus | ScreeningStatus | CallStatus;
+
+const TONES = {
+  positive: 'bg-pass-tint text-pass',
+  warning: 'bg-review-tint text-review',
+  negative: 'bg-reject-tint text-reject',
+  info: 'bg-info-tint text-info',
+  neutral: 'bg-neutral-tint text-ink-muted',
+} as const;
+
+const STATUS_TONE: Record<BadgeStatus, keyof typeof TONES> = {
+  PASS: 'positive',
+  REVIEW: 'warning',
+  REJECT: 'negative',
+  Pending: 'neutral',
+  Active: 'positive',
+  Paused: 'warning',
+  Draft: 'neutral',
+  Closed: 'negative',
+  Completed: 'positive',
+  Scheduled: 'info',
+  'In Progress': 'warning',
+  Cancelled: 'negative',
+};
+
+export function Badge({ status }: { status: BadgeStatus }) {
+  return (
+    <span
+      className={cn(
+        'rounded-sm px-2 py-0.5 text-[12px] font-medium whitespace-nowrap',
+        TONES[STATUS_TONE[status]],
+      )}
+    >
+      {status}
+    </span>
+  );
+}

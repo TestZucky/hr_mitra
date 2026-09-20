@@ -1,0 +1,99 @@
+@import 'tailwindcss';
+
+/*
+ * Design tokens. Every colour, radius and font used by the UI is declared here
+ * so components reference semantic names (`bg-surface`, `text-ink-muted`)
+ * instead of raw hex values.
+ */
+@theme {
+  --font-sans: 'Inter', system-ui, sans-serif;
+
+  /* Surfaces */
+  --color-canvas: #fafaf8;
+  --color-surface: #ffffff;
+  --color-surface-muted: #f7f7f5;
+  --color-surface-hover: #f3f3f0;
+  --color-surface-active: #efeee9;
+
+  /* Borders */
+  --color-line: #e5e4e0;
+  --color-line-soft: #f3f3f0;
+  --color-line-strong: #d4d3ce;
+
+  /* Text */
+  --color-ink: #1a1a1a;
+  --color-ink-body: #3a3a36;
+  --color-ink-muted: #6b6b66;
+  --color-ink-subtle: #a8a8a3;
+  --color-ink-faint: #d4d3ce;
+
+  /* Brand */
+  --color-primary: #1a6b4a;
+  --color-primary-tint: #e7f2ec;
+  --color-primary-soft: #d4eae0;
+  --color-primary-line: #b8d9c9;
+
+  /* Status */
+  --color-pass: #1a6b4a;
+  --color-pass-tint: #e7f2ec;
+  --color-pass-line: #b8d9c9;
+  --color-review: #b07a1e;
+  --color-review-tint: #fdf3e0;
+  --color-review-line: #e8c97a;
+  --color-reject: #b4372e;
+  --color-reject-tint: #fbeae9;
+  --color-reject-line: #e8aaaa;
+  --color-info: #2a4db0;
+  --color-info-tint: #e8edf8;
+  --color-neutral-tint: #f3f3f0;
+
+  /* Avatar backgrounds */
+  --color-avatar-1: #d4eae0;
+  --color-avatar-2: #d4e0ea;
+  --color-avatar-3: #ead4e0;
+  --color-avatar-4: #eae0d4;
+  --color-avatar-5: #e0ead4;
+
+  /* Scrollbar */
+  --color-scrollbar: #d4d3ce;
+  --color-scrollbar-hover: #bfbebb;
+
+  --radius-sm: 4px;
+  --radius-control: 5px;
+  --radius-md: 6px;
+}
+
+body {
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--color-ink);
+  background: var(--color-canvas);
+  -webkit-font-smoothing: antialiased;
+}
+
+input,
+textarea,
+select {
+  font-family: inherit;
+  font-size: 14px;
+}
+
+::placeholder {
+  color: var(--color-ink-subtle);
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--color-scrollbar);
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--color-scrollbar-hover);
+}
