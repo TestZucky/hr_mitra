@@ -107,6 +107,10 @@ config and docs do.
   stay untouched and unstaged.
 - Match the surrounding code: naming, file layout, error style, comment
   density, import order.
+- **Backend code goes routes → resource → service → repository → model, one
+  folder per feature.** Read
+  [`../engineering-standards/references/backend-layering.md`](../engineering-standards/references/backend-layering.md)
+  before adding or moving a backend file.
 - Apply the engineering standards **to the code you are writing**, at the depth
   that code deserves. A new endpoint needs input validation, proper error
   mapping and useful logs; a copy change needs none of that. When the task

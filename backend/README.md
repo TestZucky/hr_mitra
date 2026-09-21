@@ -10,7 +10,7 @@ Requires [uv](https://docs.astral.sh/uv/); it installs the right Python for you.
 uv sync                  # create .venv and install dependencies
 cp .env.example .env     # local configuration
 make up                  # (from the repo root) PostgreSQL, Redis and the GCS emulator
-make migrate             # (from the repo root) apply database migrations
+make migrate-up          # (from the repo root) apply database migrations
 uv run uvicorn app.main:create_app --factory --reload   # http://localhost:8000/docs
 ```
 
@@ -29,7 +29,7 @@ Deployed environments run `python -m app` instead (see [Health and shutdown](#he
 | `uv run mypy`                  | Type-check (strict)                    |
 | `uv run pytest`                | Tests                                  |
 | `uv add <package>`             | Add a dependency (`--dev` for tooling) |
-| `uv run alembic upgrade head`  | Apply migrations (`make migrate`)      |
+| `uv run alembic upgrade head`  | Apply migrations (`make migrate-up`)   |
 | `uv run alembic downgrade -1`  | Undo the last migration                |
 
 ## Project structure
@@ -156,7 +156,7 @@ failing a request — readiness recovers on its own after a database restart.
 ## Migrations
 
 ```bash
-make migrate                               # upgrade head, from the repo root
+make migrate-up                            # upgrade head, from the repo root
 uv run alembic revision --autogenerate -m "add jobs"
 uv run alembic downgrade -1
 uv run alembic upgrade head --sql          # print the DDL instead of running it
@@ -173,7 +173,7 @@ uv run alembic upgrade head --sql          # print the DDL instead of running it
   emits drops, renames-as-drop-and-add and blocking index builds.
 - Every migration goes through `/review-db-change` and needs a `downgrade()`
   that works: up → down → up on an empty database is the minimum bar.
-- There are no tables yet. Models arrive in T04.2, so today `make migrate`
+- There are no tables yet. Models arrive in T04.2, so today `make migrate-up`
   creates only Alembic's own version table.
 
 ## Health and shutdown

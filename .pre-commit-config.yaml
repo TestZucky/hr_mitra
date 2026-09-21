@@ -2,7 +2,8 @@
 # (mypy, tests) deliberately stay out so committing stays fast — `make check`
 # and CI run those.
 #
-# Installed by `make install`; run against the whole repo with `make hooks`.
+# Installed by `make install`; run against the whole repo with
+# `uv run --project backend pre-commit run --all-files`.
 
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks

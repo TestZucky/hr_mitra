@@ -16,8 +16,8 @@ and Docker.
 
 ```bash
 make install   # dependencies for both apps, plus the git commit hooks
-make check     # run every check CI runs
 make up        # the whole backend stack in containers
+make test      # the test suite
 ```
 
 ## Commands
@@ -25,26 +25,39 @@ make up        # the whole backend stack in containers
 `make help` lists every target. The Makefile only delegates — the real
 configuration lives in `backend/pyproject.toml` and `frontend/package.json`.
 
-| Target              | What it does                                            |
-| ------------------- | ------------------------------------------------------- |
-| `make install`      | Install all dependencies and the commit hooks           |
-| `make format`       | Format all code                                         |
-| `make format-check` | Verify formatting without writing                       |
-| `make lint`         | Lint all code                                           |
-| `make typecheck`    | Type-check all code                                     |
-| `make test`         | Run all tests                                           |
-| `make check`        | Everything CI runs: format-check, lint, typecheck, test |
-| `make hooks`        | Run every commit hook against the whole repo            |
-| `make up`           | Start the local stack in containers                     |
-| `make down`         | Stop the local stack, keeping its data                  |
-| `make logs`         | Follow the local stack's logs                           |
-| `make migrate`      | Apply database migrations (never runs on app start)     |
-| `make run-backend`  | Backend dev server on http://localhost:8000             |
-| `make run-frontend` | Frontend dev server on http://localhost:5173            |
+| Target              | What it does                                          |
+| ------------------- | ----------------------------------------------------- |
+| `make install`      | Backend and frontend dependencies, plus commit hooks  |
+| `make up`           | Start the local stack in containers                   |
+| `make down`         | Stop the local stack, keeping its data                |
+| `make logs`         | Follow the local stack's logs                         |
+| `make db`           | Open a psql shell on the local database               |
+| `make migrate-up`   | Apply migrations (never runs on app start)            |
+| `make migrate-down` | Roll back the last migration                          |
+| `make test`         | Run the tests — see below for one file or one case    |
 
-Every target except `hooks` and the two `run-*` ones has `backend-` and
-`frontend-` variants to run one side only, e.g. `make backend-test` or
-`make frontend-lint`.
+That is the whole list on purpose: `make` is for operating the stack and for
+the loops you run many times a day. Running a single tool is already a single
+command — `uv run ruff format .`, `npm run lint` — and those are documented in
+[backend/README.md](backend/README.md) and
+[frontend/README.md](frontend/README.md). A target that only renames one of
+them earns nothing and has to be kept in step forever.
+
+**Running one test.** `T` takes anything pytest takes:
+
+```bash
+make test                                                   # everything
+make test T=tests/test_db.py                                # one file
+make test T=tests/test_db.py::test_a_synchronous_driver_is_refused
+make test T="-k uuid7"                                      # by name
+```
+
+**Testing a migration before you push it.** The stack has to be up; then prove
+it goes both ways rather than only forwards:
+
+```bash
+make migrate-up && make migrate-down && make migrate-up
+```
 
 ## Local stack
 
@@ -74,7 +87,7 @@ from [.env.example](.env.example) the first time, and never overwrites it after.
   does, use `docker compose -f compose.yaml up`.
 - **`web` is the built bundle**, served by nginx exactly as Cloud Run will serve
   it — not a dev server. It has no hot reload on purpose; for that, run
-  `make run-frontend` alongside the stack. Its API base URL is compiled in at
+  `npm --prefix frontend run dev` alongside the stack. Its API base URL is compiled in at
   build time (`VITE_API_BASE_URL`), so changing it means rebuilding the image.
 - **Data lives in named volumes** and survives `make down`. To throw it away,
   `docker compose down -v`; T04a adds a `dev-reset` target for this.
@@ -82,7 +95,7 @@ from [.env.example](.env.example) the first time, and never overwrites it after.
   rather than looping and hiding a broken boot behind a healthy-looking stack.
 
 The API talks to PostgreSQL since T04 and reports ready only once the database
-answers; `make migrate` applies the schema, which the app never does itself.
+answers; `make migrate-up` applies the schema, which the app never does itself.
 Redis and the GCS emulator are not wired up yet — that arrives with the worker
 (T11) and storage (T09) work.
 
@@ -102,8 +115,10 @@ against **staged files only** and reject the commit when something is wrong:
   markers, oversized files and invalid YAML/TOML/JSON.
 - **Committing to `main`** is blocked; work on a branch.
 
-`mypy` and the tests are deliberately left out so committing stays fast — they
-run in `make check` and CI. `make hooks` runs everything against the whole repo.
+`mypy` and the tests are deliberately left out so committing stays fast — run
+`make test` and `uv run --project backend mypy` before pushing, and CI runs
+both. To run every hook against the whole repo:
+`uv run --project backend pre-commit run --all-files`.
 
-To get past a hook you believe is wrong, `git commit --no-verify` works, but
-`make check` and CI will still run: fix the cause rather than the symptom.
+To get past a hook you believe is wrong, `git commit --no-verify` works, but CI
+will still run: fix the cause rather than the symptom.
