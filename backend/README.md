@@ -162,9 +162,14 @@ asks for another's row (T05.2).
 
 ## Authentication
 
-`POST /auth/login` takes `{email, password}` and answers **204 with a session
-cookie** — no body, because who the caller is has one representation and it
-belongs to `GET /auth/me` (T06.2b). The cookie is `HttpOnly`, `Secure`,
+| Endpoint | Does |
+| --- | --- |
+| `POST /auth/login` | `{email, password}` → **204 with a session cookie** |
+| `GET /auth/me` | The signed-in HR, or 401 |
+| `POST /auth/logout` | Revokes the session **on the server**, clears the cookie, always 204 |
+
+Login answers with no body because who the caller is has one representation,
+and it belongs to `/auth/me`. The cookie is `HttpOnly`, `Secure`,
 `SameSite=Lax`, `Path=/`, and lives as long as the row behind it.
 
 - `Secure` is not configurable. Browsers treat `localhost` as a secure context,
@@ -178,6 +183,23 @@ belongs to `GET /auth/me` (T06.2b). The cookie is `HttpOnly`, `Secure`,
   that cap is what stops one request buying a lot of CPU.
 - Only the token's SHA-256 is stored; see [Ownership](#ownership) for what
   happens once a request is authenticated.
+
+### How a cookie becomes a caller
+
+`identify_caller` in `app/features/auth/routes.py` resolves the cookie to a
+session and puts the HR's id on `request.state.hr_user_id`. `CallerId` and
+`CallerScope` read that one attribute, so it is the only place a cookie turns
+into an identity.
+
+- It is a **router dependency, not middleware**, so it shares the request's own
+  database session rather than opening a second one, and a route needing no
+  caller pays nothing. `app/main.py` applies it per router — **a router wired
+  up without it has no caller and answers 401**, which is the safe way to get
+  it wrong.
+- It never refuses. Absent, unknown, expired and revoked cookies all just leave
+  the caller unset; the endpoint decides whether that matters.
+- **Signing out revokes the row**, not just the cookie. A token copied before
+  sign-out is refused afterwards — the thing a stateless token could not do.
 
 ### Rate limiting
 

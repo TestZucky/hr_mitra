@@ -7,9 +7,20 @@ from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db import db_session
+from app.core.errors import UnauthenticatedError
+from app.core.ownership import CallerId
 from app.core.redis import redis_client
 from app.features.auth import service
-from app.features.auth.resource import LoginRequest, client_ip, set_session_cookie
+from app.features.auth.resource import (
+    CurrentUser,
+    LoginRequest,
+    clear_session_cookie,
+    client_ip,
+    session_token,
+    set_session_cookie,
+)
+from app.features.hr_users import service as hr_users
+from app.features.sessions import service as sessions
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -34,3 +45,54 @@ async def login(
     """
     token = await service.sign_in(db, client, client_ip(request), body.email, body.password)
     set_session_cookie(response, token)
+
+
+async def identify_caller(request: Request, db: Session) -> None:
+    """Turn the session cookie into `request.state.hr_user_id`, or leave it unset.
+
+    Everything downstream — `CallerId`, `CallerScope` and so every owned query
+    — reads that one attribute, which is why this is the only place a cookie
+    becomes an identity.
+
+    A dependency rather than middleware so that it shares the request's own
+    database session instead of opening a second one, and so that a route
+    which needs no caller pays nothing. It is applied per router in
+    `app/main.py`; **a router wired up without it has no caller and answers
+    401**, which is the safe way to get it wrong.
+
+    It never refuses. An absent, unknown, expired or revoked cookie all just
+    leave the caller unset, and it is the endpoint that decides whether that
+    matters — `POST /auth/logout` does not care, `GET /auth/me` does.
+    """
+    token = session_token(request)
+    if token is None:
+        return
+    hr_user_id = await sessions.authenticate(db, token)
+    if hr_user_id is not None:
+        request.state.hr_user_id = hr_user_id
+
+
+@router.get("/me")
+async def me(db: Session, hr_user_id: CallerId) -> CurrentUser:
+    """The signed-in HR. 401 when there is no live session behind the cookie."""
+    profile = await hr_users.profile_for(db, hr_user_id)
+    if profile is None:
+        # The account went while the session was open. Cascades make this
+        # unreachable; it reads as signed out rather than as a crash anyway.
+        raise UnauthenticatedError("Sign in to continue.")
+    return CurrentUser.of(profile)
+
+
+@router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
+async def logout(db: Session, request: Request, response: Response) -> None:
+    """End the session on the server, then take the cookie back.
+
+    Deliberately not gated on there being a caller, and deliberately silent
+    about whether the token meant anything: signing out twice, or with a cookie
+    that expired an hour ago, is a 204 either way. Anything else would be a way
+    to ask the API whether a token is real.
+    """
+    token = session_token(request)
+    if token is not None:
+        await sessions.revoke(db, token)
+    clear_session_cookie(response)

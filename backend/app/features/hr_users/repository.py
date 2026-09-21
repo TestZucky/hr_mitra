@@ -1,5 +1,7 @@
 """Every query and write against `hr_users`. The ORM does not leave this file."""
 
+from uuid import UUID
+
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -18,3 +20,9 @@ async def insert(session: AsyncSession, *, name: str, email: str, company_name: 
     # caller decides what the whole unit of work is.
     await session.flush()
     return hr_user
+
+
+async def get_by_id(db: AsyncSession, hr_user_id: UUID) -> HrUser | None:
+    """Unscoped by nature: `hr_users` is the tenant, not something a tenant
+    owns, and the id has already been established by authentication."""
+    return await db.get(HrUser, hr_user_id)

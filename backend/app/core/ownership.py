@@ -84,9 +84,10 @@ class Scope:
 async def caller_hr_user_id(request: Request) -> UUID:
     """The HR this request is acting as.
 
-    T06.2 puts it on `request.state` once it has validated the session cookie.
-    Until then nothing can be authenticated, so every scoped endpoint answers
-    401 — and there are no scoped endpoints yet, the first being T08.
+    Put on `request.state` by `identify_caller` in the auth feature, which is
+    applied to each router that has endpoints needing one. A router without it
+    has no caller and answers 401 — the safe way round, and loud enough that a
+    router wired up without it fails its first test.
     """
     hr_user_id: UUID | None = getattr(request.state, "hr_user_id", None)
     if hr_user_id is None:
@@ -104,3 +105,8 @@ async def caller_scope(
 # What a route handler depends on: `scope: CallerScope`. It gets no session of
 # its own, so the scope is not one way to reach the data — it is the way.
 CallerScope = Annotated[Scope, Depends(caller_scope)]
+
+# For an endpoint that needs to know who is calling but reads no owned rows.
+# `GET /auth/me` asks about the HR itself, and `hr_users` is the tenant rather
+# than something a tenant owns, so there is nothing for a `Scope` to filter.
+CallerId = Annotated[UUID, Depends(caller_hr_user_id)]

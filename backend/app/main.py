@@ -2,7 +2,7 @@ import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 
 from app.core.config import Settings, load_settings
 from app.core.db import (
@@ -16,6 +16,7 @@ from app.core.health import router as health_router
 from app.core.logs import configure_logging
 from app.core.redis import create_redis_client, redis_readiness_check
 from app.core.request_logging import RequestLoggingMiddleware
+from app.features.auth.routes import identify_caller
 from app.features.auth.routes import router as auth_router
 
 logger = logging.getLogger(__name__)
@@ -72,7 +73,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     add_readiness_check(app, "redis", redis_readiness_check(redis))
 
     app.include_router(health_router)
-    app.include_router(auth_router)
+    # Every router with an endpoint that needs to know who is calling gets
+    # `identify_caller`; without it there is no caller and those endpoints
+    # answer 401. Wired here, at the composition root, so that a feature does
+    # not have to import another feature to be authenticated.
+    app.include_router(auth_router, dependencies=[Depends(identify_caller)])
     register_error_handlers(app)
     # The middleware added last runs first: request logging wraps the error handling.
     app.add_middleware(UnhandledErrorMiddleware)
