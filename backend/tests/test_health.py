@@ -26,7 +26,12 @@ async def hanging() -> None:
 
 @pytest.fixture
 def app() -> FastAPI:
-    return create_app(Settings())
+    application = create_app(Settings())
+    # `create_app` registers the real dependencies' checks. These tests are
+    # about the endpoint, not about how many there happen to be, so they start
+    # from none and add exactly the ones they mean to assert on.
+    application.state.readiness_checks.clear()
+    return application
 
 
 def test_live_is_ok_even_when_a_dependency_is_down(app: FastAPI) -> None:

@@ -26,6 +26,9 @@ class AppError(Exception):
         self.detail = detail
         self.code = code or self.default_code
         self.errors = errors
+        # Response headers this failure needs, for the few that mean nothing
+        # without one — `Retry-After` on a 429. Set by the subclass.
+        self.headers: dict[str, str] | None = None
 
 
 class UnauthenticatedError(AppError):
@@ -46,10 +49,34 @@ class NotFoundError(AppError):
     title = "Not found"
 
 
+class ServiceUnavailableError(AppError):
+    """A dependency this request needs is not answering. Not a bug — a 500
+    would say the code is broken and fill the logs with stack traces for what
+    is an operational condition.
+    """
+
+    status = 503
+    default_code = "SERVICE_UNAVAILABLE"
+    title = "Temporarily unavailable"
+
+
 class ConflictError(AppError):
     status = 409
     default_code = "CONFLICT"
     title = "Conflict"
+
+
+class TooManyRequestsError(AppError):
+    """The caller is being throttled. `retry_after` becomes the header of that
+    name, which is what tells a client to wait rather than hammer harder."""
+
+    status = 429
+    default_code = "TOO_MANY_REQUESTS"
+    title = "Too many requests"
+
+    def __init__(self, detail: str, *, retry_after: int) -> None:
+        super().__init__(detail)
+        self.headers = {"Retry-After": str(retry_after)}
 
 
 class UnprocessableError(AppError):

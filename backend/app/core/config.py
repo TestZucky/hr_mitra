@@ -1,7 +1,7 @@
 from enum import StrEnum
 from typing import Literal
 
-from pydantic import Field, PostgresDsn, ValidationError, field_validator
+from pydantic import Field, PostgresDsn, RedisDsn, ValidationError, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ASYNC_POSTGRES_SCHEME = "postgresql+asyncpg"
@@ -52,6 +52,10 @@ class Settings(BaseSettings):
 
     # No default: there is no database that is safe to connect to by accident.
     database_url: PostgresDsn
+
+    # Same reasoning, and no default either: Redis holds the rate-limit
+    # counters, and login refuses rather than skipping them.
+    redis_url: RedisDsn
 
     @field_validator("database_url")
     @classmethod

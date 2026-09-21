@@ -14,6 +14,11 @@ from app.core.logs import JsonFormatter
 # unreachable address on purpose.
 os.environ.setdefault("DATABASE_URL", "postgresql+asyncpg://test:test@127.0.0.1:5432/hr_mitra_test")
 
+# Same again for Redis: a URL so that `Settings()` validates, on a port the
+# compose stack does not publish so that nothing can reach a real instance. The
+# tests that need Redis use `TEST_REDIS_URL` from `tests/database.py` instead.
+os.environ.setdefault("REDIS_URL", "redis://127.0.0.1:6379/9")
+
 # APP_ENV defaults to prod, whose guards would refuse a suite that turns docs on
 # or raises the log level. The tests that do exercise those guards set APP_ENV
 # themselves, so this is the baseline every other test runs under.
