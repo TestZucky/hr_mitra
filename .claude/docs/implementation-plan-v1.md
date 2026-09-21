@@ -49,7 +49,7 @@ renumbered. A story added later gets a letter (`T02a`, `T04a`).
 
 ## Board
 
-**Next up: T09.2a · The request body size limit.**
+**Next up: T09.2b · JD upload.**
 
 | Epic | Story | Title                                         | Sub-tasks | Status      |
 | ---- | ----- | --------------------------------------------- | --------- | ----------- |
@@ -64,7 +64,7 @@ renumbered. A story added later gets a letter (`T02a`, `T04a`).
 | E1   | T06   | Registration and authentication               | 10 / 10   | Done        |
 | E1   | T07   | ~~Role-based permissions~~                    | —         | **Dropped** (D10) |
 | E1   | T08   | Jobs API                                      | 6 / 6     | Done        |
-| E1   | T09   | File storage and JD upload                    | 2 / 5     | In progress |
+| E1   | T09   | File storage and JD upload                    | 3 / 5     | In progress |
 | E1   | T09a  | Frontend on the real API: auth and jobs       | 0 / 5     | To do       |
 | E2   | T10   | Schema: applications and screenings           | 0 / 2     | To do       |
 | E2   | T11   | Background worker and queue                   | 0 / 3     | To do       |
@@ -1353,7 +1353,7 @@ one JD and re-uploading replaces it.
 
 ##### T09.2a · The request body size limit
 
-**Status:** To do
+**Status:** Done — [PR #67](https://github.com/TestZucky/hr_mitra/pull/67)
 
 An ASGI middleware that refuses an oversized request with 413, before the
 application reads a byte of it.
