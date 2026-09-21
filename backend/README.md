@@ -125,6 +125,34 @@ make dev-reset   # drop the schema, migrate, seed — dev rebuilt from nothing
 - Real personal data is never copied from prod into dev. A bug that needs real
   data is reproduced with synthetic data of the same shape.
 
+## Tests
+
+```bash
+make test                                  # or `uv run pytest` from here
+make test T=tests/test_jobs_isolation.py   # one file, one case, or -k
+```
+
+Almost the whole suite runs without a database: it fakes the session, which is
+enough to show what statement a query builds. **The ownership tests do not**,
+because what has to be proved there is what PostgreSQL hands back when one HR
+asks for another's row (T05.2).
+
+- They use **`hr_mitra_test`** on the compose stack — never the dev database.
+  `tests/database.py` creates it if it is missing and brings it to head with
+  the real migrations, so the schema under test is the one that gets deployed.
+- Each test runs in a transaction that is **rolled back**, so the database is
+  empty again afterwards and no two tests can interfere.
+- With the stack down they **skip**, naming the database and saying to run
+  `make up` — `make test` stays usable without Docker. CI has to run with the
+  stack up so that skipping is never how the suite passes (T27).
+- `TEST_DATABASE_URL` overrides the default. It is not a `Settings` field: it
+  configures the test harness, not the app, and the app must never be able to
+  read it.
+- A new owned resource gets the same test in a few lines —
+  `async with two_hrs() as (mine, theirs):`, create a row through one scope,
+  and show the other cannot reach it. `tests/test_jobs_isolation.py` is the
+  pattern.
+
 ## Logging
 
 Logs are JSON, one event per line, on stdout. `LOG_LEVEL` sets the level

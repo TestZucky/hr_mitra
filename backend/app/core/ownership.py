@@ -8,11 +8,12 @@ applies; it is something `Scope` applies for it, and a repository is given a
 `Scope` instead of a session so that there is nothing else to run a query with.
 """
 
+from collections.abc import Sequence
 from typing import Annotated, TypeVar
 from uuid import UUID
 
 from fastapi import Depends, Request
-from sqlalchemy import ColumnExpressionArgument, select
+from sqlalchemy import ColumnExpressionArgument, Select, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db import Owned, db_session
@@ -39,6 +40,13 @@ class Scope:
         self._session = session
         self.hr_user_id = hr_user_id
 
+    def _statement(
+        self, model: type[OwnedT], criteria: tuple[ColumnExpressionArgument[bool], ...]
+    ) -> Select[tuple[OwnedT]]:
+        """The one place a statement against an owned table is built, so the
+        owner filter is on every one of them by construction."""
+        return select(model).where(model.hr_user_id == self.hr_user_id, *criteria)
+
     async def first(
         self, model: type[OwnedT], *criteria: ColumnExpressionArgument[bool]
     ) -> OwnedT | None:
@@ -48,10 +56,16 @@ class Scope:
         to tell a row that does not exist from one it may not see, which is why
         the answer above this is 404 and never 403.
         """
-        rows = await self._session.scalars(
-            select(model).where(model.hr_user_id == self.hr_user_id, *criteria)
-        )
+        rows = await self._session.scalars(self._statement(model, criteria))
         return rows.first()
+
+    async def all(
+        self, model: type[OwnedT], *criteria: ColumnExpressionArgument[bool]
+    ) -> Sequence[OwnedT]:
+        """Every matching row of the caller's. A list is where a missing owner
+        filter shows up as someone else's data on the screen."""
+        rows = await self._session.scalars(self._statement(model, criteria))
+        return rows.all()
 
     async def insert(self, row: OwnedT) -> OwnedT:
         """Write a new row, owned by the caller.
