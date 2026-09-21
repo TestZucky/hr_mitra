@@ -205,6 +205,7 @@ outcome here.
 | D8 | Candidate identity       | **Closed by D10.** There is no `candidates` table: one uploaded CV is one `applications` row, owned by the HR. Nothing in V1 reads a candidate across jobs, and splitting `candidates` out later is one `INSERT … SELECT DISTINCT` | T10 | **Closed** 2026-09-21 |
 | D9 | Environments             | Exactly two: **dev** and **prod**, no staging. Dev has its own database, bucket, Redis and secrets, uses synthetic data and provider sandboxes, and can be wiped. Prod holds real data only; the pilot runs on prod | T04a | Agreed |
 | D10 | Account model           | **An HR registers independently.** No company account, no admin/HR/recruiter roles, no quota. The HR's own row is the tenant: `hr_user_id` is on every owned table, and the only permission check is "is this row yours?". Pricing is **per resume**, not a seat or a plan; payment is bypassed at first, with the first few CVs free and no column to store it (`count(applications)` against `FREE_CV_ALLOWANCE`). **Accepted trade-off:** if teams are ever wanted, tenancy must be re-keyed to a shared account id — mechanical, because every table uses the same column name, but it touches every table and query | T04.2 | **Confirmed** 2026-09-21 |
+| D11 | Frontend/API origins    | **Open.** Locally the two are `localhost:13000` and `localhost:8000` — different *origins*, so CORS is needed, but the same *site*, so the `SameSite=Lax` session cookie is still sent. In prod they are separate Cloud Run services on different domains, which is cross-*site*, and **Lax is not sent on a cross-site `fetch` at all**: auth would work in dev and fail in prod. Either put both behind one domain (path routing at a load balancer) or move the cookie to `SameSite=None; Secure` and rely on the CORS allow-list against CSRF. **Decide in T27**, before the first deploy | T27 | **Open** 2026-09-21 |
 
 ---
 
@@ -1462,12 +1463,28 @@ exists (T01a); what it does not have is a real request behind it.
 
 **Status:** To do
 
-A typed client used by every feature.
+A typed client used by every feature, **and the CORS allow-list without which it
+cannot make a single call**.
 
 - Base URL from the environment; cookies included on every request.
 - problem+json errors are parsed into one error type carrying `code`, field
   errors and `traceId`.
 - A 401 anywhere sends the user to login, handled in one place.
+
+**The backend has no CORS**, and this story is where that stops being
+theoretical. `OPTIONS /auth/login` from `http://localhost:13000` answers 405 with
+no `Access-Control-Allow-Origin` on it, so the browser blocks every request
+before the client's own code runs. Nothing is proxied — there is no Vite proxy
+and nginx serves only the bundle — and `VITE_API_BASE_URL` is compiled in as an
+absolute cross-origin URL, which is also the real deployment shape (D7: two
+Cloud Run services).
+
+So T09a.1 ships a **minimal, explicit allow-list**: origins from configuration,
+credentials allowed, no wildcard. T29 adds the rest of the security headers and
+the CSP; this is only the part that unblocks the client. **The prod half of the
+problem is D11 and is not solved here** — the cookie survives locally because
+different ports are the same *site*, and that is exactly what hides the failure
+until a deploy.
 
 #### T09a.2 · Real auth
 
