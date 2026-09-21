@@ -24,6 +24,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from functools import lru_cache
 from typing import Protocol
+from urllib.parse import quote
 
 from google.auth.credentials import AnonymousCredentials, Signing
 from google.cloud.storage import Bucket, Client
@@ -60,9 +61,37 @@ class ObjectStore(Protocol):
         """Store `data` and return the name it was given."""
         ...
 
-    async def download_url(self, *, name: str) -> str:
-        """A URL that serves the object, and stops working shortly after."""
+    async def download_url(self, *, name: str, as_file_name: str | None = None) -> str:
+        """A URL that serves the object, and stops working shortly after.
+
+        `as_file_name` is what the browser should save it as. Without one it
+        saves the generated object name, which is a uuid.
+        """
         ...
+
+
+def attachment(file_name: str) -> str:
+    """A `Content-Disposition` that makes a browser save the file under a name
+    the HR recognises, rather than render it or save a uuid.
+
+    **`attachment`, not `inline`, whatever the type is.** These files come from
+    outside; a PDF rendered in the tab would be running on Google's domain with
+    a link anybody holding it can open.
+
+    Both spellings of the name: `filename` is all a client understands if it
+    predates RFC 5987, and it has to be ASCII, so anything else becomes `?`.
+    `filename*` is the percent-encoded UTF-8 one that every current browser
+    prefers — which is what keeps a Devanagari or accented name intact.
+
+    A quote would end the quoted string early and a control character would split
+    the header, so both are dropped here rather than assumed to have been dealt
+    with. Callers do sanitise the names they store — `jobs` has its own rules
+    about what a filename may be — but a function that builds a header is the
+    wrong place to depend on that.
+    """
+    safe = "".join(char for char in file_name if char.isprintable() and char != '"')
+    ascii_fallback = safe.encode("ascii", "replace").decode("ascii")
+    return f"attachment; filename=\"{ascii_fallback}\"; filename*=UTF-8''{quote(safe)}"
 
 
 def object_name(folder: str) -> str:
@@ -122,10 +151,16 @@ class GcsObjectStore:
         )
         return name
 
-    async def download_url(self, *, name: str) -> str:
+    async def download_url(self, *, name: str, as_file_name: str | None = None) -> str:
         """Signing is local arithmetic — it neither reaches GCS nor checks that
         the object is there. A URL for a name that does not exist is a valid URL
-        that 404s, so the caller's ownership check is what makes this safe."""
+        that 404s, so the caller's ownership check is what makes this safe.
+
+        `as_file_name` goes into the URL as `response-content-disposition`, which
+        GCS then sends as that header. It is **signed along with everything
+        else**, so it is not something the holder of a link can change to make
+        the file arrive as something it is not.
+        """
         blob = self._bucket.blob(name)
         url: str = await asyncio.to_thread(
             blob.generate_signed_url,
@@ -134,6 +169,7 @@ class GcsObjectStore:
             method="GET",
             credentials=self._signing_credentials,
             api_access_endpoint=self._public_endpoint,
+            response_disposition=attachment(as_file_name) if as_file_name else None,
         )
         return url
 
@@ -163,12 +199,13 @@ class InMemoryObjectStore:
         self.objects[name] = StoredObject(data=data, content_type=content_type)
         return name
 
-    async def download_url(self, *, name: str) -> str:
+    async def download_url(self, *, name: str, as_file_name: str | None = None) -> str:
         # Not a lookup, and no error for a name that is missing: the real thing
         # signs without asking GCS anything, and a fake that is stricter than
         # what it stands in for hides the failure until production.
         expires_at = datetime.now(UTC) + DOWNLOAD_URL_TTL
-        return f"memory://{name}?expires={int(expires_at.timestamp())}"
+        disposition = f"&disposition={quote(attachment(as_file_name))}" if as_file_name else ""
+        return f"memory://{name}?expires={int(expires_at.timestamp())}{disposition}"
 
 
 @lru_cache(maxsize=1)

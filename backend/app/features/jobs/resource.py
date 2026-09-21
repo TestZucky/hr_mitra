@@ -135,6 +135,25 @@ class JobPage(BaseModel):
     next_cursor: UUID | None
 
 
+class JdDownload(BaseModel):
+    """Where to fetch a job description from, and what to save it as.
+
+    The URL rather than the bytes: it is signed and short-lived, so the file
+    comes straight from storage instead of through this instance, and a slow
+    phone on a train is not holding an API worker open for the whole download.
+
+    A 302 to the same URL was the alternative and would make `<a href>` work with
+    no code at all. This is JSON because the endpoint writes an audit row: a
+    browser or extension that prefetches links would otherwise record downloads
+    nobody performed, and a trail with invented entries in it is worse than none.
+    """
+
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+
+    url: str
+    file_name: str | None
+
+
 class JobChanges(BaseModel):
     """A partial update: whatever the caller sent, and nothing else.
 
