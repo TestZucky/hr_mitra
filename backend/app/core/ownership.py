@@ -9,7 +9,7 @@ applies; it is something `Scope` applies for it, and a repository is given a
 """
 
 from collections.abc import Sequence
-from typing import Annotated, TypeVar
+from typing import Annotated, Any, TypeVar
 from uuid import UUID
 
 from fastapi import Depends, Request
@@ -60,11 +60,25 @@ class Scope:
         return rows.first()
 
     async def all(
-        self, model: type[OwnedT], *criteria: ColumnExpressionArgument[bool]
+        self,
+        model: type[OwnedT],
+        *criteria: ColumnExpressionArgument[bool],
+        order_by: ColumnExpressionArgument[Any] | None = None,
+        limit: int | None = None,
     ) -> Sequence[OwnedT]:
         """Every matching row of the caller's. A list is where a missing owner
-        filter shows up as someone else's data on the screen."""
-        rows = await self._session.scalars(self._statement(model, criteria))
+        filter shows up as someone else's data on the screen.
+
+        `limit` is not optional in spirit: an unbounded list is a page that
+        grows until it times out. The endpoint above decides the number, and
+        the repository is where the default and the ceiling live.
+        """
+        statement = self._statement(model, criteria)
+        if order_by is not None:
+            statement = statement.order_by(order_by)
+        if limit is not None:
+            statement = statement.limit(limit)
+        rows = await self._session.scalars(statement)
         return rows.all()
 
     async def insert(self, row: OwnedT) -> OwnedT:

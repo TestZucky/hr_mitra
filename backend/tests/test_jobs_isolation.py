@@ -7,6 +7,7 @@ the 404 a caller sees is the endpoint's, and arrives with T08.
 """
 
 import asyncio
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from http import HTTPStatus
 from uuid import UUID
@@ -15,6 +16,7 @@ import pytest
 from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.ownership import Scope
 from app.features.hr_users.model import HrUser
 from app.features.jobs import repository as jobs
 from app.features.jobs.model import Job, JobStatus
@@ -68,8 +70,8 @@ def test_a_list_holds_only_the_callers_own_jobs() -> None:
                 theirs, title="Frontend Engineer", description="React.", status=JobStatus.OPEN
             )
 
-            assert [job.title for job in await jobs.list_all(mine)] == ["Senior Backend Engineer"]
-            assert [job.title for job in await jobs.list_all(theirs)] == ["Frontend Engineer"]
+            assert [job.title for job in await _all(mine)] == ["Senior Backend Engineer"]
+            assert [job.title for job in await _all(theirs)] == ["Frontend Engineer"]
 
     asyncio.run(check())
 
@@ -132,7 +134,7 @@ def test_a_row_carrying_another_owner_is_still_written_to_the_caller() -> None:
             )
 
             assert await jobs.get_by_id(theirs, planted.id) is None
-            assert await jobs.list_all(theirs) == []
+            assert await _all(theirs) == []
             assert await jobs.get_by_id(mine, planted.id) is not None
 
     asyncio.run(check())
@@ -167,6 +169,12 @@ def test_the_endpoint_answers_404_for_another_hrs_job() -> None:
             assert response.json()["code"] == "NOT_FOUND"
 
     asyncio.run(check())
+
+
+async def _all(scope: Scope) -> Sequence[Job]:
+    """Everything this scope can see, in one page big enough to hold it — the
+    listing these tests are about is who owns what, not how it is paged."""
+    return await jobs.list_page(scope, status=None, search=None, after=None, limit=100)
 
 
 async def _verified_hr(db: AsyncSession, email: str) -> UUID:

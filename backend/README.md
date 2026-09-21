@@ -177,6 +177,7 @@ asks for another's row (T05.2).
 | `GET /auth/me` | The signed-in HR, or 401 |
 | `POST /auth/logout` | Revokes the session **on the server**, clears the cookie, always 204 |
 | `POST /jobs` | Opens a job as a draft → **201** with `Location` |
+| `GET /jobs` | The caller's jobs, newest first, paginated |
 | `GET /jobs/{id}` | One of the caller's jobs, or **404** |
 
 Login answers with no body because who the caller is has one representation,
@@ -350,6 +351,21 @@ address.
   published something.
 - Creating one writes `job.created` to `audit_logs`, naming the job, in the
   request's own transaction: the row and the record of it commit together.
+### The list
+
+`GET /jobs?status=&search=&cursor=&limit=` — newest first, 20 by default and
+100 at most.
+
+- **Keyset, not offset.** `id` is a uuid7, so it already sorts by the moment
+  the row was made, and paging on it means a job created while somebody reads
+  cannot shunt the next page and show them a row twice or skip one.
+- `nextCursor` is null on the last page. There is no total: counting every row
+  to render twenty is work nobody reads.
+- **The ceiling is the point of the limit.** Without it `?limit=100000` is a
+  way to ask the database for everything at once.
+- `search` matches the title, case-insensitively and **literally** — a title
+  containing `%` is searched for, not treated as a pattern by whoever typed it.
+
 - **Another HR's job is a 404, exactly as one that never existed.** The scope
   returns nothing either way, and a 403 would confirm the id is real — turning
   the detail endpoint into a way to ask which ids exist. Reading needs a caller

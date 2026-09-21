@@ -9,6 +9,8 @@ from collections.abc import Sequence
 from decimal import Decimal
 from uuid import UUID
 
+from sqlalchemy import ColumnExpressionArgument
+
 from app.core.ownership import Scope
 from app.features.jobs.model import Job, JobStatus
 
@@ -25,9 +27,35 @@ async def get_by_title(scope: Scope, title: str) -> Job | None:
     return await scope.first(Job, Job.title == title)
 
 
-async def list_all(scope: Scope) -> Sequence[Job]:
-    """Every job the caller owns, and no one else's."""
-    return await scope.all(Job)
+async def list_page(
+    scope: Scope,
+    *,
+    status: JobStatus | None,
+    search: str | None,
+    after: UUID | None,
+    limit: int,
+) -> Sequence[Job]:
+    """One page of the caller's jobs, newest first.
+
+    Keyset, not offset: `id` is a uuid7, so it already sorts by the moment the
+    row was made, and paging on it means a job created while somebody is
+    reading cannot shunt the next page and make them see a row twice — or miss
+    one. `after` is the last id from the previous page.
+
+    Returns up to `limit` rows; the caller asks for one more than it needs to
+    find out whether another page exists.
+    """
+    criteria: list[ColumnExpressionArgument[bool]] = []
+    if status is not None:
+        criteria.append(Job.status == status)
+    if search:
+        # `autoescape` so a title containing % or _ is searched for, not
+        # treated as a pattern by whoever typed it.
+        criteria.append(Job.title.icontains(search, autoescape=True))
+    if after is not None:
+        criteria.append(Job.id < after)
+
+    return await scope.all(Job, *criteria, order_by=Job.id.desc(), limit=limit)
 
 
 async def insert(
