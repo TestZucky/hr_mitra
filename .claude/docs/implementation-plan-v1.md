@@ -49,7 +49,7 @@ renumbered. A story added later gets a letter (`T02a`, `T04a`).
 
 ## Board
 
-**Next up: T05 · Ownership isolation.**
+**Next up: T05.2 · Isolation test pattern.**
 
 | Epic | Story | Title                                         | Sub-tasks | Status      |
 | ---- | ----- | --------------------------------------------- | --------- | ----------- |
@@ -59,7 +59,7 @@ renumbered. A story added later gets a letter (`T02a`, `T04a`).
 | E1   | T03   | Containers and local stack                    | 3 / 3     | Done        |
 | E1   | T04   | Database foundation and first migration       | 3 / 3     | Done        |
 | E1   | T04a  | Environments: dev and prod                    | 4 / 4     | Done        |
-| E1   | T05   | Ownership isolation                           | 0 / 2     | To do       |
+| E1   | T05   | Ownership isolation                           | 1 / 2     | In progress |
 | E1   | T06   | Registration and authentication               | 0 / 4     | To do       |
 | E1   | T07   | ~~Role-based permissions~~                    | —         | **Dropped** (D10) |
 | E1   | T08   | Jobs API                                      | 0 / 2     | To do       |
@@ -100,7 +100,7 @@ renumbered. A story added later gets a letter (`T02a`, `T04a`).
   phone upward since T01.
 - **`backend/`** — FastAPI skeleton since T02, on PostgreSQL since T04.1, with
   the first three tables since T04.2. No business endpoints yet. Python 3.13,
-  uv, ruff, strict mypy, pytest (29 tests). Laid out **feature-first** since
+  uv, ruff, strict mypy, pytest (47 tests). Laid out **feature-first** since
   T04.2: routes → resource → service → repository → model, one folder per
   feature, per `.claude/skills/engineering-standards/references/backend-layering.md`.
   - `app/main.py` — `create_app()` factory and the `lifespan` hook, which builds
@@ -108,11 +108,20 @@ renumbered. A story added later gets a letter (`T02a`, `T04a`).
     `app/__main__.py` — production entrypoint (`python -m app`, 25 s drain).
   - `app/core/db.py` — async engine, one session per request (`db_session`),
     the database readiness check, and what every model is built from: `Base`
-    with its constraint naming convention, `uuid7()` and the timestamp mixin.
+    with its constraint naming convention, `uuid7()`, the timestamp mixin and
+    the `Owned` mixin that carries `hr_user_id` (T05.1).
+  - `app/core/ownership.py` — `Scope`, a session bound to one `hr_user_id`,
+    since T05.1. It takes a model and criteria rather than a statement and
+    keeps the session private, so an owned query without the owner filter is
+    not something a repository can write. `CallerScope` is what a route
+    handler will depend on instead of `db_session`; the caller it reads off
+    `request.state` is set by **T06.2**, so until then any scoped endpoint
+    answers 401.
   - `app/features/` — one folder per feature (`hr_users`, `jobs`,
     `audit_logs`), each holding only the layers it has: a `model.py` each, and
     a `repository.py` for `hr_users` and `jobs` since T04a.2. Importing the
-    package is what registers every table.
+    package is what registers every table. The jobs repository takes a `Scope`
+    and no `hr_user_id` since T05.1.
   - `app/seed.py`, `app/dev_reset.py` — dev-only commands behind
     `require_dev()`, run by `make seed` and `make dev-reset`.
 - **`frontend/`** — `VITE_APP_ENV` since T04a.3 decides the DEV badge in
@@ -580,7 +589,7 @@ Environment files and a visible environment marker in the frontend.
 
 ### T05 · Ownership isolation
 
-**Status:** To do
+**Status:** In progress — T05.1 merged; T05.2 next
 
 **Description.** HR Mitra is multi-tenant, and under D10 the tenant is the HR:
 one HR must never see another's jobs, candidates or calls. Relying on every
@@ -598,7 +607,7 @@ permission model** — with one person per account there are no roles, so
 
 #### T05.1 · Scoped data access
 
-**Status:** To do
+**Status:** Done — [PR #28](https://github.com/TestZucky/hr_mitra/pull/28)
 
 A request context carrying the caller's `hr_user_id`, and a repository layer
 that applies it to every read and write.
@@ -606,6 +615,28 @@ that applies it to every read and write.
 - Queries through the repository are always filtered by owner.
 - Rows are created with the caller's `hr_user_id`, never one from the request
   body.
+
+**How it came out.** `Scope` in `app/core/ownership.py` is a session bound to
+one HR. The shape that does the work: its methods take a **model and criteria
+rather than a statement** — `scope.first(Job, Job.title == title)` — so it
+builds the query itself and there is no way to hand it one that lacks the owner
+filter, and it keeps the session private so a repository has nothing else to
+query with. `scope.insert(row)` stamps the caller's id over whatever the row
+carried, which is why no repository function takes an `hr_user_id` any more.
+
+- `hr_user_id` moved off `Job` onto an `Owned` mixin in `app/core/db.py` — what
+  lets `Scope` filter a model it knows nothing else about. Same column, foreign
+  key and index, so **no migration**: `alembic check` reports no new operations.
+  `audit_logs` deliberately stays off it; its owner is nullable and outlives the
+  account.
+- `app/seed.py` builds a `Scope` per demo HR. A command has no request, so it
+  says whose data it writes — there is no second, unscoped path for a script.
+- **Depends on T06.2 to become reachable.** The caller is read from
+  `request.state.hr_user_id` and nothing sets it yet, so a scoped endpoint would
+  answer 401 today. That is the safe way round, and there are no scoped
+  endpoints before T08.
+- Reads beyond `get_by_title` (by id, list) were left out: nothing calls them
+  until the endpoints in T08, and `Scope` grows the method when one does.
 
 #### T05.2 · Isolation test pattern
 
@@ -615,6 +646,15 @@ A reusable two-HR fixture and the first isolation test, on jobs.
 
 - Covers read, list, update and existence checks; all answer 404 across owners.
 - Adding the same test for a new resource takes a few lines.
+
+**It has to bring the database with it.** No test in the suite has ever
+connected to PostgreSQL: they fake the session, and the `DATABASE_URL` in
+`conftest.py` is there only so that `Settings()` validates — nothing dials it.
+The T05.1 tests prove the statement `Scope` builds; proving that PostgreSQL
+then hands back nothing across owners needs a real database, a per-test
+transaction rolled back at the end, and a way to skip cleanly when the stack is
+down. That setup is most of this sub-task, and every later contract test
+inherits it.
 
 ### T06 · Registration and authentication
 
