@@ -49,7 +49,7 @@ renumbered. A story added later gets a letter (`T02a`, `T04a`).
 
 ## Board
 
-**Next up: T05.2 · Isolation test pattern.**
+**Next up: T06 · Registration and authentication.**
 
 | Epic | Story | Title                                         | Sub-tasks | Status      |
 | ---- | ----- | --------------------------------------------- | --------- | ----------- |
@@ -59,7 +59,7 @@ renumbered. A story added later gets a letter (`T02a`, `T04a`).
 | E1   | T03   | Containers and local stack                    | 3 / 3     | Done        |
 | E1   | T04   | Database foundation and first migration       | 3 / 3     | Done        |
 | E1   | T04a  | Environments: dev and prod                    | 4 / 4     | Done        |
-| E1   | T05   | Ownership isolation                           | 1 / 2     | In progress |
+| E1   | T05   | Ownership isolation                           | 2 / 2     | Done        |
 | E1   | T06   | Registration and authentication               | 0 / 4     | To do       |
 | E1   | T07   | ~~Role-based permissions~~                    | —         | **Dropped** (D10) |
 | E1   | T08   | Jobs API                                      | 0 / 2     | To do       |
@@ -100,7 +100,7 @@ renumbered. A story added later gets a letter (`T02a`, `T04a`).
   phone upward since T01.
 - **`backend/`** — FastAPI skeleton since T02, on PostgreSQL since T04.1, with
   the first three tables since T04.2. No business endpoints yet. Python 3.13,
-  uv, ruff, strict mypy, pytest (47 tests). Laid out **feature-first** since
+  uv, ruff, strict mypy, pytest (52 tests). Laid out **feature-first** since
   T04.2: routes → resource → service → repository → model, one folder per
   feature, per `.claude/skills/engineering-standards/references/backend-layering.md`.
   - `app/main.py` — `create_app()` factory and the `lifespan` hook, which builds
@@ -124,6 +124,10 @@ renumbered. A story added later gets a letter (`T02a`, `T04a`).
     and no `hr_user_id` since T05.1.
   - `app/seed.py`, `app/dev_reset.py` — dev-only commands behind
     `require_dev()`, run by `make seed` and `make dev-reset`.
+  - `tests/database.py` — since T05.2, the suite can reach a real PostgreSQL:
+    `hr_mitra_test` on the compose stack, created and migrated on first use,
+    every test rolled back. Only the ownership tests use it; the rest still
+    fake the session. With the stack down those tests skip.
 - **`frontend/`** — `VITE_APP_ENV` since T04a.3 decides the DEV badge in
   `BrandMark`; `src/lib/env.ts` is the one reader, and the badge is compiled
   out of a production bundle entirely.
@@ -589,7 +593,18 @@ Environment files and a visible environment marker in the frontend.
 
 ### T05 · Ownership isolation
 
-**Status:** In progress — T05.1 merged; T05.2 next
+**Status:** Done — T05.1 and T05.2 merged
+
+**Both acceptance criteria hold, with one thing worth stating.** "The answer is
+404, never 403" is met one layer below the 404: `Scope` returns `None` for
+another HR's row instead of raising a "not yours", which is what makes a 404
+the only thing an endpoint *can* write. The mapping itself arrives with T08,
+and T08's contract tests are where the status code is asserted.
+
+**And one gap that is not closed here.** The isolation tests skip when the
+compose stack is down, so a suite that passes does not by itself prove they
+ran. **T27.1 must run CI with the stack up**; until it does, the guarantee is
+only as good as the last local run.
 
 **Description.** HR Mitra is multi-tenant, and under D10 the tenant is the HR:
 one HR must never see another's jobs, candidates or calls. Relying on every
@@ -635,26 +650,44 @@ carried, which is why no repository function takes an `hr_user_id` any more.
   `request.state.hr_user_id` and nothing sets it yet, so a scoped endpoint would
   answer 401 today. That is the safe way round, and there are no scoped
   endpoints before T08.
-- Reads beyond `get_by_title` (by id, list) were left out: nothing calls them
-  until the endpoints in T08, and `Scope` grows the method when one does.
+- Reads beyond `get_by_title` were left out here: nothing called them yet.
+  T05.2 added `get_by_id` and `list_all` when its isolation tests needed
+  something to call.
 
 #### T05.2 · Isolation test pattern
 
-**Status:** To do
+**Status:** Done — [PR #30](https://github.com/TestZucky/hr_mitra/pull/30)
 
 A reusable two-HR fixture and the first isolation test, on jobs.
 
 - Covers read, list, update and existence checks; all answer 404 across owners.
 - Adding the same test for a new resource takes a few lines.
 
-**It has to bring the database with it.** No test in the suite has ever
-connected to PostgreSQL: they fake the session, and the `DATABASE_URL` in
-`conftest.py` is there only so that `Settings()` validates — nothing dials it.
-The T05.1 tests prove the statement `Scope` builds; proving that PostgreSQL
-then hands back nothing across owners needs a real database, a per-test
-transaction rolled back at the end, and a way to skip cleanly when the stack is
-down. That setup is most of this sub-task, and every later contract test
-inherits it.
+**It had to bring the database with it**, and that was most of the sub-task.
+No test in the suite had ever connected to PostgreSQL. `tests/database.py` is
+the part every later contract test inherits:
+
+- `hr_mitra_test` on the compose stack, **never the dev database**, created if
+  missing and brought to head with the real migrations — so what is tested is
+  the schema that gets deployed, not `create_all()`'s idea of it.
+- `two_hrs()` yields two `Scope`s on one transaction that is always rolled
+  back, so each test starts empty and a fixed email cannot collide with the
+  next test's.
+- Alembic is configured in code, not from `alembic.ini`: `env.py` calls
+  `fileConfig()` on the ini, which would reconfigure logging for the rest of
+  the suite.
+- **Skips when the stack is down**, so `make test` still works without Docker
+  — and so T27.1 has to run CI with the stack up (see the story above).
+- `Scope.all()` and `jobs.get_by_id()` / `list_all()` landed here, because the
+  list and existence checks needed something to call.
+
+**The tests were made to fail before they were believed.** Removing the owner
+filter from `Scope` fails all five; that is the check worth repeating whenever
+this pattern is copied to a new resource.
+
+An update is a read and then a mutation, so the update case is covered as "the
+row cannot be loaded to be changed" — there is no `Scope.update()`, and no
+endpoint to write one for until T08.
 
 ### T06 · Registration and authentication
 
@@ -1745,6 +1778,9 @@ Lint → typecheck → test → build → scan → push, for backend and fronten
 - Runs the Makefile targets from T02a.1 and the hooks from T02a.2.
 - The image is built once and tagged with the commit SHA.
 - A failing check or a high-severity scan finding blocks the merge.
+- **`make test` runs with PostgreSQL up.** The ownership tests (T05.2) skip
+  without it, so a green pipeline that never started the database would be
+  reporting that the isolation guarantee holds without having checked it.
 
 #### T27.2 · Dev deploy
 
