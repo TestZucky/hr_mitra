@@ -1,0 +1,102 @@
+"""The HTTP contract for jobs: what a request may contain, and what comes back."""
+
+from decimal import Decimal
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validator
+from pydantic.alias_generators import to_camel
+
+from app.features.jobs.model import Job
+
+# Long enough for any real title or place name, short enough that neither is a
+# place to store something else.
+MAX_TITLE_LENGTH = 200
+MAX_SHORT_TEXT_LENGTH = 100
+
+# A pasted job description. Generous — some run for pages — but bounded, since
+# every one of these is read by an LLM later and a request body is not a file
+# upload (T09 has one of those).
+MAX_DESCRIPTION_LENGTH = 20_000
+
+# 999.99 LPA, the most `numeric(5, 2)` holds. Nobody is hiring above it, and a
+# figure that large is a typo worth rejecting rather than storing.
+MAX_SALARY_LPA = Decimal("999.99")
+
+
+class NewJob(BaseModel):
+    """`extra="forbid"`: a field nobody reads is a field somebody thinks works.
+
+    No `status` — a job is created as a draft, which is what the form's one
+    button says. Publishing it is a change to a job that exists, and belongs
+    with the endpoint that makes those.
+    """
+
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True, extra="forbid")
+
+    title: str = Field(min_length=1, max_length=MAX_TITLE_LENGTH)
+    description: str = Field(min_length=1, max_length=MAX_DESCRIPTION_LENGTH)
+    department: str = Field(min_length=1, max_length=MAX_SHORT_TEXT_LENGTH)
+    location: str = Field(min_length=1, max_length=MAX_SHORT_TEXT_LENGTH)
+
+    # Lakhs per annum, named so on the wire as well as on the column: `18` is
+    # meaningless without it. `ge=0` because a negative band is not a band.
+    salary_min_lpa: Decimal = Field(ge=0, le=MAX_SALARY_LPA)
+    salary_max_lpa: Decimal = Field(ge=0, le=MAX_SALARY_LPA)
+
+    experience: str | None = Field(default=None, max_length=MAX_SHORT_TEXT_LENGTH)
+    notice_period: str | None = Field(default=None, max_length=MAX_SHORT_TEXT_LENGTH)
+
+    @field_validator("salary_max_lpa")
+    @classmethod
+    def _band_runs_forwards(cls, maximum: Decimal, info: ValidationInfo) -> Decimal:
+        """The database refuses this too (`ck_jobs_salary_range`). Here as well
+        so the caller is told which field is wrong, rather than getting a 500
+        from a constraint they cannot see.
+
+        On the field rather than the model, because a validator on the model
+        reports against the body as a whole, and "something is wrong somewhere"
+        is not what a form needs to highlight an input.
+        """
+        minimum = info.data.get("salary_min_lpa")
+        if minimum is not None and maximum < minimum:
+            raise ValueError("must be at least the minimum salary")
+        return maximum
+
+
+class JobResponse(BaseModel):
+    """What a job looks like to a client.
+
+    Built from the model by hand rather than from its columns: that is what
+    keeps a column rename from becoming an API change, and what stops a column
+    added later from publishing itself.
+    """
+
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+
+    id: UUID
+    title: str
+    description: str
+    department: str | None
+    location: str | None
+    salary_min_lpa: Decimal | None
+    salary_max_lpa: Decimal | None
+    experience: str | None
+    notice_period: str | None
+    status: str
+    requirements_status: str
+
+    @classmethod
+    def of(cls, job: Job) -> "JobResponse":
+        return cls(
+            id=job.id,
+            title=job.title,
+            description=job.description,
+            department=job.department,
+            location=job.location,
+            salary_min_lpa=job.salary_min_lpa,
+            salary_max_lpa=job.salary_max_lpa,
+            experience=job.experience,
+            notice_period=job.notice_period,
+            status=job.status,
+            requirements_status=job.requirements_status,
+        )
