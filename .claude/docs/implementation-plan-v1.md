@@ -49,7 +49,7 @@ renumbered. A story added later gets a letter (`T02a`, `T04a`).
 
 ## Board
 
-**Next up: T04a.3 · Frontend environments.**
+**Next up: T04a.4 · Environment runbook.**
 
 | Epic | Story | Title                                         | Sub-tasks | Status      |
 | ---- | ----- | --------------------------------------------- | --------- | ----------- |
@@ -58,7 +58,7 @@ renumbered. A story added later gets a letter (`T02a`, `T04a`).
 | E1   | T02a  | Developer workflow: Makefile and commit hooks | 2 / 2     | Done        |
 | E1   | T03   | Containers and local stack                    | 3 / 3     | Done        |
 | E1   | T04   | Database foundation and first migration       | 3 / 3     | Done        |
-| E1   | T04a  | Environments: dev and prod                    | 2 / 4     | In progress |
+| E1   | T04a  | Environments: dev and prod                    | 3 / 4     | In progress |
 | E1   | T05   | Ownership isolation                           | 0 / 2     | To do       |
 | E1   | T06   | Registration and authentication               | 0 / 4     | To do       |
 | E1   | T07   | ~~Role-based permissions~~                    | —         | **Dropped** (D10) |
@@ -115,6 +115,9 @@ renumbered. A story added later gets a letter (`T02a`, `T04a`).
     package is what registers every table.
   - `app/seed.py`, `app/dev_reset.py` — dev-only commands behind
     `require_dev()`, run by `make seed` and `make dev-reset`.
+- **`frontend/`** — `VITE_APP_ENV` since T04a.3 decides the DEV badge in
+  `BrandMark`; `src/lib/env.ts` is the one reader, and the badge is compiled
+  out of a production bundle entirely.
   - `alembic/` — migrations, run by `make migrate-up` / `make migrate-down` and
     never on app start. One revision so far, creating those three tables.
   - `app/core/config.py` — settings validated at startup; a bad value stops the
@@ -451,7 +454,7 @@ part of these tables left for a later story (T22).
 
 ### T04a · Environments: dev and prod
 
-**Status:** In progress — T04a.1 and T04a.2 merged; T04a.3 next
+**Status:** In progress — T04a.1 to T04a.3 merged; T04a.4 next
 
 **Description.** Two fully isolated environments running the same code with
 different configuration, so that almost all testing happens in **dev** and prod
@@ -528,13 +531,24 @@ A seed command and `dev-reset`.
 
 #### T04a.3 · Frontend environments
 
-**Status:** To do
+**Status:** Done — [PR #24](https://github.com/TestZucky/hr_mitra/pull/24)
 
 Environment files and a visible environment marker in the frontend.
 
-- `.env.development` and `.env.production` carry `VITE_API_BASE_URL`.
+- `.env.development` and `.env.production` carry `VITE_API_BASE_URL` and
+  `VITE_APP_ENV`. Both are committed: a `VITE_` value is compiled into the
+  bundle and public by definition. `VITE_API_BASE_URL` has no reader until
+  T09a.
 - A DEV badge shows in the app shell and on the login page, and never in a
-  production build.
+  production build — **absent from the bundle, not hidden with CSS**, because
+  `src/lib/env.ts` is a build-time constant. It lives in `BrandMark`, so the
+  sidebar, the mobile top bar and the login page get it from one place.
+- **`VITE_APP_ENV`, not Vite's `import.meta.env.PROD`.** Every deployed
+  environment is a production *build*, dev included, so `PROD` is true in both
+  and cannot tell them apart — the deployed dev environment would have lost its
+  badge. A dev build passes `VITE_APP_ENV=dev` as a Docker build argument,
+  which beats the `.env.production` entry; compose does this for `web`. It
+  defaults to `prod` for the same reason the backend's `APP_ENV` does.
 
 #### T04a.4 · Environment runbook
 
