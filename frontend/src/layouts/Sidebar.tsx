@@ -86,8 +86,13 @@ export function Sidebar({ onNavigate, className }: SidebarProps) {
             {getInitials(user.name)}
           </div>
           <div className="flex-1 overflow-hidden leading-[1.3]">
-            <div className="text-[13px] font-medium text-ink">{user.name}</div>
-            <div className="text-[12px] text-ink-muted">{user.role}</div>
+            <div className="truncate text-[13px] font-medium text-ink">{user.name}</div>
+            {/* The company, where the mock invented a role. Falls back to the
+                address rather than leaving a blank line, since `companyName`
+                can be absent on an account made before it was asked for. */}
+            <div className="truncate text-[12px] text-ink-muted">
+              {user.companyName ?? user.email}
+            </div>
           </div>
           <button
             type="button"

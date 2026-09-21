@@ -93,7 +93,7 @@ async function toApiError(response: Response): Promise<ApiError> {
   }
 
   const problem = isProblem(response) ? parseProblem(await readJson(response)) : null;
-  if (problem) return ApiError.fromProblem(problem);
+  if (problem) return ApiError.fromProblem(problem, retryAfter(response));
 
   // Not from this API: a proxy's HTML error page, an empty 502, a gateway
   // timeout. The status is all there is to go on, and it is enough to say
@@ -104,6 +104,21 @@ async function toApiError(response: Response): Promise<ApiError> {
     message: `The server returned an unexpected ${response.status} response.`,
     traceId: response.headers.get('X-Trace-Id') ?? undefined,
   });
+}
+
+/**
+ * `Retry-After` in seconds, when the server sent one.
+ *
+ * Only the delta-seconds form: this API sends that, and the HTTP-date form would
+ * be read against a clock that may be wrong by more than the wait itself.
+ * Unreadable or absent means the caller says something vaguer instead of
+ * inventing a number.
+ */
+function retryAfter(response: Response): number | undefined {
+  const header = response.headers.get('Retry-After');
+  if (header === null) return undefined;
+  const seconds = Number(header);
+  return Number.isFinite(seconds) && seconds >= 0 ? seconds : undefined;
 }
 
 function isProblem(response: Response): boolean {

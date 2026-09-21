@@ -5,4 +5,3 @@
 export { calls } from './calls';
 export { candidates } from './candidates';
 export { jobs } from './jobs';
-export { currentUser } from './user';
