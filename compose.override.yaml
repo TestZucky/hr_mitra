@@ -1,0 +1,22 @@
+# Dev conveniences, layered on compose.yaml automatically by `docker compose`.
+# Nothing here reaches CI or production: those run `docker compose -f compose.yaml`
+# and deploy the image built from backend/Dockerfile unchanged.
+
+services:
+  api:
+    # Read-only: reload needs to watch the source, never to write it.
+    volumes:
+      - ./backend/app:/app/app:ro
+    # `python -m app` has no reloader, so dev runs uvicorn directly. That skips
+    # app/__main__.py, which means the 25 s graceful drain does not apply here —
+    # it is the production entrypoint that gets tested by `docker compose
+    # -f compose.yaml up`. --no-access-log keeps RequestLoggingMiddleware the
+    # only thing writing an access line.
+    command:
+      - uvicorn
+      - app.main:create_app
+      - --factory
+      - --reload
+      - --host=0.0.0.0
+      - --port=8000
+      - --no-access-log

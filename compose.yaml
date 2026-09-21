@@ -1,0 +1,101 @@
+# The local form of the dev environment (T04a), on the same major versions that
+# run on GCP: PostgreSQL 16 (Cloud SQL), Redis 7 (Memorystore) and a Cloud
+# Storage emulator. Images are pinned by tag and digest, like the backend's.
+#
+# This file is the production-shaped stack. Dev conveniences — bind-mounted
+# source and hot reload — live in compose.override.yaml, which Docker loads on
+# top of this automatically. `docker compose -f compose.yaml up` gets this alone.
+#
+# Published ports bind to 127.0.0.1 only — a laptop on shared wifi should not
+# be serving its dev database to the network — and the backing services use
+# offset host ports so a stack from another project can run alongside this one.
+#
+# No restart policies on purpose: a container that dies here should stay dead
+# and be noticed, rather than loop and hide a broken boot behind a healthy-
+# looking stack. Production restarts are Cloud Run's job.
+
+name: hr-mitra
+
+services:
+  api:
+    build:
+      context: ./backend
+      args:
+        GIT_SHA: ${GIT_SHA:-unknown}
+    ports:
+      - '127.0.0.1:${API_PORT:-8000}:8000'
+    environment:
+      DOCS_ENABLED: ${DOCS_ENABLED:-true}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    # The image's own HEALTHCHECK (urllib against /health/live) applies here.
+    # It starts only once its dependencies report healthy, so it never boots
+    # against a database still replaying WAL.
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      gcs:
+        condition: service_healthy
+    # Longer than the app's 25 s drain, so `make down` cannot SIGKILL a request
+    # that the server is still finishing. `docker stop` alone allows only 10 s.
+    stop_grace_period: 30s
+
+  db:
+    image: postgres:16-alpine@sha256:721873c34ceb9f8d8fc265984940dc982404c105f19ad51be9fdc5970a6080ea
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?run `make up`, or copy .env.example to .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run `make up`, or copy .env.example to .env}
+      POSTGRES_DB: ${POSTGRES_DB:?run `make up`, or copy .env.example to .env}
+    ports:
+      - '127.0.0.1:${POSTGRES_PORT:-15432}:5432'
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      # $$ escapes compose's own interpolation so the shell expands these.
+      test: ['CMD-SHELL', 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+
+  redis:
+    image: redis:7-alpine@sha256:520775a41a63e77e06c73e35d2fd9cc15921a609516818796b4ecbb813078bc7
+    ports:
+      - '127.0.0.1:${REDIS_PORT:-16379}:6379'
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  gcs:
+    image: fsouza/fake-gcs-server:1.52.2@sha256:d47b4cf8b87006cab8fbbecfa5f06a2a3c5722e464abddc0d107729663d40ec4
+    # -filesystem-root is where the filesystem backend *writes*; it defaults to
+    # /storage, while the entrypoint's -data only says where to *load* at
+    # startup. Pointing both at the volume is what makes buckets and objects
+    # survive `make down`. -public-host decides the host the emulator writes
+    # into the URLs it returns, so it must be the name the API reaches it by.
+    command:
+      - -scheme=http
+      - -port=4443
+      - -public-host=gcs:4443
+      - -backend=filesystem
+      - -filesystem-root=/data
+    ports:
+      - '127.0.0.1:${GCS_PORT:-14443}:4443'
+    volumes:
+      - gcs-data:/data
+    healthcheck:
+      test:
+        ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1:4443/storage/v1/b?project=hr-mitra']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  db-data:
+  redis-data:
+  gcs-data:
