@@ -54,6 +54,7 @@ renumbered. A story added later gets a letter (`T02a`, `T04a`).
 | Epic | Story | Title                                         | Sub-tasks | Status      |
 | ---- | ----- | --------------------------------------------- | --------- | ----------- |
 | E0   | T01   | Responsive frontend                           | —         | Done        |
+| E0   | T01a  | Landing page and signup                       | —         | Done        |
 | E1   | T02   | Backend skeleton                              | 4 / 4     | Done        |
 | E1   | T02a  | Developer workflow: Makefile and commit hooks | 2 / 2     | Done        |
 | E1   | T03   | Containers and local stack                    | 3 / 3     | Done        |
@@ -94,10 +95,15 @@ renumbered. A story added later gets a letter (`T02a`, `T04a`).
 
 ## Where the code is today
 
-- **`frontend/`** — React 19, TypeScript, Vite, Tailwind v4. All seven screens
-  exist (login, jobs, create opening, job detail, candidate detail, calls,
-  settings) and run entirely on fixtures in `src/mocks`. Usable from a 360px
-  phone upward since T01.
+- **`frontend/`** — React 19, TypeScript, Vite, Tailwind v4. The seven product
+  screens (login, jobs, create opening, job detail, candidate detail, calls,
+  settings) run entirely on fixtures in `src/mocks`. Usable from a 360px phone
+  upward since T01.
+  - `src/features/marketing/` — the public landing page at `/`, since T01a.
+  - `src/features/auth/SignupPage.tsx` — since T01a. Ends on a "check your
+    inbox" confirmation rather than a session, because `POST /auth/register`
+    answers 202 and starts none; the submit is still the mock's fake latency.
+  - `/`, `/login` and `/signup` are the three screens outside `RequireAuth`.
 - **`backend/`** — FastAPI skeleton since T02, on PostgreSQL since T04.1, with
   the first three tables since T04.2. The `/auth` endpoints since T06.2; no
   business endpoints yet. Python 3.13,
@@ -179,6 +185,8 @@ closed by the story noted.
 | Calls page       | Flat list of calls                           | Summary counts + per-candidate table (CV / Call / Status)                                   | T24      |
 | Candidate page   | HR decision PASS / REVIEW / REJECT           | Call answers, AI summary, transcript, **Move to Interview / Reject**                        | T19, T26 |
 | Accounts         | Single mock user                             | One registered HR per account; no roles (D10). The settings screen loses user management    | T06, T09a |
+| Landing pricing  | ₹0 free trial, ₹8/resume, ₹3,999/mo         | Nothing bills yet (T33 is blocked), and "up to 5 HR seats" contradicts D10 — one HR per account, no seats to sell | T33      |
+| Landing features | Advertises bulk CV upload and AI phone screens | Bulk upload is T14; calling is behind the **pilot checkpoint** and may never be built       | T14, E4  |
 
 ## Decisions
 
@@ -237,6 +245,58 @@ features, no new dependency.
 **Outcome:** an HR can register, log in and create openings stored in
 PostgreSQL. The frontend's auth and jobs screens run on the API instead of
 mocks. (TDD Phase 1, with D10's account model.)
+
+### T01a · Landing page and signup
+
+**Status:** Done — four PRs,
+[#46](https://github.com/TestZucky/hr_mitra/pull/46),
+[#47](https://github.com/TestZucky/hr_mitra/pull/47),
+[#48](https://github.com/TestZucky/hr_mitra/pull/48) and
+[#49](https://github.com/TestZucky/hr_mitra/pull/49).
+
+**Description.** A public front page and a way to create an account — neither
+of which the original design had. Added out of order, from a Figma export, and
+recorded here after the fact rather than planned.
+
+**Ported, not copied.** The export was 925 lines of inline styles with hex
+literals and a `useWindowWidth` resize listener. It is Tailwind against the
+tokens in `index.css` with CSS breakpoints, so it renders once at every width
+instead of re-rendering on resize, and the hero's product visual is one grid
+item that lands under the copy below `lg` rather than a second copy of the
+component for small screens. Three tokens are new; the rest of the design's
+palette was already in the theme.
+
+**Three deviations from the design, each found by opening it at a real width:**
+
+- The header's section links appear at `lg`, not `md` — at 768 they fit only by
+  wrapping onto a second line, which breaks the bar.
+- The faintest grey on the near-black sections is about 1.9:1 against it. The
+  footer and the line under the closing call to action use the tone the design
+  already uses for body copy there.
+- The line breaks inside headings are `hidden md:inline`. Tuned for a wide
+  column, they strand a word on its own line at 360px.
+
+**The signup page matches the backend's contract rather than the convenient
+shortcut.** `POST /auth/register` answers 202 with no body and starts no
+session (T06.4a), so the page ends on a confirmation — signing somebody in
+would be behaviour T09a has to remove. The confirmation says only what is true
+whether the address was free or taken, because the server does too. A reveal
+toggle rather than a confirm-password field: it catches the same typo, and
+there is no password reset to recover from one that does not get caught.
+
+**One bug worth remembering.** The reveal button was inside `FormField`, which
+wraps its children in the `<label>` — the button's name folded into the
+input's, which then announced as "Password Show password". It surfaced as a
+test selector matching two elements, which is what that looks like from
+outside.
+
+**Verified** at 360, 768 and 1280 in Chromium: no horizontal overflow, no
+console errors, the three header links scroll their sections clear of the
+sticky bar, and the signup flow driven end to end.
+
+**Loose ends, both deliberate:** the signup submit is the mock's fake latency
+until T09a.5, and "Contact Us" on the pricing page goes to `/signup` as it did
+in the export, there being no contact destination yet.
 
 ### T02 · Backend skeleton
 
@@ -1095,9 +1155,9 @@ JD upload on job create, and download.
 **Status:** To do
 
 **Description.** Replace the mocked login and the job fixtures with the real
-API, and add the signup the design never had (D10). This is the first time
-frontend and backend meet, so it also sets up the typed API client that every
-later screen uses.
+API. This is the first time frontend and backend meet, so it also sets up the
+typed API client that every later screen uses. The signup *screen* already
+exists (T01a); what it does not have is a real request behind it.
 
 **Acceptance criteria**
 
@@ -1150,8 +1210,15 @@ The create form submits to the API, with JD upload.
 
 **Status:** To do
 
-A signup page, the "check your email" state and the verification landing page —
-none of which exist in the design (D10).
+The verification landing page, and a real request behind the signup screen.
+
+- **The screen and its "check your inbox" state already exist** (T01a), on the
+  mock's fake latency. This replaces that with `POST /auth/register` — and must
+  keep the confirmation saying only what is true whether the address was free
+  or taken, which is the whole point of the endpoint's 202.
+- `/verify?token=…` is the link T06.4c sends. It posts the token to
+  `POST /auth/verify` and reports success, an expired link, or a bad one — all
+  three of which are the same refusal from the API.
 
 - Password rules are shown before submit, not only after it fails.
 - An unverified HR is told what to do next, and can resend the link.
