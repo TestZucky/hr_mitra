@@ -80,9 +80,9 @@ from [.env.example](.env.example) the first time, and never overwrites it after.
 - **Nothing restarts itself.** A container that dies stays dead so you notice,
   rather than looping and hiding a broken boot behind a healthy-looking stack.
 
-The API does not talk to PostgreSQL, Redis or the emulator yet — that wiring
-arrives with the database (T04) and storage (T09) work. The stack is here first
-so those stories have something to connect to.
+The API talks to PostgreSQL since T04 and reports ready only once the database
+answers. Redis and the GCS emulator are not wired up yet — that arrives with
+the worker (T11) and storage (T09) work.
 
 ## Commit hooks
 
