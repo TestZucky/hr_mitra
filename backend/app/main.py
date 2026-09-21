@@ -3,6 +3,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import Settings, load_settings
 from app.core.db import (
@@ -109,4 +110,35 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_middleware(RequestSizeLimitMiddleware)
     app.add_middleware(UnhandledErrorMiddleware)
     app.add_middleware(RequestLoggingMiddleware)
+
+    # The frontend is served from a different origin than the API — a different
+    # port locally, a different Cloud Run service deployed (D7) — so without this
+    # a browser refuses every request before sending it. An explicit list from
+    # configuration, never `*`: `Settings` rejects that, because a wildcard
+    # cannot be combined with the credentials every request here carries.
+    #
+    # **Added last, so it is the outermost of all of them.** Every layer above
+    # writes responses of its own — a 413 from the size limit, a 500 from the
+    # error handler — and a response without these headers is one the browser
+    # discards and reports as a network failure. Inside them, those refusals
+    # would reach the user as "something went wrong" instead of as the reason.
+    #
+    # The rest of the security headers and the CSP are T29's; this is only the
+    # part the frontend cannot start without. **D11 is still open**: the cookie
+    # survives this locally because different ports are the same *site*, and
+    # will not be sent cross-site in prod.
+    if settings.cors_allowed_origins:
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=settings.cors_allowed_origins,
+            # The session cookie is the whole point; without this the browser
+            # sends the request and then throws the response away.
+            allow_credentials=True,
+            allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
+            allow_headers=["Content-Type"],
+            # Lets the frontend read the trace ID off a failed response, which is
+            # what a support conversation needs. A cross-origin caller cannot see
+            # a response header unless it is named here.
+            expose_headers=["X-Trace-Id"],
+        )
     return app

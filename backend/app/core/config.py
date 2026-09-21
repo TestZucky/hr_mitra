@@ -1,9 +1,9 @@
 from enum import StrEnum
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import Request
 from pydantic import Field, PostgresDsn, RedisDsn, ValidationError, field_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 ASYNC_POSTGRES_SCHEME = "postgresql+asyncpg"
 
@@ -65,6 +65,17 @@ class Settings(BaseSettings):
     # Where a link in an email points — the frontend, not the API.
     public_base_url: str
 
+    # Which origins the browser may call this API from, comma-separated. The
+    # frontend is served from one and the API from another, so without at least
+    # one entry here a browser refuses every request before it is sent.
+    #
+    # **Empty by default, and `*` is refused outright.** A wildcard cannot be
+    # combined with credentials by the spec, and this API is nothing but
+    # credentialed requests — so an allow-list is the only shape that works, and
+    # an environment that forgets to set one gets a frontend that cannot reach it
+    # rather than an API the whole web can call.
+    cors_allowed_origins: Annotated[list[str], NoDecode] = []
+
     # Which mailer is wired in at startup. `log` writes the link to the log and
     # delivers nothing, which is right for dev and refused in prod below.
     # **There is no valid prod value yet**: a story adding a real provider adds
@@ -92,6 +103,31 @@ class Settings(BaseSettings):
     # through IAM against its Workload Identity service account, and T27 is
     # where that account, and this value, arrive.
     storage_signer: Literal["dev-key"] = "dev-key"
+
+    @field_validator("cors_allowed_origins", mode="before")
+    @classmethod
+    def _split_origins(cls, value: object) -> object:
+        """`CORS_ALLOWED_ORIGINS=http://localhost:13000,https://app.example`.
+
+        `NoDecode` on the field is what makes this reachable: without it,
+        pydantic-settings tries to JSON-decode a list-typed setting before any
+        validator runs, and a plain comma-separated value fails there — which is
+        the form a `.env` file and a Cloud Run variable both actually use.
+        """
+        if isinstance(value, str):
+            return [origin.strip() for origin in value.split(",") if origin.strip()]
+        return value
+
+    @field_validator("cors_allowed_origins")
+    @classmethod
+    def _no_wildcard(cls, origins: list[str]) -> list[str]:
+        """A wildcard is not a thing this API can honour: `Access-Control-Allow-Origin: *`
+        is invalid alongside credentials, and every request here carries a session
+        cookie. Refused in every environment, not only prod — a laptop that
+        accepts any origin is a laptop whose bugs nobody else can reproduce."""
+        if "*" in origins:
+            raise ValueError("cannot be *; list the origins explicitly")
+        return origins
 
     @field_validator("database_url")
     @classmethod
