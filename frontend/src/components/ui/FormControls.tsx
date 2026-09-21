@@ -13,14 +13,27 @@ interface FormFieldProps {
   label: string;
   children: ReactNode;
   className?: string;
+  /** What the server said about this field, shown under the control. */
+  error?: string;
 }
 
-/** Wraps a control in a <label> so the caption is associated with it. */
-export function FormField({ label, children, className }: FormFieldProps) {
+/**
+ * Wraps a control in a `<label>` so the caption is associated with it.
+ *
+ * The error sits inside the label too, so a screen reader reads it as part of
+ * the field rather than as a stray sentence somewhere on the page — and
+ * `role="alert"` so it is announced when it appears after a failed submit.
+ */
+export function FormField({ label, children, className, error }: FormFieldProps) {
   return (
     <label className={cn('block', className)}>
       <span className="mb-1.5 block text-[13px] font-medium text-ink">{label}</span>
       {children}
+      {error && (
+        <span role="alert" className="mt-1 block text-[12px] text-reject">
+          {error}
+        </span>
+      )}
     </label>
   );
 }
