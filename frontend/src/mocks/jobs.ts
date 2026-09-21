@@ -1,69 +1,86 @@
 import type { Job } from '@/types';
 
+/**
+ * Openings shaped exactly as `GET /jobs` sends them, so the screens that render
+ * these render the real thing unchanged when T09a.3b swaps the source.
+ *
+ * `Paused` used to be one of these. The API has no such status — a job goes
+ * draft → open → closed and nothing else — so that fixture is closed now.
+ */
 export const jobs: Job[] = [
   {
     id: 'j1',
     title: 'Senior Backend Engineer',
     department: 'Engineering',
     location: 'Pune',
-    salaryMin: 18,
-    salaryMax: 24,
+    salaryMinLpa: '18.00',
+    salaryMaxLpa: '24.00',
     experience: '4–7 years',
     noticePeriod: '60 days',
-    status: 'Active',
-    jd: 'We are looking for a Senior Backend Engineer to join our platform team in Pune. You will design, build, and maintain high-throughput services using Go and PostgreSQL. Experience with distributed systems and cloud infrastructure (AWS/GCP) is essential.',
-    createdAt: '2026-09-01',
+    status: 'OPEN',
+    description:
+      'We are looking for a Senior Backend Engineer to join our platform team in Pune. You will design, build, and maintain high-throughput services using Go and PostgreSQL. Experience with distributed systems and cloud infrastructure (AWS/GCP) is essential.',
+    jdFileName: null,
+    requirementsStatus: 'PENDING',
   },
   {
     id: 'j2',
     title: 'Product Manager',
     department: 'Product',
     location: 'Mumbai',
-    salaryMin: 22,
-    salaryMax: 30,
+    salaryMinLpa: '22.00',
+    salaryMaxLpa: '30.00',
     experience: '5–9 years',
     noticePeriod: '30 days',
-    status: 'Active',
-    jd: 'Seeking an experienced Product Manager for our Mumbai office to own the roadmap for our core SaaS product. You will work cross-functionally with design, engineering, and sales to define and ship high-impact features.',
-    createdAt: '2026-08-28',
+    status: 'OPEN',
+    description:
+      'Seeking an experienced Product Manager for our Mumbai office to own the roadmap for our core SaaS product. You will work cross-functionally with design, engineering, and sales to define and ship high-impact features.',
+    jdFileName: null,
+    requirementsStatus: 'PENDING',
   },
   {
     id: 'j3',
     title: 'Frontend Engineer',
     department: 'Engineering',
     location: 'Bengaluru',
-    salaryMin: 14,
-    salaryMax: 20,
+    salaryMinLpa: '14.00',
+    salaryMaxLpa: '20.00',
     experience: '2–5 years',
     noticePeriod: '30 days',
-    status: 'Paused',
-    jd: 'We need a Frontend Engineer with strong React and TypeScript skills to build our customer-facing dashboard. You will collaborate closely with designers and backend engineers to deliver pixel-perfect, performant UIs.',
-    createdAt: '2026-08-20',
+    status: 'CLOSED',
+    description:
+      'We need a Frontend Engineer with strong React and TypeScript skills to build our customer-facing dashboard. You will collaborate closely with designers and backend engineers to deliver pixel-perfect, performant UIs.',
+    jdFileName: null,
+    requirementsStatus: 'PENDING',
   },
   {
     id: 'j4',
     title: 'Data Analyst',
     department: 'Analytics',
     location: 'Pune',
-    salaryMin: 10,
-    salaryMax: 15,
+    salaryMinLpa: '10.00',
+    salaryMaxLpa: '15.00',
     experience: '2–4 years',
     noticePeriod: '30 days',
-    status: 'Draft',
-    jd: 'Looking for a Data Analyst to join the analytics team. You will work with large datasets, build dashboards in Metabase, and provide actionable insights to the business.',
-    createdAt: '2026-09-10',
+    status: 'DRAFT',
+    description:
+      'Looking for a Data Analyst to join the analytics team. You will work with large datasets, build dashboards in Metabase, and provide actionable insights to the business.',
+    jdFileName: null,
+    requirementsStatus: 'PENDING',
   },
   {
     id: 'j5',
     title: 'DevOps Engineer',
     department: 'Infrastructure',
     location: 'Bengaluru',
-    salaryMin: 20,
-    salaryMax: 28,
+    salaryMinLpa: '20.00',
+    salaryMaxLpa: '28.00',
     experience: '4–8 years',
     noticePeriod: '60 days',
-    status: 'Draft',
-    jd: 'Hiring a DevOps Engineer to manage our Kubernetes clusters, CI/CD pipelines, and cloud infrastructure on AWS. Experience with Terraform and Helm is required.',
-    createdAt: '2026-09-12',
+    status: 'DRAFT',
+    description:
+      'Hiring a DevOps Engineer to manage our Kubernetes clusters, CI/CD pipelines, and cloud infrastructure on AWS. Experience with Terraform and Helm is required.',
+    jdFileName: null,
+    requirementsStatus: 'PENDING',
   },
 ];

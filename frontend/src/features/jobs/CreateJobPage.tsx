@@ -33,20 +33,30 @@ const INITIAL_FORM: JobForm = {
   jd: '',
 };
 
-function toDraftJob(form: JobForm): Job {
+/** Shaped like what `POST /jobs` answers with, which is what T09a.4 replaces
+ * this with. A new opening is always a draft — the API decides that, and so
+ * does the one button on this form. */
+function toDraftJob(form: JobForm, jdFileName: string | null): Job {
   return {
     id: `j${Date.now()}`,
     title: form.title,
+    description: form.jd,
     department: form.department,
     location: form.location,
-    salaryMin: Number(form.salaryMin) || 0,
-    salaryMax: Number(form.salaryMax) || 0,
+    // Two decimals, as `numeric(5, 2)` sends them back.
+    salaryMinLpa: toLpa(form.salaryMin),
+    salaryMaxLpa: toLpa(form.salaryMax),
     experience: form.experience,
     noticePeriod: form.noticePeriod,
-    status: 'Draft',
-    jd: form.jd,
-    createdAt: new Date().toISOString().split('T')[0],
+    jdFileName,
+    status: 'DRAFT',
+    requirementsStatus: 'PENDING',
   };
+}
+
+function toLpa(amount: string): string | null {
+  const parsed = Number(amount);
+  return amount.trim() !== '' && Number.isFinite(parsed) ? parsed.toFixed(2) : null;
 }
 
 export function CreateJobPage() {
@@ -60,7 +70,7 @@ export function CreateJobPage() {
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
-    addJob(toDraftJob(form));
+    addJob(toDraftJob(form, jdFileName));
     navigate(paths.jobs);
   };
 

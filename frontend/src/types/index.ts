@@ -1,22 +1,38 @@
-export type JobStatus = 'Active' | 'Paused' | 'Draft' | 'Closed';
+/** What the API calls them. There is no "Paused": a job goes draft → open →
+ * closed, forwards only, and nothing in the backend can produce anything else. */
+export type JobStatus = 'DRAFT' | 'OPEN' | 'CLOSED';
+
+/** Whether T13 has extracted the requirements from the description yet. */
+export type RequirementsStatus = 'PENDING' | 'READY' | 'FAILED';
 export type ScreeningStatus = 'PASS' | 'REJECT' | 'REVIEW' | 'Pending';
 export type CallStatus = 'Scheduled' | 'Completed' | 'In Progress' | 'Cancelled';
 
+/**
+ * An opening, exactly as `GET /jobs` sends it.
+ *
+ * Named and shaped after the API rather than after what a screen would like,
+ * so there is one vocabulary and no translation layer to keep in step. The
+ * nullable fields really can be absent: they were added to `jobs` after rows
+ * already existed (T08.1a).
+ */
 export interface Job {
   id: string;
   title: string;
-  department: string;
-  location: string;
-  /** Lakhs per annum. */
-  salaryMin: number;
-  /** Lakhs per annum. */
-  salaryMax: number;
-  experience: string;
-  noticePeriod: string;
+  /** The pasted job description. A file can be attached as well — `jdFileName`. */
+  description: string;
+  department: string | null;
+  location: string | null;
+  /** Lakhs per annum, as a decimal string — `"18.00"`. A string because that is
+   * what `numeric` serialises to, and parsing it to a float to display it is how
+   * money starts drifting. */
+  salaryMinLpa: string | null;
+  salaryMaxLpa: string | null;
+  experience: string | null;
+  noticePeriod: string | null;
+  /** The uploaded JD's name, or null when none was uploaded (T09.2b). */
+  jdFileName: string | null;
   status: JobStatus;
-  jd: string;
-  /** ISO date (YYYY-MM-DD). */
-  createdAt: string;
+  requirementsStatus: RequirementsStatus;
 }
 
 export interface Candidate {

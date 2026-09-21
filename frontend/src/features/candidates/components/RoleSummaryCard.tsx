@@ -5,7 +5,7 @@ import type { Job } from '@/types';
 export function RoleSummaryCard({ job }: { job: Job }) {
   const summary = [
     job.location,
-    `${formatSalaryRange(job.salaryMin, job.salaryMax)} LPA`,
+    `${formatSalaryRange(job.salaryMinLpa, job.salaryMaxLpa)} LPA`,
     job.experience,
   ]
     .filter(Boolean)
