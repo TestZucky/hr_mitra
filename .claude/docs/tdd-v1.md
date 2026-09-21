@@ -1,9 +1,18 @@
 # HR Mitra — V1 TDD
 
-> Private working document. Lives in `.claude/docs/`, which is git-ignored — it
-> is not pushed. Stored 2026-09-21. Wording is the author's original; only
-> markdown structure was restored. The step-by-step build plan derived from
-> this is in [`implementation-plan-v1.md`](implementation-plan-v1.md).
+> Working document, **tracked in git** since PR #10 — the "git-ignored, not
+> pushed" note this file used to carry was wrong. Stored 2026-09-21. Wording is
+> the author's original; only markdown structure was restored. The step-by-step
+> build plan derived from this is in
+> [`implementation-plan-v1.md`](implementation-plan-v1.md).
+>
+> **Superseded in part.** The `Database` section, the company / admin / HR /
+> recruiter account model and the `company_phone_numbers` table were replaced on
+> 2026-09-21 by decision **D10** in the plan: an HR registers independently,
+> there are no roles and no quota, and pricing is per resume. The agreed data
+> model is [`docs/database-schema.md`](../../docs/database-schema.md). Everything
+> else here — the product idea, the user journey, the screening philosophy, the
+> call flow and the worked examples — still stands.
 
 ## What are we building?
 
