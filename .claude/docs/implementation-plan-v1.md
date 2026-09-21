@@ -49,7 +49,7 @@ renumbered. A story added later gets a letter (`T02a`, `T04a`).
 
 ## Board
 
-**Next up: T04a.1 · Environment model.**
+**Next up: T04a.2 · Dev data tooling.**
 
 | Epic | Story | Title                                         | Sub-tasks | Status      |
 | ---- | ----- | --------------------------------------------- | --------- | ----------- |
@@ -58,7 +58,7 @@ renumbered. A story added later gets a letter (`T02a`, `T04a`).
 | E1   | T02a  | Developer workflow: Makefile and commit hooks | 2 / 2     | Done        |
 | E1   | T03   | Containers and local stack                    | 3 / 3     | Done        |
 | E1   | T04   | Database foundation and first migration       | 3 / 3     | Done        |
-| E1   | T04a  | Environments: dev and prod                    | 0 / 4     | To do       |
+| E1   | T04a  | Environments: dev and prod                    | 1 / 4     | In progress |
 | E1   | T05   | Ownership isolation                           | 0 / 2     | To do       |
 | E1   | T06   | Registration and authentication               | 0 / 4     | To do       |
 | E1   | T07   | ~~Role-based permissions~~                    | —         | **Dropped** (D10) |
@@ -115,8 +115,9 @@ renumbered. A story added later gets a letter (`T02a`, `T04a`).
   - `alembic/` — migrations, run by `make migrate-up` / `make migrate-down` and
     never on app start. One revision so far, creating those three tables.
   - `app/core/config.py` — settings validated at startup; a bad value stops the
-    boot and is never echoed. So far: `DOCS_ENABLED`, `LOG_LEVEL`, `HOST`,
-    `PORT`, `DATABASE_URL`.
+    boot and is never echoed. So far: `APP_ENV`, `DOCS_ENABLED`, `LOG_LEVEL`,
+    `HOST`, `PORT`, `DATABASE_URL`. `prod_violations()` here is the list of
+    what prod refuses to boot with; each provider story adds its own line.
   - `app/core/logs.py`, `request_logging.py` — JSON logs on stdout, trace ID
     from `traceparent` or generated, `X-Trace-Id` header, one access line per
     request, redaction by field name.
@@ -447,7 +448,7 @@ part of these tables left for a later story (T22).
 
 ### T04a · Environments: dev and prod
 
-**Status:** To do
+**Status:** In progress — T04a.1 merged; T04a.2 next
 
 **Description.** Two fully isolated environments running the same code with
 different configuration, so that almost all testing happens in **dev** and prod
@@ -483,14 +484,23 @@ Rules this story sets for every later one:
 
 #### T04a.1 · Environment model
 
-**Status:** To do
+**Status:** Done — [PR #20](https://github.com/TestZucky/hr_mitra/pull/20)
 
 `APP_ENV`, per-environment settings and the prod boot guards.
 
-- `.env.dev.example` and `.env.prod.example` document each environment.
+- `backend/.env.dev.example` and `backend/.env.prod.example` document each
+  environment. The root `.env.example` stays as it is — it configures the
+  compose stack, which is dev-only.
 - The startup log line states the environment.
 - In prod the app refuses to boot with debug on, a default secret or a fake
-  provider. Each later provider story registers its own guard here.
+  provider. `prod_violations()` in `app/core/config.py` is that list, and each
+  later provider story adds its own line to it. **Today it holds only
+  `DOCS_ENABLED` and `LOG_LEVEL=DEBUG`** — there is no secret and no provider
+  in `Settings` yet, so the other two guards have nothing to check.
+- **`APP_ENV` defaults to `prod`**, the strict one, so an environment that
+  forgets to say what it is gets the guards rather than escaping them. The
+  compose stack hardcodes `dev`: a laptop must never be able to claim it is
+  prod.
 
 #### T04a.2 · Dev data tooling
 
