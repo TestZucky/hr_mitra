@@ -57,12 +57,12 @@ module = ["google.*"]
 follow_untyped_imports = true
 
 # Those sources are also largely unannotated, so every `bucket.blob(...)` is a
-# call into an untyped function. Relaxed for the two modules that touch the SDK,
+# call into an untyped function. Relaxed for the modules that touch the SDK,
 # rather than answered with a dozen `# type: ignore` lines that would each have
 # to be read and none of which would say anything. Every other strict check
-# still applies to both files.
+# still applies to these files.
 [[tool.mypy.overrides]]
-module = ["app.core.storage", "tests.test_storage"]
+module = ["app.core.storage", "app.dev_reset", "tests.test_storage"]
 disallow_untyped_calls = false
 
 [tool.pytest.ini_options]
