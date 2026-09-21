@@ -94,6 +94,31 @@ def test_no_origins_configured_means_no_cors_at_all() -> None:
     assert "access-control-allow-origin" not in response.headers
 
 
+def test_both_spellings_of_a_loopback_origin_have_to_be_listed() -> None:
+    """`localhost` and `127.0.0.1` are **different origins** to a browser, and
+    both are normal to type into one.
+
+    Leaving one out does not fail visibly: the request is refused by the browser,
+    the app can only report that the server could not be reached, and the API log
+    shows nothing at all for the request that was never sent. This cost a real
+    debugging session.
+    """
+    listed = client(ALLOWED).options(
+        "/auth/register",
+        headers={"Origin": ALLOWED, "Access-Control-Request-Method": "POST"},
+    )
+    assert listed.headers["access-control-allow-origin"] == ALLOWED
+
+    other_spelling = client(ALLOWED).options(
+        "/auth/register",
+        headers={
+            "Origin": "http://127.0.0.1:13000",
+            "Access-Control-Request-Method": "POST",
+        },
+    )
+    assert "access-control-allow-origin" not in other_spelling.headers
+
+
 def test_a_wildcard_is_refused_in_every_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     """Not a prod-only guard. `*` is invalid alongside credentials, and every
     request here carries a session cookie — so it is not a laxer setting, it is
