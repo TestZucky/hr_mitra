@@ -57,3 +57,6 @@ htmlcov/
 .wrangler/
 .dev.vars
 .claude/settings.local.json
+
+# Superseded plan snapshots; the current plan is tracked.
+.claude/docs/*.before-restructure.md
