@@ -104,6 +104,12 @@ erDiagram
         uuid hr_user_id FK "indexed, the owner"
         text title
         text description "the pasted JD"
+        text department "T08.1a, nullable"
+        text location "T08.1a, nullable"
+        numeric salary_min_lpa "T08.1a, lakhs per annum"
+        numeric salary_max_lpa "T08.1a, CHECK: max >= min"
+        text experience "T08.1a, free text; T13 extracts the comparable form"
+        text notice_period "T08.1a, nullable"
         jsonb requirements "extracted by T13, editable by HR"
         text requirements_status "CHECK: PENDING, READY, FAILED"
         text status "CHECK: DRAFT, OPEN, CLOSED"
@@ -188,6 +194,20 @@ erDiagram
 | `cv_screenings` | Many per application: a retry inserts a new row and history is kept. |
 | `calls` | Many per application: no answer, then call again. |
 | `audit_logs` | Many per everything. Append-only. |
+
+### The job detail columns (T08.1a)
+
+Added after the first migration, and **all nullable**. The openings that
+existed before them genuinely have no department or pay band, and a default
+would stamp every historic row with a value that may not be true for it — the
+API requires all six on the way in, so new rows are complete. Tightening to
+`NOT NULL` is a later change, once every row has been filled in.
+
+Salary is `numeric`, never a float, and carries its unit in the column name:
+`salary_min_lpa` is lakhs per annum, the unit Indian job posts are written in.
+`ck_jobs_salary_range` keeps a band from running backwards for every writer,
+not only the API; `NULL` on either side makes it unknown rather than false,
+which is what allows a band open at one end.
 
 ## What was removed, and why
 

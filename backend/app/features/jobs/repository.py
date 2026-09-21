@@ -6,6 +6,7 @@ away.
 """
 
 from collections.abc import Sequence
+from decimal import Decimal
 from uuid import UUID
 
 from app.core.ownership import Scope
@@ -29,5 +30,32 @@ async def list_all(scope: Scope) -> Sequence[Job]:
     return await scope.all(Job)
 
 
-async def insert(scope: Scope, *, title: str, description: str, status: JobStatus) -> Job:
-    return await scope.insert(Job(title=title, description=description, status=status))
+async def insert(
+    scope: Scope,
+    *,
+    title: str,
+    description: str,
+    status: JobStatus,
+    department: str | None = None,
+    location: str | None = None,
+    salary_min_lpa: Decimal | None = None,
+    salary_max_lpa: Decimal | None = None,
+    experience: str | None = None,
+    notice_period: str | None = None,
+) -> Job:
+    """The detail fields default to `None` because the rows that existed before
+    those columns did have none, and a caller that does not know them should
+    say so rather than invent them."""
+    return await scope.insert(
+        Job(
+            title=title,
+            description=description,
+            status=status,
+            department=department,
+            location=location,
+            salary_min_lpa=salary_min_lpa,
+            salary_max_lpa=salary_max_lpa,
+            experience=experience,
+            notice_period=notice_period,
+        )
+    )

@@ -1,8 +1,9 @@
+from decimal import Decimal
 from enum import StrEnum
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import CheckConstraint, column
+from sqlalchemy import CheckConstraint, Numeric, column
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -44,12 +45,35 @@ class Job(Owned, TimestampMixin, Base):
     __table_args__ = (
         _allowed_values("status", JobStatus),
         _allowed_values("requirements_status", RequirementsStatus),
+        # A pay band that runs backwards is a typo, and one the database can
+        # catch for every writer — the API, a fix-up script, a future importer.
+        # `NULL` on either side makes this unknown rather than false, which is
+        # what lets the columns stay nullable below.
+        CheckConstraint("salary_max_lpa >= salary_min_lpa", name="salary_range"),
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid7)
 
     title: Mapped[str]
     description: Mapped[str]
+
+    # What the HR types in beside the description. All nullable: the jobs that
+    # existed before these columns did genuinely have no answer, and inventing
+    # one would make a guess indistinguishable from a fact. The API requires
+    # them on the way in, so new rows are complete.
+    department: Mapped[str | None]
+    location: Mapped[str | None]
+
+    # Lakhs per annum, the unit Indian job posts are written in — named on the
+    # column so nobody has to guess whether 18 means rupees or lakhs. `numeric`
+    # rather than a float: money never rounds the way a float does.
+    salary_min_lpa: Mapped[Decimal | None] = mapped_column(Numeric(5, 2))
+    salary_max_lpa: Mapped[Decimal | None] = mapped_column(Numeric(5, 2))
+
+    # Free text - "4 to 7 years", "Immediate", "60 days". The structured
+    # version a machine can compare against lives in `requirements` (T13).
+    experience: Mapped[str | None]
+    notice_period: Mapped[str | None]
 
     # Extracted from the description by T13 and editable by the HR afterwards.
     requirements: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONB)
