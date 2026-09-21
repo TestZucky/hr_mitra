@@ -64,7 +64,7 @@ renumbered. A story added later gets a letter (`T02a`, `T04a`).
 | E1   | T06   | Registration and authentication               | 10 / 10   | Done        |
 | E1   | T07   | ~~Role-based permissions~~                    | —         | **Dropped** (D10) |
 | E1   | T08   | Jobs API                                      | 6 / 6     | Done        |
-| E1   | T09   | File storage and JD upload                    | 0 / 2     | To do       |
+| E1   | T09   | File storage and JD upload                    | 0 / 3     | To do       |
 | E1   | T09a  | Frontend on the real API: auth and jobs       | 0 / 5     | To do       |
 | E2   | T10   | Schema: applications and screenings           | 0 / 2     | To do       |
 | E2   | T11   | Background worker and queue                   | 0 / 3     | To do       |
@@ -1259,7 +1259,10 @@ before the body is read.
 
 #### T09.1 · Storage service
 
-**Status:** To do
+**Status:** To do, **split in two** — ~640 changed lines as one branch, and
+storing a file and handing out a link to it turn out to be two different
+problems: one is the SDK and the bucket, the other is signing, which dev has no
+service account for.
 
 An interface over GCS with an in-memory fake (D3 — this story was written
 against S3/MinIO before D3 was decided).
@@ -1268,6 +1271,42 @@ against S3/MinIO before D3 was decided).
   from the user.
 - Downloads use signed URLs that expire.
 - Tests use the in-memory fake; the compose stack uses `fake-gcs-server`.
+
+##### T09.1a · The bucket and the seam
+
+**Status:** To do
+
+`ObjectStore` with the two implementations behind it, and uploads working end to
+end against the emulator.
+
+- `put()` generates the object name and returns it. The uploaded filename is
+  never part of it: a name is a path, and the filename is usually personal data
+  that would then be in every URL and log line. It becomes a column instead.
+- An upload refuses to overwrite (`if_generation_match=0`), so the day a
+  generated name does collide, nobody's file is silently replaced.
+- The bucket is configuration (`STORAGE_BUCKET`, `STORAGE_API_ENDPOINT`), and
+  the compose stack creates the dev one — the application never can, because in
+  prod that is a deploy-time job with permissions the API does not have.
+- **Not a readiness check**, unlike PostgreSQL and Redis: failing readiness on a
+  managed service reached over the internet would take every instance out of
+  rotation and 503 the logins that need no file at all.
+
+##### T09.1b · Signed downloads
+
+**Status:** To do
+
+`download_url()`, and the signer that dev does not have.
+
+- V4, 15 minutes. V2 is deprecated and can be minted with no expiry at all.
+- Signing needs a private key and dev has no service account, so dev mints a
+  throwaway one at first use. The emulator checks no signature; real GCS rejects
+  every URL it produces, and `prod_violations()` refuses to boot prod with
+  `STORAGE_SIGNER=dev-key`. **The real signer is IAM SignBlob against the
+  Workload Identity account, which arrives with T27** — the same shape as the
+  mailer, which has no valid prod value either.
+- The link's host is its own setting (`STORAGE_PUBLIC_ENDPOINT`): locally the
+  browser and the API reach the emulator at two different addresses, and the
+  emulator serves a signed path only to the host it was started with.
 
 #### T09.2 · JD upload
 
