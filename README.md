@@ -34,6 +34,8 @@ configuration lives in `backend/pyproject.toml` and `frontend/package.json`.
 | `make db`           | Open a psql shell on the local database               |
 | `make migrate-up`   | Apply migrations (never runs on app start)            |
 | `make migrate-down` | Roll back the last migration                          |
+| `make seed`         | Add the demo HRs and jobs to dev (idempotent)         |
+| `make dev-reset`    | Rebuild dev from nothing: drop, migrate, seed         |
 | `make test`         | Run the tests — see below for one file or one case    |
 
 That is the whole list on purpose: `make` is for operating the stack and for
@@ -89,8 +91,9 @@ from [.env.example](.env.example) the first time, and never overwrites it after.
   it — not a dev server. It has no hot reload on purpose; for that, run
   `npm --prefix frontend run dev` alongside the stack. Its API base URL is compiled in at
   build time (`VITE_API_BASE_URL`), so changing it means rebuilding the image.
-- **Data lives in named volumes** and survives `make down`. To throw it away,
-  `docker compose down -v`; T04a adds a `dev-reset` target for this.
+- **Data lives in named volumes** and survives `make down`. To throw it away
+  and rebuild, `make dev-reset` — it drops the schema, migrates and seeds, and
+  refuses to run unless `APP_ENV` is `dev`.
 - **Nothing restarts itself.** A container that dies stays dead so you notice,
   rather than looping and hiding a broken boot behind a healthy-looking stack.
 

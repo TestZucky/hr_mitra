@@ -85,6 +85,21 @@ def prod_violations(settings: Settings) -> list[str]:
     return problems
 
 
+def require_dev(settings: Settings, command: str) -> None:
+    """Refuse a command that only makes sense against throwaway data.
+
+    Seeding and resetting both write or destroy wholesale, so they are gated on
+    the environment rather than on a confirmation prompt — a prompt is answered
+    by reflex, and by a CI runner not at all. Dev alone, never `test`: the suite
+    must not be able to reach a real database either.
+    """
+    if settings.app_env is not AppEnv.DEV:
+        raise ConfigurationError(
+            f"Refusing to run {command} — it rebuilds data from nothing, "
+            f"and APP_ENV is {settings.app_env}, not {AppEnv.DEV}"
+        )
+
+
 def load_settings() -> Settings:
     try:
         settings = Settings()

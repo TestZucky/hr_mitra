@@ -12,7 +12,7 @@ COMPOSE := docker compose
 
 .DEFAULT_GOAL := help
 
-.PHONY: help install up down logs db migrate-up migrate-down test
+.PHONY: help install up down logs db migrate-up migrate-down seed dev-reset test
 
 help: ## List the available targets
 	@echo "Usage: make <target>"
@@ -51,6 +51,16 @@ migrate-up: ## Apply migrations (alembic upgrade head)
 
 migrate-down: ## Roll back the last migration (alembic downgrade -1)
 	cd $(BACKEND) && uv run alembic downgrade -1
+
+# Both refuse to run unless APP_ENV is dev: they write and destroy wholesale,
+# and a confirmation prompt is answered by reflex. dev-reset is one command
+# rather than a chain of the three above, so the guard runs before the drop
+# does — not after the tables are already gone.
+seed: ## Add the demo HRs and jobs to the dev database (idempotent)
+	cd $(BACKEND) && uv run python -m app.seed
+
+dev-reset: ## Rebuild the dev database from nothing: drop, migrate, seed
+	cd $(BACKEND) && uv run python -m app.dev_reset
 
 # T takes anything pytest takes, so one file, one case or a name filter:
 #
