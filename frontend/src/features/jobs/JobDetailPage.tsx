@@ -52,13 +52,15 @@ export function JobDetailPage() {
             <Badge status={job.status} />
           </div>
           <div className="flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-ink-muted">
-            <MetaItem icon={Building2}>{job.department}</MetaItem>
-            <MetaItem icon={MapPin}>{job.location}</MetaItem>
+            {/* All three were added to `jobs` after rows existed, so an older
+                opening genuinely has none — better a shorter line than "null". */}
+            {job.department && <MetaItem icon={Building2}>{job.department}</MetaItem>}
+            {job.location && <MetaItem icon={MapPin}>{job.location}</MetaItem>}
             <MetaItem icon={Banknote}>
-              {formatSalaryRange(job.salaryMin, job.salaryMax)} LPA
+              {formatSalaryRange(job.salaryMinLpa, job.salaryMaxLpa)} LPA
             </MetaItem>
             {job.experience && <MetaItem icon={Clock}>{job.experience}</MetaItem>}
-            <MetaItem icon={Calendar}>{job.noticePeriod} notice</MetaItem>
+            {job.noticePeriod && <MetaItem icon={Calendar}>{job.noticePeriod} notice</MetaItem>}
           </div>
         </div>
       </header>

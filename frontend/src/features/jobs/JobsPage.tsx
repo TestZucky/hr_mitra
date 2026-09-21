@@ -1,4 +1,4 @@
-import { ChevronRight, MapPin, Plus, Search, Users } from 'lucide-react';
+import { ChevronRight, MapPin, Plus, Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { Badge } from '@/components/ui/Badge';
@@ -8,46 +8,40 @@ import { Input } from '@/components/ui/FormControls';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Table, TableCell, TableMessageRow, TableRow } from '@/components/ui/Table';
 import { formatSalaryRange } from '@/lib/format';
-import { candidates } from '@/mocks';
 import { paths } from '@/routes/paths';
-import { JOB_STATUS_FILTERS } from './constants';
+import { JOB_STATUS_BY_FILTER, JOB_STATUS_FILTERS, type JobStatusFilter } from './constants';
 import { useJobs } from './useJobs';
 
-const HEADERS = ['Job title', 'Department', 'Location', 'Salary (LPA)', 'Candidates', 'Status', ''];
-
-type StatusFilter = (typeof JOB_STATUS_FILTERS)[number];
+// No "Candidates" column: nothing counts them until applications exist (T14.2),
+// and a column reading 0 against every opening is worse than no column.
+const HEADERS = ['Job title', 'Department', 'Location', 'Salary (LPA)', 'Status', ''];
 
 export function JobsPage() {
   const { jobs } = useJobs();
   const navigate = useNavigate();
   const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>('All');
+  const [statusFilter, setStatusFilter] = useState<JobStatusFilter>('All');
 
+  // Filtered here only until T09a.3b, where the server does it — which is what
+  // makes search and pagination agree with each other.
   const filteredJobs = useMemo(() => {
     const query = search.trim().toLowerCase();
+    const status = JOB_STATUS_BY_FILTER[statusFilter];
     return jobs.filter((job) => {
       const matchesSearch =
-        job.title.toLowerCase().includes(query) || job.location.toLowerCase().includes(query);
-      const matchesStatus = statusFilter === 'All' || job.status === statusFilter;
-      return matchesSearch && matchesStatus;
+        job.title.toLowerCase().includes(query) ||
+        (job.location?.toLowerCase().includes(query) ?? false);
+      return matchesSearch && (status === undefined || job.status === status);
     });
   }, [jobs, search, statusFilter]);
 
-  const candidateCounts = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const candidate of candidates) {
-      counts.set(candidate.jobId, (counts.get(candidate.jobId) ?? 0) + 1);
-    }
-    return counts;
-  }, []);
-
-  const activeCount = jobs.filter((job) => job.status === 'Active').length;
+  const openCount = jobs.filter((job) => job.status === 'OPEN').length;
 
   return (
     <div className="p-4 sm:p-6 lg:p-8">
       <PageHeader
         title="Jobs"
-        subtitle={`${activeCount} active openings`}
+        subtitle={`${openCount} open ${openCount === 1 ? 'opening' : 'openings'}`}
         action={
           <Link
             to={paths.createJob}
@@ -91,20 +85,19 @@ export function JobsPage() {
           <TableRow key={job.id} onActivate={() => navigate(paths.jobDetail(job.id))}>
             <TableCell className="font-medium max-md:pr-8">{job.title}</TableCell>
             <TableCell label="Department" className="text-ink-muted">
-              {job.department}
+              {job.department ?? '—'}
             </TableCell>
             <TableCell label="Location" className="text-ink-muted">
-              <span className="flex items-center gap-1">
-                <MapPin size={12} strokeWidth={1.75} /> {job.location}
-              </span>
+              {job.location ? (
+                <span className="flex items-center gap-1">
+                  <MapPin size={12} strokeWidth={1.75} /> {job.location}
+                </span>
+              ) : (
+                '—'
+              )}
             </TableCell>
             <TableCell label="Salary (LPA)" className="text-ink-muted tabular-nums">
-              {formatSalaryRange(job.salaryMin, job.salaryMax)}
-            </TableCell>
-            <TableCell label="Candidates" className="text-ink-muted">
-              <span className="flex items-center gap-1">
-                <Users size={12} strokeWidth={1.75} /> {candidateCounts.get(job.id) ?? 0}
-              </span>
+              {formatSalaryRange(job.salaryMinLpa, job.salaryMaxLpa)}
             </TableCell>
             <TableCell label="Status">
               <Badge status={job.status} />

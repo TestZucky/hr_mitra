@@ -16,14 +16,26 @@ const STATUS_TONE: Record<BadgeStatus, keyof typeof TONES> = {
   REVIEW: 'warning',
   REJECT: 'negative',
   Pending: 'neutral',
-  Active: 'positive',
-  Paused: 'warning',
-  Draft: 'neutral',
-  Closed: 'negative',
+  DRAFT: 'neutral',
+  OPEN: 'positive',
+  CLOSED: 'negative',
   Completed: 'positive',
   Scheduled: 'info',
   'In Progress': 'warning',
   Cancelled: 'negative',
+};
+
+/**
+ * Only for the statuses the API shouts.
+ *
+ * The others are already written the way they are read — `Scheduled`, `PASS` —
+ * and listing them here would mean two places to change a word. Anything
+ * missing falls back to itself.
+ */
+const STATUS_LABEL: Partial<Record<BadgeStatus, string>> = {
+  DRAFT: 'Draft',
+  OPEN: 'Open',
+  CLOSED: 'Closed',
 };
 
 export function Badge({ status }: { status: BadgeStatus }) {
@@ -34,7 +46,7 @@ export function Badge({ status }: { status: BadgeStatus }) {
         TONES[STATUS_TONE[status]],
       )}
     >
-      {status}
+      {STATUS_LABEL[status] ?? status}
     </span>
   );
 }
