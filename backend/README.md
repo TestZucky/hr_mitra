@@ -133,5 +133,35 @@ problem details (`application/problem+json`) plus `code`, `errors` and `traceId`
 graceful shutdown. On `SIGTERM` the server stops accepting connections, lets
 in-flight requests finish for up to 25 seconds, then runs the shutdown hook in
 `app/main.py` (`lifespan`) — the place to close connection pools — and exits.
-The exit status is 143 (uvicorn re-raises the signal once it has shut down
-cleanly), which Docker and Kubernetes treat as a normal stop.
+Run directly, the exit status is 143: uvicorn re-raises the signal once it has
+shut down cleanly. **In the container it is 0**, because PID 1 gets no default
+signal dispositions, so that re-raise does nothing and Python exits normally.
+Both are a clean stop — look at the logs, not the status, to tell a drained
+shutdown from a killed one.
+
+## Container
+
+```bash
+docker build -t hr-mitra-backend .
+docker run --rm -p 8000:8000 hr-mitra-backend        # http://localhost:8000/health/live
+```
+
+A multi-stage build: `uv sync --frozen --no-dev` resolves the virtualenv in a
+build stage, and the final image gets only the interpreter, that virtualenv and
+`app/` — no uv, no ruff, mypy or pytest, no tests, no `pyproject.toml`.
+
+- Both base images are pinned by tag **and digest**. Bump them together with
+  `uv.lock`; a digest is the only reproducible reference.
+- Runs as UID/GID `10001`, with the application files owned by root, so the app
+  cannot rewrite its own code. It needs nothing writable either — it runs under
+  `docker run --read-only` with no `tmpfs` mount.
+- `HOST=0.0.0.0` and `PORT=8000` are baked in as the container defaults;
+  everything else still comes from the environment, and an invalid value stops
+  the boot with a message naming the variable.
+- `HEALTHCHECK` polls `/health/live` with `urllib`, so the image needs no curl.
+  It checks liveness only — never dependencies — so a slow database cannot
+  restart every instance at once. Orchestrator probes supersede it.
+- `CMD` is exec form, so `python` is PID 1 and `SIGTERM` reaches it directly.
+  The 25 second drain above is longer than `docker stop`'s default 10 second
+  timeout: give the container `--time 30` (or compose's `stop_grace_period`) if
+  you want a long request to finish.
