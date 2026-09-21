@@ -49,7 +49,7 @@ renumbered. A story added later gets a letter (`T02a`, `T04a`).
 
 ## Board
 
-**Next up: T09a · Frontend on the real API: auth and jobs.**
+**Next up: T09a.6 · Frontend test setup**, then T09a.3.
 
 | Epic | Story | Title                                         | Sub-tasks | Status      |
 | ---- | ----- | --------------------------------------------- | --------- | ----------- |
@@ -1488,7 +1488,7 @@ until a deploy.
 
 #### T09a.2 · Real auth
 
-**Status:** To do
+**Status:** Done — [PR #77](https://github.com/TestZucky/hr_mitra/pull/77)
 
 `AuthProvider` on the API.
 
@@ -1512,6 +1512,29 @@ screen on every refresh, so `RequireAuth` has to wait rather than redirect.
 **`User.role` goes.** There are no roles (D10) and the API's `GET /auth/me`
 returns `name`, `email` and `companyName`. The sidebar shows the company instead
 of the invented "HR" the mock carried.
+
+#### T09a.6 · Frontend test setup
+
+**Status:** To do · **runs before T09a.3**, out of numeric order
+
+**Added after T09a.2**, because the frontend has no test framework and two
+sub-tasks have now put real logic behind that gap: an API client that parses
+problem+json, an auth provider with a three-state machine, and the rules for
+which message a failure shows. All of it was verified by driving a real browser,
+which catches a regression only when somebody remembers to run it — and never in
+CI.
+
+- `vitest` with `@testing-library/react`, and tests co-located with the module
+  they cover.
+- Tests explicitly import `describe`/`it`/`expect` rather than relying on
+  globals, so ESLint needs no extra configuration to know about them.
+- Covers what already exists rather than what is about to: the problem parser's
+  defensive paths, `ApiError`, `request()` — including the 401 announcement and
+  the network-failure case — and one component test, so the React half of the
+  setup is proved by something rather than assumed.
+- **Not a coverage target.** The browser checks stay as the proof that the whole
+  thing works against a real API; these are for the logic that has no business
+  needing one.
 
 #### T09a.3 · Jobs list and detail
 
