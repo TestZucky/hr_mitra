@@ -21,6 +21,8 @@ Sign-in is mocked for now: any password works.
 | `npm run build`        | Type-check, then build to `dist/`      |
 | `npm run preview`      | Serve the production build locally     |
 | `npm run typecheck`    | Type-check only                        |
+| `npm test`             | Run the tests once                     |
+| `npm run test:watch`   | Re-run the tests as files change       |
 | `npm run lint`         | ESLint                                 |
 | `npm run format`       | Prettier (also sorts Tailwind classes) |
 | `npm run format:check` | Verify formatting without writing      |
@@ -81,6 +83,28 @@ src/
 ```
 
 Import from `src/` with the `@/` alias, e.g. `import { Button } from '@/components/ui/Button'`.
+
+## Tests
+
+```bash
+npm test                          # once
+npm run test:watch                # while working
+npm test -- src/lib/api           # one directory, one file, or -t <name>
+```
+
+Vitest, in jsdom. Tests sit **beside the module they cover** — `client.ts` and
+`client.test.ts` — so the two move together and a module without one is visible
+in the directory listing.
+
+- `describe`, `it` and `expect` are **imported**, not global. One line per file,
+  and neither ESLint nor TypeScript needs to be told about names that exist only
+  while tests run.
+- What is worth a test here is logic with a decision in it: parsing what the API
+  sent, choosing which message a failure shows, an ownership or permission rule.
+  "Renders without crashing" is the framework's problem and catches nothing.
+- **These do not replace driving the real thing.** Whether the app works against
+  a real API is proved in a browser against the running stack; these cover the
+  parts that should not need one.
 
 ## Conventions
 
