@@ -65,6 +65,13 @@ Two things follow that are easy to get wrong:
 `test` is not a deployment. It is the mode the automated suite runs under, and
 it is refused by the dev-only commands for the same reason prod is.
 
+Most of the suite reaches no database at all. The ownership tests (T05.2) do,
+and they use **`hr_mitra_test`** on the dev stack's PostgreSQL — a separate
+database from `hr_mitra`, created and migrated on first use, with every test
+rolled back so it stays empty. Dev data is never what a test reads, and a test
+can never disturb what you are looking at in the UI. With the stack down those
+tests skip, naming the database and telling you to run `make up`.
+
 ## Working in dev
 
 ```bash
