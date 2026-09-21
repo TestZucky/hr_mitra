@@ -37,11 +37,18 @@ up: .env ## Start the local stack: frontend, API, PostgreSQL, Redis, GCS emulato
 	@printf '  PostgreSQL    %s   (make db)\n' "$$($(COMPOSE) port db 5432)"
 	@printf '  Redis         %s\n\n' "$$($(COMPOSE) port redis 6379)"
 	@printf '  Working on the frontend? `npm --prefix frontend run dev` serves it\n'
-	@printf '  at http://localhost:5173 against the same API.\n\n'
+	@printf '  at http://localhost:5173 against the same API.\n'
+	@printf '  Watching what the stack does?  make logs\n\n'
 
 down: ## Stop the local stack, keeping its data
 	$(COMPOSE) down
 
+# Separate from `up` on purpose. `up` detaches so it can return — otherwise
+# there is no terminal left to run migrations, the seed or the tests in, and CI
+# would hang on it. Following the logs blocks by definition, so it is its own
+# command; Ctrl+C here stops watching, not the stack. (`docker compose up`
+# without --detach would stop the containers on Ctrl+C, which is the trap this
+# split avoids.)
 logs: ## Follow the local stack's logs
 	$(COMPOSE) logs --follow
 
