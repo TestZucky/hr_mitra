@@ -49,7 +49,7 @@ renumbered. A story added later gets a letter (`T02a`, `T04a`).
 
 ## Board
 
-**Next up: T08.3 · Update a job.**
+**Next up: T09 · File storage and JD upload.**
 
 | Epic | Story | Title                                         | Sub-tasks | Status      |
 | ---- | ----- | --------------------------------------------- | --------- | ----------- |
@@ -63,7 +63,7 @@ renumbered. A story added later gets a letter (`T02a`, `T04a`).
 | E1   | T05   | Ownership isolation                           | 2 / 2     | Done        |
 | E1   | T06   | Registration and authentication               | 10 / 10   | Done        |
 | E1   | T07   | ~~Role-based permissions~~                    | —         | **Dropped** (D10) |
-| E1   | T08   | Jobs API                                      | 5 / 6     | In progress |
+| E1   | T08   | Jobs API                                      | 6 / 6     | Done        |
 | E1   | T09   | File storage and JD upload                    | 0 / 2     | To do       |
 | E1   | T09a  | Frontend on the real API: auth and jobs       | 0 / 5     | To do       |
 | E2   | T10   | Schema: applications and screenings           | 0 / 2     | To do       |
@@ -107,7 +107,7 @@ renumbered. A story added later gets a letter (`T02a`, `T04a`).
 - **`backend/`** — FastAPI skeleton since T02, on PostgreSQL since T04.1, with
   the first three tables since T04.2, `sessions` since T06.1b. The `/auth`
   endpoints since T06.2 and `/jobs` since T08. Python 3.13,
-  uv, ruff, strict mypy, pytest (180 tests). Laid out **feature-first** since
+  uv, ruff, strict mypy, pytest (192 tests). Laid out **feature-first** since
   T04.2: routes → resource → service → repository → model, one folder per
   feature, per `.claude/skills/engineering-standards/references/backend-layering.md`.
   - `app/main.py` — `create_app()` factory and the `lifespan` hook, which builds
@@ -1075,7 +1075,7 @@ reused.
 
 ### T08 · Jobs API
 
-**Status:** In progress — T08.1 and T08.2 done; T08.3 added
+**Status:** Done — six sub-tasks
 
 **The original three acceptance criteria hold.** Contract tests cover tenant
 isolation and validation errors, a salary maximum below the minimum answers 422
@@ -1083,7 +1083,9 @@ naming the field, and creating a job writes an audit entry that names the job.
 
 **T08.3 was added after T08.2 closed**, because create and read left a job with
 no way out of `DRAFT`: the seed could write an `OPEN` one, the API could not,
-so an HR could enter an opening and never publish it.
+so an HR could enter an opening and never publish it. An HR can now take one
+from draft to live to closed, which is what makes the rest of E1 worth
+wiring up.
 
 **Description.** Create and read job openings — the first real business
 endpoints, and the template every later one follows for validation, tenant
@@ -1207,7 +1209,8 @@ Newest first, 20 by default and 100 at most.
 
 #### T08.3 · Update a job
 
-**Status:** To do
+**Status:** Done — [PR #60](https://github.com/TestZucky/hr_mitra/pull/60),
+story agreed first in [PR #59](https://github.com/TestZucky/hr_mitra/pull/59)
 
 `PATCH /jobs/{job_id}` — edit an opening, and move it through its life.
 
@@ -1227,6 +1230,18 @@ Reopening is a new opening.
   A trail that says `job.updated` when a role went live is a trail nobody can
   answer a question from.
 - Another HR's job answers 404, exactly as everywhere else.
+
+**Two bugs the work found in itself**, both worth remembering for the next
+endpoint that writes more than one row:
+
+- **The pay-band check sat after the audit write, which flushes.** Lowering
+  only the maximum therefore reached `ck_jobs_salary_range` and returned a 500
+  instead of the 422 naming the field. Everything is now checked before
+  anything is applied — a check made after a flush is one the database gets to
+  first.
+- The conflict message read *"A open job cannot become draft"*. Reworded to
+  *"A job cannot go from open to draft"*, which reads correctly for every pair
+  rather than special-casing vowels.
 
 ### T09 · File storage and JD upload
 
