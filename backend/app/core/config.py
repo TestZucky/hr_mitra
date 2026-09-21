@@ -7,6 +7,11 @@ from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 ASYNC_POSTGRES_SCHEME = "postgresql+asyncpg"
 
+# Above this, a signup allowance stops being one. Dev sets a number in the
+# hundreds so a form can be tested; prod reaching that number means dev's
+# configuration has been deployed.
+MAX_PROD_SIGNUP_ATTEMPTS = 20
+
 
 class AppEnv(StrEnum):
     """Which deployment this process is.
@@ -93,6 +98,16 @@ class Settings(BaseSettings):
     # its name here, its credentials, and the cap on what it may spend.
     email_provider: Literal["log"] = "log"
 
+    # How many signup attempts one address may make an hour. **Five in prod**,
+    # and deliberately generous in dev: inside compose every request from the
+    # host arrives from the Docker bridge, so one developer testing a form
+    # spends the whole allowance for the machine.
+    #
+    # The default is the strict one, so an environment that says nothing gets
+    # prod's answer — and `prod_violations()` below refuses a value that is not
+    # a limit, in case dev's reaches prod.
+    signup_max_attempts: int = Field(default=5, ge=1)
+
     # The private bucket this environment's files live in. No default: dev and
     # prod share no file (D9), and a bucket name guessed wrong is either an
     # upload that fails or, worse, one that lands somewhere it should not.
@@ -172,6 +187,11 @@ def prod_violations(settings: Settings) -> list[str]:
     if settings.email_provider == "log":
         problems.append(
             "EMAIL_PROVIDER is log, which delivers nothing — nobody could verify an address"
+        )
+    if settings.signup_max_attempts > MAX_PROD_SIGNUP_ATTEMPTS:
+        problems.append(
+            f"SIGNUP_MAX_ATTEMPTS is {settings.signup_max_attempts}, which is not a limit — "
+            "dev's value has reached prod"
         )
     if settings.storage_signer == "dev-key":
         problems.append(

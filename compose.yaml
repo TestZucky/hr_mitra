@@ -59,6 +59,10 @@ services:
       # above, this one is a real credential when it is set at all. Empty
       # unless somebody has put a key there, and nothing reads it until T12.
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      # Generous on purpose: every request from the host arrives here from the
+      # Docker bridge, so one developer testing the signup form would otherwise
+      # spend the whole machine's allowance. Prod uses five.
+      SIGNUP_MAX_ATTEMPTS: ${SIGNUP_MAX_ATTEMPTS:-500}
       # Where the browser loads the frontend from. Two ways to run it — this
       # stack's own nginx on WEB_PORT, and `npm run dev` from `frontend/` — and
       # **both spellings of each**, because `localhost` and `127.0.0.1` are

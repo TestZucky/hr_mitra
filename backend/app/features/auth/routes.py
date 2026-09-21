@@ -74,6 +74,7 @@ async def register(
         body.name,
         body.email,
         body.password,
+        settings.signup_max_attempts,
     )
     # An explicit empty response: returning `None` from a 202 serialises the
     # body as `null`, and 202 — unlike 204 — is allowed to carry one.

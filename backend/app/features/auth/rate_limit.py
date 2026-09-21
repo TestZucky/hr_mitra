@@ -27,8 +27,12 @@ WINDOW = timedelta(minutes=5)
 # Signing up is limited by **attempts**, not failures: every one of them costs
 # an Argon2 hash whether the address was free or not, and a script working
 # through a list of addresses succeeds every time — there is no failure to
-# count. Generous for a shared office, useless for bulk registration.
-MAX_SIGNUPS = 5
+# count.
+#
+# How many is configuration (`SIGNUP_MAX_ATTEMPTS`), unlike the login limit:
+# inside compose every request from the host arrives from the Docker bridge, so
+# in dev one developer testing the form spends the allowance for the machine.
+# The window is not configurable — an hour is an hour either way.
 SIGNUP_WINDOW = timedelta(hours=1)
 
 # Resending is limited **per account**, not per address: the caller is signed
@@ -67,9 +71,9 @@ async def record_failure(client: Redis, ip: str) -> None:
     await _count(client, _login_key(ip), WINDOW)
 
 
-async def guard_signup(client: Redis, ip: str) -> None:
+async def guard_signup(client: Redis, ip: str, max_attempts: int) -> None:
     """Refuse before an account is made, so a blocked address costs no Argon2."""
-    await _guard(client, _signup_key(ip), MAX_SIGNUPS, "auth.signup_rate_limited")
+    await _guard(client, _signup_key(ip), max_attempts, "auth.signup_rate_limited")
 
 
 async def guard_resend(client: Redis, hr_user_id: UUID) -> None:

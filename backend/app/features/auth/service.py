@@ -114,6 +114,7 @@ async def sign_up(
     name: str,
     email: str,
     password: str,
+    max_attempts: int,
 ) -> None:
     """Register an HR — or do nothing, if the address is already taken.
 
@@ -127,7 +128,7 @@ async def sign_up(
     the account that owns it, which is how its real owner can later be told
     that somebody tried.
     """
-    await rate_limit.guard_signup(client, ip)
+    await rate_limit.guard_signup(client, ip, max_attempts)
     # Counted before the outcome is known: counting only the ones that created
     # an account would let a script probe addresses for free.
     await rate_limit.record_signup(client, ip)

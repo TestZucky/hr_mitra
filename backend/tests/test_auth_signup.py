@@ -14,8 +14,8 @@ from httpx import AsyncClient, Response
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import Settings
 from app.features.audit_logs.model import AuditLog
-from app.features.auth.rate_limit import MAX_SIGNUPS
 from app.features.auth.resource import MIN_PASSWORD_LENGTH
 from app.features.auth.service import SIGNED_UP, SIGNUP_DUPLICATE
 from app.features.hr_users.model import HrUser
@@ -117,13 +117,20 @@ def test_both_outcomes_leave_a_trail_and_the_duplicate_names_the_owner() -> None
     asyncio.run(check())
 
 
+def _max_attempts() -> int:
+    """The allowance this suite runs with. `conftest.py` pins it, so a developer
+    whose own `.env` raises it for testing a form does not change what the test
+    below is asserting."""
+    return Settings().signup_max_attempts
+
+
 def test_signing_up_too_often_from_one_address_is_refused() -> None:
     """Counted by attempt, not by success: a script working through a list of
     addresses never fails, so there would be nothing to count."""
 
     async def check() -> None:
         async with committing_api() as (client, db):
-            for i in range(MAX_SIGNUPS):
+            for i in range(_max_attempts()):
                 response = await _register(client, email=f"hr{i}@northwind.test")
                 assert response.status_code == HTTPStatus.ACCEPTED
 
@@ -131,7 +138,7 @@ def test_signing_up_too_often_from_one_address_is_refused() -> None:
 
             assert refused.status_code == HTTPStatus.TOO_MANY_REQUESTS
             assert int(refused.headers["retry-after"]) > 0
-            assert await _count(db, HrUser) == MAX_SIGNUPS
+            assert await _count(db, HrUser) == _max_attempts()
 
     asyncio.run(check())
 

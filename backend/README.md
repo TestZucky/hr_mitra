@@ -287,6 +287,13 @@ so a blocked address costs no Argon2.
   than skipping the check: an attempt that cannot be counted is the attempt the
   limit exists to stop. Redis is a readiness dependency too, so an instance in
   that state leaves the load balancer instead of serving 503s for long.
+- **Signup is limited by attempts, not failures** — a script working through
+  a list of addresses never fails, so there would be nothing to count — and
+  **how many is configuration** (`SIGNUP_MAX_ATTEMPTS`). Prod allows five an
+  hour; dev allows hundreds, because of the next point: inside compose every
+  request from the host shares one bucket, so one person testing the signup form
+  spends the whole machine's allowance. The app refuses to boot in prod with a
+  value above twenty, which would mean dev's had been deployed.
 - The key is the **peer address**, never `X-Forwarded-For` — a rate-limit key
   the caller chooses is no limit. Nothing runs behind a proxy yet; when it does
   (T27.3), `client_ip()` in `app/features/auth/resource.py` is the one place to
