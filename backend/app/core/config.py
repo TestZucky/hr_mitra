@@ -80,6 +80,19 @@ class Settings(BaseSettings):
     # wants; dev points it at the emulator on the compose network.
     storage_api_endpoint: str | None = None
 
+    # Where a signed download link points. Unset is real GCS again. It is
+    # separate from the endpoint above because locally they differ: the API
+    # reaches the emulator by its service name, and the browser that follows the
+    # link reaches it on a published port.
+    storage_public_endpoint: str | None = None
+
+    # What signs those links. `dev-key` mints a throwaway RSA key at first use,
+    # which the emulator accepts and real GCS refuses — right for dev and
+    # refused in prod below. **There is no valid prod value yet**: prod signs
+    # through IAM against its Workload Identity service account, and T27 is
+    # where that account, and this value, arrive.
+    storage_signer: Literal["dev-key"] = "dev-key"
+
     @field_validator("database_url")
     @classmethod
     def _must_be_async(cls, url: PostgresDsn) -> PostgresDsn:
@@ -113,8 +126,16 @@ def prod_violations(settings: Settings) -> list[str]:
         problems.append(
             "EMAIL_PROVIDER is log, which delivers nothing — nobody could verify an address"
         )
-    if settings.storage_api_endpoint:
-        problems.append("STORAGE_API_ENDPOINT is set, which points prod's files at an emulator")
+    if settings.storage_signer == "dev-key":
+        problems.append(
+            "STORAGE_SIGNER is dev-key, which signs with a throwaway key real GCS rejects — "
+            "no download would work"
+        )
+    if settings.storage_api_endpoint or settings.storage_public_endpoint:
+        problems.append(
+            "STORAGE_API_ENDPOINT or STORAGE_PUBLIC_ENDPOINT is set, which points prod's files "
+            "at an emulator"
+        )
     return problems
 
 

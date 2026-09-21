@@ -6,8 +6,6 @@ what Cloud Storage does. So the contract is tested against `fake-gcs-server` —
 a real round trip through the real SDK — and the fake is tested only for the one
 thing it is relied on for, which is behaving the same way.
 
-Signed downloads, and the tests that fetch one, arrive with T09.1b.
-
 **Skips** rather than fails when the emulator is not there, like the
 database-backed tests: `make up` is not a prerequisite of `make test`. CI runs
 with the stack up, so the skip is never how this suite passes (T27).
@@ -18,7 +16,9 @@ empties the bucket when it is done with it.
 
 import asyncio
 from collections.abc import Iterator
+from urllib.parse import parse_qs, urlparse
 
+import httpx
 import pytest
 from google.api_core.exceptions import GoogleAPIError, PreconditionFailed
 from google.auth.credentials import AnonymousCredentials
@@ -28,10 +28,13 @@ from app.core import storage
 from app.core.config import AppEnv, Settings
 from app.core.db import uuid7
 from app.core.storage import (
+    DOWNLOAD_URL_TTL,
+    PRIVATE_CACHE_CONTROL,
     GcsObjectStore,
     InMemoryObjectStore,
     ObjectStore,
     create_object_store,
+    development_signing_credentials,
     object_name,
 )
 
@@ -39,6 +42,7 @@ from app.core.storage import (
 # publishes — never the dev bucket, which someone is uploading to by hand.
 TEST_BUCKET = "hr-mitra-test"
 EMULATOR_ENDPOINT = "http://127.0.0.1:14443"
+PUBLIC_ENDPOINT = "http://localhost:14443"
 
 FOLDER = "job-descriptions"
 
@@ -79,7 +83,11 @@ def stored_bytes(bucket: Bucket, name: str) -> bytes:
 
 @pytest.fixture
 def store(bucket: Bucket) -> GcsObjectStore:
-    return GcsObjectStore(bucket)
+    return GcsObjectStore(
+        bucket,
+        signing_credentials=development_signing_credentials(),
+        public_endpoint=PUBLIC_ENDPOINT,
+    )
 
 
 def test_a_generated_name_sits_under_the_prefix_and_is_never_reused() -> None:
@@ -105,6 +113,47 @@ def test_an_object_comes_back_with_the_bytes_and_the_type_it_went_in_with(
     stored = bucket.get_blob(name)
     assert stored is not None
     assert stored.content_type == "application/pdf"
+
+
+def test_a_signed_url_downloads_the_object(store: GcsObjectStore) -> None:
+    """The whole point of the module: a bucket nothing can read, that a browser
+    can still be handed exactly one file out of."""
+
+    async def check() -> None:
+        name = await store.put(folder=FOLDER, data=b"signed bytes", content_type="text/plain")
+
+        url = await store.download_url(name=name)
+
+        async with httpx.AsyncClient() as client:
+            response = await client.get(url)
+        assert response.status_code == httpx.codes.OK
+        assert response.content == b"signed bytes"
+        # Asserted on the response rather than on the object's metadata: it is
+        # what reaches the browser, and it is the emulator's answer to what the
+        # upload set (`cacheControl` is one of the fields it does not echo back).
+        assert response.headers["Cache-Control"] == PRIVATE_CACHE_CONTROL
+
+    asyncio.run(check())
+
+
+def test_a_signed_url_expires_and_is_addressed_to_the_host_the_browser_uses(
+    store: GcsObjectStore,
+) -> None:
+    """A link that never expired would be a permanent, unauthenticated copy of
+    somebody's CV. One on the address the API uploads through would not resolve
+    from a browser at all — locally they are different hosts."""
+
+    async def check() -> str:
+        name = await store.put(folder=FOLDER, data=b"x", content_type="text/plain")
+        return await store.download_url(name=name)
+
+    url = asyncio.run(check())
+
+    assert url.startswith(PUBLIC_ENDPOINT)
+    query = parse_qs(urlparse(url).query)
+    assert query["X-Goog-Expires"] == [str(int(DOWNLOAD_URL_TTL.total_seconds()))]
+    # V4. V2 is deprecated, and its URLs can be minted with no expiry at all.
+    assert query["X-Goog-Algorithm"] == ["GOOG4-RSA-SHA256"]
 
 
 def test_an_upload_never_overwrites_an_object_that_is_already_there(
@@ -135,6 +184,7 @@ def test_the_store_is_built_from_the_settings_it_is_given(bucket: Bucket) -> Non
         app_env=AppEnv.TEST,
         storage_bucket=TEST_BUCKET,
         storage_api_endpoint=EMULATOR_ENDPOINT,
+        storage_public_endpoint=PUBLIC_ENDPOINT,
     )
 
     async def check() -> str:
@@ -150,7 +200,9 @@ def test_the_store_is_built_from_the_settings_it_is_given(bucket: Bucket) -> Non
 def test_the_in_memory_store_holds_the_same_contract() -> None:
     """Everything outside this file that needs a store gets the fake, so what is
     worth asserting is that it does not lie about the shape of the real one: a
-    generated name back, and the bytes and type held under it."""
+    generated name back, the bytes held under it, and a URL even for a name that
+    was never stored — signing asks GCS nothing, so a fake that raised there
+    would hide a 404 until production."""
     store = InMemoryObjectStore()
     seam: ObjectStore = store
 
@@ -160,5 +212,7 @@ def test_the_in_memory_store_holds_the_same_contract() -> None:
         assert name.startswith(f"{FOLDER}/")
         assert store.objects[name].data == b"held"
         assert store.objects[name].content_type == "text/plain"
+        assert await seam.download_url(name=name)
+        assert await seam.download_url(name=f"{FOLDER}/never-stored")
 
     asyncio.run(check())

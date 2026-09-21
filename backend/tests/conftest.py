@@ -39,6 +39,8 @@ os.environ.update(
         # asks it for anything, which costs one object and no connection.
         "STORAGE_BUCKET": "hr-mitra-test",
         "STORAGE_API_ENDPOINT": "http://127.0.0.1:14443",
+        "STORAGE_PUBLIC_ENDPOINT": "http://localhost:14443",
+        "STORAGE_SIGNER": "dev-key",
         # `prod` is the default, and its guards would refuse a suite that turns
         # docs on or raises the log level. The tests that do exercise those
         # guards set APP_ENV themselves with `monkeypatch`, which still works —

@@ -33,8 +33,10 @@ def test_the_environment_defaults_to_prod(monkeypatch: pytest.MonkeyPatch, tmp_p
     [
         ("DOCS_ENABLED", "true", "DOCS_ENABLED"),
         ("LOG_LEVEL", "DEBUG", "LOG_LEVEL"),
-        # A prod instance pointed at the emulator would put real CVs in a fake
-        # store that forgets them.
+        # A prod instance signing with the throwaway key would hand out links
+        # real GCS rejects, and one pointed at the emulator would put real CVs in
+        # a fake store that forgets them.
+        ("STORAGE_SIGNER", "dev-key", "STORAGE_SIGNER"),
         ("STORAGE_API_ENDPOINT", "http://127.0.0.1:14443", "STORAGE_API_ENDPOINT"),
     ],
 )
