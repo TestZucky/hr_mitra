@@ -49,7 +49,7 @@ renumbered. A story added later gets a letter (`T02a`, `T04a`).
 
 ## Board
 
-**Next up: T09 · File storage and JD upload.**
+**Next up: T08.3 · Update a job.**
 
 | Epic | Story | Title                                         | Sub-tasks | Status      |
 | ---- | ----- | --------------------------------------------- | --------- | ----------- |
@@ -63,7 +63,7 @@ renumbered. A story added later gets a letter (`T02a`, `T04a`).
 | E1   | T05   | Ownership isolation                           | 2 / 2     | Done        |
 | E1   | T06   | Registration and authentication               | 10 / 10   | Done        |
 | E1   | T07   | ~~Role-based permissions~~                    | —         | **Dropped** (D10) |
-| E1   | T08   | Jobs API                                      | 5 / 5     | Done        |
+| E1   | T08   | Jobs API                                      | 5 / 6     | In progress |
 | E1   | T09   | File storage and JD upload                    | 0 / 2     | To do       |
 | E1   | T09a  | Frontend on the real API: auth and jobs       | 0 / 5     | To do       |
 | E2   | T10   | Schema: applications and screenings           | 0 / 2     | To do       |
@@ -1075,18 +1075,15 @@ reused.
 
 ### T08 · Jobs API
 
-**Status:** Done — five sub-tasks
+**Status:** In progress — T08.1 and T08.2 done; T08.3 added
 
-**All three acceptance criteria hold.** Contract tests cover tenant isolation
-and validation errors, a salary maximum below the minimum answers 422 naming
-the field, and creating a job writes an audit entry that names the job.
+**The original three acceptance criteria hold.** Contract tests cover tenant
+isolation and validation errors, a salary maximum below the minimum answers 422
+naming the field, and creating a job writes an audit entry that names the job.
 
-**Nothing can publish or close a job.** Jobs are created as drafts and no
-endpoint moves them out of `DRAFT` — the seed can write an `OPEN` one, the API
-cannot. That is not an oversight in these sub-tasks: T08 is *create and read*,
-and no story owns updating a job. It needs one before an HR can use the
-product end to end, and the obvious homes are a T08.3 here or the screens in
-T09a. **Worth deciding rather than discovering.**
+**T08.3 was added after T08.2 closed**, because create and read left a job with
+no way out of `DRAFT`: the seed could write an `OPEN` one, the API could not,
+so an HR could enter an opening and never publish it.
 
 **Description.** Create and read job openings — the first real business
 endpoints, and the template every later one follows for validation, tenant
@@ -1207,6 +1204,29 @@ Newest first, 20 by default and 100 at most.
   answered without counting the table. No total.
 - `search` is **literal**: a title containing `%` is searched for, not treated
   as a pattern. One test assertion here was wrong before the code was.
+
+#### T08.3 · Update a job
+
+**Status:** To do
+
+`PATCH /jobs/{job_id}` — edit an opening, and move it through its life.
+
+**Description.** A job is created as a draft and, until this, stays one. This
+is what publishes it, closes it, and fixes the typo in the pay band.
+
+**The life of a job runs forwards only:** `DRAFT → OPEN`, `DRAFT → CLOSED`,
+`OPEN → CLOSED`. A closed job stays closed — applications accumulate against
+an opening, and reopening one makes "which round was this" unanswerable.
+Reopening is a new opening.
+
+- Fields left out are unchanged; an explicit `null` clears an optional one.
+- An impossible transition answers **409**, naming what was asked for. An
+  unknown status is a 422 — one is a rule, the other is a typo.
+- A closed job is not editable: it is a record of what happened.
+- Publishing and closing are their own audit actions, not a generic update.
+  A trail that says `job.updated` when a role went live is a trail nobody can
+  answer a question from.
+- Another HR's job answers 404, exactly as everywhere else.
 
 ### T09 · File storage and JD upload
 
