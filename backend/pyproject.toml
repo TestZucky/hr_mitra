@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "HR Mitra API"
 requires-python = ">=3.13"
 dependencies = [
+    "alembic>=1.20.0",
     "asyncpg>=0.31.0",
     "fastapi>=0.141.1",
     "pydantic-settings>=2.15.0",
@@ -42,7 +43,7 @@ select = [
 [tool.mypy]
 strict = true
 plugins = ["pydantic.mypy"]
-files = ["app", "tests"]
+files = ["app", "tests", "alembic"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -38,6 +38,7 @@ configuration lives in `backend/pyproject.toml` and `frontend/package.json`.
 | `make up`           | Start the local stack in containers                     |
 | `make down`         | Stop the local stack, keeping its data                  |
 | `make logs`         | Follow the local stack's logs                           |
+| `make migrate`      | Apply database migrations (never runs on app start)     |
 | `make run-backend`  | Backend dev server on http://localhost:8000             |
 | `make run-frontend` | Frontend dev server on http://localhost:5173            |
 
@@ -81,8 +82,9 @@ from [.env.example](.env.example) the first time, and never overwrites it after.
   rather than looping and hiding a broken boot behind a healthy-looking stack.
 
 The API talks to PostgreSQL since T04 and reports ready only once the database
-answers. Redis and the GCS emulator are not wired up yet — that arrives with
-the worker (T11) and storage (T09) work.
+answers; `make migrate` applies the schema, which the app never does itself.
+Redis and the GCS emulator are not wired up yet — that arrives with the worker
+(T11) and storage (T09) work.
 
 ## Commit hooks
 
