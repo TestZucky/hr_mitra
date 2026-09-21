@@ -7,10 +7,14 @@
 BACKEND := backend
 FRONTEND := frontend
 
+# pre-commit lives in the backend's dev dependency group, so uv.lock pins the
+# one version everyone gets. `uv run` syncs that environment on demand.
+PRE_COMMIT := uv run --project $(BACKEND) pre-commit
+
 .DEFAULT_GOAL := help
 
 .PHONY: help \
-	install backend-install frontend-install \
+	install backend-install frontend-install hooks-install hooks \
 	format backend-format frontend-format \
 	format-check backend-format-check frontend-format-check \
 	lint backend-lint frontend-lint \
@@ -23,13 +27,19 @@ help: ## List the available targets
 	@echo
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z0-9_-]+:.*## / {printf "  %-22s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
-install: backend-install frontend-install ## Install all dependencies
+install: backend-install frontend-install hooks-install ## Install dependencies and the git hooks
 
 backend-install: ## Install backend dependencies (uv sync)
 	cd $(BACKEND) && uv sync
 
 frontend-install: ## Install frontend dependencies (npm ci)
 	cd $(FRONTEND) && npm ci
+
+hooks-install: ## Install the git pre-commit hooks
+	$(PRE_COMMIT) install
+
+hooks: ## Run every pre-commit hook against the whole repo
+	$(PRE_COMMIT) run --all-files
 
 format: backend-format frontend-format ## Format all code
 
