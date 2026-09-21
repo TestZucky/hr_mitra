@@ -24,8 +24,20 @@ install: ## Install backend and frontend dependencies, and the git commit hooks
 	npm --prefix $(FRONTEND) ci
 	uv run --project $(BACKEND) pre-commit install
 
+# The addresses are read back from compose rather than from .env, so they are
+# the ports actually published even when someone has overridden one. Printed
+# every time: the first thing you want after `make up` is somewhere to click,
+# and hunting for which port the frontend is on is a small tax paid daily.
 up: .env ## Start the local stack: frontend, API, PostgreSQL, Redis, GCS emulator
 	$(COMPOSE) up --build --detach --wait
+	@printf '\n  Frontend      http://localhost:%s\n' "$$($(COMPOSE) port web 8080 | cut -d: -f2)"
+	@printf '  API           http://localhost:%s\n' "$$($(COMPOSE) port api 8000 | cut -d: -f2)"
+	@printf '  API docs      http://localhost:%s/docs\n' "$$($(COMPOSE) port api 8000 | cut -d: -f2)"
+	@printf '  GCS emulator  http://localhost:%s\n' "$$($(COMPOSE) port gcs 4443 | cut -d: -f2)"
+	@printf '  PostgreSQL    %s   (make db)\n' "$$($(COMPOSE) port db 5432)"
+	@printf '  Redis         %s\n\n' "$$($(COMPOSE) port redis 6379)"
+	@printf '  Working on the frontend? `npm --prefix frontend run dev` serves it\n'
+	@printf '  at http://localhost:5173 against the same API.\n\n'
 
 down: ## Stop the local stack, keeping its data
 	$(COMPOSE) down
