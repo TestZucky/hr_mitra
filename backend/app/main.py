@@ -1,6 +1,8 @@
 from fastapi import FastAPI
 
 from app.core.config import Settings, load_settings
+from app.core.logs import configure_logging
+from app.core.request_logging import RequestLoggingMiddleware
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -10,10 +12,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     environment stops the process at startup with a readable message.
     """
     settings = settings or load_settings()
+    configure_logging(settings.log_level)
 
-    return FastAPI(
+    app = FastAPI(
         title="HR Mitra API",
         docs_url="/docs" if settings.docs_enabled else None,
         redoc_url=None,
         openapi_url="/openapi.json" if settings.docs_enabled else None,
     )
+    app.add_middleware(RequestLoggingMiddleware)
+    return app

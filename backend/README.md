@@ -28,9 +28,11 @@ uv run uvicorn app.main:create_app --factory --reload   # http://localhost:8000/
 
 ```
 app/
-├── main.py           create_app() — the application factory
-└── core/             Cross-cutting infrastructure
-    └── config.py     Settings, loaded and validated at startup
+├── main.py                 create_app() — the application factory
+└── core/                   Cross-cutting infrastructure
+    ├── config.py           Settings, loaded and validated at startup
+    ├── logs.py             JSON log format, logging setup, the current trace ID
+    └── request_logging.py  Trace ID + one access-log line per request
 tests/
 ```
 
@@ -46,3 +48,27 @@ from `.env`; deployed environments set real environment variables.
   setting with no safe default gets no default.
 - When adding a setting: add the field to `Settings`, add it to `.env.example`
   with a dummy value, and never commit a real secret.
+
+## Logging
+
+Logs are JSON, one event per line, on stdout. `LOG_LEVEL` sets the level
+(default `INFO`). Uvicorn's own messages go through the same format.
+
+```python
+logger = logging.getLogger(__name__)
+logger.info("cv batch queued", extra={"event": "cv_batch.queued", "jobId": job.id, "files": 12})
+```
+
+- Use the standard `logging` module, never `print`. Keep `msg` constant and put
+  variable data in `extra`; each key becomes a top-level field.
+- Every request gets a trace ID — taken from a valid W3C `traceparent` header,
+  otherwise generated. It is added to every log line written during the request
+  as `traceId` and returned in the `X-Trace-Id` response header.
+- One access line per request (`event: "http.request"`) with the method, route
+  template, status and `durationMs`. `route` is `null` when no API route matched
+  (404s, the docs pages). URLs, query strings, headers and bodies are never
+  logged.
+- **Never log secrets or personal data** (names, emails, phone numbers, CV text,
+  transcripts, salary). Log IDs instead. Fields whose name contains `password`,
+  `secret`, `token`, `authorization`, `cookie` or `api_key` are replaced with
+  `[REDACTED]` — a safety net, not a licence.
