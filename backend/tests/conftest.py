@@ -19,6 +19,13 @@ os.environ.setdefault("DATABASE_URL", "postgresql+asyncpg://test:test@127.0.0.1:
 # tests that need Redis use `TEST_REDIS_URL` from `tests/database.py` instead.
 os.environ.setdefault("REDIS_URL", "redis://127.0.0.1:6379/9")
 
+# The verification links need a signing secret and a front door to point at.
+# Both are required with no default, so the suite supplies its own rather than
+# borrowing a developer's — a test that signs with the real key is a test that
+# mints real links.
+os.environ.setdefault("SECRET_KEY", "a-secret-key-for-tests-only-long-enough")
+os.environ.setdefault("PUBLIC_BASE_URL", "https://testserver")
+
 # APP_ENV defaults to prod, whose guards would refuse a suite that turns docs on
 # or raises the log level. The tests that do exercise those guards set APP_ENV
 # themselves, so this is the baseline every other test runs under.

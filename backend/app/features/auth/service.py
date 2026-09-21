@@ -11,9 +11,9 @@ import secrets
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.core.errors import UnauthenticatedError
+from app.core.errors import UnauthenticatedError, UnprocessableError
 from app.features.audit_logs import service as audit_logs
-from app.features.auth import lockout, rate_limit
+from app.features.auth import lockout, rate_limit, tokens
 from app.features.hr_users import service as hr_users
 from app.features.hr_users.passwords import hash_password, verify_password
 from app.features.sessions import service as sessions
@@ -37,6 +37,7 @@ SIGNED_IN = "auth.signed_in"
 SIGN_IN_FAILED = "auth.sign_in_failed"
 SIGNED_UP = "auth.signed_up"
 SIGNUP_DUPLICATE = "auth.signup_duplicate"
+VERIFIED = "auth.verified"
 
 
 async def sign_in(
@@ -102,7 +103,13 @@ async def sign_in(
 
 
 async def sign_up(
-    db: AsyncSession, client: Redis, ip: str, name: str, email: str, password: str
+    db: AsyncSession,
+    client: Redis,
+    verification: tokens.Verification,
+    ip: str,
+    name: str,
+    email: str,
+    password: str,
 ) -> None:
     """Register an HR — or do nothing, if the address is already taken.
 
@@ -138,4 +145,29 @@ async def sign_up(
     # Must be the caller's transaction: the account it points at has not been
     # committed yet, so a row written anywhere else has nothing to refer to.
     await audit_logs.record(db, action=SIGNED_UP, hr_user_id=hr_user_id, ip_address=ip)
+    # Nothing sends this yet — T06.4c adds the mailer. Logged meanwhile so a
+    # link can be followed by hand in dev.
+    logger.info(
+        "verification link",
+        extra={"event": "auth.verification_link", "link": verification.link_for(hr_user_id)},
+    )
     logger.info("signed up", extra={"event": SIGNED_UP, "hrUserId": str(hr_user_id)})
+
+
+async def verify(db: AsyncSession, verification: tokens.Verification, token: str) -> None:
+    """Confirm an address from the token in its link.
+
+    Unknown, tampered with and expired are one refusal: the holder of a bad
+    token has nothing to do with the difference. Verifying twice is not a
+    failure — a link clicked again, or prefetched by a mail client, must not
+    look like an error to the person who clicked it.
+    """
+    hr_user_id = tokens.verify(token, verification.secret)
+    if hr_user_id is None:
+        raise UnprocessableError(
+            "This verification link is invalid or has expired.", code="INVALID_TOKEN"
+        )
+
+    await hr_users.mark_verified(db, hr_user_id)
+    await audit_logs.record(db, action=VERIFIED, hr_user_id=hr_user_id, ip_address=None)
+    logger.info("address verified", extra={"event": VERIFIED, "hrUserId": str(hr_user_id)})

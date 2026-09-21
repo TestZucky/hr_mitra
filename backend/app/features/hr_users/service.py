@@ -6,7 +6,7 @@ login needs, not the ORM row, so a column here is not a thing another feature
 can come to depend on.
 """
 
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import NamedTuple
 from uuid import UUID
 
@@ -91,3 +91,12 @@ async def create(db: AsyncSession, *, name: str, email: str, password_hash: str)
     except IntegrityError:
         return None
     return hr_user.id
+
+
+async def mark_verified(db: AsyncSession, hr_user_id: UUID) -> None:
+    """Record that the address has been confirmed. Idempotent.
+
+    The first confirmation is the one kept: a second link clicked a week later
+    should not rewrite when the address was actually proven.
+    """
+    await repository.set_email_verified_at(db, hr_user_id, datetime.now(UTC))

@@ -56,6 +56,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.readiness_checks = {}
     app.state.app_env = settings.app_env
+    app.state.settings = settings
 
     # Per app rather than module-level, so importing this module needs no valid
     # database configuration and each test gets its own pool. Building the

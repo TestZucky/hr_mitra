@@ -49,6 +49,14 @@ class RegisterRequest(BaseModel):
     password: str = Field(min_length=MIN_PASSWORD_LENGTH, max_length=MAX_PASSWORD_LENGTH)
 
 
+class VerifyRequest(BaseModel):
+    """The token out of the link, posted back by the frontend."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    token: str = Field(min_length=1, max_length=512)
+
+
 class LoginRequest(BaseModel):
     """`extra="forbid"`: a field nobody reads is a field somebody thinks works."""
 

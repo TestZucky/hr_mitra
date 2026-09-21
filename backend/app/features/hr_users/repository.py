@@ -51,3 +51,13 @@ async def set_locked_until(db: AsyncSession, hr_user_id: UUID, until: datetime) 
         )
         .values(locked_until=until)
     )
+
+
+async def set_email_verified_at(db: AsyncSession, hr_user_id: UUID, at: datetime) -> None:
+    """Only when it is not already set, so the timestamp records the first
+    confirmation rather than the most recent click."""
+    await db.execute(
+        update(HrUser)
+        .where(HrUser.id == hr_user_id, HrUser.email_verified_at.is_(None))
+        .values(email_verified_at=at)
+    )
