@@ -2,8 +2,10 @@
 
 from fastapi import Request
 from pydantic import BaseModel, ConfigDict, Field
+from pydantic.alias_generators import to_camel
 from starlette.responses import Response
 
+from app.features.hr_users.service import Profile
 from app.features.sessions.service import SESSION_LIFETIME
 
 # The browser's copy of the session token.
@@ -60,6 +62,43 @@ def set_session_cookie(response: Response, token: str) -> None:
         secure=True,
         samesite="lax",
     )
+
+
+class CurrentUser(BaseModel):
+    """Who the caller is, as the client sees it.
+
+    Built from `Profile`, never from the model: a DTO assembled from the row
+    publishes whatever column gets added to it next. camelCase because that is
+    what the rest of the API already emits — `traceId`, `durationMs`.
+    """
+
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+
+    name: str
+    email: str
+    company_name: str | None
+
+    @classmethod
+    def of(cls, profile: Profile) -> "CurrentUser":
+        return cls(name=profile.name, email=profile.email, company_name=profile.company_name)
+
+
+def clear_session_cookie(response: Response) -> None:
+    """Take the cookie back.
+
+    Every attribute has to match the one that was set, or the browser treats it
+    as a different cookie, deletes nothing, and keeps sending the old one. The
+    server-side revocation is what actually ends the session; this only stops
+    the browser from presenting a token it will be refused for.
+    """
+    response.delete_cookie(
+        SESSION_COOKIE, path=COOKIE_PATH, httponly=True, secure=True, samesite="lax"
+    )
+
+
+def session_token(request: Request) -> str | None:
+    """The token the browser presented, if it presented one."""
+    return request.cookies.get(SESSION_COOKIE)
 
 
 def client_ip(request: Request) -> str:

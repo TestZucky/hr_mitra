@@ -34,3 +34,25 @@ async def credentials_for(db: AsyncSession, email: str) -> Credentials | None:
     if hr_user is None:
         return None
     return Credentials(hr_user.id, hr_user.password_hash)
+
+
+class Profile(NamedTuple):
+    """What an HR may be told about themselves. Not the row: `password_hash`
+    and `locked_until` are ours, and would be published by any DTO built from
+    the model rather than from this.
+    """
+
+    name: str
+    email: str
+    company_name: str | None
+
+
+async def profile_for(db: AsyncSession, hr_user_id: UUID) -> Profile | None:
+    """`None` when the account has gone. Sessions cascade with it, so a caller
+    in this state should not exist — but a deleted account must read as signed
+    out rather than as a crash.
+    """
+    hr_user = await repository.get_by_id(db, hr_user_id)
+    if hr_user is None:
+        return None
+    return Profile(hr_user.name, hr_user.email, hr_user.company_name)
