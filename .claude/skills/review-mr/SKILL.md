@@ -74,11 +74,17 @@ Go through the change in the priority order from `code-review.md`: intent →
 correctness → data safety → security → design and complexity → failure handling
 and operability → tests → performance → readability → config/infra/dependencies.
 Load the matching reference from `.claude/skills/engineering-standards/references/`
-when an area needs depth (`error-handling.md`, `logging-observability.md`,
-`security.md`, `testing.md`, `containerization.md`, `api-design.md`).
+when an area needs depth (`backend-layering.md`, `error-handling.md`,
+`logging-observability.md`, `security.md`, `testing.md`, `containerization.md`,
+`api-design.md`).
 
 Things this team cares about in particular:
 
+- **Layering.** Backend code goes routes → resource → service → repository →
+  model, each feature in its own folder. A query in a route handler, an ORM
+  object on its way to a client, a status code below the resource layer, or a
+  file dropped in a shared `services/` directory are all findings — see
+  `backend-layering.md` for the checklist.
 - **Scope discipline.** Flag anything beyond the stated task: unrelated
   refactors, renames, reformatting, dependency bumps, speculative abstractions,
   options nobody asked for. Ask for them to move to a separate change.

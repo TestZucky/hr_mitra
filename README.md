@@ -25,26 +25,24 @@ make up        # the whole backend stack in containers
 `make help` lists every target. The Makefile only delegates — the real
 configuration lives in `backend/pyproject.toml` and `frontend/package.json`.
 
-| Target              | What it does                                            |
-| ------------------- | ------------------------------------------------------- |
-| `make install`      | Install all dependencies and the commit hooks           |
-| `make format`       | Format all code                                         |
-| `make format-check` | Verify formatting without writing                       |
-| `make lint`         | Lint all code                                           |
-| `make typecheck`    | Type-check all code                                     |
-| `make test`         | Run all tests                                           |
-| `make check`        | Everything CI runs: format-check, lint, typecheck, test |
-| `make hooks`        | Run every commit hook against the whole repo            |
-| `make up`           | Start the local stack in containers                     |
-| `make down`         | Stop the local stack, keeping its data                  |
-| `make logs`         | Follow the local stack's logs                           |
-| `make migrate`      | Apply database migrations (never runs on app start)     |
-| `make run-backend`  | Backend dev server on http://localhost:8000             |
-| `make run-frontend` | Frontend dev server on http://localhost:5173            |
+| Target              | What it does                                        |
+| ------------------- | --------------------------------------------------- |
+| `make install`      | Install all dependencies and the commit hooks       |
+| `make up`           | Start the local stack in containers                 |
+| `make down`         | Stop the local stack, keeping its data              |
+| `make logs`         | Follow the local stack's logs                       |
+| `make db`           | Open a psql shell on the local database             |
+| `make migrate`      | Apply database migrations (never runs on app start) |
+| `make run-backend`  | Backend dev server on http://localhost:8000         |
+| `make run-frontend` | Frontend dev server on http://localhost:5173        |
+| `make check`        | Format, lint, types and tests — the gate before a PR |
 
-Every target except `hooks` and the two `run-*` ones has `backend-` and
-`frontend-` variants to run one side only, e.g. `make backend-test` or
-`make frontend-lint`.
+That is the whole list on purpose: `make` is for operating the stack and for
+the one gate a branch has to pass. Running a single tool is already a single
+command — `uv run ruff format .`, `uv run pytest`, `npm run lint` — and those
+are documented in [backend/README.md](backend/README.md) and
+[frontend/README.md](frontend/README.md). A target that only renames one of
+them earns nothing and has to be kept in step forever.
 
 ## Local stack
 
@@ -103,7 +101,8 @@ against **staged files only** and reject the commit when something is wrong:
 - **Committing to `main`** is blocked; work on a branch.
 
 `mypy` and the tests are deliberately left out so committing stays fast — they
-run in `make check` and CI. `make hooks` runs everything against the whole repo.
+run in `make check` and CI. To run every hook against the whole repo:
+`uv run --project backend pre-commit run --all-files`.
 
 To get past a hook you believe is wrong, `git commit --no-verify` works, but
 `make check` and CI will still run: fix the cause rather than the symptom.
