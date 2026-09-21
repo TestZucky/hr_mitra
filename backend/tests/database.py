@@ -28,10 +28,11 @@ from redis.asyncio import Redis
 from redis.exceptions import RedisError
 from sqlalchemy import make_url, text
 from sqlalchemy.exc import SQLAlchemyError
-from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from alembic import command
 from app.core.config import AppEnv, Settings
+from app.core.db import Base
 from app.core.ownership import Scope
 from app.core.redis import create_redis_client
 from app.features.hr_users import repository as hr_users
@@ -242,3 +243,48 @@ async def emptied_redis() -> Redis:
     except (OSError, RedisError) as exc:
         pytest.skip(f"no Redis at {TEST_REDIS_URL} — run `make up` first ({exc})")
     return client
+
+
+@asynccontextmanager
+async def committing_api() -> AsyncIterator[tuple[AsyncClient, AsyncSession]]:
+    """`api()`, but the writes are real, and the tables are emptied afterwards.
+
+    For the few things that are *about* a write outliving the request that made
+    it — a lockout is set while a login is being refused, so it is written in a
+    session of its own and committed. The rolled-back harness cannot show that
+    working: everything there shares one connection, so the second session
+    nests inside the first one's savepoint and the request's rollback discards
+    it. Bound to separate connections, which is what production does, it
+    survives — and that is the behaviour worth a test.
+
+    The price is that these tests really commit, so they clean up after
+    themselves rather than being undone. Emptied from the metadata rather than
+    a list of names, so a table added later is included without anyone
+    remembering.
+    """
+    engine = create_async_engine(TEST_DATABASE_URL)
+    try:
+        app = create_app(
+            Settings(app_env=AppEnv.TEST, database_url=TEST_DATABASE_URL, redis_url=TEST_REDIS_URL)
+        )
+        app.state.db_session_factory = async_sessionmaker(engine, expire_on_commit=False)
+        redis = await emptied_redis()
+        await app.state.redis.aclose()
+        app.state.redis = redis
+
+        async with (
+            AsyncClient(transport=ASGITransport(app=app), base_url="https://testserver") as client,
+            app.state.db_session_factory() as db,
+        ):
+            try:
+                yield client, db
+            finally:
+                await db.rollback()
+                await db.execute(
+                    text(f"TRUNCATE {', '.join(Base.metadata.tables)} RESTART IDENTITY CASCADE")
+                )
+                await db.commit()
+                await redis.aclose()
+                await app.state.db_engine.dispose()
+    finally:
+        await engine.dispose()

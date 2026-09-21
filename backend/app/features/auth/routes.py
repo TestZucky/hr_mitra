@@ -4,9 +4,9 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request, Response, status
 from redis.asyncio import Redis
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.core.db import db_session
+from app.core.db import db_session, session_factory
 from app.core.errors import UnauthenticatedError
 from app.core.ownership import CallerId
 from app.core.redis import redis_client
@@ -26,12 +26,14 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 
 Session = Annotated[AsyncSession, Depends(db_session)]
 RedisClient = Annotated[Redis, Depends(redis_client)]
+SessionFactory = Annotated[async_sessionmaker[AsyncSession], Depends(session_factory)]
 
 
 @router.post("/login", status_code=status.HTTP_204_NO_CONTENT)
 async def login(
     db: Session,
     client: RedisClient,
+    sessions_factory: SessionFactory,
     request: Request,
     body: LoginRequest,
     response: Response,
@@ -43,7 +45,9 @@ async def login(
     address and an account without a password are one 401 with one message,
     and too many of those from one address is a 429 with `Retry-After`.
     """
-    token = await service.sign_in(db, client, client_ip(request), body.email, body.password)
+    token = await service.sign_in(
+        db, client, sessions_factory, client_ip(request), body.email, body.password
+    )
     set_session_cookie(response, token)
 
 
