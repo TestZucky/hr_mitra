@@ -21,7 +21,13 @@ logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-    logger.info("service started", extra={"event": "service.started"})
+    # Which environment this is belongs in the first line of the log: it is the
+    # fastest way to catch a deploy that took the wrong configuration, and it is
+    # what tells you whether the data you are looking at is real.
+    logger.info(
+        "service started",
+        extra={"event": "service.started", "environment": app.state.app_env},
+    )
     yield
     # Runs after in-flight requests have drained, so no session is cut short.
     await app.state.db_engine.dispose()
@@ -45,6 +51,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         openapi_url="/openapi.json" if settings.docs_enabled else None,
     )
     app.state.readiness_checks = {}
+    app.state.app_env = settings.app_env
 
     # Per app rather than module-level, so importing this module needs no valid
     # database configuration and each test gets its own pool. Building the

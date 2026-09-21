@@ -110,7 +110,7 @@ against **staged files only** and reject the commit when something is wrong:
   and fail the commit; re-stage and commit again.
 - **Secrets** — [gitleaks](https://github.com/gitleaks/gitleaks) blocks keys and
   tokens, and `.env` files cannot be committed at all. Document new settings in
-  `backend/.env.example` with a dummy value.
+  `backend/.env.dev.example` and `backend/.env.prod.example` with a dummy value.
 - **Hygiene** — trailing whitespace, missing final newline, merge-conflict
   markers, oversized files and invalid YAML/TOML/JSON.
 - **Committing to `main`** is blocked; work on a branch.

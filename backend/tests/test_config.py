@@ -1,6 +1,8 @@
+from pathlib import Path
+
 import pytest
 
-from app.core.config import ConfigurationError, load_settings
+from app.core.config import AppEnv, ConfigurationError, Settings, load_settings
 
 
 def test_invalid_value_fails_naming_the_variable_but_not_the_value(
@@ -13,3 +15,51 @@ def test_invalid_value_fails_naming_the_variable_but_not_the_value(
 
     assert "DOCS_ENABLED" in str(excinfo.value)
     assert "s3cret-typo" not in str(excinfo.value)
+
+
+def test_the_environment_defaults_to_prod(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """The strict one. An environment that says nothing gets the guards, rather
+    than a deploy that forgot `APP_ENV` quietly running unguarded."""
+    monkeypatch.delenv("APP_ENV")
+    # Settings also reads `.env` from the working directory, so run somewhere
+    # that has none — otherwise a developer's own `.env` answers for prod.
+    monkeypatch.chdir(tmp_path)
+
+    assert Settings().app_env is AppEnv.PROD
+
+
+@pytest.mark.parametrize(
+    ("variable", "value", "expected"),
+    [
+        ("DOCS_ENABLED", "true", "DOCS_ENABLED"),
+        ("LOG_LEVEL", "DEBUG", "LOG_LEVEL"),
+    ],
+)
+def test_prod_refuses_to_boot_with_a_dev_convenience_left_on(
+    monkeypatch: pytest.MonkeyPatch, variable: str, value: str, expected: str
+) -> None:
+    """Refusing to boot is the safe failure: the previous revision keeps serving,
+    where booting with the schema published or debug logging on does not."""
+    monkeypatch.setenv("APP_ENV", "prod")
+    monkeypatch.setenv(variable, value)
+
+    with pytest.raises(ConfigurationError) as excinfo:
+        load_settings()
+
+    assert "prod" in str(excinfo.value)
+    assert expected in str(excinfo.value)
+
+
+@pytest.mark.parametrize("app_env", ["dev", "test"])
+def test_the_same_configuration_is_allowed_outside_prod(
+    monkeypatch: pytest.MonkeyPatch, app_env: str
+) -> None:
+    """Dev is where the docs and the debug logs are supposed to be."""
+    monkeypatch.setenv("APP_ENV", app_env)
+    monkeypatch.setenv("DOCS_ENABLED", "true")
+    monkeypatch.setenv("LOG_LEVEL", "DEBUG")
+
+    settings = load_settings()
+
+    assert settings.docs_enabled is True
+    assert settings.log_level == "DEBUG"

@@ -8,7 +8,7 @@ Requires [uv](https://docs.astral.sh/uv/); it installs the right Python for you.
 
 ```bash
 uv sync                  # create .venv and install dependencies
-cp .env.example .env     # local configuration
+cp .env.dev.example .env # local configuration
 make up                  # (from the repo root) PostgreSQL, Redis and the GCS emulator
 make migrate-up          # (from the repo root) apply database migrations
 uv run uvicorn app.main:create_app --factory --reload   # http://localhost:8000/docs
@@ -59,15 +59,36 @@ tests/
 ## Configuration
 
 All configuration comes from environment variables, declared in
-`app/core/config.py` and documented in `.env.example`. Locally they are read
-from `.env`; deployed environments set real environment variables.
+`app/core/config.py` and documented per environment in
+[`.env.dev.example`](.env.dev.example) and
+[`.env.prod.example`](.env.prod.example). Locally they are read from `.env`;
+deployed environments set real environment variables.
 
 - The app validates its configuration at startup and **refuses to boot** when a
   value is missing or invalid. The error names the variable, never its value.
 - Defaults are the production-safe ones (for example, API docs are off). A
   setting with no safe default gets no default.
-- When adding a setting: add the field to `Settings`, add it to `.env.example`
-  with a dummy value, and never commit a real secret.
+- When adding a setting: add the field to `Settings`, add it to both
+  `.env.*.example` files with a dummy value, and never commit a real secret.
+
+### Environments
+
+`APP_ENV` is `dev`, `prod` or `test`, and it is the only thing that selects
+configuration. **Business code never branches on it**: environments differ by
+the values they are given and by which provider implementation is wired in at
+startup, so `if env == "dev"` in a service is always the wrong answer.
+
+It **defaults to `prod`**, the strict one, so an environment that forgets to say
+what it is gets the guards rather than escaping them. The startup log line names
+the environment, which is the quickest way to spot a deploy that took the wrong
+configuration.
+
+In prod the app refuses to boot with a dev convenience left on —
+`prod_violations()` in `app/core/config.py` is the list, today `DOCS_ENABLED`
+and `LOG_LEVEL=DEBUG`. Refusing to boot is the safe failure: the previous
+revision keeps serving, where booting with the schema published does not.
+**A story that adds an external provider adds its line to that list**, so its
+fake or sandbox client cannot reach real users.
 
 ## Logging
 
