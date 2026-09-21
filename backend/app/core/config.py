@@ -1,9 +1,24 @@
+from enum import StrEnum
 from typing import Literal
 
 from pydantic import Field, PostgresDsn, ValidationError, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ASYNC_POSTGRES_SCHEME = "postgresql+asyncpg"
+
+
+class AppEnv(StrEnum):
+    """Which deployment this process is.
+
+    The only thing that selects configuration. Business code never branches on
+    it: environments differ by the values they are given and by which provider
+    implementation is wired in at startup, so `if env == "dev"` in a service is
+    always the wrong answer.
+    """
+
+    DEV = "dev"
+    PROD = "prod"
+    TEST = "test"
 
 
 class ConfigurationError(Exception):
@@ -15,9 +30,18 @@ class Settings(BaseSettings):
 
     Defaults must be the production-safe ones. A setting without a safe default
     has no default at all, so a missing value stops the app at startup.
+
+    Build it with `load_settings()` rather than calling this directly: that is
+    where the prod guards run, so a new entrypoint that skips it is a prod
+    deploy with nothing checking it.
     """
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    # Prod is the default because it is the strict one. An environment that
+    # forgets to say what it is then gets the guards below rather than escaping
+    # them, and the startup log line makes the mistake visible immediately.
+    app_env: AppEnv = AppEnv.PROD
 
     # Used by `python -m app`. Loopback unless told otherwise; a container sets HOST=0.0.0.0.
     host: str = "127.0.0.1"
@@ -38,9 +62,32 @@ class Settings(BaseSettings):
         return url
 
 
+def prod_violations(settings: Settings) -> list[str]:
+    """Everything that must never be true in prod, in one list.
+
+    Checked at startup rather than trusted to a deployment checklist: a
+    convenience left switched on by accident is exactly the kind of thing that
+    survives a rushed release. Refusing to boot is safe — the previous revision
+    keeps serving — while booting with debug logging on is not.
+
+    **A story that adds an external provider adds its line here**, so that its
+    fake or sandbox client cannot reach real users. Each entry names the
+    variable and says what the risk is, because whoever reads it is mid-deploy.
+    """
+    if settings.app_env is not AppEnv.PROD:
+        return []
+
+    problems = []
+    if settings.docs_enabled:
+        problems.append("DOCS_ENABLED is on, which publishes the API schema")
+    if settings.log_level == "DEBUG":
+        problems.append("LOG_LEVEL is DEBUG, which puts detail meant for a developer in the logs")
+    return problems
+
+
 def load_settings() -> Settings:
     try:
-        return Settings()
+        settings = Settings()
     except ValidationError as exc:
         # Name the variable and the problem, never the rejected value: it may be a secret.
         problems = "; ".join(
@@ -48,3 +95,7 @@ def load_settings() -> Settings:
             for error in exc.errors()
         )
         raise ConfigurationError(f"Invalid configuration — {problems}") from None
+
+    if violations := prod_violations(settings):
+        raise ConfigurationError(f"Refusing to start in prod — {'; '.join(violations)}")
+    return settings

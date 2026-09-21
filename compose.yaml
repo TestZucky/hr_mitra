@@ -25,11 +25,14 @@ services:
     ports:
       - '127.0.0.1:${API_PORT:-8000}:8000'
     environment:
+      # Hardcoded, not taken from .env: this stack is the local form of dev, and
+      # a laptop must never be able to claim it is prod.
+      APP_ENV: dev
       DOCS_ENABLED: ${DOCS_ENABLED:-true}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       # Built from the same variables the db service uses, so the credentials
       # are written once. `db:5432` is the service on this network, not the
-      # host port — which is why this differs from backend/.env.example.
+      # host port — which is why this differs from backend/.env.dev.example.
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
     # The image's own HEALTHCHECK (urllib against /health/live) applies here.
     # It starts only once its dependencies report healthy, so it never boots

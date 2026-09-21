@@ -14,6 +14,11 @@ from app.core.logs import JsonFormatter
 # unreachable address on purpose.
 os.environ.setdefault("DATABASE_URL", "postgresql+asyncpg://test:test@127.0.0.1:5432/hr_mitra_test")
 
+# APP_ENV defaults to prod, whose guards would refuse a suite that turns docs on
+# or raises the log level. The tests that do exercise those guards set APP_ENV
+# themselves, so this is the baseline every other test runs under.
+os.environ.setdefault("APP_ENV", "test")
+
 
 def capture_logs() -> io.StringIO:
     """Points the handler that `create_app` configured at a buffer instead of stdout."""

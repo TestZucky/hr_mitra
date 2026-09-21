@@ -34,9 +34,11 @@ repos:
         entry: >-
           .env holds real secrets and must never be committed. Unstage it with
           `git rm --cached <file>` and document the variable in
-          backend/.env.example instead.
+          backend/.env.dev.example instead.
         files: (^|/)\.env(\..+)?$
-        exclude: (^|/)\.env\.example$
+        # `.env.example`, and the per-environment `.env.dev.example` /
+        # `.env.prod.example`, are documentation and carry no real values.
+        exclude: (^|/)\.env(\..+)?\.example$
 
       # The backend and frontend tools run through the same versions `make`
       # uses, so a hook can never disagree with `make check`.
