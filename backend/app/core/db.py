@@ -1,21 +1,27 @@
-"""PostgreSQL access: the engine, one session per request, and the readiness check.
+"""PostgreSQL access: the engine, one session per request, the readiness check,
+and the declarative base every feature's model is built from.
 
 Schema is never created or migrated from here, on start or anywhere else:
 several instances starting at once would race each other, and one bad migration
 would stop every one of them from booting.
 """
 
+import secrets
+import time
 from collections.abc import AsyncIterator
+from datetime import datetime
+from typing import ClassVar
+from uuid import UUID
 
 from fastapi import Request
-from sqlalchemy import text
+from sqlalchemy import DateTime, MetaData, Text, func, text
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
     async_sessionmaker,
     create_async_engine,
 )
-from sqlalchemy.orm import DeclarativeBase
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 from app.core.health import ReadinessCheck
 
@@ -39,12 +45,83 @@ STATEMENT_TIMEOUT_SECONDS = 10.0
 POOL_RECYCLE_SECONDS = 1800
 
 
+# Without this, PostgreSQL names constraints and indexes for us, and a
+# `downgrade()` that has to drop one would be guessing. Every name is derived
+# from the table and its columns, so it is the same on every database and
+# autogenerate can match an existing constraint to the model that declares it.
+CONSTRAINT_NAMING_CONVENTION = {
+    "ix": "ix_%(table_name)s_%(column_0_N_name)s",
+    "uq": "uq_%(table_name)s_%(column_0_N_name)s",
+    "ck": "ck_%(table_name)s_%(constraint_name)s",
+    "fk": "fk_%(table_name)s_%(column_0_N_name)s_%(referred_table_name)s",
+    "pk": "pk_%(table_name)s",
+}
+
+
 class Base(DeclarativeBase):
     """Declarative base for every model. Alembic autogenerates from its metadata.
 
-    Models arrive in T04.2, so nothing subclasses it yet — which is why the
-    first `make migrate` creates only Alembic's own version table.
+    A model is only part of that metadata once its module has been imported,
+    which is what `app/features/__init__.py` is for.
     """
+
+    metadata = MetaData(naming_convention=CONSTRAINT_NAMING_CONVENTION)
+
+    # The two schema-wide rules, applied by the base class rather than
+    # remembered at every column: `timestamptz` everywhere, because a bare
+    # `datetime` would otherwise map to `timestamp without time zone` and lose
+    # the offset; `text` rather than `varchar`, because a length limit belongs
+    # in a column only when it is a real business rule. A column still names its
+    # own type when it needs a different one — CITEXT, INET, JSONB.
+    type_annotation_map: ClassVar = {
+        datetime: DateTime(timezone=True),
+        str: Text(),
+    }
+
+
+UUID_VERSION_7 = 0x7
+RFC_9562_VARIANT = 0b10
+TIMESTAMP_BITS = 48
+RANDOM_BITS = 74  # 12 bits of rand_a plus 62 of rand_b
+
+
+def uuid7() -> UUID:
+    """A time-ordered UUID, as specified by RFC 9562 §5.7.
+
+    Primary keys are UUIDs so an id can be generated before the row is written
+    and reveals nothing about how many rows exist. Version 7 rather than 4
+    because the first 48 bits are the millisecond the id was made: new rows land
+    at the right-hand edge of the primary-key index instead of scattering random
+    values through it, which is what makes a UUID key expensive.
+
+    Hand-written because `uuid.uuid7` is Python 3.14 and this runs on 3.13.
+    Within one millisecond the order is random, not sequential — the RFC's
+    optional monotonic counter buys nothing here, where ordering matters for
+    index locality and never for correctness.
+    """
+    timestamp_ms = time.time_ns() // 1_000_000
+    random_bits = secrets.randbits(RANDOM_BITS)
+    value = (
+        (timestamp_ms & (2**TIMESTAMP_BITS - 1)) << 80
+        | UUID_VERSION_7 << 76
+        | (random_bits >> 62) << 64
+        | RFC_9562_VARIANT << 62
+        | random_bits & (2**62 - 1)
+    )
+    return UUID(int=value)
+
+
+class TimestampMixin:
+    """`created_at` and `updated_at`, written by the database rather than the app.
+
+    `now()` is the transaction's start time, so every row written by one request
+    carries the same timestamp, and a clock-skewed instance cannot date a row in
+    the future. `onupdate` is applied by SQLAlchemy on any UPDATE it emits — a
+    hand-written UPDATE has to set the column itself.
+    """
+
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(server_default=func.now(), onupdate=func.now())
 
 
 def create_database_engine(database_url: str) -> AsyncEngine:

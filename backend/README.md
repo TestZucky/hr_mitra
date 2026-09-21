@@ -38,9 +38,13 @@ Deployed environments run `python -m app` instead (see [Health and shutdown](#he
 app/
 ├── __main__.py             `python -m app` — the production entrypoint
 ├── main.py                 create_app() — the application factory
+├── features/               One folder per feature; importing it registers every table
+│   ├── hr_users/           The customer, and the tenant everything hangs off
+│   ├── jobs/               Job openings
+│   └── audit_logs/         The append-only trail every feature writes to
 └── core/                   Cross-cutting infrastructure
     ├── config.py           Settings, loaded and validated at startup
-    ├── db.py               Engine, session per request, database readiness check
+    ├── db.py               Engine, session per request, readiness check, Base
     ├── errors.py           Application error types (AppError and its subclasses)
     ├── error_handlers.py   Error → problem+json responses, unhandled-error middleware
     ├── health.py           /health/live, /health/ready and readiness checks
@@ -126,7 +130,8 @@ URL would work right up to the first query, then block the event loop, so
 startup refuses it.
 
 **One session per request, committed or rolled back in one place.** Depend on
-`db_session`; never commit in a route handler or a service:
+`db_session`, hand it to the repository, and never commit in a route handler or
+a service — the session reaches the repository, the ORM does not leave it:
 
 ```python
 from typing import Annotated
@@ -139,11 +144,19 @@ from app.core.db import db_session
 Session = Annotated[AsyncSession, Depends(db_session)]
 
 
-@router.post("/jobs")
-async def create_job(session: Session, body: NewJob) -> Job:
-    job = Job(title=body.title)
+# features/jobs/routes.py
+@router.post("/jobs", status_code=201)
+async def create_job(session: Session, body: NewJob) -> JobResponse:
+    # Committed once the handler returns; on any error, rolled back.
+    return JobResponse.of(await service.create_job(session, body.title))
+
+
+# features/jobs/repository.py
+async def insert(session: AsyncSession, hr_user_id: UUID, title: str) -> Job:
+    job = Job(hr_user_id=hr_user_id, title=title)
     session.add(job)
-    return job  # committed once the handler returns; on any error, rolled back
+    await session.flush()  # the row gets its defaults; the commit is not ours
+    return job
 ```
 
 The pool is deliberately small (5, plus 5 overflow): every instance keeps its
@@ -157,8 +170,8 @@ failing a request — readiness recovers on its own after a database restart.
 
 ```bash
 make migrate-up                            # upgrade head, from the repo root
+make migrate-down                          # roll back the last migration
 uv run alembic revision --autogenerate -m "add jobs"
-uv run alembic downgrade -1
 uv run alembic upgrade head --sql          # print the DDL instead of running it
 ```
 
@@ -173,8 +186,24 @@ uv run alembic upgrade head --sql          # print the DDL instead of running it
   emits drops, renames-as-drop-and-add and blocking index builds.
 - Every migration goes through `/review-db-change` and needs a `downgrade()`
   that works: up → down → up on an empty database is the minimum bar.
-- There are no tables yet. Models arrive in T04.2, so today `make migrate-up`
-  creates only Alembic's own version table.
+- A table only reaches a migration if its model has been imported, so a new
+  feature must be added to `app/features/__init__.py`. Autogenerate does not
+  warn about a model it never saw — it silently generates nothing.
+
+## Features and models
+
+Backend code is **feature-first**: one folder per feature holding whichever of
+`routes.py`, `resource.py`, `service.py`, `repository.py` and `model.py` it
+needs, a request travelling down that path and never back up, and another
+feature reached through its service alone — the rule is
+[`backend-layering.md`](../.claude/skills/engineering-standards/references/backend-layering.md).
+Today every feature has only a model, because there are no endpoints yet.
+
+The tables are drawn in [`docs/database-schema.md`](../docs/database-schema.md).
+What the code adds: `uuid7()` primary keys from `app/core/db.py`, `hr_user_id`
+on every owned table (D10), enumerations as `CHECK` constraints with their
+values in a `StrEnum` beside the column, and constraint names from a convention
+on `Base.metadata` so a `downgrade()` can name what it drops.
 
 ## Health and shutdown
 
