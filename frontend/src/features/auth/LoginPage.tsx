@@ -31,11 +31,11 @@ export function LoginPage() {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-canvas">
-      <div className="w-[360px]">
+    <div className="flex min-h-dvh items-center justify-center bg-canvas px-4 py-8">
+      <div className="w-full max-w-[360px]">
         <BrandMark size="lg" className="mb-10 justify-center" />
 
-        <Card className="p-8">
+        <Card className="p-6 sm:p-8">
           <h1 className="mb-1.5 text-[18px] font-semibold tracking-[-0.3px] text-ink">Sign in</h1>
           <p className="mb-6 text-[13px] text-ink-muted">Enter your credentials to continue.</p>
 

@@ -35,28 +35,28 @@ export function CallsTable({ calls, selectedCallId, onSelect }: CallsTableProps)
             selected={call.id === selectedCallId}
             onActivate={() => onSelect(call.id)}
           >
-            <TableCell className="font-medium">
+            <TableCell className="font-medium max-md:pr-8">
               <div className="flex items-center gap-2">
                 <Avatar name={candidate?.name ?? '?'} />
                 {candidateName}
               </div>
             </TableCell>
-            <TableCell className="max-w-[180px] text-ink-muted">
-              <span className="block truncate">{job?.title ?? '—'}</span>
+            <TableCell label="Job" className="max-w-[180px] text-ink-muted max-md:max-w-none">
+              <span className="block min-w-0 truncate">{job?.title ?? '—'}</span>
             </TableCell>
-            <TableCell>
+            <TableCell label="Status">
               <Badge status={call.status} />
             </TableCell>
-            <TableCell className="text-ink-muted tabular-nums">
+            <TableCell label="Duration" className="text-ink-muted tabular-nums">
               {formatDuration(call.durationSeconds)}
             </TableCell>
-            <TableCell>
+            <TableCell label="Score">
               <ScorePill score={call.score} />
             </TableCell>
-            <TableCell className="text-[12px] text-ink-muted">
+            <TableCell label="Scheduled" className="text-[12px] text-ink-muted">
               {formatDate(call.scheduledAt)}
             </TableCell>
-            <TableCell className="text-ink-subtle">
+            <TableCell className="text-ink-subtle max-md:absolute max-md:top-3.5 max-md:right-4">
               <ChevronRight size={15} strokeWidth={1.75} className="ml-auto" />
             </TableCell>
           </TableRow>

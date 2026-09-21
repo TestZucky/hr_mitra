@@ -24,14 +24,14 @@ export function CvUploadCard() {
   return (
     <Card
       className={cn(
-        'mb-5 flex items-center gap-4 px-5 py-4',
+        'mb-5 flex gap-4 px-5 py-4 max-sm:flex-col max-sm:px-4 sm:items-center',
         state === 'done' ? 'border-primary-soft' : 'border-dashed border-line-strong',
       )}
     >
       <div className="flex-1">
         {state === 'done' ? (
-          <div className="flex items-center gap-2" role="status">
-            <Check size={16} strokeWidth={2} className="text-primary" />
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5" role="status">
+            <Check size={16} strokeWidth={2} className="shrink-0 text-primary" />
             <span className="text-[13px] font-medium text-primary">
               CVs uploaded and queued for screening
             </span>
@@ -57,7 +57,11 @@ export function CvUploadCard() {
         className="hidden"
         onChange={handleFilesSelected}
       />
-      <Button onClick={() => fileInputRef.current?.click()} disabled={state === 'uploading'}>
+      <Button
+        onClick={() => fileInputRef.current?.click()}
+        disabled={state === 'uploading'}
+        className="max-sm:justify-center"
+      >
         {state === 'uploading' ? (
           <>
             <span className="inline-block animate-spin">↻</span> Uploading…

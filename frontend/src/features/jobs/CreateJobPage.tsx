@@ -65,7 +65,7 @@ export function CreateJobPage() {
   };
 
   return (
-    <div className="max-w-[720px] p-8">
+    <div className="max-w-[720px] p-4 sm:p-6 lg:p-8">
       <PageHeader
         title="Create Opening"
         subtitle="Fill in the details to create a new job opening."
@@ -75,8 +75,8 @@ export function CreateJobPage() {
 
       <form onSubmit={handleSubmit}>
         <Card>
-          <CardHeader className="px-6 py-5">Job details</CardHeader>
-          <div className="grid grid-cols-2 gap-4 px-6 py-5">
+          <CardHeader className="px-4 py-5 sm:px-6">Job details</CardHeader>
+          <div className="grid grid-cols-1 gap-4 px-4 py-5 sm:grid-cols-2 sm:px-6">
             <FormField label="Job title *" className="col-span-full">
               <Input
                 value={form.title}
@@ -144,8 +144,8 @@ export function CreateJobPage() {
         </Card>
 
         <Card className="mt-4">
-          <CardHeader className="px-6 py-5">Job description</CardHeader>
-          <div className="px-6 py-5">
+          <CardHeader className="px-4 py-5 sm:px-6">Job description</CardHeader>
+          <div className="px-4 py-5 sm:px-6">
             <label className="mb-4 block cursor-pointer rounded-control border border-dashed border-line-strong bg-canvas px-5 py-6 text-center">
               <input
                 type="file"
@@ -170,11 +170,16 @@ export function CreateJobPage() {
           </div>
         </Card>
 
-        <div className="mt-5 flex justify-end gap-2.5">
-          <Link to={paths.jobs} className={buttonStyles({ variant: 'ghost' })}>
+        <div className="mt-5 flex justify-end gap-2.5 max-sm:flex-col-reverse">
+          <Link
+            to={paths.jobs}
+            className={buttonStyles({ variant: 'ghost', className: 'max-sm:justify-center' })}
+          >
             Cancel
           </Link>
-          <Button type="submit">Save as Draft</Button>
+          <Button type="submit" className="max-sm:justify-center">
+            Save as Draft
+          </Button>
         </div>
       </form>
     </div>

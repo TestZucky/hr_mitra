@@ -22,7 +22,7 @@ export function FilterTabs<T extends string>({
   label,
 }: FilterTabsProps<T>) {
   return (
-    <div role="group" aria-label={label} className="flex gap-1">
+    <div role="group" aria-label={label} className="flex min-w-0 gap-1 overflow-x-auto">
       {options.map((option) => {
         const isSelected = option === value;
         return (
@@ -32,7 +32,7 @@ export function FilterTabs<T extends string>({
             aria-pressed={isSelected}
             onClick={() => onChange(option)}
             className={cn(
-              'cursor-pointer rounded-sm border py-[5px]',
+              'shrink-0 cursor-pointer rounded-sm border py-[5px] whitespace-nowrap touch:min-h-11 touch:min-w-11',
               SIZES[size],
               isSelected
                 ? 'border-primary bg-primary-tint font-medium text-primary'

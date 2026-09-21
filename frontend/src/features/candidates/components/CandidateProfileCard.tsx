@@ -23,11 +23,11 @@ export function CandidateProfileCard({ candidate, job, status }: CandidateProfil
   ];
 
   return (
-    <Card className="mb-4 p-6">
+    <Card className="mb-4 p-4 sm:p-6">
       <div className="mb-5 flex items-start gap-4">
         <Avatar name={candidate.name} size="lg" />
-        <div className="flex-1">
-          <div className="mb-1 flex items-center gap-2.5">
+        <div className="min-w-0 flex-1">
+          <div className="mb-1 flex flex-wrap items-center gap-x-2.5 gap-y-1">
             <h1 className="text-[17px] font-semibold text-ink">{candidate.name}</h1>
             <Badge status={status} />
             {candidate.score !== null && <ScorePill score={candidate.score} />}
@@ -35,13 +35,13 @@ export function CandidateProfileCard({ candidate, job, status }: CandidateProfil
           <div className="text-[13px] text-ink-muted">
             {candidate.currentRole} · {candidate.currentCompany}
           </div>
-          <div className="mt-[3px] text-[12px] text-ink-subtle">
+          <div className="mt-[3px] text-[12px] wrap-anywhere text-ink-subtle">
             {candidate.email} · {candidate.phone}
           </div>
         </div>
       </div>
 
-      <dl className="grid grid-cols-3 gap-4 border-t border-line pt-4">
+      <dl className="grid grid-cols-2 gap-4 border-t border-line pt-4 sm:grid-cols-3">
         {details.map(([label, value]) => (
           <LabeledValue key={label} label={label}>
             {value}
