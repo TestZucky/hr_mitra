@@ -2,7 +2,7 @@ from enum import StrEnum
 from typing import Annotated, Literal
 
 from fastapi import Request
-from pydantic import Field, PostgresDsn, RedisDsn, ValidationError, field_validator
+from pydantic import Field, PostgresDsn, RedisDsn, SecretStr, ValidationError, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 ASYNC_POSTGRES_SCHEME = "postgresql+asyncpg"
@@ -75,6 +75,17 @@ class Settings(BaseSettings):
     # an environment that forgets to set one gets a frontend that cannot reach it
     # rather than an API the whole web can call.
     cors_allowed_origins: Annotated[list[str], NoDecode] = []
+
+    # The OpenAI key screening will use (D5). Optional, and unused until T12
+    # wires a client: dev runs against a fake by default, and a key is added
+    # here when prompt work needs a real one. **The story that adds that client
+    # adds its line to `prod_violations()`**, so that prod cannot boot with a
+    # fake — there is nothing to guard yet.
+    #
+    # `SecretStr` so it cannot be printed by accident: it is handed to a
+    # third-party library, and a credential that reaches a traceback or a log
+    # costs money as well as data. Read it with `.get_secret_value()`.
+    openai_api_key: SecretStr | None = None
 
     # Which mailer is wired in at startup. `log` writes the link to the log and
     # delivers nothing, which is right for dev and refused in prod below.

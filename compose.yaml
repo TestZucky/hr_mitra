@@ -55,6 +55,10 @@ services:
       STORAGE_PUBLIC_ENDPOINT: http://localhost:${GCS_PORT:-14443}
       # Hardcoded like the others: signs with a throwaway key real GCS rejects.
       STORAGE_SIGNER: dev-key
+      # From the repo-root `.env`, which is git-ignored — unlike the values
+      # above, this one is a real credential when it is set at all. Empty
+      # unless somebody has put a key there, and nothing reads it until T12.
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       # Where the browser loads the frontend from. Two entries, because there
       # are two ways to run it: this stack's own nginx on WEB_PORT, and
       # `npm run dev` from `frontend/`, which is how the frontend is actually
