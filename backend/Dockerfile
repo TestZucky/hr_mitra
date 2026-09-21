@@ -50,6 +50,10 @@ WORKDIR /app
 # cannot modify its own code, and the container can run with a read-only rootfs.
 COPY --from=build /app/.venv /app/.venv
 COPY app ./app
+# Migrations ship with the image so a deployed environment runs the revisions
+# that belong to the code it is running — as its own release step, never on start.
+COPY alembic.ini ./
+COPY alembic ./alembic
 
 # A fixed UID/GID so file ownership means the same thing on every host.
 RUN groupadd --gid 10001 app \

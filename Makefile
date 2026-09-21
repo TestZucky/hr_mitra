@@ -21,7 +21,7 @@ COMPOSE := docker compose
 	lint backend-lint frontend-lint \
 	typecheck backend-typecheck frontend-typecheck \
 	test backend-test frontend-test \
-	check up down logs run-backend run-frontend
+	check up down logs migrate run-backend run-frontend
 
 help: ## List the available targets
 	@echo "Usage: make <target>"
@@ -92,6 +92,12 @@ down: ## Stop the local stack, keeping its data
 
 logs: ## Follow the local stack's logs
 	$(COMPOSE) logs --follow
+
+# Never run on application start: several instances booting at once would race,
+# and one bad migration would stop all of them from starting. Deployed
+# environments run this as their own release step (T27.2).
+migrate: ## Apply database migrations (alembic upgrade head)
+	cd $(BACKEND) && uv run alembic upgrade head
 
 # No prerequisites, so this runs only when .env is missing — a later edit to
 # .env.example must never silently overwrite someone's local values.

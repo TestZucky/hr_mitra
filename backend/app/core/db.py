@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import (
     async_sessionmaker,
     create_async_engine,
 )
+from sqlalchemy.orm import DeclarativeBase
 
 from app.core.health import ReadinessCheck
 
@@ -36,6 +37,14 @@ STATEMENT_TIMEOUT_SECONDS = 10.0
 # and the proxies in front of it drop idle connections, and a stale one would
 # otherwise surface as a failed request.
 POOL_RECYCLE_SECONDS = 1800
+
+
+class Base(DeclarativeBase):
+    """Declarative base for every model. Alembic autogenerates from its metadata.
+
+    Models arrive in T04.2, so nothing subclasses it yet — which is why the
+    first `make migrate` creates only Alembic's own version table.
+    """
 
 
 def create_database_engine(database_url: str) -> AsyncEngine:
