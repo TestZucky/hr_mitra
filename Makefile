@@ -10,6 +10,7 @@ FRONTEND := frontend
 # pre-commit lives in the backend's dev dependency group, so uv.lock pins the
 # one version everyone gets. `uv run` syncs that environment on demand.
 PRE_COMMIT := uv run --project $(BACKEND) pre-commit
+COMPOSE := docker compose
 
 .DEFAULT_GOAL := help
 
@@ -20,7 +21,7 @@ PRE_COMMIT := uv run --project $(BACKEND) pre-commit
 	lint backend-lint frontend-lint \
 	typecheck backend-typecheck frontend-typecheck \
 	test backend-test frontend-test \
-	check run-backend run-frontend
+	check up down logs run-backend run-frontend
 
 help: ## List the available targets
 	@echo "Usage: make <target>"
@@ -82,6 +83,20 @@ frontend-test: ## Run the frontend tests
 	@echo "No frontend test runner yet — nothing to run."
 
 check: format-check lint typecheck test ## Run every check CI runs
+
+up: .env ## Start the local stack: API, PostgreSQL, Redis, GCS emulator
+	$(COMPOSE) up --build --detach --wait
+
+down: ## Stop the local stack, keeping its data
+	$(COMPOSE) down
+
+logs: ## Follow the local stack's logs
+	$(COMPOSE) logs --follow
+
+# No prerequisites, so this runs only when .env is missing — a later edit to
+# .env.example must never silently overwrite someone's local values.
+.env:
+	cp .env.example .env
 
 run-backend: ## Start the backend dev server (http://localhost:8000)
 	cd $(BACKEND) && uv run uvicorn app.main:create_app --factory --reload

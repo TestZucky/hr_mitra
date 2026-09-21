@@ -11,11 +11,13 @@ HR Mitra — AI-assisted hiring: job openings, CV screening and AI phone screens
 
 ## Getting started
 
-Requires [uv](https://docs.astral.sh/uv/) (it installs the right Python) and Node 22+.
+Requires [uv](https://docs.astral.sh/uv/) (it installs the right Python), Node 22+
+and Docker.
 
 ```bash
 make install   # dependencies for both apps, plus the git commit hooks
 make check     # run every check CI runs
+make up        # the whole backend stack in containers
 ```
 
 ## Commands
@@ -33,12 +35,48 @@ configuration lives in `backend/pyproject.toml` and `frontend/package.json`.
 | `make test`         | Run all tests                                           |
 | `make check`        | Everything CI runs: format-check, lint, typecheck, test |
 | `make hooks`        | Run every commit hook against the whole repo            |
+| `make up`           | Start the local stack in containers                     |
+| `make down`         | Stop the local stack, keeping its data                  |
+| `make logs`         | Follow the local stack's logs                           |
 | `make run-backend`  | Backend dev server on http://localhost:8000             |
 | `make run-frontend` | Frontend dev server on http://localhost:5173            |
 
 Every target except `hooks` and the two `run-*` ones has `backend-` and
 `frontend-` variants to run one side only, e.g. `make backend-test` or
 `make frontend-lint`.
+
+## Local stack
+
+`make up` builds the backend image and brings up the whole thing, waiting until
+every service reports healthy. It is the local form of the **dev** environment,
+on the same major versions that run on GCP.
+
+| Service | Image                    | Stands in for  | Host port |
+| ------- | ------------------------ | -------------- | --------- |
+| `api`   | built from `backend/`    | Cloud Run      | 8000      |
+| `db`    | `postgres:16-alpine`     | Cloud SQL      | 15432     |
+| `redis` | `redis:7-alpine`         | Memorystore    | 16379     |
+| `gcs`   | `fake-gcs-server`        | Cloud Storage  | 14443     |
+
+The backing services sit on offset host ports, bound to `127.0.0.1` only, so
+another project's stack can run at the same time and none of this is reachable
+from the network. Change any of them in `.env` — `make up` creates that file
+from [.env.example](.env.example) the first time, and never overwrites it after.
+
+- **[compose.yaml](compose.yaml) is the production-shaped stack**; the API runs
+  `python -m app`, the same entrypoint that ships.
+  **[compose.override.yaml](compose.override.yaml) adds the dev conveniences** —
+  `backend/app` bind-mounted read-only and `uvicorn --reload` on top of it —
+  and Docker layers it on automatically. To run the stack the way production
+  does, use `docker compose -f compose.yaml up`.
+- **Data lives in named volumes** and survives `make down`. To throw it away,
+  `docker compose down -v`; T04a adds a `dev-reset` target for this.
+- **Nothing restarts itself.** A container that dies stays dead so you notice,
+  rather than looping and hiding a broken boot behind a healthy-looking stack.
+
+The API does not talk to PostgreSQL, Redis or the emulator yet — that wiring
+arrives with the database (T04) and storage (T09) work. The stack is here first
+so those stories have something to connect to.
 
 ## Commit hooks
 
