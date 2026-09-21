@@ -92,9 +92,9 @@ npm run test:watch                # while working
 npm test -- src/lib/api           # one directory, one file, or -t <name>
 ```
 
-Vitest, in jsdom. Tests sit **beside the module they cover** — `client.ts` and
-`client.test.ts` — so the two move together and a module without one is visible
-in the directory listing.
+Vitest with React Testing Library, in jsdom. Tests sit **beside the module they
+cover** — `client.ts` and `client.test.ts` — so the two move together and a
+module without one is visible in the directory listing.
 
 - `describe`, `it` and `expect` are **imported**, not global. One line per file,
   and neither ESLint nor TypeScript needs to be told about names that exist only
@@ -102,6 +102,9 @@ in the directory listing.
 - What is worth a test here is logic with a decision in it: parsing what the API
   sent, choosing which message a failure shows, an ownership or permission rule.
   "Renders without crashing" is the framework's problem and catches nothing.
+- A component test **queries the way a person finds things** — by label, by role,
+  by text — so it keeps working through a restyle and fails when the thing
+  stops being reachable.
 - **These do not replace driving the real thing.** Whether the app works against
   a real API is proved in a browser against the running stack; these cover the
   parts that should not need one.

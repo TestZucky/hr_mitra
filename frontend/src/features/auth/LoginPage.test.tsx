@@ -1,0 +1,195 @@
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router';
+import { describe, expect, it, vi } from 'vitest';
+import { ApiError } from '@/lib/api';
+import { AuthContext, type AuthContextValue } from './authContext';
+import { LoginPage } from './LoginPage';
+
+/**
+ * The login form, for the one thing it decides on its own: **which message a
+ * failure shows**.
+ *
+ * Not a test of whether the form renders — that is the framework's job, and a
+ * test asserting it catches nothing. What it covers is the rule that a wrong
+ * password and a locked account read the same, deliberately, and that a 429
+ * says how long rather than "shortly".
+ *
+ * Auth is provided directly rather than through `AuthProvider`: the thing under
+ * test is what the page does with what `login` throws, and going through the
+ * real provider would mean stubbing `fetch` to arrange it.
+ */
+
+function renderLogin(login: AuthContextValue['login']) {
+  const value: AuthContextValue = {
+    user: null,
+    status: 'signedOut',
+    isAuthenticated: false,
+    login,
+    logout: vi.fn(),
+  };
+  render(
+    <MemoryRouter>
+      <AuthContext value={value}>
+        <LoginPage />
+      </AuthContext>
+    </MemoryRouter>,
+  );
+}
+
+/**
+ * Fill the form and press the button.
+ *
+ * **Clears first.** `type` appends, so calling this twice would leave the email
+ * field holding the address twice over — which is not a valid address, so the
+ * browser refuses to submit the form and the second attempt silently never
+ * happens. That reads in the test as "the error was not cleared".
+ */
+async function signIn(password = 'whatever-they-typed') {
+  const user = userEvent.setup();
+  const email = screen.getByLabelText(/work email/i);
+  const secret = screen.getByLabelText(/password/i);
+  await user.clear(email);
+  await user.type(email, 'asha@northwind.test');
+  await user.clear(secret);
+  await user.type(secret, password);
+  await user.click(screen.getByRole('button', { name: /sign in/i }));
+}
+
+function refusedWith(error: unknown) {
+  return vi.fn().mockRejectedValue(error);
+}
+
+const REFUSAL = new ApiError({
+  status: 401,
+  code: 'UNAUTHENTICATED',
+  message: 'Email or password is incorrect.',
+});
+
+describe('LoginPage', () => {
+  it('does not prefill anybody', async () => {
+    // The demo address used to be here, which is both a bad habit and a
+    // fingerprint of the mock this replaced.
+    renderLogin(vi.fn());
+
+    expect(screen.getByLabelText(/work email/i)).toHaveValue('');
+  });
+
+  it('shows the API refusal as it was written', async () => {
+    renderLogin(refusedWith(REFUSAL));
+
+    await signIn();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Email or password is incorrect.');
+  });
+
+  it('says the same thing for a locked account as for a wrong password', async () => {
+    // The API answers both identically on purpose: telling them apart turns
+    // lockout into a way to ask whether an address has an account. This is here
+    // so that a later "helpful" change to the message has to argue with a test.
+    renderLogin(refusedWith(REFUSAL));
+
+    await signIn('the-real-password-but-locked');
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Email or password is incorrect.');
+  });
+
+  it('turns a 429 into how long to wait', async () => {
+    renderLogin(
+      refusedWith(
+        new ApiError({
+          status: 429,
+          code: 'TOO_MANY_REQUESTS',
+          message: 'Too many attempts. Try again shortly.',
+          retryAfterSeconds: 279,
+        }),
+      ),
+    );
+
+    await signIn();
+
+    // 279 seconds rounds up: telling somebody 4 minutes sends them back to a
+    // refusal half a minute early.
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Too many attempts. Try again in 5 minutes.',
+    );
+  });
+
+  it('counts a short wait in seconds', async () => {
+    renderLogin(
+      refusedWith(
+        new ApiError({
+          status: 429,
+          code: 'TOO_MANY_REQUESTS',
+          message: 'Too many attempts.',
+          retryAfterSeconds: 40,
+        }),
+      ),
+    );
+
+    await signIn();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('40 seconds');
+  });
+
+  it('keeps the server wording when a 429 does not say how long', async () => {
+    // `Retry-After` is exposed through CORS, and an environment that forgets to
+    // would otherwise leave the message reading "try again in undefined".
+    renderLogin(
+      refusedWith(
+        new ApiError({
+          status: 429,
+          code: 'TOO_MANY_REQUESTS',
+          message: 'Too many attempts. Try again shortly.',
+        }),
+      ),
+    );
+
+    await signIn();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Too many attempts. Try again shortly.',
+    );
+  });
+
+  it('says something usable when the API cannot be reached', async () => {
+    renderLogin(
+      refusedWith(
+        new ApiError({
+          status: 0,
+          code: 'NETWORK_FAILURE',
+          message: 'Could not reach the server. Check your connection and try again.',
+        }),
+      ),
+    );
+
+    await signIn();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/could not reach the server/i);
+  });
+
+  it('does not show a raw exception to the user', async () => {
+    // Anything that is not an `ApiError` is a bug on this side, and its message
+    // is for a developer.
+    renderLogin(refusedWith(new TypeError('x.map is not a function')));
+
+    await signIn();
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Something went wrong. Please try again.');
+    expect(alert).not.toHaveTextContent('map');
+  });
+
+  it('clears the previous message when the next attempt is made', async () => {
+    const login = vi.fn().mockRejectedValueOnce(REFUSAL).mockResolvedValueOnce(undefined);
+    renderLogin(login);
+
+    await signIn();
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    await signIn('the-right-one');
+
+    // `waitFor`, because the submit handler clears the message and then awaits:
+    // the assertion would otherwise run in the gap and read the old one.
+    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+  });
+});
