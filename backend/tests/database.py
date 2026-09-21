@@ -23,13 +23,17 @@ from uuid import UUID
 
 import pytest
 from alembic.config import Config
+from httpx import ASGITransport, AsyncClient
 from sqlalchemy import make_url, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from alembic import command
+from app.core.config import AppEnv, Settings
 from app.core.ownership import Scope
 from app.features.hr_users import repository as hr_users
+from app.features.hr_users.passwords import hash_password
+from app.main import create_app
 
 # The compose stack publishes PostgreSQL on 15432, with the local-only
 # credentials from `.env.example`. A database of its own, not the dev one: a
@@ -139,8 +143,70 @@ async def two_hrs() -> AsyncIterator[tuple[Scope, Scope]]:
         )
 
 
-async def register_hr(db: AsyncSession, email: str) -> UUID:
+async def register_hr(db: AsyncSession, email: str, password: str | None = None) -> UUID:
     """An HR to hang rows off, for a test that needs the session itself rather
-    than a scope — the sessions feature, which runs before a caller exists."""
+    than a scope — the sessions feature, which runs before a caller exists.
+
+    With a `password`, one that can sign in. Written to the column directly
+    because no signup path exists to write it yet; T06.4 adds one, and this
+    should use it then.
+    """
     hr_user = await hr_users.insert(db, name="Demo HR", email=email, company_name="Demo Company")
+    if password is not None:
+        hr_user.password_hash = hash_password(password)
+        await db.flush()
     return hr_user.id
+
+
+@asynccontextmanager
+async def api() -> AsyncIterator[tuple[AsyncClient, AsyncSession]]:
+    """The real application, over a transaction that is rolled back.
+
+    A contract test has to go through everything a deployed request goes
+    through — routing, validation, the middleware, the error handlers — so this
+    drives the app built by `create_app`, not the services underneath it.
+
+    What makes that safe to run repeatedly is the session factory: every
+    request gets a session bound to **one** connection whose transaction is
+    discarded at the end. `join_transaction_mode="create_savepoint"` is the
+    part that matters — the request boundary always commits, and this turns
+    that into releasing a savepoint, so a successful request still leaves
+    nothing behind.
+
+    Yields the client and a session on that same connection, for arranging the
+    rows a test needs. Same connection means the same transaction, so a row
+    flushed there is visible to the requests that follow.
+
+    `https://` because the session cookie is `Secure`: over `http` the client
+    would silently refuse to keep it, and every test here would fail for a
+    reason that has nothing to do with the code.
+    """
+    engine = create_async_engine(TEST_DATABASE_URL)
+    try:
+        async with engine.connect() as connection:
+            began = await connection.begin()
+
+            def session_factory() -> AsyncSession:
+                return AsyncSession(
+                    bind=connection,
+                    expire_on_commit=False,
+                    join_transaction_mode="create_savepoint",
+                )
+
+            app = create_app(Settings(app_env=AppEnv.TEST, database_url=TEST_DATABASE_URL))
+            app.state.db_session_factory = session_factory
+
+            arranging = session_factory()
+            try:
+                async with AsyncClient(
+                    transport=ASGITransport(app=app), base_url="https://testserver"
+                ) as client:
+                    yield client, arranging
+            finally:
+                await arranging.close()
+                await began.rollback()
+                # `create_app` builds a pool of its own that nothing here uses,
+                # and no lifespan runs to dispose it.
+                await app.state.db_engine.dispose()
+    finally:
+        await engine.dispose()

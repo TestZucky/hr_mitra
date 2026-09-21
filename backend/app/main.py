@@ -15,6 +15,7 @@ from app.core.health import add_readiness_check
 from app.core.health import router as health_router
 from app.core.logs import configure_logging
 from app.core.request_logging import RequestLoggingMiddleware
+from app.features.auth.routes import router as auth_router
 
 logger = logging.getLogger(__name__)
 
@@ -62,6 +63,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     add_readiness_check(app, "database", database_readiness_check(engine))
 
     app.include_router(health_router)
+    app.include_router(auth_router)
     register_error_handlers(app)
     # The middleware added last runs first: request logging wraps the error handling.
     app.add_middleware(UnhandledErrorMiddleware)

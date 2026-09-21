@@ -49,6 +49,12 @@ def test_the_demo_data_stays_inside_the_reserved_test_domain() -> None:
     assert all(demo.email.endswith(".test") for demo in seed.DEMO_HRS)
 
 
+def test_the_demo_hrs_can_actually_sign_in() -> None:
+    """A demo account with no password is one nobody can use the product with,
+    which defeats the point of seeding dev at all."""
+    assert seed.DEMO_PASSWORD
+
+
 def test_there_are_two_demo_hrs_each_with_jobs() -> None:
     """One tenant cannot show that one HR does not see another's jobs (D10),
     which is the reason the seed exists in this shape at all."""
