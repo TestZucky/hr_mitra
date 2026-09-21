@@ -36,9 +36,16 @@ repos:
           `git rm --cached <file>` and document the variable in
           backend/.env.dev.example instead.
         files: (^|/)\.env(\..+)?$
-        # `.env.example`, and the per-environment `.env.dev.example` /
-        # `.env.prod.example`, are documentation and carry no real values.
-        exclude: (^|/)\.env(\..+)?\.example$
+        # Documentation and public build-time config, none of it secret:
+        # the `.example` files, and Vite's per-mode files, whose VITE_ values
+        # are compiled into the bundle for anyone to read. The frontend ones
+        # are matched by full path so a backend `.env.production` is still
+        # refused.
+        exclude: |
+          (?x)^(
+            (.*/)?\.env(\..+)?\.example
+            |frontend/\.env\.(development|production)
+          )$
 
       # The backend and frontend tools run through the same versions `make`
       # uses, so a hook can never disagree with `make check`.

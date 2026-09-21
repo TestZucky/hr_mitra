@@ -1,3 +1,4 @@
+import { isDevEnvironment } from '@/lib/env';
 import { cn } from '@/lib/cn';
 
 const SIZES = {
@@ -27,6 +28,17 @@ export function BrandMark({ size = 'sm', className }: BrandMarkProps) {
         <span className="font-bold tracking-[-0.5px] text-white">H</span>
       </div>
       <span className={cn('font-semibold text-ink', styles.name)}>HR Mitra</span>
+      {/*
+        Attached to the product name rather than to one screen, so it reaches
+        the sidebar, the mobile top bar and the login page at once and no new
+        surface can forget it. `isDevEnvironment` is a build-time constant, so
+        a production bundle does not contain this markup at all.
+      */}
+      {isDevEnvironment && (
+        <span className="rounded-sm bg-review-tint px-1.5 py-0.5 text-[11px] font-semibold tracking-[0.4px] text-review">
+          DEV
+        </span>
+      )}
     </div>
   );
 }
