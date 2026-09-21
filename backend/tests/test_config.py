@@ -83,3 +83,17 @@ def test_the_suite_runs_on_its_own_configuration_not_the_developers() -> None:
     assert settings.app_env is AppEnv.TEST
     assert str(settings.public_base_url) == "https://testserver"
     assert settings.secret_key.endswith("-long-enough")
+
+
+def test_the_openai_key_is_optional_and_not_printable(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Optional because nothing reads it until T12; `SecretStr` because it is
+    handed to a third-party library, and a credential that reaches a traceback
+    or a log costs money as well as data."""
+    assert Settings().openai_api_key is None
+
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-not-a-real-key")
+    key = Settings().openai_api_key
+
+    assert key is not None
+    assert "sk-not-a-real-key" not in repr(key)
+    assert key.get_secret_value() == "sk-not-a-real-key"
