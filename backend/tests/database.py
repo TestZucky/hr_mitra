@@ -19,6 +19,7 @@ import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
+from uuid import UUID
 
 import pytest
 from alembic.config import Config
@@ -106,32 +107,40 @@ def _migrate() -> None:
 
 
 @asynccontextmanager
-async def two_hrs() -> AsyncIterator[tuple[Scope, Scope]]:
-    """Two HRs who have never heard of each other, as `(mine, theirs)`.
+async def transaction() -> AsyncIterator[AsyncSession]:
+    """A session on a transaction that is always rolled back.
 
-    Both scopes share one session inside one transaction that is rolled back at
-    the end, so nothing survives the test — which also means a fixed email
-    address cannot collide with the next test's.
+    Nothing a test writes survives it, so the database stays empty, the tests
+    do not have to agree on an order, and a fixed email address cannot collide
+    with the next test's.
     """
     engine = create_async_engine(TEST_DATABASE_URL)
     try:
         async with engine.connect() as connection:
-            transaction = await connection.begin()
-            session = AsyncSession(bind=connection, expire_on_commit=False)
+            began = await connection.begin()
+            db = AsyncSession(bind=connection, expire_on_commit=False)
             try:
-                mine = await _register(session, "mine@northwind.test")
-                theirs = await _register(session, "theirs@bluepeak.test")
-                yield mine, theirs
+                yield db
             finally:
-                await session.close()
+                await db.close()
                 # Always a rollback, never a commit: the point of the fixture.
-                await transaction.rollback()
+                await began.rollback()
     finally:
         await engine.dispose()
 
 
-async def _register(session: AsyncSession, email: str) -> Scope:
-    hr_user = await hr_users.insert(
-        session, name="Demo HR", email=email, company_name="Demo Company"
-    )
-    return Scope(session, hr_user.id)
+@asynccontextmanager
+async def two_hrs() -> AsyncIterator[tuple[Scope, Scope]]:
+    """Two HRs who have never heard of each other, as `(mine, theirs)`."""
+    async with transaction() as db:
+        yield (
+            Scope(db, await register_hr(db, "mine@northwind.test")),
+            Scope(db, await register_hr(db, "theirs@bluepeak.test")),
+        )
+
+
+async def register_hr(db: AsyncSession, email: str) -> UUID:
+    """An HR to hang rows off, for a test that needs the session itself rather
+    than a scope — the sessions feature, which runs before a caller exists."""
+    hr_user = await hr_users.insert(db, name="Demo HR", email=email, company_name="Demo Company")
+    return hr_user.id
