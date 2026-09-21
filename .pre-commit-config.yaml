@@ -1,0 +1,70 @@
+# Cheap checks that run on every commit, on staged files only. Slow checks
+# (mypy, tests) deliberately stay out so committing stays fast — `make check`
+# and CI run those.
+#
+# Installed by `make install`; run against the whole repo with `make hooks`.
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: trailing-whitespace
+        args: [--markdown-linebreak-ext=md]
+      - id: end-of-file-fixer
+      - id: check-merge-conflict
+      - id: check-added-large-files
+      - id: check-yaml
+      - id: check-toml
+      - id: check-json
+      - id: detect-private-key
+      - id: no-commit-to-branch
+        args: [--branch, main]
+
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.0
+    hooks:
+      - id: gitleaks
+
+  - repo: local
+    hooks:
+      - id: forbid-env-files
+        name: no .env files
+        language: fail
+        entry: >-
+          .env holds real secrets and must never be committed. Unstage it with
+          `git rm --cached <file>` and document the variable in
+          backend/.env.example instead.
+        files: (^|/)\.env(\..+)?$
+        exclude: (^|/)\.env\.example$
+
+      # The backend and frontend tools run through the same versions `make`
+      # uses, so a hook can never disagree with `make check`.
+      - id: ruff-format
+        name: ruff format (backend)
+        language: system
+        entry: uv run --project backend ruff format --force-exclude
+        types_or: [python, pyi]
+        files: ^backend/
+
+      - id: ruff-check
+        name: ruff lint (backend)
+        language: system
+        entry: uv run --project backend ruff check --force-exclude
+        types_or: [python, pyi]
+        files: ^backend/
+
+      # These two run with `frontend/` as the working directory so each tool
+      # finds its own config, plugins and ignore file; `${@#frontend/}` strips
+      # that prefix off the repo-relative paths pre-commit passes in.
+      - id: prettier
+        name: prettier (frontend)
+        language: system
+        entry: bash -c 'cd frontend && exec npx prettier --write --ignore-unknown "${@#frontend/}"' --
+        files: ^frontend/
+
+      - id: eslint
+        name: eslint (frontend)
+        language: system
+        entry: bash -c 'cd frontend && exec npx eslint "${@#frontend/}"' --
+        types_or: [ts, tsx]
+        files: ^frontend/src/
