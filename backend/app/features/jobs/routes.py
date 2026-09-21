@@ -3,13 +3,14 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, Request, Response, status
+from fastapi import APIRouter, Depends, File, Query, Request, Response, UploadFile, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db import db_session
 from app.core.http import client_ip
 from app.core.openapi import problems
 from app.core.ownership import CallerScope
+from app.core.storage import ObjectStore
 from app.features.jobs import service
 from app.features.jobs.model import JobStatus
 from app.features.jobs.resource import (
@@ -25,6 +26,20 @@ from app.features.jobs.resource import (
 router = APIRouter(prefix="/jobs", tags=["jobs"])
 
 Session = Annotated[AsyncSession, Depends(db_session)]
+
+
+async def store_of(request: Request) -> ObjectStore:
+    """The instance's object store, chosen at startup.
+
+    Here rather than in `app/core/storage.py` for the same reason `mailer_of`
+    lives in `auth`: the accessor belongs to the feature that needs one. It moves
+    down when T14 needs it too.
+    """
+    store: ObjectStore = request.app.state.object_store
+    return store
+
+
+Store = Annotated[ObjectStore, Depends(store_of)]
 
 
 @router.post("", status_code=status.HTTP_201_CREATED, responses=problems(401, 403, 422))
@@ -81,6 +96,40 @@ async def read_job(scope: CallerScope, job_id: UUID) -> JobResponse:
     """One job of the caller's. 404 for anybody else's, and for one that was
     never created — the two are deliberately the same answer."""
     return JobResponse.of(await service.get(scope, job_id))
+
+
+@router.put("/{job_id}/jd", responses=problems(401, 403, 404, 409, 413, 422))
+async def upload_jd(
+    db: Session,
+    scope: CallerScope,
+    store: Store,
+    request: Request,
+    job_id: UUID,
+    file: Annotated[UploadFile, File(description="The job description, PDF or .docx")],
+) -> JobResponse:
+    """Attach the job description document to an opening.
+
+    `PUT`, because a job has at most one of these and sending another replaces
+    it — the same request twice leaves the same job, which is what `POST` here
+    would not promise.
+
+    The type is decided by reading the file, not by what the client called it.
+    413 is listed because a body over the limit is refused before this function
+    exists (`app/core/request_limits.py`), and a client should find that in the
+    schema rather than in production.
+    """
+    job = await service.attach_jd(
+        db,
+        scope,
+        store,
+        client_ip(request),
+        job_id,
+        file_name=file.filename,
+        # Bounded by the request limit, which has already turned away anything
+        # too big to hold — so this reads a file that is known to fit.
+        data=await file.read(),
+    )
+    return JobResponse.of(job)
 
 
 @router.patch("/{job_id}", responses=problems(401, 404, 409, 422))

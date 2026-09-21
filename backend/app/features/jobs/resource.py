@@ -83,6 +83,13 @@ class JobResponse(BaseModel):
     salary_max_lpa: Decimal | None
     experience: str | None
     notice_period: str | None
+
+    # The name HR uploaded, so a client can say which file is attached.
+    # `jd_storage_uri` is deliberately **not** here: the object's name is ours,
+    # and publishing it would put the bucket's layout in every response. The
+    # file itself comes from `GET /jobs/{id}/jd` (T09.2c).
+    jd_file_name: str | None
+
     status: str
     requirements_status: str
 
@@ -98,6 +105,7 @@ class JobResponse(BaseModel):
             salary_max_lpa=job.salary_max_lpa,
             experience=job.experience,
             notice_period=job.notice_period,
+            jd_file_name=job.jd_file_name,
             status=job.status,
             requirements_status=job.requirements_status,
         )

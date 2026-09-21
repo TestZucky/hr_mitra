@@ -10,9 +10,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import ConflictError, ForbiddenError, NotFoundError, UnprocessableError
 from app.core.ownership import Scope
+from app.core.storage import ObjectStore
 from app.features.audit_logs import service as audit_logs
 from app.features.hr_users import service as hr_users
-from app.features.jobs import repository
+from app.features.jobs import documents, repository
 from app.features.jobs.model import Job, JobStatus
 
 logger = logging.getLogger(__name__)
@@ -23,6 +24,7 @@ JOB_CREATED = "job.created"
 JOB_UPDATED = "job.updated"
 JOB_PUBLISHED = "job.published"
 JOB_CLOSED = "job.closed"
+JD_UPLOADED = "job.jd_uploaded"
 
 # Where a job can go from where it is. Forwards only: applications accumulate
 # against an opening, so reopening one makes "which round was this"
@@ -39,7 +41,14 @@ _TRANSITION_ACTIONS = {JobStatus.OPEN: JOB_PUBLISHED, JobStatus.CLOSED: JOB_CLOS
 
 ENTITY = "job"
 
+# The prefix every JD object is stored under. A literal from here, never
+# anything a caller sends, and what prod's lifecycle rules match on (T30).
+JD_FOLDER = "job-descriptions"
+
 _UNVERIFIED = "Confirm your email address before creating a job."
+_UNVERIFIED_UPLOAD = "Confirm your email address before uploading a job description."
+_UNSUPPORTED_FILE = "A job description must be a PDF or a Word (.docx) document."
+_EMPTY_FILE = "That file is empty."
 
 
 async def create(
@@ -180,6 +189,72 @@ async def update(
             setattr(job, field, value)
         await _record(db, scope, ip, job, JOB_UPDATED)
 
+    await db.flush()
+    return job
+
+
+async def attach_jd(
+    db: AsyncSession,
+    scope: Scope,
+    store: ObjectStore,
+    ip: str,
+    job_id: UUID,
+    *,
+    file_name: str | None,
+    data: bytes,
+) -> Job:
+    """Attach the job description document to one of the caller's openings.
+
+    Raises `NotFoundError` for a job that is not theirs, `ConflictError` for one
+    that is closed, and `UnprocessableError` for a file that is not a PDF or a
+    DOCX. The size was already settled before this was called — a body too large
+    to accept never reaches the application at all
+    (`app/core/request_limits.py`).
+
+    Everything is checked before anything is written, for the same reason
+    `update` is: recording the audit row flushes the session, so a check made
+    after it is one the database gets to first.
+    """
+    # Redundant in the sense that creating the job needed a confirmed address
+    # too, and verification is never taken away — but this is the other half of
+    # what an unproven address must not be able to spend (D4, T06.4), and T14
+    # applies the same rule to CVs. A check that cannot fire today is cheaper
+    # than noticing it is missing the day it could.
+    if not await hr_users.has_verified_email(db, scope.hr_user_id):
+        raise ForbiddenError(_UNVERIFIED_UPLOAD, code="EMAIL_NOT_VERIFIED")
+
+    job = await get(scope, job_id)
+    if job.status == JobStatus.CLOSED:
+        # A closed opening is a record of what happened, not a draft to revise.
+        raise ConflictError("This job is closed.", code="JOB_CLOSED")
+
+    if not data:
+        raise UnprocessableError(
+            _EMPTY_FILE,
+            code="EMPTY_FILE",
+            errors=[{"field": "file", "message": "is empty"}],
+        )
+
+    content_type = documents.document_type(data)
+    if content_type is None:
+        raise UnprocessableError(
+            _UNSUPPORTED_FILE,
+            code="UNSUPPORTED_FILE_TYPE",
+            errors=[{"field": "file", "message": "must be a PDF or a .docx document"}],
+        )
+
+    # Stored before the row names it. The other order trades an orphan for a
+    # broken download: a row pointing at an object that was never written is a
+    # job whose JD cannot be opened, while an object nothing points at costs a
+    # fraction of a cent until T30 sweeps it up.
+    name = await store.put(folder=JD_FOLDER, data=data, content_type=content_type)
+
+    # Replacing a JD leaves the object it replaces where it is, for the same
+    # reason: deleting it is T30's job, and it has to do the same for CVs,
+    # recordings and transcripts.
+    job.jd_storage_uri = name
+    job.jd_file_name = documents.clean_file_name(file_name)
+    await _record(db, scope, ip, job, JD_UPLOADED)
     await db.flush()
     return job
 

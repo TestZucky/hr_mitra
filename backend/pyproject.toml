@@ -10,6 +10,7 @@ dependencies = [
     "fastapi>=0.141.1",
     "google-cloud-storage>=3.14.1",
     "pydantic-settings>=2.15.0",
+    "python-multipart>=0.0.32",
     "redis>=8.1.0",
     "sqlalchemy[asyncio]>=2.0.44",
     "uvicorn[standard]>=0.53.0",
