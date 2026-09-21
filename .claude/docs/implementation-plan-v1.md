@@ -49,7 +49,7 @@ renumbered. A story added later gets a letter (`T02a`, `T04a`).
 
 ## Board
 
-**Next up: T04a.2 · Dev data tooling.**
+**Next up: T04a.3 · Frontend environments.**
 
 | Epic | Story | Title                                         | Sub-tasks | Status      |
 | ---- | ----- | --------------------------------------------- | --------- | ----------- |
@@ -58,7 +58,7 @@ renumbered. A story added later gets a letter (`T02a`, `T04a`).
 | E1   | T02a  | Developer workflow: Makefile and commit hooks | 2 / 2     | Done        |
 | E1   | T03   | Containers and local stack                    | 3 / 3     | Done        |
 | E1   | T04   | Database foundation and first migration       | 3 / 3     | Done        |
-| E1   | T04a  | Environments: dev and prod                    | 1 / 4     | In progress |
+| E1   | T04a  | Environments: dev and prod                    | 2 / 4     | In progress |
 | E1   | T05   | Ownership isolation                           | 0 / 2     | To do       |
 | E1   | T06   | Registration and authentication               | 0 / 4     | To do       |
 | E1   | T07   | ~~Role-based permissions~~                    | —         | **Dropped** (D10) |
@@ -110,8 +110,11 @@ renumbered. A story added later gets a letter (`T02a`, `T04a`).
     the database readiness check, and what every model is built from: `Base`
     with its constraint naming convention, `uuid7()` and the timestamp mixin.
   - `app/features/` — one folder per feature (`hr_users`, `jobs`,
-    `audit_logs`), each holding only the layers it has, which today is a
-    `model.py`. Importing the package is what registers every table.
+    `audit_logs`), each holding only the layers it has: a `model.py` each, and
+    a `repository.py` for `hr_users` and `jobs` since T04a.2. Importing the
+    package is what registers every table.
+  - `app/seed.py`, `app/dev_reset.py` — dev-only commands behind
+    `require_dev()`, run by `make seed` and `make dev-reset`.
   - `alembic/` — migrations, run by `make migrate-up` / `make migrate-down` and
     never on app start. One revision so far, creating those three tables.
   - `app/core/config.py` — settings validated at startup; a bad value stops the
@@ -300,7 +303,7 @@ delegates — the real configuration stays in `pyproject.toml` and `package.json
   target that only renames one earns nothing and has to be kept in step.
 - Later stories add their own targets here rather than new scripts:
   `up` / `down` / `logs` (T03.2), `migrate-up` / `migrate-down` (T04.1b),
-  `seed` / `dev-reset` (T04a.2).
+  `seed` / `dev-reset` (T04a.2). Eleven targets as of T04a.2.
 
 #### T02a.2 · Pre-commit hooks
 
@@ -448,7 +451,7 @@ part of these tables left for a later story (T22).
 
 ### T04a · Environments: dev and prod
 
-**Status:** In progress — T04a.1 merged; T04a.2 next
+**Status:** In progress — T04a.1 and T04a.2 merged; T04a.3 next
 
 **Description.** Two fully isolated environments running the same code with
 different configuration, so that almost all testing happens in **dev** and prod
@@ -504,14 +507,24 @@ Rules this story sets for every later one:
 
 #### T04a.2 · Dev data tooling
 
-**Status:** To do
+**Status:** Done — [PR #22](https://github.com/TestZucky/hr_mitra/pull/22)
 
 A seed command and `dev-reset`.
 
 - The seed is idempotent: two demo HRs (so isolation can be seen by hand) and
-  sample jobs for each.
-- `make dev-reset` drops, migrates and seeds.
-- Both refuse to run unless `APP_ENV` is `dev`, and a test proves it.
+  two jobs for each. Addresses are on the reserved `.test` domain, so demo data
+  can never reach a real inbox.
+- `make dev-reset` drops, migrates and seeds. **One guarded command, not a
+  chain of the existing targets** — chaining them would drop the schema before
+  anything had checked which database it was talking to. It drops the schema
+  rather than downgrading to base, so whatever a half-finished branch left
+  behind goes with it.
+- Both refuse to run unless `APP_ENV` is `dev`, `test` included, and a test
+  proves it. `require_dev()` sits beside `prod_violations()` in
+  `app/core/config.py`.
+- The seed gave `hr_users` and `jobs` their first `repository.py`. No service
+  layer yet: there is no rule to put in one, and an empty pass-through layer is
+  left out rather than stubbed.
 
 #### T04a.3 · Frontend environments
 
