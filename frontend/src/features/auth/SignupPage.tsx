@@ -5,13 +5,17 @@ import { BrandMark } from '@/components/ui/BrandMark';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { FormField, Input } from '@/components/ui/FormControls';
+import { ApiError } from '@/lib/api';
 import { paths } from '@/routes/paths';
+import { MIN_PASSWORD_LENGTH, register } from './api';
 import { useAuth } from './useAuth';
 
-/** The backend's own minimum (`MIN_PASSWORD_LENGTH`), so the form says so first. */
-const MIN_PASSWORD_LENGTH = 8;
-
-const FAKE_LATENCY_MS = 600;
+/** The fields the API names, in the words this form uses for them. */
+const FIELD_LABELS: Record<string, string> = {
+  name: 'Your name',
+  email: 'Work email',
+  password: 'Password',
+};
 
 export function SignupPage() {
   const { isAuthenticated } = useAuth();
@@ -21,7 +25,10 @@ export function SignupPage() {
   const [revealPassword, setRevealPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submittedTo, setSubmittedTo] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [formError, setFormError] = useState<string | null>(null);
   const passwordId = useId();
+  const passwordHintId = useId();
 
   if (isAuthenticated) {
     return <Navigate to={paths.jobs} replace />;
@@ -30,12 +37,25 @@ export function SignupPage() {
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
     setIsSubmitting(true);
+    setFieldErrors({});
+    setFormError(null);
+
     try {
-      // Stands in for `POST /auth/register` until T09a wires the API. That
-      // endpoint answers 202 with no body and starts no session, which is why
-      // this ends on a confirmation rather than signing anybody in.
-      await new Promise((resolve) => setTimeout(resolve, FAKE_LATENCY_MS));
+      await register(name, email, password);
+      // 202 with no body and no session, which is why this ends on a
+      // confirmation rather than signing anybody in.
       setSubmittedTo(email);
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.fieldErrors.length > 0) {
+        setFieldErrors(
+          Object.fromEntries(cause.fieldErrors.map(({ field, message }) => [field, message])),
+        );
+        setFormError(
+          `Check ${cause.fieldErrors.map(({ field }) => FIELD_LABELS[field] ?? field).join(', ')}.`,
+        );
+      } else {
+        setFormError(cause instanceof ApiError ? cause.message : 'Something went wrong.');
+      }
     } finally {
       setIsSubmitting(false);
     }
@@ -86,7 +106,7 @@ export function SignupPage() {
             </p>
 
             <form onSubmit={handleSubmit}>
-              <FormField label="Your name" className="mb-4">
+              <FormField label="Your name" className="mb-4" error={fieldErrors.name}>
                 <Input
                   autoComplete="name"
                   value={name}
@@ -95,7 +115,7 @@ export function SignupPage() {
                   required
                 />
               </FormField>
-              <FormField label="Work email" className="mb-4">
+              <FormField label="Work email" className="mb-4" error={fieldErrors.email}>
                 <Input
                   type="email"
                   autoComplete="email"
@@ -127,6 +147,7 @@ export function SignupPage() {
                     onChange={(event) => setPassword(event.target.value)}
                     placeholder="At least 8 characters"
                     minLength={MIN_PASSWORD_LENGTH}
+                    aria-describedby={passwordHintId}
                     className="pr-10"
                     required
                   />
@@ -145,7 +166,28 @@ export function SignupPage() {
                     {revealPassword ? <EyeOff size={16} /> : <Eye size={16} />}
                   </button>
                 </div>
+                {/* Under the field, not only in the placeholder: a placeholder
+                    is gone the moment somebody starts typing, which is exactly
+                    when the rule is worth reading. */}
+                <p id={passwordHintId} className="mt-1.5 text-[12px] text-ink-muted">
+                  At least {MIN_PASSWORD_LENGTH} characters. Longer is better than complicated.
+                </p>
+                {fieldErrors.password && (
+                  <p role="alert" className="mt-1 text-[12px] text-reject">
+                    {fieldErrors.password}
+                  </p>
+                )}
               </div>
+
+              {formError && (
+                <p
+                  role="alert"
+                  className="mb-4 rounded-md border border-reject-line bg-reject-tint px-3 py-2.5 text-[13px] text-reject"
+                >
+                  {formError}
+                </p>
+              )}
+
               <Button type="submit" size="lg" disabled={isSubmitting}>
                 {isSubmitting ? 'Creating account…' : 'Create account'}
               </Button>
