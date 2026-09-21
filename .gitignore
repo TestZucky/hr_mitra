@@ -13,6 +13,11 @@ Thumbs.db
 .env.*
 !.env.example
 !.env.*.example
+# Vite's per-mode files hold only VITE_ values, which are compiled into the
+# bundle and public by definition. Listed by full path, so a backend
+# `.env.production` full of real credentials stays ignored.
+!frontend/.env.development
+!frontend/.env.production
 *.pem
 *.key
 

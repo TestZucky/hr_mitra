@@ -57,6 +57,9 @@ services:
         # API published on the host, not the `api` name on this network, which
         # nothing outside these containers can resolve.
         VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:8000}
+        # Hardcoded like the API's APP_ENV: this stack is the local form of dev,
+        # so the built bundle carries the DEV badge.
+        VITE_APP_ENV: dev
     ports:
       - '127.0.0.1:${WEB_PORT:-13000}:8080'
     # No depends_on: nginx serves files off its own disk and has nothing to say

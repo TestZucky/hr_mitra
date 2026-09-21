@@ -24,11 +24,18 @@ RUN --mount=type=cache,target=/root/.npm \
 
 COPY . .
 
-# The one value that differs between environments. It is compiled into the
-# bundle, so it is public by definition: a URL belongs here, a credential never
-# does. Empty by default, which means "same origin as this page".
+# The values that differ between environments. Both are compiled into the
+# bundle, so both are public by definition: a URL or a flag belongs here, a
+# credential never does. A build argument beats the matching `.env.production`
+# entry, which is how one image build serves both environments.
+#
+# VITE_API_BASE_URL is empty by default, meaning "same origin as this page".
+# VITE_APP_ENV defaults to prod — the build that forgets to say what it is
+# shows no DEV badge, rather than showing one on the real product.
 ARG VITE_API_BASE_URL=""
-ENV VITE_API_BASE_URL=${VITE_API_BASE_URL}
+ARG VITE_APP_ENV="prod"
+ENV VITE_API_BASE_URL=${VITE_API_BASE_URL} \
+    VITE_APP_ENV=${VITE_APP_ENV}
 
 # `npm run build` is `tsc -b && vite build`, so a type error fails the image
 # build instead of shipping.

@@ -25,6 +25,37 @@ Sign-in is mocked for now: any password works.
 | `npm run format`       | Prettier (also sorts Tailwind classes) |
 | `npm run format:check` | Verify formatting without writing      |
 
+## Environments
+
+`VITE_APP_ENV` says which environment a bundle was built for — `dev` or `prod`,
+mirroring the backend's `APP_ENV`. Values live in
+[`.env.development`](.env.development) (used by `npm run dev`) and
+[`.env.production`](.env.production) (used by `npm run build`, so by every
+built image). Both are committed: everything a `VITE_` variable holds is
+compiled into the bundle and is public by definition, so a URL or a flag
+belongs there and a credential never does.
+
+**Not `import.meta.env.PROD`.** Every deployed environment is a production
+_build_, dev included, so Vite's own flag is true in both and cannot tell them
+apart. A build for the dev environment passes `VITE_APP_ENV=dev` as a Docker
+build argument, which beats the `.env.production` entry.
+
+It defaults to `prod`, and anything that is not exactly `dev` counts as prod —
+a missing DEV badge is a puzzle, while a DEV badge on the real product is
+something a user reports.
+
+**The DEV badge** sits in `BrandMark`, so it reaches the sidebar, the mobile top
+bar and the login page at once and a new surface cannot forget it. `lib/env.ts`
+resolves to a build-time constant, so a production bundle does not contain the
+markup at all — not hidden with CSS, absent.
+
+| Variable            | `npm run dev` | Built image                          |
+| ------------------- | ------------- | ------------------------------------ |
+| `VITE_APP_ENV`      | `dev`         | `prod` unless the build overrides it |
+| `VITE_API_BASE_URL` | the local API | empty — the page's own origin        |
+
+`VITE_API_BASE_URL` has no reader yet; T09a wires the app to the real API.
+
 ## Project structure
 
 ```
@@ -41,7 +72,7 @@ src/
 │   ├── calls/            AI call list and transcript panel
 │   └── settings/
 ├── components/ui/        Reusable, feature-agnostic primitives
-├── lib/                  Small helpers (cn, formatters)
+├── lib/                  Small helpers (cn, formatters, env)
 ├── mocks/                Fixture data standing in for the backend
 └── types/                Shared domain types
 ```
@@ -73,9 +104,11 @@ user; `nginx.conf` holds the server block (client-side routes fall back to
 never is). It listens on `$PORT`, default 8080. `make up` runs it as the `web`
 service; `docker build -t hr-mitra-frontend frontend` builds it on its own.
 
-The one build-time variable is `VITE_API_BASE_URL` — the address the browser
-uses for the API, empty meaning "same origin". It is compiled into the bundle
-and therefore public: never pass a credential as a build argument.
+Two build-time arguments: `VITE_API_BASE_URL` — the address the browser uses
+for the API, empty meaning "same origin" — and `VITE_APP_ENV`, which defaults
+to `prod` and which a dev build overrides (compose does, for the `web`
+service). Both are compiled into the bundle and therefore public: never pass a
+credential as a build argument.
 
 ## Connecting the backend
 
