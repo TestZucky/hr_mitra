@@ -49,7 +49,7 @@ renumbered. A story added later gets a letter (`T02a`, `T04a`).
 
 ## Board
 
-**Next up: T06.4 · Signup and email verification.**
+**Next up: T08 · Jobs API.**
 
 | Epic | Story | Title                                         | Sub-tasks | Status      |
 | ---- | ----- | --------------------------------------------- | --------- | ----------- |
@@ -60,7 +60,7 @@ renumbered. A story added later gets a letter (`T02a`, `T04a`).
 | E1   | T04   | Database foundation and first migration       | 3 / 3     | Done        |
 | E1   | T04a  | Environments: dev and prod                    | 4 / 4     | Done        |
 | E1   | T05   | Ownership isolation                           | 2 / 2     | Done        |
-| E1   | T06   | Registration and authentication               | 7 / 8     | In progress |
+| E1   | T06   | Registration and authentication               | 10 / 10   | Done        |
 | E1   | T07   | ~~Role-based permissions~~                    | —         | **Dropped** (D10) |
 | E1   | T08   | Jobs API                                      | 0 / 2     | To do       |
 | E1   | T09   | File storage and JD upload                    | 0 / 2     | To do       |
@@ -101,7 +101,7 @@ renumbered. A story added later gets a letter (`T02a`, `T04a`).
 - **`backend/`** — FastAPI skeleton since T02, on PostgreSQL since T04.1, with
   the first three tables since T04.2. The `/auth` endpoints since T06.2; no
   business endpoints yet. Python 3.13,
-  uv, ruff, strict mypy, pytest (106 tests). Laid out **feature-first** since
+  uv, ruff, strict mypy, pytest (135 tests). Laid out **feature-first** since
   T04.2: routes → resource → service → repository → model, one folder per
   feature, per `.claude/skills/engineering-standards/references/backend-layering.md`.
   - `app/main.py` — `create_app()` factory and the `lifespan` hook, which builds
@@ -128,10 +128,12 @@ renumbered. A story added later gets a letter (`T02a`, `T04a`).
     the one that takes a session rather than a `Scope`** — these queries run
     before anyone is authenticated, and finding the row for a token is what
     produces the `hr_user_id` every other read is then filtered by.
-  - `app/features/auth/` — since T06.2, the `/auth` endpoints and the rules
-    behind them: sign-in (one answer and one duration for every way of
-    failing), the session cookie, and `identify_caller`, the router dependency
-    that turns that cookie into `request.state.hr_user_id`. Owns no table.
+  - `app/features/auth/` — the whole of `/auth` since T06.4: register, verify,
+    login, logout and me, with the rules behind them — one answer and one
+    duration for every way of failing, the session cookie, per-address and
+    per-account limits, the signed verification token, and `identify_caller`,
+    the router dependency that turns a cookie into
+    `request.state.hr_user_id`. Owns no table.
   - `app/core/redis.py` — since T06.3a. Redis holds what may be lost:
     rate-limit counters now, the task queue from T11. A readiness dependency,
     because login refuses rather than skipping its rate limit without it.
@@ -708,8 +710,24 @@ endpoint to write one for until T08.
 
 ### T06 · Registration and authentication
 
-**Status:** In progress — T06.1, T06.2 and T06.3 done; T06.4 is the last
-· **Needs:** D4, D10
+**Status:** Done — ten sub-tasks across four stories · **Needs:** D4, D10
+
+**All three acceptance criteria hold**, with one thing left to a later story:
+
+- Contract tests cover signup, duplicate email, unverified login, success,
+  wrong password, unknown user, locked out **and** expired session.
+- Unknown user and wrong password are indistinguishable in response and in
+  timing; so are a free and a taken address at signup.
+- Every signup, verification and sign-in attempt is in `audit_logs`.
+
+**Not met here, by design:** *"an unverified account can log in but cannot
+create a job or upload a CV"* — the first half holds, the second has nothing to
+fence yet. **T08.1 and T14.1 own it**, and both now say so.
+
+**Prod cannot boot until a mail provider exists.** `EMAIL_PROVIDER=log` is the
+only value there is and `prod_violations()` refuses it, deliberately: an
+instance that cannot send the verification email is one where nobody can finish
+signing up. Named on T27.3.
 
 **Description.** Self-service signup and real login, replacing the mock. An HR
 registers with an email and password, verifies the email, and gets a
@@ -923,14 +941,70 @@ signing in writes `auth.signed_in`, `auth.sign_in_failed` and
 
 #### T06.4 · Signup and email verification
 
-**Status:** To do
-
-`POST /auth/register`, a signed verification link and `POST /auth/verify`.
+**Status:** Done, **split in three** — ~685 changed lines as one branch, and
+then the remaining half still came to 515. Acceptance criteria for the story:
 
 - Tokens are signed and stateless — no table — and expire.
 - An unverified account can log in but cannot create a job or upload a CV.
+  *(The second half belongs to T08.1 and T14.1; see the story above.)*
 - Signup is rate-limited per IP, and a taken email is not revealed.
 - Dev prints the link to the log instead of sending mail.
+
+##### T06.4a · Signup
+
+**Status:** Done — [PR #42](https://github.com/TestZucky/hr_mitra/pull/42)
+
+`POST /auth/register`, **202 with no body whether or not an account was
+created**. Telling the caller an address is taken is telling them who has an
+account here, and for a hiring product that is who is hiring. Both paths cost
+the same: the password is hashed before the address is looked at.
+
+- The **unique index decides**, not a look-then-insert, with the conflict
+  caught inside a savepoint so it cannot poison the request.
+- A taken address leaves an `auth.signup_duplicate` row **against the account
+  that owns it**, which is how its owner can later be told.
+- **Attempts are counted, not failures** — a script working through a list of
+  addresses never fails, so there would be nothing to count.
+- **Fixed a bug in T06.3c that its tests found.** The audit row for a new
+  account was written in a transaction of its own and could not see the
+  account, so the foreign key failed. The rule was wrong, not the code: what
+  *succeeded* belongs in the caller's transaction, and only what was *refused*
+  needs one that outlives a rollback. `record()` and `record_regardless()` now
+  say which is which.
+
+##### T06.4b · The verification token and endpoint
+
+**Status:** Done — [PR #43](https://github.com/TestZucky/hr_mitra/pull/43)
+
+A signed, stateless token — the HR's id, an expiry, and an HMAC only this
+server can produce — and `POST /auth/verify` to spend it.
+
+- **No table** (D4): used once, within a day, by somebody who already has the
+  account. Not worth a row, a write on every signup and a sweep after.
+- **The signature is checked before the expiry**, because an expiry that has
+  not been authenticated is just a number the sender chose.
+- Unknown, tampered with and expired are one refusal. Verifying twice is a 204
+  that keeps the first timestamp — mail clients prefetch links.
+- `SECRET_KEY` has no default; rotating it invalidates every outstanding link.
+- **The constant-time comparison is a review property, not a tested one.**
+  Removing the signature check fails four tests; replacing
+  `hmac.compare_digest` with `!=` passes everything.
+
+##### T06.4c · The verification email
+
+**Status:** Done — [PR #44](https://github.com/TestZucky/hr_mitra/pull/44)
+
+The `Mailer` seam, its dev implementation, and the guard that keeps the fake
+one off prod — the provider checklist from T04a.4, followed item by item.
+
+- The implementation is chosen **once, in `create_app`, from
+  `EMAIL_PROVIDER`** — never with an `if` further in.
+- `log` writes the link where a developer can click it and delivers nothing.
+  **`prod_violations()` refuses to boot prod with it.**
+- The address is **not logged even in dev**: that rule has no dev exemption,
+  and a dev log is the one most likely to be pasted into a chat.
+- The **spend cap** is the only checklist item with nothing to cap yet. It is
+  named on `.env.prod.example` so the provider story sees it.
 
 ### T07 · ~~Role-based permissions~~
 
@@ -963,6 +1037,9 @@ JSON next to the raw description; it is optional here and filled in by T13.
 - Unknown fields are rejected; salary max ≥ min is enforced and answers 422
   with field errors.
 - An audit log entry records who created which job.
+- **An unverified account is refused here** (T06.4). The account exists and can
+  sign in; `hr_users.email_verified_at` is what this checks, and this is the
+  first endpoint that has to.
 - The OpenAPI schema describes the problem+json error shape rather than
   FastAPI's default 422 body (left open by T02.3).
 
@@ -1292,6 +1369,9 @@ removes the numeric score the design came with.
 **Status:** To do
 
 `POST /jobs/{job_id}/applications` accepting many PDF and DOCX files.
+
+- **An unverified account is refused here too** (T06.4) — uploading CVs is the
+  other half of what an unproven address must not be able to spend.
 
 - Each file is type-sniffed and size-limited; there is a maximum file count
   per request.
@@ -1988,6 +2068,9 @@ Automatic deploy of `main` to dev.
 
 Manual promotion to prod.
 
+- **Prod cannot boot until a mail provider exists.** `EMAIL_PROVIDER=log` is
+  the only value there is and `prod_violations()` refuses it (T06.4c), so that
+  provider story has to land before this one can.
 - Only a SHA already running in dev can be promoted.
 - Separate credentials and secrets from dev.
 - The rollback procedure is written down and has been tried.
