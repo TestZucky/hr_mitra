@@ -1,4 +1,5 @@
 import { Outlet } from 'react-router';
+import { UnverifiedBanner } from '@/features/auth/UnverifiedBanner';
 import { useIsDesktop } from '@/lib/useMediaQuery';
 import { MobileNav } from './MobileNav';
 import { Sidebar } from './Sidebar';
@@ -15,6 +16,10 @@ export function AppLayout() {
         <MobileNav />
       )}
       <main className="flex-1 overflow-y-auto lg:ml-[220px] lg:min-h-dvh">
+        {/* Above the page rather than on one of them: what it says is true
+            everywhere, and the screen where it matters most is whichever one
+            the HR tries first. */}
+        <UnverifiedBanner />
         <Outlet />
       </main>
     </div>

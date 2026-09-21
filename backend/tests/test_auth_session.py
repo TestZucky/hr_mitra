@@ -49,6 +49,9 @@ def test_the_cookie_says_who_the_caller_is() -> None:
                 "email": EMAIL,
                 # camelCase, like every other field this API emits.
                 "companyName": "Demo Company",
+                # False: `register_hr` makes an account, and confirming the
+                # address is a separate thing that has not happened here.
+                "emailVerified": False,
             }
 
     asyncio.run(check())

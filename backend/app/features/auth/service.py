@@ -7,6 +7,7 @@ is unknown, the password is wrong, or the account has no password at all.
 
 import logging
 import secrets
+from uuid import UUID
 
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -39,6 +40,7 @@ SIGN_IN_FAILED = "auth.sign_in_failed"
 SIGNED_UP = "auth.signed_up"
 SIGNUP_DUPLICATE = "auth.signup_duplicate"
 VERIFIED = "auth.verified"
+VERIFICATION_RESENT = "auth.verification_resent"
 
 
 async def sign_in(
@@ -149,6 +151,41 @@ async def sign_up(
     await audit_logs.record(db, action=SIGNED_UP, hr_user_id=hr_user_id, ip_address=ip)
     await mailer.send_verification_link(email=email, link=verification.link_for(hr_user_id))
     logger.info("signed up", extra={"event": SIGNED_UP, "hrUserId": str(hr_user_id)})
+
+
+async def resend_verification(
+    db: AsyncSession,
+    client: Redis,
+    mailer: Mailer,
+    verification: tokens.Verification,
+    ip: str,
+    hr_user_id: UUID,
+) -> None:
+    """Send the verification link again, to the address on the caller's account.
+
+    **Takes no address.** The caller is signed in — an unverified HR can sign in,
+    they simply cannot spend anything — so the address comes from the session and
+    there is no address to mistype and nobody to enumerate. That also means this
+    can say nothing a signed-in person does not already know.
+
+    Does nothing for an account that is already verified, and says nothing about
+    it either: a link is pointless there, and the answer is the same 202 so the
+    screen has one thing to handle. It still costs an attempt — free retries
+    against a verified account is a limit worth nothing.
+    """
+    await rate_limit.guard_resend(client, hr_user_id)
+    await rate_limit.record_resend(client, hr_user_id)
+
+    profile = await hr_users.profile_for(db, hr_user_id)
+    if profile is None or profile.email_verified:
+        return
+
+    await audit_logs.record(db, action=VERIFICATION_RESENT, hr_user_id=hr_user_id, ip_address=ip)
+    await mailer.send_verification_link(email=profile.email, link=verification.link_for(hr_user_id))
+    logger.info(
+        "verification link resent",
+        extra={"event": VERIFICATION_RESENT, "hrUserId": str(hr_user_id)},
+    )
 
 
 async def verify(db: AsyncSession, verification: tokens.Verification, token: str) -> None:

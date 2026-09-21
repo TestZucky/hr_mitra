@@ -9,6 +9,7 @@ reasoning are in backend/README.md under Rate limiting.
 
 import logging
 from datetime import timedelta
+from uuid import UUID
 
 from redis.asyncio import Redis
 from redis.exceptions import RedisError
@@ -30,6 +31,13 @@ WINDOW = timedelta(minutes=5)
 MAX_SIGNUPS = 5
 SIGNUP_WINDOW = timedelta(hours=1)
 
+# Resending is limited **per account**, not per address: the caller is signed
+# in, so there is nobody to enumerate — what this stops is this API being used
+# to send somebody a message every few seconds. Three is more than anyone needs
+# to find an email that is already in their inbox.
+MAX_RESENDS = 3
+RESEND_WINDOW = timedelta(hours=1)
+
 _REFUSED = "Too many attempts. Try again shortly."
 
 # What the caller is told when the counters cannot be read. Deliberately the
@@ -45,6 +53,10 @@ def _signup_key(ip: str) -> str:
     return f"signup:attempts:{ip}"
 
 
+def _resend_key(hr_user_id: UUID) -> str:
+    return f"verification:resends:{hr_user_id}"
+
+
 async def guard(client: Redis, ip: str) -> None:
     """Refuse before a password is checked, so a blocked address costs no Argon2."""
     await _guard(client, _login_key(ip), MAX_FAILURES, "auth.rate_limited")
@@ -58,6 +70,22 @@ async def record_failure(client: Redis, ip: str) -> None:
 async def guard_signup(client: Redis, ip: str) -> None:
     """Refuse before an account is made, so a blocked address costs no Argon2."""
     await _guard(client, _signup_key(ip), MAX_SIGNUPS, "auth.signup_rate_limited")
+
+
+async def guard_resend(client: Redis, hr_user_id: UUID) -> None:
+    """Refuse before another email is sent, so the allowance is what limits the
+    messages rather than what limits the database reads."""
+    await _guard(client, _resend_key(hr_user_id), MAX_RESENDS, "auth.resend_rate_limited")
+
+
+async def record_resend(client: Redis, hr_user_id: UUID) -> None:
+    """Count one request, sent or not.
+
+    An account that is already verified costs an attempt too: otherwise asking
+    repeatedly for an account in that state is free, and free is what makes a
+    limit worth nothing.
+    """
+    await _count(client, _resend_key(hr_user_id), RESEND_WINDOW)
 
 
 async def record_signup(client: Redis, ip: str) -> None:

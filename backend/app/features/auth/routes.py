@@ -151,6 +151,36 @@ async def me(db: Session, hr_user_id: CallerId) -> CurrentUser:
     return CurrentUser.of(profile)
 
 
+@router.post(
+    "/resend-verification",
+    status_code=status.HTTP_202_ACCEPTED,
+    response_class=Response,
+    responses=problems(401, 429, 503),
+)
+async def resend_verification(
+    db: Session,
+    client: RedisClient,
+    settings: AppSettings,
+    mailer: Annotated[Mailer, Depends(mailer_of)],
+    request: Request,
+    hr_user_id: CallerId,
+) -> Response:
+    """Send the verification link again, to the address on the caller's account.
+
+    Authenticated and takes no body: an unverified HR can sign in — they simply
+    cannot spend anything — so the address comes from the session. There is
+    nothing here to mistype and nobody to enumerate.
+
+    202 whether a link was sent or the address was already confirmed, so the
+    screen has one answer to handle rather than two that mean the same to the
+    person reading it.
+    """
+    await service.resend_verification(
+        db, client, mailer, _verification(settings), client_ip(request), hr_user_id
+    )
+    return Response(status_code=status.HTTP_202_ACCEPTED)
+
+
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
 async def logout(db: Session, request: Request, response: Response) -> None:
     """End the session on the server, then take the cookie back.
