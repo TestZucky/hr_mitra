@@ -14,6 +14,7 @@ from app.core.error_handlers import UnhandledErrorMiddleware, register_error_han
 from app.core.health import add_readiness_check
 from app.core.health import router as health_router
 from app.core.logs import configure_logging
+from app.core.openapi import describe_problems_correctly
 from app.core.redis import create_redis_client, redis_readiness_check
 from app.core.request_logging import RequestLoggingMiddleware
 from app.features.auth.mailer import LoggingMailer, Mailer
@@ -80,6 +81,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # with it, so a fake can never reach a real inbox.
     mailer: Mailer = LoggingMailer()
     app.state.mailer = mailer
+
+    # The published schema must describe the errors this API actually sends,
+    # not FastAPI's defaults — see `app/core/openapi.py`.
+    app.openapi = describe_problems_correctly(app)  # type: ignore[method-assign]
 
     app.include_router(health_router)
     # Every router with an endpoint that needs to know who is calling gets
