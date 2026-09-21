@@ -8,6 +8,7 @@ dependencies = [
     "argon2-cffi>=25.1.0",
     "asyncpg>=0.31.0",
     "fastapi>=0.141.1",
+    "google-cloud-storage>=3.14.1",
     "pydantic-settings>=2.15.0",
     "redis>=8.1.0",
     "sqlalchemy[asyncio]>=2.0.44",
@@ -46,6 +47,22 @@ select = [
 strict = true
 plugins = ["pydantic.mypy"]
 files = ["app", "tests", "alembic"]
+
+# The Google Cloud SDKs ship no py.typed marker. Without this, strict mode gives
+# up and every bucket, blob and credential is `Any`; following the sources
+# instead type-checks what we do with them.
+[[tool.mypy.overrides]]
+module = ["google.*"]
+follow_untyped_imports = true
+
+# Those sources are also largely unannotated, so every `bucket.blob(...)` is a
+# call into an untyped function. Relaxed for the two modules that touch the SDK,
+# rather than answered with a dozen `# type: ignore` lines that would each have
+# to be read and none of which would say anything. Every other strict check
+# still applies to both files.
+[[tool.mypy.overrides]]
+module = ["app.core.storage", "tests.test_storage"]
+disallow_untyped_calls = false
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -33,6 +33,12 @@ os.environ.update(
         # machine and pass on another.
         "DOCS_ENABLED": "false",
         "LOG_LEVEL": "INFO",
+        # A bucket of its own, in the emulator the compose stack publishes, and
+        # never the dev one someone is uploading to by hand. Only `test_storage.py`
+        # reaches it — everywhere else `create_app` builds a client and no test
+        # asks it for anything, which costs one object and no connection.
+        "STORAGE_BUCKET": "hr-mitra-test",
+        "STORAGE_API_ENDPOINT": "http://127.0.0.1:14443",
         # `prod` is the default, and its guards would refuse a suite that turns
         # docs on or raises the log level. The tests that do exercise those
         # guards set APP_ENV themselves with `monkeypatch`, which still works —

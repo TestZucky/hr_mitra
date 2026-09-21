@@ -45,6 +45,11 @@ services:
       # Writes the verification link to the log and sends nothing. Hardcoded
       # like APP_ENV: a laptop must not be able to mail a real person.
       EMAIL_PROVIDER: log
+      # The bucket `gcs-init` creates below, in the emulator.
+      STORAGE_BUCKET: ${STORAGE_BUCKET:-hr-mitra-dev}
+      # `gcs:4443` is the emulator on this network — the address the API uploads
+      # through. The JSON API answers on any host, so this one needs no match.
+      STORAGE_API_ENDPOINT: http://gcs:4443
     # The image's own HEALTHCHECK (urllib against /health/live) applies here.
     # It starts only once its dependencies report healthy, so it never boots
     # against a database still replaying WAL.
@@ -53,8 +58,8 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-      gcs:
-        condition: service_healthy
+      gcs-init:
+        condition: service_completed_successfully
     # Longer than the app's 25 s drain, so `make down` cannot SIGKILL a request
     # that the server is still finishing. `docker stop` alone allows only 10 s.
     stop_grace_period: 30s
@@ -116,8 +121,12 @@ services:
     # -filesystem-root is where the filesystem backend *writes*; it defaults to
     # /storage, while the entrypoint's -data only says where to *load* at
     # startup. Pointing both at the volume is what makes buckets and objects
-    # survive `make down`. -public-host decides the host the emulator writes
-    # into the URLs it returns, so it must be the name the API reaches it by.
+    # survive `make down`.
+    #
+    # -public-host decides which host the emulator serves `/{bucket}/{object}`
+    # to; it matters once downloads are signed URLs on that path (T09.1b). The
+    # API reaches the emulator by the service name, and the JSON API it uses
+    # answers on any host.
     command:
       - -scheme=http
       - -port=4443
@@ -134,6 +143,36 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+
+  # The bucket the API uploads to. It has to exist before the first upload — the
+  # emulator 404s a write to a bucket it has never heard of, and creating buckets
+  # is not something the application should be able to do: in prod that is a
+  # deploy-time job with permissions the API does not have (T27).
+  #
+  # Runs once and exits, and the API waits for it. The GET first makes it
+  # idempotent: `make up` on an existing volume finds the bucket and creates
+  # nothing. Same image as the emulator, so no second one is pulled or pinned.
+  gcs-init:
+    image: fsouza/fake-gcs-server:1.52.2@sha256:d47b4cf8b87006cab8fbbecfa5f06a2a3c5722e464abddc0d107729663d40ec4
+    entrypoint:
+      - sh
+      - -c
+      - |
+        set -e
+        bucket="${STORAGE_BUCKET:-hr-mitra-dev}"
+        # The 404 for a bucket that is not there yet is the expected answer on a
+        # first run, not a failure, so it is kept out of the log.
+        if wget -q -O /dev/null "http://gcs:4443/storage/v1/b/$$bucket" 2>/dev/null; then
+          echo "bucket $$bucket already exists"
+        else
+          wget -q -O /dev/null --header='Content-Type: application/json' \
+            --post-data="{\"name\":\"$$bucket\"}" \
+            'http://gcs:4443/storage/v1/b?project=local-dev'
+          echo "created bucket $$bucket"
+        fi
+    depends_on:
+      gcs:
+        condition: service_healthy
 
 volumes:
   db-data:
