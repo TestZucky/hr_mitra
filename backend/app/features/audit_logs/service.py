@@ -20,10 +20,23 @@ from app.features.audit_logs import repository
 
 
 async def record(
-    db: AsyncSession, *, action: str, hr_user_id: UUID | None, ip_address: str | None
+    db: AsyncSession,
+    *,
+    action: str,
+    hr_user_id: UUID | None,
+    ip_address: str | None,
+    entity_type: str | None = None,
+    entity_id: UUID | None = None,
 ) -> None:
     """Write one event as part of the caller's transaction. For what succeeded."""
-    await repository.insert(db, action=action, hr_user_id=hr_user_id, ip_address=ip_address)
+    await repository.insert(
+        db,
+        action=action,
+        hr_user_id=hr_user_id,
+        ip_address=ip_address,
+        entity_type=entity_type,
+        entity_id=entity_id,
+    )
 
 
 async def record_regardless(

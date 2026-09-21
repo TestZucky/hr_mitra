@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.core.config import Settings, app_settings
 from app.core.db import db_session, session_factory
 from app.core.errors import UnauthenticatedError
+from app.core.http import client_ip
 from app.core.ownership import CallerId
 from app.core.redis import redis_client
 from app.features.auth import service, tokens
@@ -19,7 +20,6 @@ from app.features.auth.resource import (
     RegisterRequest,
     VerifyRequest,
     clear_session_cookie,
-    client_ip,
     session_token,
     set_session_cookie,
 )
