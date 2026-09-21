@@ -153,7 +153,12 @@ def test_a_signed_out_caller_gets_nowhere() -> None:
 
 def test_a_pay_band_that_runs_backwards_names_the_field() -> None:
     """The database refuses it too, but a form needs to know which input to
-    highlight — "something is wrong somewhere" is not an error message."""
+    highlight — "something is wrong somewhere" is not an error message.
+
+    And the message is the sentence, not pydantic's `"Value error, "` in front of
+    it: this string is rendered under the input, where the name of the error
+    class is noise a person has to read past.
+    """
 
     async def check() -> None:
         async with committing_api() as (client, db):
@@ -165,7 +170,7 @@ def test_a_pay_band_that_runs_backwards_names_the_field() -> None:
             assert response.json()["errors"] == [
                 {
                     "field": "salaryMaxLpa",
-                    "message": "Value error, must be at least the minimum salary",
+                    "message": "must be at least the minimum salary",
                 }
             ]
             assert await _count(db, Job) == 0

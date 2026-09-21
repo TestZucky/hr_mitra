@@ -43,6 +43,21 @@ def problem_response(
     )
 
 
+# What pydantic puts in front of a message raised by a custom validator:
+# "Value error, must be at least the minimum salary". The first half names the
+# kind of error for a developer; the second half is the sentence a form shows
+# next to the field, and it is the whole message the client should get.
+_VALIDATOR_PREFIXES = ("Value error, ", "Assertion error, ")
+
+
+def field_message(message: str) -> str:
+    """The part of a validation message written for the person filling the form."""
+    for prefix in _VALIDATOR_PREFIXES:
+        if message.startswith(prefix):
+            return message.removeprefix(prefix)
+    return message
+
+
 def _rejected(status: int, code: str) -> None:
     # Expected client mistakes are not errors; the access line carries the rest.
     logger.info(
@@ -71,7 +86,7 @@ def register_error_handlers(app: FastAPI) -> None:
         errors: list[FieldError] = [
             {
                 "field": ".".join(str(part) for part in error["loc"][1:]) or str(error["loc"][0]),
-                "message": error["msg"],
+                "message": field_message(error["msg"]),
             }
             for error in exc.errors()
         ]
