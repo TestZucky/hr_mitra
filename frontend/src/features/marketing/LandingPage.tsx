@@ -1,7 +1,9 @@
+import { Comparison } from './components/Comparison';
 import { FinalCta } from './components/FinalCta';
 import { Hero } from './components/Hero';
 import { LandingFooter } from './components/LandingFooter';
 import { LandingHeader } from './components/LandingHeader';
+import { Problem } from './components/Problem';
 
 /**
  * The public front page — the one screen that is not behind `RequireAuth`.
@@ -15,6 +17,8 @@ export function LandingPage() {
       <LandingHeader />
       <main>
         <Hero />
+        <Comparison />
+        <Problem />
         <FinalCta />
       </main>
       <LandingFooter />
