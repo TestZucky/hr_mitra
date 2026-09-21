@@ -53,6 +53,7 @@ app/
     ├── error_handlers.py   Error → problem+json responses, unhandled-error middleware
     ├── health.py           /health/live, /health/ready and readiness checks
     ├── logs.py             JSON log format, logging setup, the current trace ID
+    ├── ownership.py        Who the caller is, and the Scope owned rows go through
     └── request_logging.py  Trace ID + one access-log line per request
 alembic/
 ├── env.py                  Migration environment; takes its URL from Settings
@@ -184,34 +185,25 @@ required and must use the `postgresql+asyncpg` driver — a plain `postgresql://
 URL would work right up to the first query, then block the event loop, so
 startup refuses it.
 
-**One session per request, committed or rolled back in one place.** Depend on
-`db_session`, hand it to the repository, and never commit in a route handler or
-a service — the session reaches the repository, the ORM does not leave it:
+**One session per request, committed or rolled back in one place.** A route
+handler depends on `CallerScope` rather than on the session, and hands that to
+the repository; nothing below the route commits — the request either lands
+whole or not at all:
 
 ```python
-from typing import Annotated
-
-from fastapi import Depends
-from sqlalchemy.ext.asyncio import AsyncSession
-
-from app.core.db import db_session
-
-Session = Annotated[AsyncSession, Depends(db_session)]
-
-
 # features/jobs/routes.py
+from app.core.ownership import CallerScope
+
+
 @router.post("/jobs", status_code=201)
-async def create_job(session: Session, body: NewJob) -> JobResponse:
+async def create_job(scope: CallerScope, body: NewJob) -> JobResponse:
     # Committed once the handler returns; on any error, rolled back.
-    return JobResponse.of(await service.create_job(session, body.title))
+    return JobResponse.of(await service.create_job(scope, body.title))
 
 
 # features/jobs/repository.py
-async def insert(session: AsyncSession, hr_user_id: UUID, title: str) -> Job:
-    job = Job(hr_user_id=hr_user_id, title=title)
-    session.add(job)
-    await session.flush()  # the row gets its defaults; the commit is not ours
-    return job
+async def insert(scope: Scope, *, title: str) -> Job:
+    return await scope.insert(Job(title=title))  # owner stamped by the scope
 ```
 
 The pool is deliberately small (5, plus 5 overflow): every instance keeps its
@@ -220,6 +212,30 @@ the **server** cancels any statement running longer than 10 seconds, so a
 runaway query cannot hold a connection open once the client has given up.
 `pool_pre_ping` means a connection dropped by Cloud SQL is replaced rather than
 failing a request — readiness recovers on its own after a database restart.
+
+### Ownership
+
+The tenant is the HR (D10), so "may I?" is "is this row mine?". That check is
+not something a query remembers — it is applied by `Scope` in
+`app/core/ownership.py`, which is a session bound to one `hr_user_id`:
+
+- A table whose rows belong to an HR carries the `Owned` mixin from
+  `app/core/db.py`, which is where `hr_user_id` is declared.
+- `scope.first(Job, Job.title == title)` builds the statement itself and adds
+  the owner filter. It takes a model and criteria rather than a statement, so
+  there is no way to hand it a query that lacks one, and it keeps the session
+  private so there is nothing else to run a query with.
+- `scope.insert(row)` stamps the caller's `hr_user_id` over whatever the row
+  carried, which is why no repository function takes an owner argument and no
+  request body can choose one.
+- A missing row and another HR's row are the same answer — `None`, and 404
+  above it. A 403 would confirm the row exists.
+- A command or worker has no request, so it builds a `Scope` directly
+  (`app/seed.py`) and answers "on whose behalf?" the same way an endpoint does.
+
+`request.state.hr_user_id` is what `CallerScope` reads, and **T06.2 is what
+sets it**. Until then nothing can be authenticated and every scoped endpoint
+answers 401 — there are none yet; the first arrive with T08.
 
 ## Migrations
 
@@ -256,7 +272,8 @@ Today every feature has only a model, because there are no endpoints yet.
 
 The tables are drawn in [`docs/database-schema.md`](../docs/database-schema.md).
 What the code adds: `uuid7()` primary keys from `app/core/db.py`, `hr_user_id`
-on every owned table (D10), enumerations as `CHECK` constraints with their
+on every owned table through the `Owned` mixin (D10, see
+[Ownership](#ownership)), enumerations as `CHECK` constraints with their
 values in a `StrEnum` beside the column, and constraint names from a convention
 on `Base.metadata` so a `downgrade()` can name what it drops.
 

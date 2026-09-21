@@ -14,7 +14,7 @@ from typing import ClassVar
 from uuid import UUID
 
 from fastapi import Request
-from sqlalchemy import DateTime, MetaData, Text, func, text
+from sqlalchemy import DateTime, ForeignKey, MetaData, Text, func, text
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
@@ -109,6 +109,25 @@ def uuid7() -> UUID:
         | random_bits & (2**62 - 1)
     )
     return UUID(int=value)
+
+
+class Owned:
+    """`hr_user_id` — the owner of the row, and the whole permission model (D10).
+
+    Declared here rather than on each table so that every owned table spells it
+    the same way, and so `Scope` in `app/core/ownership.py` can filter a model
+    it knows nothing else about. A table that carries this mixin is a table
+    whose rows belong to exactly one HR; `audit_logs` deliberately does not,
+    because its owner is nullable and outlives the account.
+    """
+
+    # Indexed because PostgreSQL does not index a foreign key for you, and an
+    # unindexed one also makes deleting the parent scan the whole child table.
+    hr_user_id: Mapped[UUID] = mapped_column(
+        # Owned rows are the HR's own data: when the account goes, they go with it.
+        ForeignKey("hr_users.id", ondelete="CASCADE"),
+        index=True,
+    )
 
 
 class TimestampMixin:

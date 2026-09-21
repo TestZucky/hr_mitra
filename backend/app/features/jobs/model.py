@@ -2,11 +2,11 @@ from enum import StrEnum
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import CheckConstraint, ForeignKey, column
+from sqlalchemy import CheckConstraint, column
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.core.db import Base, TimestampMixin, uuid7
+from app.core.db import Base, Owned, TimestampMixin, uuid7
 
 
 class JobStatus(StrEnum):
@@ -33,8 +33,12 @@ def _allowed_values(name: str, values: type[StrEnum]) -> CheckConstraint:
     return CheckConstraint(column(name).in_([value.value for value in values]), name=f"{name}_set")
 
 
-class Job(TimestampMixin, Base):
-    """An opening the HR is hiring for, created by pasting the job description."""
+class Job(Owned, TimestampMixin, Base):
+    """An opening the HR is hiring for, created by pasting the job description.
+
+    `Owned` carries `hr_user_id`, which is what every query through `Scope`
+    filters on.
+    """
 
     __tablename__ = "jobs"
     __table_args__ = (
@@ -43,15 +47,6 @@ class Job(TimestampMixin, Base):
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid7)
-
-    # The owner, and what every query filters on. Indexed because PostgreSQL
-    # does not index a foreign key for you, and an unindexed one also makes
-    # deleting the parent scan this whole table.
-    hr_user_id: Mapped[UUID] = mapped_column(
-        # The jobs are the HR's own data: when the account goes, they go with it.
-        ForeignKey("hr_users.id", ondelete="CASCADE"),
-        index=True,
-    )
 
     title: Mapped[str]
     description: Mapped[str]
