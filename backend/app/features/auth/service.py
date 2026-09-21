@@ -12,6 +12,7 @@ from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.errors import UnauthenticatedError
+from app.features.audit_logs import service as audit_logs
 from app.features.auth import lockout, rate_limit
 from app.features.hr_users import service as hr_users
 from app.features.hr_users.passwords import hash_password, verify_password
@@ -29,6 +30,11 @@ _NO_SUCH_PASSWORD = hash_password(secrets.token_urlsafe(32))
 # One message for every way of failing. The client is told nothing it could use
 # to find out which addresses have accounts.
 _REFUSED = "Email or password is incorrect."
+
+# What these events are called in `audit_logs`. Never reword one in use: the
+# trail is read by matching on it.
+SIGNED_IN = "auth.signed_in"
+SIGN_IN_FAILED = "auth.sign_in_failed"
 
 
 async def sign_in(
@@ -70,15 +76,24 @@ async def sign_in(
             # failure counts at all is `lockout`'s rule, not this one's — it
             # gets the lock and decides.
             await lockout.record_failure(
-                client, session_factory, credentials.hr_user_id, credentials.locked_until
+                client, session_factory, credentials.hr_user_id, credentials.locked_until, ip
             )
+        await audit_logs.record(
+            session_factory,
+            action=SIGN_IN_FAILED,
+            # None for an address that belongs to nobody. What was typed is not
+            # recorded — see `audit_logs.service.record`.
+            hr_user_id=credentials.hr_user_id if credentials else None,
+            ip_address=ip,
+        )
         raise UnauthenticatedError(_REFUSED)
 
     await lockout.clear(client, credentials.hr_user_id)
 
     token = await sessions.start(db, credentials.hr_user_id)
-    # The id, never the address: a log line is not the place for an email.
-    logger.info(
-        "signed in", extra={"event": "auth.signed_in", "hrUserId": str(credentials.hr_user_id)}
+    await audit_logs.record(
+        session_factory, action=SIGNED_IN, hr_user_id=credentials.hr_user_id, ip_address=ip
     )
+    # The id, never the address: a log line is not the place for an email.
+    logger.info("signed in", extra={"event": SIGNED_IN, "hrUserId": str(credentials.hr_user_id)})
     return token
