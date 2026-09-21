@@ -49,7 +49,7 @@ renumbered. A story added later gets a letter (`T02a`, `T04a`).
 
 ## Board
 
-**Next up: T04.1 · Database wiring.**
+**Next up: T04.2 · First migration.**
 
 | Epic | Story | Title                                         | Sub-tasks | Status      |
 | ---- | ----- | --------------------------------------------- | --------- | ----------- |
@@ -57,7 +57,7 @@ renumbered. A story added later gets a letter (`T02a`, `T04a`).
 | E1   | T02   | Backend skeleton                              | 4 / 4     | Done        |
 | E1   | T02a  | Developer workflow: Makefile and commit hooks | 2 / 2     | Done        |
 | E1   | T03   | Containers and local stack                    | 3 / 3     | Done        |
-| E1   | T04   | Database foundation and first migration       | 0 / 2     | To do       |
+| E1   | T04   | Database foundation and first migration       | 2 / 3     | In progress |
 | E1   | T04a  | Environments: dev and prod                    | 0 / 4     | To do       |
 | E1   | T05   | Ownership isolation                           | 0 / 2     | To do       |
 | E1   | T06   | Registration and authentication               | 0 / 4     | To do       |
@@ -98,12 +98,19 @@ renumbered. A story added later gets a letter (`T02a`, `T04a`).
   exist (login, jobs, create opening, job detail, candidate detail, calls,
   settings) and run entirely on fixtures in `src/mocks`. Usable from a 360px
   phone upward since T01.
-- **`backend/`** — FastAPI skeleton, complete since T02. No business endpoints
-  and no database yet. Python 3.13, uv, ruff, strict mypy, pytest (18 tests).
-  - `app/main.py` — `create_app()` factory and the `lifespan` hook.
+- **`backend/`** — FastAPI skeleton since T02, on PostgreSQL since T04.1. No
+  business endpoints and no tables yet. Python 3.13, uv, ruff, strict mypy,
+  pytest (25 tests).
+  - `app/main.py` — `create_app()` factory and the `lifespan` hook, which builds
+    the engine and disposes it on shutdown.
     `app/__main__.py` — production entrypoint (`python -m app`, 25 s drain).
+  - `app/core/db.py` — async engine, one session per request (`db_session`),
+    the database readiness check, and `Base` for the models T04.2 adds.
+  - `alembic/` — migrations, run by `make migrate` and never on app start.
+    `alembic/versions/` is still empty.
   - `app/core/config.py` — settings validated at startup; a bad value stops the
-    boot and is never echoed. So far: `DOCS_ENABLED`, `LOG_LEVEL`, `HOST`, `PORT`.
+    boot and is never echoed. So far: `DOCS_ENABLED`, `LOG_LEVEL`, `HOST`,
+    `PORT`, `DATABASE_URL`.
   - `app/core/logs.py`, `request_logging.py` — JSON logs on stdout, trace ID
     from `traceparent` or generated, `X-Trace-Id` header, one access line per
     request, redaction by field name.
@@ -283,7 +290,7 @@ delegates — the real configuration stays in `pyproject.toml` and `package.json
 - `make run-backend` and `make run-frontend` start the dev servers.
 - A failing step fails the target with a non-zero exit code.
 - Later stories add their own targets here rather than new scripts:
-  `up` / `down` / `logs` (T03.2), `migrate` (T04.1), `seed` / `dev-reset` (T04a.2).
+  `up` / `down` / `logs` (T03.2), `migrate` (T04.1b), `seed` / `dev-reset` (T04a.2).
 
 #### T02a.2 · Pre-commit hooks
 
@@ -358,7 +365,7 @@ from a small non-root web server.
 
 ### T04 · Database foundation and first migration
 
-**Status:** Next
+**Status:** In progress — T04.1a and T04.1b merged; T04.2 next
 
 **Description.** Connect the API to PostgreSQL and create the first tables, as
 drawn in [`docs/database-schema.md`](../../docs/database-schema.md). Migrations
@@ -373,17 +380,41 @@ stop them all from booting.
 - `/health/ready` fails while the database is unreachable and recovers when it
   returns.
 
-#### T04.1 · Database wiring
+#### T04.1 · Database wiring — **split into T04.1a and T04.1b**
 
-**Status:** To do
+Written as one sub-task, it came to 553 changed lines against the 500 limit, so
+it was split rather than trimmed. The cut is where it divides naturally: one
+half makes the API talk to the database, the other makes the schema
+changeable. Each leaves `main` working on its own.
 
-SQLAlchemy 2 engine, session and transaction handling; Alembic set up.
+#### T04.1a · Connect the API to PostgreSQL
 
-- One session per request, committed or rolled back in one place; the pool has
-  connect and statement timeouts.
-- `make migrate` runs Alembic; the app never migrates on start.
+**Status:** Done — [PR #13](https://github.com/TestZucky/hr_mitra/pull/13)
+
+SQLAlchemy 2 (async, `asyncpg`): engine, session and transaction handling.
+
+- One session per request, committed or rolled back in `db_session` and nowhere
+  else; handlers and services never commit.
+- The pool is 5 + 5 overflow, connects with a 5 s timeout, and the **server**
+  cancels any statement over 10 s. `pool_pre_ping` is what lets readiness
+  recover by itself after the database restarts.
 - The database readiness check is registered with `add_readiness_check`, and
   the pool is closed in the `lifespan` shutdown hook (both left open by T02.4).
+- `DATABASE_URL` is required with no default and must use `postgresql+asyncpg`;
+  a sync URL would block the event loop, so startup refuses it.
+
+#### T04.1b · Alembic migrations
+
+**Status:** Done — [PR #14](https://github.com/TestZucky/hr_mitra/pull/14)
+
+Alembic set up, taking its URL from `Settings`.
+
+- `make migrate` runs Alembic; the app never migrates on start.
+- `alembic.ini` holds no connection string; `alembic/` ships in the image so a
+  deployed environment migrates as its own release step (T27.2).
+- Generated revisions are date-prefixed and ruff-formatted; `compare_type=True`
+  so a changed column type is not silently missed.
+- `Base` lives in `app/core/db.py`; nothing subclasses it until T04.2.
 
 #### T04.2 · First migration
 
