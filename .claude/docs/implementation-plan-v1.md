@@ -49,7 +49,7 @@ renumbered. A story added later gets a letter (`T02a`, `T04a`).
 
 ## Board
 
-**Next up: T04a.4 · Environment runbook.**
+**Next up: T05 · Ownership isolation.**
 
 | Epic | Story | Title                                         | Sub-tasks | Status      |
 | ---- | ----- | --------------------------------------------- | --------- | ----------- |
@@ -58,7 +58,7 @@ renumbered. A story added later gets a letter (`T02a`, `T04a`).
 | E1   | T02a  | Developer workflow: Makefile and commit hooks | 2 / 2     | Done        |
 | E1   | T03   | Containers and local stack                    | 3 / 3     | Done        |
 | E1   | T04   | Database foundation and first migration       | 3 / 3     | Done        |
-| E1   | T04a  | Environments: dev and prod                    | 3 / 4     | In progress |
+| E1   | T04a  | Environments: dev and prod                    | 4 / 4     | Done        |
 | E1   | T05   | Ownership isolation                           | 0 / 2     | To do       |
 | E1   | T06   | Registration and authentication               | 0 / 4     | To do       |
 | E1   | T07   | ~~Role-based permissions~~                    | —         | **Dropped** (D10) |
@@ -454,7 +454,17 @@ part of these tables left for a later story (T22).
 
 ### T04a · Environments: dev and prod
 
-**Status:** In progress — T04a.1 to T04a.3 merged; T04a.4 next
+**Status:** Done — T04a.1 to T04a.4 merged
+
+**Two acceptance criteria landed partly, deliberately:**
+
+- "A fresh clone reaches a seeded, working dev stack with **one** command" — it
+  is four (`make install`, `up`, `migrate-up`, `seed`). No sub-task covered
+  folding them together, and `make up` already builds and waits on health.
+  Worth its own decision if the single command is wanted.
+- "In prod the API refuses to boot with debug on, **a default secret or a fake
+  provider**" — debug only. There is no secret and no provider in `Settings`
+  yet; `prod_violations()` is where each later story adds its line.
 
 **Description.** Two fully isolated environments running the same code with
 different configuration, so that almost all testing happens in **dev** and prod
@@ -552,13 +562,21 @@ Environment files and a visible environment marker in the frontend.
 
 #### T04a.4 · Environment runbook
 
-**Status:** To do
+**Status:** Done — [PR #26](https://github.com/TestZucky/hr_mitra/pull/26)
 
-`docs/environments.md`.
+[`docs/environments.md`](../../docs/environments.md).
 
 - States what lives where, how to reset dev, and the "test in dev" and "no prod
   data in dev" rules.
-- Includes the checklist a provider story follows to add its sandbox mode.
+- Includes the checklist a provider story follows to add its sandbox mode:
+  a feature-owned interface, the implementation chosen at startup from
+  configuration, the dev mode shipped in the same story, a line added to
+  `prod_violations()`, a spend cap, and the variables documented in both
+  `.env` examples.
+- **Opens by stating what does not exist yet** — dev is the compose stack on a
+  laptop, nothing is deployed, and the GCP environments arrive with T27.2 and
+  T27.3. A runbook describing instances nobody has provisioned would be read
+  once and never trusted again.
 
 ### T05 · Ownership isolation
 
