@@ -49,7 +49,7 @@ renumbered. A story added later gets a letter (`T02a`, `T04a`).
 
 ## Board
 
-**Next up: T09a.4 · Create opening.**
+**Next up: T09a.5a · Signup on the API, and the verification page.**
 
 | Epic | Story | Title                                         | Sub-tasks | Status      |
 | ---- | ----- | --------------------------------------------- | --------- | ----------- |
@@ -1620,7 +1620,7 @@ so rather than silently redirecting to the list.
 
 #### T09a.4 · Create opening
 
-**Status:** To do
+**Status:** Done — [PR #87](https://github.com/TestZucky/hr_mitra/pull/87)
 
 The create form submits to the API, with JD upload.
 
@@ -1630,7 +1630,8 @@ The create form submits to the API, with JD upload.
 
 #### T09a.5 · Registration and verification UI
 
-**Status:** To do
+**Status:** To do, **split in three** — two of its criteria need the API to grow
+first, and a third turns out to describe something that is not there.
 
 The verification landing page, and a real request behind the signup screen.
 
@@ -1641,11 +1642,56 @@ The verification landing page, and a real request behind the signup screen.
 - `/verify?token=…` is the link T06.4c sends. It posts the token to
   `POST /auth/verify` and reports success, an expired link, or a bad one — all
   three of which are the same refusal from the API.
-
 - Password rules are shown before submit, not only after it fails.
 - An unverified HR is told what to do next, and can resend the link.
-- The settings screen's user-management section is removed, since there are no
-  other users to manage.
+- ~~The settings screen's user-management section is removed, since there are no
+  other users to manage.~~ **There is no such section.** `SettingsPage` has
+  Company, AI Screening and Notifications, and no users anywhere — the criterion
+  was written against a screen that no longer exists. What it *does* have is
+  invented data (`Acme Technologies Pvt Ltd`, `Priya Nair`) now that there is a
+  real signed-in HR to show, which is T09a.5c.
+
+**Two gaps in the API this story assumed.**
+
+1. **There is no resend endpoint.** `auth` has register, verify, login, logout
+   and `/me`, and nothing that sends the link again. "Can resend the link" needs
+   one, and it needs the same 202-whatever-happened shape as register, for the
+   same reason: answering differently for an unknown address is telling the
+   caller who has an account.
+2. **`GET /auth/me` does not say whether the address is confirmed.** `Profile`
+   is name, email and company name. The frontend cannot tell an unverified HR
+   what to do next without being told, and reading it off a 403 from whatever
+   they happened to click is not the same thing.
+
+##### T09a.5a · Signup on the API, and the verification page
+
+**Status:** To do
+
+`POST /auth/register` behind the existing screen, and `/verify?token=…`.
+
+- The confirmation says the same thing whether or not the address was free.
+- Password rules are visible before the first submit.
+- Verifying twice is a success, not an error — the API answers 204 either way,
+  because a link a mail client prefetched is not a mistake the person made.
+
+##### T09a.5b · Resend the verification link
+
+**Status:** To do
+
+`POST /auth/resend` on the API, and the banner that uses it.
+
+- 202 whatever happened, rate-limited per address and per IP, like register.
+- `GET /auth/me` grows `emailVerified`, so the app can say what is wrong before
+  the HR discovers it by being refused something.
+
+##### T09a.5c · Settings on the real account
+
+**Status:** To do
+
+The settings screen shows the signed-in HR rather than invented values.
+
+- Whatever has no source behind it goes, rather than being filled with
+  plausible-looking text.
 
 ---
 
