@@ -49,7 +49,7 @@ renumbered. A story added later gets a letter (`T02a`, `T04a`).
 
 ## Board
 
-**Next up: T08 · Jobs API.**
+**Next up: T09 · File storage and JD upload.**
 
 | Epic | Story | Title                                         | Sub-tasks | Status      |
 | ---- | ----- | --------------------------------------------- | --------- | ----------- |
@@ -63,7 +63,7 @@ renumbered. A story added later gets a letter (`T02a`, `T04a`).
 | E1   | T05   | Ownership isolation                           | 2 / 2     | Done        |
 | E1   | T06   | Registration and authentication               | 10 / 10   | Done        |
 | E1   | T07   | ~~Role-based permissions~~                    | —         | **Dropped** (D10) |
-| E1   | T08   | Jobs API                                      | 0 / 2     | To do       |
+| E1   | T08   | Jobs API                                      | 5 / 5     | Done        |
 | E1   | T09   | File storage and JD upload                    | 0 / 2     | To do       |
 | E1   | T09a  | Frontend on the real API: auth and jobs       | 0 / 5     | To do       |
 | E2   | T10   | Schema: applications and screenings           | 0 / 2     | To do       |
@@ -105,9 +105,9 @@ renumbered. A story added later gets a letter (`T02a`, `T04a`).
     answers 202 and starts none; the submit is still the mock's fake latency.
   - `/`, `/login` and `/signup` are the three screens outside `RequireAuth`.
 - **`backend/`** — FastAPI skeleton since T02, on PostgreSQL since T04.1, with
-  the first three tables since T04.2. The `/auth` endpoints since T06.2; no
-  business endpoints yet. Python 3.13,
-  uv, ruff, strict mypy, pytest (135 tests). Laid out **feature-first** since
+  the first three tables since T04.2, `sessions` since T06.1b. The `/auth`
+  endpoints since T06.2 and `/jobs` since T08. Python 3.13,
+  uv, ruff, strict mypy, pytest (180 tests). Laid out **feature-first** since
   T04.2: routes → resource → service → repository → model, one folder per
   feature, per `.claude/skills/engineering-standards/references/backend-layering.md`.
   - `app/main.py` — `create_app()` factory and the `lifespan` hook, which builds
@@ -1075,7 +1075,18 @@ reused.
 
 ### T08 · Jobs API
 
-**Status:** To do
+**Status:** Done — five sub-tasks
+
+**All three acceptance criteria hold.** Contract tests cover tenant isolation
+and validation errors, a salary maximum below the minimum answers 422 naming
+the field, and creating a job writes an audit entry that names the job.
+
+**Nothing can publish or close a job.** Jobs are created as drafts and no
+endpoint moves them out of `DRAFT` — the seed can write an `OPEN` one, the API
+cannot. That is not an oversight in these sub-tasks: T08 is *create and read*,
+and no story owns updating a job. It needs one before an HR can use the
+product end to end, and the obvious homes are a T08.3 here or the screens in
+T09a. **Worth deciding rather than discovering.**
 
 **Description.** Create and read job openings — the first real business
 endpoints, and the template every later one follows for validation, tenant
@@ -1090,7 +1101,8 @@ JSON next to the raw description; it is optional here and filled in by T13.
 
 #### T08.1 · Create job
 
-**Status:** To do
+**Status:** Done, **split in three** — ~620 changed lines as one branch, and
+the schema had to land before the endpoint could exist at all.
 
 `POST /jobs` with request and response schemas.
 
@@ -1103,9 +1115,64 @@ JSON next to the raw description; it is optional here and filled in by T13.
 - The OpenAPI schema describes the problem+json error shape rather than
   FastAPI's default 422 body (left open by T02.3).
 
+##### T08.1a · Job pay band and details
+
+**Status:** Done — [PR #51](https://github.com/TestZucky/hr_mitra/pull/51)
+
+Six columns on `jobs`: department, location, the pay band, experience, notice
+period. **The frontend had collected all six since T01 and the table had
+nowhere to put them**, so this sub-task's own salary criterion could not be
+built against the schema as it stood.
+
+- All nullable: the openings that existed had no answer, and a default would
+  stamp every historic row with a value that may not be true for it.
+- `numeric`, never a float, with the unit in the name — `salary_min_lpa`.
+- **Autogenerate silently omitted the `CheckConstraint`**; it does not detect a
+  new one in `__table_args__`. The API would have validated the band and the
+  database would not.
+- **The downgrade was broken** — `drop_constraint` had the naming convention
+  applied twice and looked for `ck_jobs_ck_jobs_salary_range`. Only running
+  `make migrate-down` found it. It needs `op.f()`.
+
+##### T08.1b · POST /jobs
+
+**Status:** Done — [PR #54](https://github.com/TestZucky/hr_mitra/pull/54),
+after [#53](https://github.com/TestZucky/hr_mitra/pull/53) landed what it
+needed from `auth`, `audit_logs` and `hr_users`.
+
+The first business endpoint, and the template the rest follow.
+
+- The owner comes from the session, never the body.
+- **403 `EMAIL_NOT_VERIFIED`, not 404**: signup is open, so an unverified
+  account is somebody who typed an address, and everything a job leads to
+  costs money or reaches a candidate.
+- **A job is created as a draft**, so the request has no `status` field at all,
+  and an unknown field is rejected rather than ignored.
+- The pay band is checked in the request *and* by the constraint. A **field**
+  validator, not a model one: a model-level error reports against the body, and
+  "something is wrong somewhere" is not what a form can highlight.
+- 201 carries `Location`, as `api-design.md` asks.
+
+##### T08.1c · The real error shape in the schema
+
+**Status:** Done — [PR #57](https://github.com/TestZucky/hr_mitra/pull/57)
+
+FastAPI documented a 422 as its own `HTTPValidationError` over
+`application/json` and said nothing about the other ways an endpoint refuses.
+**This API has never sent that body.** A schema describing what the server does
+not send is worse than none: a generated client compiles, then breaks on the
+first 401.
+
+- `responses=problems(401, 403, …)` per route; passing 422 replaces FastAPI's
+  entry rather than adding to it.
+- The media type needed a second step: `responses=` registers the model but
+  files it under `application/json` regardless, so `create_app` rewrites it.
+- A test asserts the documented properties match what the handler builds — if
+  those drift, the schema is a lie that compiles.
+
 #### T08.2 · Read jobs
 
-**Status:** To do
+**Status:** Done, **split in two** — ~510 changed lines together.
 
 `GET /jobs` and `GET /jobs/{job_id}`.
 
@@ -1113,6 +1180,33 @@ JSON next to the raw description; it is optional here and filled in by T13.
   status and searches by title.
 - Another HR's job answers 404; the isolation test from T05.2 is extended to
   cover it.
+
+##### T08.2a · GET /jobs/{job_id}
+
+**Status:** Done — [PR #55](https://github.com/TestZucky/hr_mitra/pull/55)
+
+Makes the `Location` header worth sending. **404 for another HR's job, exactly
+as for one that never existed** — a 403 would confirm the id is real. Reading
+needs a caller but not a confirmed address: the fence is on what a job leads
+to, not on looking at one you own.
+
+**A sabotage run changed the tests.** Replacing the lookup with "return the
+caller's first job, ignoring the id" passed every test in the file — with one
+job per HR the two are indistinguishable. There is now a test with two jobs.
+
+##### T08.2b · GET /jobs
+
+**Status:** Done — [PR #56](https://github.com/TestZucky/hr_mitra/pull/56)
+
+Newest first, 20 by default and 100 at most.
+
+- **Keyset, not offset.** `id` is a uuid7, so it already sorts by when the row
+  was made, and a job created mid-read cannot shunt the next page — a test
+  creates one between two reads to prove it.
+- One row more is fetched than returned, which is how "is there more?" is
+  answered without counting the table. No total.
+- `search` is **literal**: a title containing `%` is searched for, not treated
+  as a pattern. One test assertion here was wrong before the code was.
 
 ### T09 · File storage and JD upload
 
