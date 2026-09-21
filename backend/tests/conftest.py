@@ -45,6 +45,10 @@ os.environ.update(
         # tests that are about CORS build their own `Settings` with origins in
         # it, which is also the only way to prove the wiring is conditional.
         "CORS_ALLOWED_ORIGINS": "",
+        # Pinned, so a developer's own generous dev value cannot change what
+        # the signup rate-limit test means. Same reason as everything else
+        # here: the suite supplies its own configuration.
+        "SIGNUP_MAX_ATTEMPTS": "5",
         # `prod` is the default, and its guards would refuse a suite that turns
         # docs on or raises the log level. The tests that do exercise those
         # guards set APP_ENV themselves with `monkeypatch`, which still works —

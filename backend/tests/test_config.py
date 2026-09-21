@@ -38,6 +38,9 @@ def test_the_environment_defaults_to_prod(monkeypatch: pytest.MonkeyPatch, tmp_p
         # a fake store that forgets them.
         ("STORAGE_SIGNER", "dev-key", "STORAGE_SIGNER"),
         ("STORAGE_API_ENDPOINT", "http://127.0.0.1:14443", "STORAGE_API_ENDPOINT"),
+        # Dev sets this in the hundreds so a form can be tested; that number in
+        # prod means dev's configuration has been deployed.
+        ("SIGNUP_MAX_ATTEMPTS", "500", "SIGNUP_MAX_ATTEMPTS"),
     ],
 )
 def test_prod_refuses_to_boot_with_a_dev_convenience_left_on(
