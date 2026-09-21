@@ -12,6 +12,7 @@ from app.core.errors import UnauthenticatedError
 from app.core.ownership import CallerId
 from app.core.redis import redis_client
 from app.features.auth import service, tokens
+from app.features.auth.mailer import Mailer
 from app.features.auth.resource import (
     CurrentUser,
     LoginRequest,
@@ -33,6 +34,12 @@ SessionFactory = Annotated[async_sessionmaker[AsyncSession], Depends(session_fac
 AppSettings = Annotated[Settings, Depends(app_settings)]
 
 
+async def mailer_of(request: Request) -> Mailer:
+    """The instance's mailer, chosen at startup in `app/main.py`."""
+    mailer: Mailer = request.app.state.mailer
+    return mailer
+
+
 def _verification(settings: Settings) -> tokens.Verification:
     return tokens.Verification(settings.secret_key, settings.public_base_url)
 
@@ -42,6 +49,7 @@ async def register(
     db: Session,
     client: RedisClient,
     settings: AppSettings,
+    mailer: Annotated[Mailer, Depends(mailer_of)],
     request: Request,
     body: RegisterRequest,
 ) -> Response:
@@ -54,6 +62,7 @@ async def register(
     await service.sign_up(
         db,
         client,
+        mailer,
         _verification(settings),
         client_ip(request),
         body.name,

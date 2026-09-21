@@ -42,6 +42,9 @@ services:
       SECRET_KEY: ${SECRET_KEY:-local-dev-only-not-a-real-secret-key}
       # The address the browser uses, so it must match WEB_PORT below.
       PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:13000}
+      # Writes the verification link to the log and sends nothing. Hardcoded
+      # like APP_ENV: a laptop must not be able to mail a real person.
+      EMAIL_PROVIDER: log
     # The image's own HEALTHCHECK (urllib against /health/live) applies here.
     # It starts only once its dependencies report healthy, so it never boots
     # against a database still replaying WAL.

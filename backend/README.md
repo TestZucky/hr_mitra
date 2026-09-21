@@ -249,8 +249,22 @@ it.
 - The comparison is constant time (`hmac.compare_digest`). No test can see
   that; it is a review property.
 
-Nothing sends the link yet — **T06.4c** adds the mailer. Until then it is
-written to the log, which is where dev would read it anyway.
+### Sending it
+
+`Mailer` in `app/features/auth/mailer.py` is the seam a real provider lands on.
+The implementation chosen at startup is picked from `EMAIL_PROVIDER`, once, in
+`create_app` — never with an `if` further in.
+
+- **`log` is the only value there is.** It writes the link where a developer
+  can click it and delivers nothing, which is right for dev — a message
+  reaching a real inbox from a laptop would be a bug.
+- **`prod_violations()` refuses to boot prod with it**, so the fake cannot
+  reach a real person. There is no passing prod configuration today, and that
+  is the honest state of things: a provider arrives with its own story, which
+  adds the value, its credentials and the cap on what it may spend.
+- The address is **not logged, even in dev**. The rule against personal data in
+  logs has no dev exemption, and a dev log is the one most likely to be pasted
+  into a chat.
 
 ### Rate limiting
 

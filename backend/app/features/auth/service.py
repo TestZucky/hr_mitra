@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.core.errors import UnauthenticatedError, UnprocessableError
 from app.features.audit_logs import service as audit_logs
 from app.features.auth import lockout, rate_limit, tokens
+from app.features.auth.mailer import Mailer
 from app.features.hr_users import service as hr_users
 from app.features.hr_users.passwords import hash_password, verify_password
 from app.features.sessions import service as sessions
@@ -105,6 +106,7 @@ async def sign_in(
 async def sign_up(
     db: AsyncSession,
     client: Redis,
+    mailer: Mailer,
     verification: tokens.Verification,
     ip: str,
     name: str,
@@ -145,12 +147,7 @@ async def sign_up(
     # Must be the caller's transaction: the account it points at has not been
     # committed yet, so a row written anywhere else has nothing to refer to.
     await audit_logs.record(db, action=SIGNED_UP, hr_user_id=hr_user_id, ip_address=ip)
-    # Nothing sends this yet — T06.4c adds the mailer. Logged meanwhile so a
-    # link can be followed by hand in dev.
-    logger.info(
-        "verification link",
-        extra={"event": "auth.verification_link", "link": verification.link_for(hr_user_id)},
-    )
+    await mailer.send_verification_link(email=email, link=verification.link_for(hr_user_id))
     logger.info("signed up", extra={"event": SIGNED_UP, "hrUserId": str(hr_user_id)})
 
 
