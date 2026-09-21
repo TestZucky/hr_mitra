@@ -37,6 +37,11 @@ services:
       # `redis:6379` is the service on this network, not the host port — which
       # is why this differs from backend/.env.dev.example in the same way.
       REDIS_URL: redis://redis:6379/0
+      # Local-only, like the database password: this stack is dev, and a
+      # deployed environment takes its own from Secret Manager.
+      SECRET_KEY: ${SECRET_KEY:-local-dev-only-not-a-real-secret-key}
+      # The address the browser uses, so it must match WEB_PORT below.
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:13000}
     # The image's own HEALTHCHECK (urllib against /health/live) applies here.
     # It starts only once its dependencies report healthy, so it never boots
     # against a database still replaying WAL.

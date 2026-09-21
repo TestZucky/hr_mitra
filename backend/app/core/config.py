@@ -1,6 +1,7 @@
 from enum import StrEnum
 from typing import Literal
 
+from fastapi import Request
 from pydantic import Field, PostgresDsn, RedisDsn, ValidationError, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -56,6 +57,13 @@ class Settings(BaseSettings):
     # Same reasoning, and no default either: Redis holds the rate-limit
     # counters, and login refuses rather than skipping them.
     redis_url: RedisDsn
+
+    # Signs the verification links. No default: a known secret is a link
+    # anybody can forge, which is an account anybody can verify.
+    secret_key: str = Field(min_length=32)
+
+    # Where a link in an email points — the frontend, not the API.
+    public_base_url: str
 
     @field_validator("database_url")
     @classmethod
@@ -117,4 +125,15 @@ def load_settings() -> Settings:
 
     if violations := prod_violations(settings):
         raise ConfigurationError(f"Refusing to start in prod — {'; '.join(violations)}")
+    return settings
+
+
+async def app_settings(request: Request) -> Settings:
+    """The configuration this instance was built with.
+
+    For the few endpoints that need a value from it — the verification link
+    needs the signing secret and the front door's address. Depend on it with
+    `settings: Annotated[Settings, Depends(app_settings)]`.
+    """
+    settings: Settings = request.app.state.settings
     return settings

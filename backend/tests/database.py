@@ -118,6 +118,11 @@ def _migrate() -> None:
         os.environ["DATABASE_URL"] = previous
 
 
+def _settings() -> Settings:
+    """Everything else comes from the environment `conftest.py` set up."""
+    return Settings(app_env=AppEnv.TEST, database_url=TEST_DATABASE_URL, redis_url=TEST_REDIS_URL)
+
+
 @asynccontextmanager
 async def transaction() -> AsyncIterator[AsyncSession]:
     """A session on a transaction that is always rolled back.
@@ -202,13 +207,7 @@ async def api() -> AsyncIterator[tuple[AsyncClient, AsyncSession]]:
                     join_transaction_mode="create_savepoint",
                 )
 
-            app = create_app(
-                Settings(
-                    app_env=AppEnv.TEST,
-                    database_url=TEST_DATABASE_URL,
-                    redis_url=TEST_REDIS_URL,
-                )
-            )
+            app = create_app(_settings())
             app.state.db_session_factory = session_factory
             redis = await emptied_redis()
             await app.state.redis.aclose()

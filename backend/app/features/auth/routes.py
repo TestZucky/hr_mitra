@@ -6,15 +6,17 @@ from fastapi import APIRouter, Depends, Request, Response, status
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.core.config import Settings, app_settings
 from app.core.db import db_session, session_factory
 from app.core.errors import UnauthenticatedError
 from app.core.ownership import CallerId
 from app.core.redis import redis_client
-from app.features.auth import service
+from app.features.auth import service, tokens
 from app.features.auth.resource import (
     CurrentUser,
     LoginRequest,
     RegisterRequest,
+    VerifyRequest,
     clear_session_cookie,
     client_ip,
     session_token,
@@ -28,11 +30,20 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 Session = Annotated[AsyncSession, Depends(db_session)]
 RedisClient = Annotated[Redis, Depends(redis_client)]
 SessionFactory = Annotated[async_sessionmaker[AsyncSession], Depends(session_factory)]
+AppSettings = Annotated[Settings, Depends(app_settings)]
+
+
+def _verification(settings: Settings) -> tokens.Verification:
+    return tokens.Verification(settings.secret_key, settings.public_base_url)
 
 
 @router.post("/register", status_code=status.HTTP_202_ACCEPTED, response_class=Response)
 async def register(
-    db: Session, client: RedisClient, request: Request, body: RegisterRequest
+    db: Session,
+    client: RedisClient,
+    settings: AppSettings,
+    request: Request,
+    body: RegisterRequest,
 ) -> Response:
     """Register an HR.
 
@@ -40,10 +51,29 @@ async def register(
     caller that an address is taken is telling them who has an account here.
     The HR finds out by email either way — T06.4b sends it.
     """
-    await service.sign_up(db, client, client_ip(request), body.name, body.email, body.password)
+    await service.sign_up(
+        db,
+        client,
+        _verification(settings),
+        client_ip(request),
+        body.name,
+        body.email,
+        body.password,
+    )
     # An explicit empty response: returning `None` from a 202 serialises the
     # body as `null`, and 202 — unlike 204 — is allowed to carry one.
     return Response(status_code=status.HTTP_202_ACCEPTED)
+
+
+@router.post("/verify", status_code=status.HTTP_204_NO_CONTENT)
+async def verify(db: Session, settings: AppSettings, body: VerifyRequest) -> None:
+    """Confirm an address from the token in its link.
+
+    Not authenticated: whoever holds the link is whoever received the email,
+    which is the whole proof being collected. Verifying twice is a 204, since a
+    link clicked again — or prefetched by a mail client — is not an error.
+    """
+    await service.verify(db, _verification(settings), body.token)
 
 
 @router.post("/login", status_code=status.HTTP_204_NO_CONTENT)

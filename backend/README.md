@@ -173,6 +173,7 @@ asks for another's row (T05.2).
 | --- | --- |
 | `POST /auth/register` | `{name, email, password}` → **202, whatever the outcome** |
 | `POST /auth/login` | `{email, password}` → **204 with a session cookie** |
+| `POST /auth/verify` | `{token}` from the verification link → 204 |
 | `GET /auth/me` | The signed-in HR, or 401 |
 | `POST /auth/logout` | Revokes the session **on the server**, clears the cookie, always 204 |
 
@@ -227,6 +228,29 @@ password is hashed before the address is looked at.
 - A new account is **unverified and can still sign in** (D4). What an
   unverified account may *do* is fenced off where those actions are — T08 for
   jobs, T14 for CVs — not here.
+
+### Verifying an address
+
+Signing up produces a link carrying a **signed, stateless token**: the HR's id,
+an expiry, and an HMAC only this server can produce. `POST /auth/verify` spends
+it.
+
+- **No table.** A token is used once, within a day, by somebody who already has
+  the account — not worth a row, a write on every signup and a sweep to clean
+  up after. It carries nothing secret and proves nothing on its own.
+- Unknown, tampered with and expired are **one refusal**; the holder of a bad
+  token has nothing to do with the difference.
+- **Verifying twice is a 204** and keeps the first timestamp. A mail client
+  that prefetches links must not turn one click into an error.
+- The endpoint is **not authenticated**: holding the link is the proof being
+  collected.
+- `SECRET_KEY` signs them, has no default, and is at least 32 characters —
+  rotating it invalidates every outstanding link, which is the point.
+- The comparison is constant time (`hmac.compare_digest`). No test can see
+  that; it is a review property.
+
+Nothing sends the link yet — **T06.4c** adds the mailer. Until then it is
+written to the log, which is where dev would read it anyway.
 
 ### Rate limiting
 
