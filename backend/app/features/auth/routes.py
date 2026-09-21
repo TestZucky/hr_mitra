@@ -10,6 +10,7 @@ from app.core.config import Settings, app_settings
 from app.core.db import db_session, session_factory
 from app.core.errors import UnauthenticatedError
 from app.core.http import client_ip
+from app.core.openapi import problems
 from app.core.ownership import CallerId
 from app.core.redis import redis_client
 from app.features.auth import service, tokens
@@ -44,7 +45,12 @@ def _verification(settings: Settings) -> tokens.Verification:
     return tokens.Verification(settings.secret_key, settings.public_base_url)
 
 
-@router.post("/register", status_code=status.HTTP_202_ACCEPTED, response_class=Response)
+@router.post(
+    "/register",
+    status_code=status.HTTP_202_ACCEPTED,
+    response_class=Response,
+    responses=problems(422, 429, 503),
+)
 async def register(
     db: Session,
     client: RedisClient,
@@ -74,7 +80,7 @@ async def register(
     return Response(status_code=status.HTTP_202_ACCEPTED)
 
 
-@router.post("/verify", status_code=status.HTTP_204_NO_CONTENT)
+@router.post("/verify", status_code=status.HTTP_204_NO_CONTENT, responses=problems(422))
 async def verify(db: Session, settings: AppSettings, body: VerifyRequest) -> None:
     """Confirm an address from the token in its link.
 
@@ -85,7 +91,9 @@ async def verify(db: Session, settings: AppSettings, body: VerifyRequest) -> Non
     await service.verify(db, _verification(settings), body.token)
 
 
-@router.post("/login", status_code=status.HTTP_204_NO_CONTENT)
+@router.post(
+    "/login", status_code=status.HTTP_204_NO_CONTENT, responses=problems(401, 422, 429, 503)
+)
 async def login(
     db: Session,
     client: RedisClient,
@@ -132,7 +140,7 @@ async def identify_caller(request: Request, db: Session) -> None:
         request.state.hr_user_id = hr_user_id
 
 
-@router.get("/me")
+@router.get("/me", responses=problems(401))
 async def me(db: Session, hr_user_id: CallerId) -> CurrentUser:
     """The signed-in HR. 401 when there is no live session behind the cookie."""
     profile = await hr_users.profile_for(db, hr_user_id)

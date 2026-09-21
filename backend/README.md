@@ -421,6 +421,14 @@ problem details (`application/problem+json`) plus `code`, `errors` and `traceId`
   `code="JOB_CLOSED"` when the default is too coarse, and never rename one in use.
 - **Invalid requests** (schema validation) become a 422 with
   `errors: [{"field", "message"}]`. The rejected input is never echoed back.
+- **The published schema says so too.** FastAPI documents a 422 as its own
+  `HTTPValidationError` over `application/json` and says nothing about the
+  other ways an endpoint refuses — neither of which this API does. Routes
+  declare `responses=problems(401, 403, …)` from `app/core/openapi.py`, and
+  `create_app` rewrites the media type to `application/problem+json`, which
+  `responses=` alone cannot set. A schema describing a body the server never
+  sends is worse than none: a client generated from it compiles, then breaks
+  on the first 401.
 - **Bugs**: do not catch what you cannot handle. Anything unhandled is logged
   once, with its stack and trace ID, and the client gets a generic 500 that
   reveals nothing. Do not log an error and re-raise it.

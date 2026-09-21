@@ -27,6 +27,12 @@ os.environ.update(
         # A test that signs with the real key is a test that mints real links.
         "SECRET_KEY": "a-secret-key-for-tests-only-long-enough",
         "PUBLIC_BASE_URL": "https://testserver",
+        # Supplied by a developer's own `.env` rather than by an export, which
+        # is the other way the environment used to leak in: `DOCS_ENABLED=true`
+        # there made a test asserting the schema is unpublished fail on one
+        # machine and pass on another.
+        "DOCS_ENABLED": "false",
+        "LOG_LEVEL": "INFO",
         # `prod` is the default, and its guards would refuse a suite that turns
         # docs on or raises the log level. The tests that do exercise those
         # guards set APP_ENV themselves with `monkeypatch`, which still works —

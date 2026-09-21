@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db import db_session
 from app.core.http import client_ip
+from app.core.openapi import problems
 from app.core.ownership import CallerScope
 from app.features.jobs import service
 from app.features.jobs.model import JobStatus
@@ -25,7 +26,7 @@ router = APIRouter(prefix="/jobs", tags=["jobs"])
 Session = Annotated[AsyncSession, Depends(db_session)]
 
 
-@router.post("", status_code=status.HTTP_201_CREATED)
+@router.post("", status_code=status.HTTP_201_CREATED, responses=problems(401, 403, 422))
 async def create_job(
     db: Session, scope: CallerScope, request: Request, response: Response, body: NewJob
 ) -> JobResponse:
@@ -54,7 +55,7 @@ async def create_job(
     return JobResponse.of(job)
 
 
-@router.get("")
+@router.get("", responses=problems(401, 422))
 async def list_jobs(
     scope: CallerScope,
     status_filter: Annotated[JobStatus | None, Query(alias="status")] = None,
@@ -74,7 +75,7 @@ async def list_jobs(
     return JobPage(items=[JobResponse.of(job) for job in page], next_cursor=next_cursor)
 
 
-@router.get("/{job_id}")
+@router.get("/{job_id}", responses=problems(401, 404, 422))
 async def read_job(scope: CallerScope, job_id: UUID) -> JobResponse:
     """One job of the caller's. 404 for anybody else's, and for one that was
     never created — the two are deliberately the same answer."""
