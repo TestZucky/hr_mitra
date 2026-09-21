@@ -1,0 +1,73 @@
+# syntax=docker/dockerfile:1
+
+# Bases are pinned by tag *and* digest: tags move, digests do not. Both are
+# multi-arch indexes, so this builds on arm64 laptops and amd64 Cloud Run alike.
+ARG NODE_IMAGE=node:22-slim@sha256:48e4b67d85f87bd551df43704e24d252f56cc5f8e9718841aace50f19948f0f9
+# nginx-unprivileged is the official image rebuilt to run as a normal user and
+# listen above 1024, which is what a Cloud Run container has to do anyway.
+ARG NGINX_IMAGE=nginxinc/nginx-unprivileged:1.29-alpine@sha256:0c79d56aee561a1d81c63f00eee5fb5fe29279560cdc55e91425133104c7fbe6
+
+# ---------------------------------------------------------------------------
+# Build stage: type-check and bundle. Nothing from here ships except dist/.
+# ---------------------------------------------------------------------------
+FROM ${NODE_IMAGE} AS build
+
+WORKDIR /app
+
+# Only the manifest and lockfile, so this layer is reused until dependencies
+# actually change. `npm ci` installs exactly what package-lock.json pins and
+# fails rather than updating it. Dev dependencies are needed here — vite,
+# typescript and tailwind do the build — and none of them reach the final image.
+COPY package.json package-lock.json ./
+RUN --mount=type=cache,target=/root/.npm \
+    npm ci
+
+COPY . .
+
+# The one value that differs between environments. It is compiled into the
+# bundle, so it is public by definition: a URL belongs here, a credential never
+# does. Empty by default, which means "same origin as this page".
+ARG VITE_API_BASE_URL=""
+ENV VITE_API_BASE_URL=${VITE_API_BASE_URL}
+
+# `npm run build` is `tsc -b && vite build`, so a type error fails the image
+# build instead of shipping.
+RUN npm run build
+
+# ---------------------------------------------------------------------------
+# Runtime stage: nginx and the static bundle. No node, no node_modules, no
+# source, no lockfile.
+# ---------------------------------------------------------------------------
+FROM ${NGINX_IMAGE} AS runtime
+
+ARG GIT_SHA=unknown
+LABEL org.opencontainers.image.title="hr-mitra-frontend" \
+      org.opencontainers.image.source="https://github.com/TestZucky/hr_mitra" \
+      org.opencontainers.image.revision="${GIT_SHA}"
+
+# The entrypoint expands ${PORT} in the template below. The filter is a grep
+# pattern over the environment: without it envsubst would also eat nginx's own
+# $host and $request_uri if a variable of that name happened to be set.
+ENV PORT=8080 \
+    NGINX_ENVSUBST_FILTER="^PORT$"
+
+COPY nginx.conf /etc/nginx/templates/default.conf.template
+
+# Owned by root and world-readable: the nginx user serves these files but
+# cannot rewrite them.
+COPY --from=build --chown=root:root /app/dist /usr/share/nginx/html
+
+# Already the default in this image; stated so a reader does not have to trust
+# the base, and so a rebuild on a different base cannot quietly become root.
+USER 101:101
+
+EXPOSE 8080
+
+# Earns its keep under plain Docker and compose; orchestrator probes supersede
+# it. Fetching / proves nginx is up *and* that index.html was copied in.
+HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
+    CMD ["sh", "-c", "wget --quiet --spider --tries=1 http://127.0.0.1:${PORT}/"]
+
+# Exec form via the base image's entrypoint, so nginx is the process that
+# receives SIGTERM and stops on its own terms.
+CMD ["nginx", "-g", "daemon off;"]

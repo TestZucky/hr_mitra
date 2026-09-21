@@ -84,7 +84,7 @@ frontend-test: ## Run the frontend tests
 
 check: format-check lint typecheck test ## Run every check CI runs
 
-up: .env ## Start the local stack: API, PostgreSQL, Redis, GCS emulator
+up: .env ## Start the local stack: frontend, API, PostgreSQL, Redis, GCS emulator
 	$(COMPOSE) up --build --detach --wait
 
 down: ## Stop the local stack, keeping its data

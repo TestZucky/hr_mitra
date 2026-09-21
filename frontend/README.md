@@ -65,9 +65,22 @@ Import from `src/` with the `@/` alias, e.g. `import { Button } from '@/componen
   can stack into cards below `md`. Use the `touch:` variant (coarse pointer or
   below `lg`) to grow hit areas to 44px instead of changing desktop sizes.
 
+## Container
+
+`Dockerfile` builds the bundle with Node and serves it with nginx as a non-root
+user; `nginx.conf` holds the server block (client-side routes fall back to
+`index.html`, hashed assets under `assets/` are cached for a year, `index.html`
+never is). It listens on `$PORT`, default 8080. `make up` runs it as the `web`
+service; `docker build -t hr-mitra-frontend frontend` builds it on its own.
+
+The one build-time variable is `VITE_API_BASE_URL` — the address the browser
+uses for the API, empty meaning "same origin". It is compiled into the bundle
+and therefore public: never pass a credential as a build argument.
+
 ## Connecting the backend
 
-All data currently comes from `src/mocks`. The seams to replace:
+All data currently comes from `src/mocks`, and nothing reads `VITE_API_BASE_URL`
+yet — the API client that will is part of T09a. The seams to replace:
 
 - `features/auth/AuthProvider.tsx` — `login` / `logout` and session restore
 - `features/jobs/JobsProvider.tsx` — job list and `addJob`

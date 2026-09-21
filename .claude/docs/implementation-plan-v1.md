@@ -40,14 +40,14 @@ renumbered. A story added later gets a letter (`T02a`, `T04a`).
 
 ## Board
 
-**Next up: T03.3 · Frontend image.**
+**Next up: T04.1 · Database wiring.**
 
 | Epic | Story | Title                                         | Sub-tasks | Status      |
 | ---- | ----- | --------------------------------------------- | --------- | ----------- |
 | E0   | T01   | Responsive frontend                           | —         | Done        |
 | E1   | T02   | Backend skeleton                              | 4 / 4     | Done        |
 | E1   | T02a  | Developer workflow: Makefile and commit hooks | 2 / 2     | Done        |
-| E1   | T03   | Containers and local stack                    | 2 / 3     | **In progress** |
+| E1   | T03   | Containers and local stack                    | 3 / 3     | Done        |
 | E1   | T04   | Database foundation and first migration       | 0 / 2     | To do       |
 | E1   | T04a  | Environments: dev and prod                    | 0 / 4     | To do       |
 | E1   | T05   | Tenant isolation                              | 0 / 2     | To do       |
@@ -292,7 +292,7 @@ Hooks managed by the `pre-commit` framework, installed with `make install`.
 
 ### T03 · Containers and local stack
 
-**Status:** Next · **Needs:** nothing — D3 and D7 confirmed 2026-09-21
+**Status:** Done · all three sub-tasks merged
 
 **Description.** Package the backend (and the frontend) as production-grade
 images and bring the whole stack up locally with one command. This compose
@@ -336,8 +336,7 @@ A multi-stage `backend/Dockerfile` and `.dockerignore`.
 
 #### T03.3 · Frontend image
 
-**Status:** To do · D7 confirmed the frontend ships as a Cloud Run container, so
-this sub-task stays in scope.
+**Status:** Done · PR #11
 
 A multi-stage `frontend/Dockerfile`: build with Node, serve the static bundle
 from a small non-root web server.
@@ -349,7 +348,7 @@ from a small non-root web server.
 
 ### T04 · Database foundation and first migration
 
-**Status:** To do
+**Status:** Next
 
 **Description.** Connect the API to PostgreSQL and create the first tables.
 Migrations are an explicit command, never something that runs when the app
