@@ -41,6 +41,10 @@ os.environ.update(
         "STORAGE_API_ENDPOINT": "http://127.0.0.1:14443",
         "STORAGE_PUBLIC_ENDPOINT": "http://localhost:14443",
         "STORAGE_SIGNER": "dev-key",
+        # No origins, so the suite exercises the app as it is without CORS. The
+        # tests that are about CORS build their own `Settings` with origins in
+        # it, which is also the only way to prove the wiring is conditional.
+        "CORS_ALLOWED_ORIGINS": "",
         # `prod` is the default, and its guards would refuse a suite that turns
         # docs on or raises the log level. The tests that do exercise those
         # guards set APP_ENV themselves with `monkeypatch`, which still works —

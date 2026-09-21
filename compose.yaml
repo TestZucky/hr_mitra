@@ -55,6 +55,11 @@ services:
       STORAGE_PUBLIC_ENDPOINT: http://localhost:${GCS_PORT:-14443}
       # Hardcoded like the others: signs with a throwaway key real GCS rejects.
       STORAGE_SIGNER: dev-key
+      # Where the browser loads the frontend from. Two entries, because there
+      # are two ways to run it: this stack's own nginx on WEB_PORT, and
+      # `npm run dev` from `frontend/`, which is how the frontend is actually
+      # worked on. Without the origin listed, a browser refuses every call.
+      CORS_ALLOWED_ORIGINS: http://localhost:${WEB_PORT:-13000},http://localhost:5173
     # The image's own HEALTHCHECK (urllib against /health/live) applies here.
     # It starts only once its dependencies report healthy, so it never boots
     # against a database still replaying WAL.

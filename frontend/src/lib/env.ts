@@ -14,3 +14,15 @@
  * the bundler drops everything behind it from a production bundle.
  */
 export const isDevEnvironment = import.meta.env.VITE_APP_ENV === 'dev';
+
+/**
+ * Where the API is.
+ *
+ * Compiled in at build time, so it is the address the *browser* uses — not a
+ * service name on a private network. Empty means the page's own origin, which
+ * nothing uses today: the frontend and the API are two origins in every
+ * environment (D7), and that is why the API has a CORS allow-list at all.
+ *
+ * No trailing slash, so callers can write `request('/jobs')` and get one `/`.
+ */
+export const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, '');
