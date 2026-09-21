@@ -1,5 +1,6 @@
 """The HTTP contract for signing in: what a request may contain, and the cookie."""
 
+from fastapi import Request
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.responses import Response
 
@@ -59,3 +60,17 @@ def set_session_cookie(response: Response, token: str) -> None:
         secure=True,
         samesite="lax",
     )
+
+
+def client_ip(request: Request) -> str:
+    """The address a request came from, for the rate limiter to count against.
+
+    The peer address, **not** `X-Forwarded-For`: that header is whatever the
+    client typed, and a rate-limit key the caller chooses is no limit at all.
+
+    Nothing runs behind a proxy yet. When something does (T27.3), this is the
+    one place to revisit — every request would otherwise arrive from the same
+    front end and share one bucket — and it needs that proxy's own header
+    rules, not a guess made here in advance.
+    """
+    return request.client.host if request.client else "unknown"

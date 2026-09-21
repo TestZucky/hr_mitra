@@ -14,6 +14,7 @@ from app.core.error_handlers import UnhandledErrorMiddleware, register_error_han
 from app.core.health import add_readiness_check
 from app.core.health import router as health_router
 from app.core.logs import configure_logging
+from app.core.redis import create_redis_client, redis_readiness_check
 from app.core.request_logging import RequestLoggingMiddleware
 from app.features.auth.routes import router as auth_router
 
@@ -32,6 +33,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     yield
     # Runs after in-flight requests have drained, so no session is cut short.
     await app.state.db_engine.dispose()
+    await app.state.redis.aclose()
     logger.info("service stopped", extra={"event": "service.stopped"})
 
 
@@ -61,6 +63,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.db_engine = engine
     app.state.db_session_factory = create_session_factory(engine)
     add_readiness_check(app, "database", database_readiness_check(engine))
+
+    # Same story as the engine: building it opens nothing, the first command
+    # does. Readiness covers it because login refuses rather than skipping the
+    # rate limit when Redis is unreachable.
+    redis = create_redis_client(str(settings.redis_url))
+    app.state.redis = redis
+    add_readiness_check(app, "redis", redis_readiness_check(redis))
 
     app.include_router(health_router)
     app.include_router(auth_router)

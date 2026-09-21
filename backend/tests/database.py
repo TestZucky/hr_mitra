@@ -24,6 +24,8 @@ from uuid import UUID
 import pytest
 from alembic.config import Config
 from httpx import ASGITransport, AsyncClient
+from redis.asyncio import Redis
+from redis.exceptions import RedisError
 from sqlalchemy import make_url, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
@@ -31,6 +33,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from alembic import command
 from app.core.config import AppEnv, Settings
 from app.core.ownership import Scope
+from app.core.redis import create_redis_client
 from app.features.hr_users import repository as hr_users
 from app.features.hr_users.passwords import hash_password
 from app.main import create_app
@@ -43,6 +46,10 @@ TEST_DATABASE_URL = os.environ.get(
     "TEST_DATABASE_URL",
     "postgresql+asyncpg://hr_mitra:local-dev-only@127.0.0.1:15432/hr_mitra_test",
 )
+
+# Logical database 1 on the same Redis, never 0 — that is the one dev uses,
+# and these tests empty whatever they are pointed at.
+TEST_REDIS_URL = os.environ.get("TEST_REDIS_URL", "redis://127.0.0.1:16379/1")
 
 ALEMBIC_DIRECTORY = Path(__file__).resolve().parent.parent / "alembic"
 
@@ -193,8 +200,17 @@ async def api() -> AsyncIterator[tuple[AsyncClient, AsyncSession]]:
                     join_transaction_mode="create_savepoint",
                 )
 
-            app = create_app(Settings(app_env=AppEnv.TEST, database_url=TEST_DATABASE_URL))
+            app = create_app(
+                Settings(
+                    app_env=AppEnv.TEST,
+                    database_url=TEST_DATABASE_URL,
+                    redis_url=TEST_REDIS_URL,
+                )
+            )
             app.state.db_session_factory = session_factory
+            redis = await emptied_redis()
+            await app.state.redis.aclose()
+            app.state.redis = redis
 
             arranging = session_factory()
             try:
@@ -205,8 +221,24 @@ async def api() -> AsyncIterator[tuple[AsyncClient, AsyncSession]]:
             finally:
                 await arranging.close()
                 await began.rollback()
+                await redis.aclose()
                 # `create_app` builds a pool of its own that nothing here uses,
                 # and no lifespan runs to dispose it.
                 await app.state.db_engine.dispose()
     finally:
         await engine.dispose()
+
+
+async def emptied_redis() -> Redis:
+    """A client on the test database, emptied first.
+
+    Rate-limit counters outlive a request by design, so unlike the SQL side
+    there is no transaction to roll back — the way one test stops affecting the
+    next is that each starts from nothing.
+    """
+    client = create_redis_client(TEST_REDIS_URL)
+    try:
+        await client.flushdb()
+    except (OSError, RedisError) as exc:
+        pytest.skip(f"no Redis at {TEST_REDIS_URL} — run `make up` first ({exc})")
+    return client

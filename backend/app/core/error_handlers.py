@@ -60,6 +60,7 @@ def register_error_handlers(app: FastAPI) -> None:
             title=exc.title,
             detail=exc.detail,
             errors=exc.errors,
+            headers=exc.headers,
             instance=request.url.path,
         )
 

@@ -34,6 +34,9 @@ services:
       # are written once. `db:5432` is the service on this network, not the
       # host port — which is why this differs from backend/.env.dev.example.
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      # `redis:6379` is the service on this network, not the host port — which
+      # is why this differs from backend/.env.dev.example in the same way.
+      REDIS_URL: redis://redis:6379/0
     # The image's own HEALTHCHECK (urllib against /health/live) applies here.
     # It starts only once its dependencies report healthy, so it never boots
     # against a database still replaying WAL.

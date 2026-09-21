@@ -54,6 +54,7 @@ app/
     ├── health.py           /health/live, /health/ready and readiness checks
     ├── logs.py             JSON log format, logging setup, the current trace ID
     ├── ownership.py        Who the caller is, and the Scope owned rows go through
+    ├── redis.py            Redis client and its readiness check
     └── request_logging.py  Trace ID + one access-log line per request
 alembic/
 ├── env.py                  Migration environment; takes its URL from Settings
@@ -148,9 +149,12 @@ asks for another's row (T05.2).
 - With the stack down they **skip**, naming the database and saying to run
   `make up` — `make test` stays usable without Docker. CI has to run with the
   stack up so that skipping is never how the suite passes (T27).
-- `TEST_DATABASE_URL` overrides the default. It is not a `Settings` field: it
-  configures the test harness, not the app, and the app must never be able to
-  read it.
+- Redis works the same way: logical database **1** on the compose instance
+  (never `0`, which dev uses), emptied before each test, because rate-limit
+  counters outlive a request and have no transaction to roll back.
+- `TEST_DATABASE_URL` and `TEST_REDIS_URL` override the defaults. They are not
+  `Settings` fields: they configure the test harness, not the app, and the app
+  must never be able to read them.
 - A new owned resource gets the same test in a few lines —
   `async with two_hrs() as (mine, theirs):`, create a row through one scope,
   and show the other cannot reach it. `tests/test_jobs_isolation.py` is the
@@ -174,6 +178,25 @@ belongs to `GET /auth/me` (T06.2b). The cookie is `HttpOnly`, `Secure`,
   that cap is what stops one request buying a lot of CPU.
 - Only the token's SHA-256 is stored; see [Ownership](#ownership) for what
   happens once a request is authenticated.
+
+### Rate limiting
+
+Ten **failed** attempts from one address in five minutes, counted in Redis;
+the eleventh is a `429` with `Retry-After`. Checked before the password is,
+so a blocked address costs no Argon2.
+
+- **Failures only**, so an office behind one address cannot lock itself out by
+  working normally — which is what lets the allowance be small enough to matter.
+- **The window does not slide.** It is set on the first failure, so someone
+  patient cannot hold an address blocked indefinitely.
+- **It fails closed.** If Redis cannot be reached, login answers `503` rather
+  than skipping the check: an attempt that cannot be counted is the attempt the
+  limit exists to stop. Redis is a readiness dependency too, so an instance in
+  that state leaves the load balancer instead of serving 503s for long.
+- The key is the **peer address**, never `X-Forwarded-For` — a rate-limit key
+  the caller chooses is no limit. Nothing runs behind a proxy yet; when it does
+  (T27.3), `client_ip()` in `app/features/auth/resource.py` is the one place to
+  revisit, or every request will share one bucket.
 
 ## Logging
 
