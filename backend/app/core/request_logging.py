@@ -6,6 +6,7 @@ from uuid import uuid4
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from app.core.health import HEALTH_PATH_PREFIX
 from app.core.logs import trace_id_var
 
 logger = logging.getLogger(__name__)
@@ -51,15 +52,17 @@ class RequestLoggingMiddleware:
         try:
             await self.app(scope, receive, send_with_trace_id)
         finally:
-            route = scope.get("route")
-            logger.info(
-                "request completed",
-                extra={
-                    "event": "http.request",
-                    "method": scope["method"],
-                    "route": route.path if route else None,
-                    "status": status,
-                    "durationMs": round((time.perf_counter() - started) * 1000, 1),
-                },
-            )
+            # Probes hit the health endpoints every few seconds; their failures are logged there.
+            if not scope["path"].startswith(f"{HEALTH_PATH_PREFIX}/"):
+                route = scope.get("route")
+                logger.info(
+                    "request completed",
+                    extra={
+                        "event": "http.request",
+                        "method": scope["method"],
+                        "route": route.path if route else None,
+                        "status": status,
+                        "durationMs": round((time.perf_counter() - started) * 1000, 1),
+                    },
+                )
             trace_id_var.reset(token)
