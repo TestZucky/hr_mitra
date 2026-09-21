@@ -51,6 +51,9 @@ class Profile(NamedTuple):
     name: str
     email: str
     company_name: str | None
+    # Not the timestamp: when it happened is ours, and a client only ever asks
+    # whether it has.
+    email_verified: bool
 
 
 async def profile_for(db: AsyncSession, hr_user_id: UUID) -> Profile | None:
@@ -61,7 +64,12 @@ async def profile_for(db: AsyncSession, hr_user_id: UUID) -> Profile | None:
     hr_user = await repository.get_by_id(db, hr_user_id)
     if hr_user is None:
         return None
-    return Profile(hr_user.name, hr_user.email, hr_user.company_name)
+    return Profile(
+        hr_user.name,
+        hr_user.email,
+        hr_user.company_name,
+        hr_user.email_verified_at is not None,
+    )
 
 
 async def lock(db: AsyncSession, hr_user_id: UUID, until: datetime) -> None:

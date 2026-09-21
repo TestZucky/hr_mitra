@@ -107,10 +107,19 @@ class CurrentUser(BaseModel):
     name: str
     email: str
     company_name: str | None
+    # Whether, not when: the timestamp is ours, and a client only ever asks
+    # whether the address is confirmed — which is what decides whether the app
+    # can tell them what to do about it before they are refused something.
+    email_verified: bool
 
     @classmethod
     def of(cls, profile: Profile) -> "CurrentUser":
-        return cls(name=profile.name, email=profile.email, company_name=profile.company_name)
+        return cls(
+            name=profile.name,
+            email=profile.email,
+            company_name=profile.company_name,
+            email_verified=profile.email_verified,
+        )
 
 
 def clear_session_cookie(response: Response) -> None:

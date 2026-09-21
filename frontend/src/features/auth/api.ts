@@ -75,3 +75,18 @@ export function fetchCurrentUser(signal?: AbortSignal): Promise<User> {
 export async function signOut(): Promise<void> {
   await request<void>('/auth/logout', { method: 'POST' });
 }
+
+/**
+ * Send the verification link again, to the address on the signed-in account.
+ *
+ * Takes no address: the session says whose link this is, so there is nothing to
+ * mistype. **202 whether a link went out or the address was already
+ * confirmed** — the screen has one answer to handle, and the two mean the same
+ * thing to whoever is reading it.
+ *
+ * Rejects with 429 when it has been asked too often; `retryAfterSeconds` says
+ * for how long.
+ */
+export async function resendVerification(): Promise<void> {
+  await request<void>('/auth/resend-verification', { method: 'POST' });
+}

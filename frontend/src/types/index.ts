@@ -81,4 +81,7 @@ export interface User {
   email: string;
   /** Asked for at signup and editable later, so it can be absent on an older account. */
   companyName: string | null;
+  /** Whether the address has been confirmed. An unverified HR can sign in and
+   * look around; what they cannot do is create an opening or upload a CV. */
+  emailVerified: boolean;
 }
