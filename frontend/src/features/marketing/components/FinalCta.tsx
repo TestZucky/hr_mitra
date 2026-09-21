@@ -14,7 +14,7 @@ export function FinalCta() {
           Try your first 5 resumes free. No credit card. No setup. No commitment.
         </p>
         <Link
-          to={paths.login}
+          to={paths.signup}
           className={cn(buttonStyles(), 'px-7 py-3.5 text-[16px] font-semibold tracking-[-0.3px]')}
         >
           Start Screening Free

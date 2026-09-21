@@ -147,7 +147,7 @@ function PlanCard({ plan }: { plan: Plan }) {
       </ul>
 
       <Link
-        to={paths.login}
+        to={paths.signup}
         className={cn(
           buttonStyles({ variant: dark ? 'primary' : 'ghost' }),
           'mt-6 w-full justify-center py-2.5 text-[14px] font-semibold',

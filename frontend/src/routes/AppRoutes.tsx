@@ -1,6 +1,7 @@
 import { Navigate, Route, Routes } from 'react-router';
 import { LoginPage } from '@/features/auth/LoginPage';
 import { RequireAuth } from '@/features/auth/RequireAuth';
+import { SignupPage } from '@/features/auth/SignupPage';
 import { CallsPage } from '@/features/calls/CallsPage';
 import { CandidateDetailPage } from '@/features/candidates/CandidateDetailPage';
 import { CreateJobPage } from '@/features/jobs/CreateJobPage';
@@ -16,6 +17,7 @@ export function AppRoutes() {
     <Routes>
       <Route path={paths.landing} element={<LandingPage />} />
       <Route path={paths.login} element={<LoginPage />} />
+      <Route path={paths.signup} element={<SignupPage />} />
 
       <Route element={<RequireAuth />}>
         <Route element={<AppLayout />}>
