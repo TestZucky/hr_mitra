@@ -6,6 +6,7 @@ login needs, not the ORM row, so a column here is not a thing another feature
 can come to depend on.
 """
 
+from datetime import datetime
 from typing import NamedTuple
 from uuid import UUID
 
@@ -20,10 +21,14 @@ class Credentials(NamedTuple):
     `password_hash` is `None` for an HR who has only ever signed in through an
     identity provider (D4). That is not a login failure to report differently —
     it is simply a password that will never match.
+
+    `locked_until` comes along because the caller needs it in the same breath;
+    fetching it separately would be a second query for a column already read.
     """
 
     hr_user_id: UUID
     password_hash: str | None
+    locked_until: datetime | None
 
 
 async def credentials_for(db: AsyncSession, email: str) -> Credentials | None:
@@ -33,7 +38,7 @@ async def credentials_for(db: AsyncSession, email: str) -> Credentials | None:
     hr_user = await repository.get_by_email(db, email)
     if hr_user is None:
         return None
-    return Credentials(hr_user.id, hr_user.password_hash)
+    return Credentials(hr_user.id, hr_user.password_hash, hr_user.locked_until)
 
 
 class Profile(NamedTuple):
@@ -56,3 +61,12 @@ async def profile_for(db: AsyncSession, hr_user_id: UUID) -> Profile | None:
     if hr_user is None:
         return None
     return Profile(hr_user.name, hr_user.email, hr_user.company_name)
+
+
+async def lock(db: AsyncSession, hr_user_id: UUID, until: datetime) -> None:
+    """Refuse this account's password until `until`, whatever it is.
+
+    The decision that it should be locked belongs to `auth`; keeping the write
+    here is what stops another feature reaching into this one's table.
+    """
+    await repository.set_locked_until(db, hr_user_id, until)

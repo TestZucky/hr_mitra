@@ -155,6 +155,13 @@ asks for another's row (T05.2).
 - `TEST_DATABASE_URL` and `TEST_REDIS_URL` override the defaults. They are not
   `Settings` fields: they configure the test harness, not the app, and the app
   must never be able to read them.
+- `committing_api()` is the exception: for behaviour that is *about* a write
+  outliving the request that made it, where the rolled-back harness cannot
+  help. On one shared connection the second session nests inside the first's
+  savepoint and the rollback discards it; on separate connections, as in
+  production, it survives. Those tests really commit, so they empty the tables
+  afterwards — and they must **commit** what they arrange, or the requests run
+  on another connection, see nothing, and pass for the wrong reason.
 - A new owned resource gets the same test in a few lines —
   `async with two_hrs() as (mine, theirs):`, create a row through one scope,
   and show the other cannot reach it. `tests/test_jobs_isolation.py` is the
@@ -219,6 +226,27 @@ so a blocked address costs no Argon2.
   the caller chooses is no limit. Nothing runs behind a proxy yet; when it does
   (T27.3), `client_ip()` in `app/features/auth/resource.py` is the one place to
   revisit, or every request will share one bucket.
+
+### Account lockout
+
+Five wrong passwords for **one account** in fifteen minutes lock it for
+fifteen. The per-address limit does not cover this: an attacker working through
+a list of addresses spends one guess each and never trips it.
+
+- **The count is in Redis, the lock is a column.** A count of recent mistakes
+  is not a record; a lock a restart forgets is not a lock.
+- **A locked account is refused in the same words as a wrong password.** Saying
+  so would turn lockout into a way to ask whether an address has an account —
+  lock it, and read the answer off the response.
+- **Guessing at a locked account does not extend the lock**, or anyone could
+  keep a real HR out indefinitely. That is the denial of service lockout is
+  famous for, and the guard against it lives in `lockout.record_failure`.
+- Signing in clears the count, so mistakes spread over weeks never add up.
+- **The lock is written in a session of its own and committed.** The request
+  that sets it is the one being refused, and the request's own session is
+  rolled back — a lock recorded there would be rolled back with it. That is
+  what `session_factory` in `app/core/db.py` is for, and it is for facts about
+  a failure, never for ordinary work.
 
 ## Logging
 

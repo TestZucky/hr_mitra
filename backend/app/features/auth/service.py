@@ -9,10 +9,10 @@ import logging
 import secrets
 
 from redis.asyncio import Redis
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.errors import UnauthenticatedError
-from app.features.auth import rate_limit
+from app.features.auth import lockout, rate_limit
 from app.features.hr_users import service as hr_users
 from app.features.hr_users.passwords import hash_password, verify_password
 from app.features.sessions import service as sessions
@@ -31,7 +31,14 @@ _NO_SUCH_PASSWORD = hash_password(secrets.token_urlsafe(32))
 _REFUSED = "Email or password is incorrect."
 
 
-async def sign_in(db: AsyncSession, client: Redis, ip: str, email: str, password: str) -> str:
+async def sign_in(
+    db: AsyncSession,
+    client: Redis,
+    session_factory: async_sessionmaker[AsyncSession],
+    ip: str,
+    email: str,
+    password: str,
+) -> str:
     """Check the credentials and open a session; returns its token.
 
     Raises `UnauthenticatedError` for an unknown address, a wrong password and
@@ -39,6 +46,11 @@ async def sign_in(db: AsyncSession, client: Redis, ip: str, email: str, password
     behind it, because the time taken is an answer too. Raises
     `TooManyRequestsError` before any of that when `ip` has spent its
     allowance, so a blocked address costs no hashing.
+
+    **A locked account is one of those alike cases.** Saying so would turn
+    lockout into a way to ask whether an address has an account — lock it, and
+    read the answer off the response — so it is refused in the same words as a
+    wrong password.
     """
     await rate_limit.guard(client, ip)
 
@@ -49,9 +61,20 @@ async def sign_in(db: AsyncSession, client: Redis, ip: str, email: str, password
     # decided, so the unknown-address path cannot return early and, by being
     # quick about it, say that the address is free.
     matched = verify_password(stored or _NO_SUCH_PASSWORD, password)
-    if credentials is None or stored is None or not matched:
+    locked = credentials is not None and lockout.is_locked(credentials.locked_until)
+
+    if credentials is None or stored is None or not matched or locked:
         await rate_limit.record_failure(client, ip)
+        if credentials is not None:
+            # An unknown address has no account to count against. Whether a
+            # failure counts at all is `lockout`'s rule, not this one's — it
+            # gets the lock and decides.
+            await lockout.record_failure(
+                client, session_factory, credentials.hr_user_id, credentials.locked_until
+            )
         raise UnauthenticatedError(_REFUSED)
+
+    await lockout.clear(client, credentials.hr_user_id)
 
     token = await sessions.start(db, credentials.hr_user_id)
     # The id, never the address: a log line is not the place for an email.
