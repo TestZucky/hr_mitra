@@ -49,7 +49,7 @@ renumbered. A story added later gets a letter (`T02a`, `T04a`).
 
 ## Board
 
-**Next up: T06 · Registration and authentication.**
+**Next up: T06.2 · Auth endpoints.**
 
 | Epic | Story | Title                                         | Sub-tasks | Status      |
 | ---- | ----- | --------------------------------------------- | --------- | ----------- |
@@ -60,7 +60,7 @@ renumbered. A story added later gets a letter (`T02a`, `T04a`).
 | E1   | T04   | Database foundation and first migration       | 3 / 3     | Done        |
 | E1   | T04a  | Environments: dev and prod                    | 4 / 4     | Done        |
 | E1   | T05   | Ownership isolation                           | 2 / 2     | Done        |
-| E1   | T06   | Registration and authentication               | 0 / 4     | To do       |
+| E1   | T06   | Registration and authentication               | 2 / 5     | In progress |
 | E1   | T07   | ~~Role-based permissions~~                    | —         | **Dropped** (D10) |
 | E1   | T08   | Jobs API                                      | 0 / 2     | To do       |
 | E1   | T09   | File storage and JD upload                    | 0 / 2     | To do       |
@@ -100,7 +100,7 @@ renumbered. A story added later gets a letter (`T02a`, `T04a`).
   phone upward since T01.
 - **`backend/`** — FastAPI skeleton since T02, on PostgreSQL since T04.1, with
   the first three tables since T04.2. No business endpoints yet. Python 3.13,
-  uv, ruff, strict mypy, pytest (52 tests). Laid out **feature-first** since
+  uv, ruff, strict mypy, pytest (65 tests). Laid out **feature-first** since
   T04.2: routes → resource → service → repository → model, one folder per
   feature, per `.claude/skills/engineering-standards/references/backend-layering.md`.
   - `app/main.py` — `create_app()` factory and the `lifespan` hook, which builds
@@ -118,10 +118,17 @@ renumbered. A story added later gets a letter (`T02a`, `T04a`).
     `request.state` is set by **T06.2**, so until then any scoped endpoint
     answers 401.
   - `app/features/` — one folder per feature (`hr_users`, `jobs`,
-    `audit_logs`), each holding only the layers it has: a `model.py` each, and
-    a `repository.py` for `hr_users` and `jobs` since T04a.2. Importing the
-    package is what registers every table. The jobs repository takes a `Scope`
-    and no `hr_user_id` since T05.1.
+    `audit_logs`, `sessions`), each holding only the layers it has. Importing
+    the package is what registers every table. The jobs repository takes a
+    `Scope` and no `hr_user_id` since T05.1; `hr_users` also holds
+    `passwords.py` (Argon2id) since T06.1a.
+  - `app/features/sessions/` — since T06.1b, the first feature with a
+    `service.py`: start, authenticate and revoke a server-side session, only
+    the token's SHA-256 stored. **Its repository is the one that takes a
+    session rather than a `Scope`** — these queries run before anyone is
+    authenticated, and finding the row for a token is what produces the
+    `hr_user_id` every other read is then filtered by. No endpoint uses it
+    yet; that is T06.2.
   - `app/seed.py`, `app/dev_reset.py` — dev-only commands behind
     `require_dev()`, run by `make seed` and `make dev-reset`.
   - `tests/database.py` — since T05.2, the suite can reach a real PostgreSQL:
@@ -132,7 +139,7 @@ renumbered. A story added later gets a letter (`T02a`, `T04a`).
   `BrandMark`; `src/lib/env.ts` is the one reader, and the badge is compiled
   out of a production bundle entirely.
   - `alembic/` — migrations, run by `make migrate-up` / `make migrate-down` and
-    never on app start. One revision so far, creating those three tables.
+    never on app start. Two revisions: the first three tables, then `sessions`.
   - `app/core/config.py` — settings validated at startup; a bad value stops the
     boot and is never echoed. So far: `APP_ENV`, `DOCS_ENABLED`, `LOG_LEVEL`,
     `HOST`, `PORT`, `DATABASE_URL`. `prod_violations()` here is the list of
@@ -691,7 +698,8 @@ endpoint to write one for until T08.
 
 ### T06 · Registration and authentication
 
-**Status:** To do · **Needs:** D4, D10
+**Status:** In progress — T06.1 done (as T06.1a and T06.1b); T06.2 next
+· **Needs:** D4, D10
 
 **Description.** Self-service signup and real login, replacing the mock. An HR
 registers with an email and password, verifies the email, and gets a
@@ -710,13 +718,61 @@ free CV allowance.
 
 #### T06.1 · Sessions and passwords
 
-**Status:** To do
-
-Argon2id hashing, the `sessions` table and a session service.
+**Status:** Done, **split in two** — one branch came to 536 changed lines.
+The halves share no code, so they went as two PRs against `main` rather than a
+stack, and either could merge first. Acceptance criteria are recorded here and
+were met across both:
 
 - Sessions can be created, validated, expired and revoked server-side.
 - Only a hash of the session token is stored.
 - The migration passes `/review-db-change`.
+
+##### T06.1a · Password hashing
+
+**Status:** Done — [PR #32](https://github.com/TestZucky/hr_mitra/pull/32)
+
+Argon2id via `argon2-cffi`, at the library's own defaults — above the OWASP
+minimum, and raised by new releases as hardware moves, where a pinned number
+would be one nobody revisits. In `app/features/hr_users/` rather than
+`app/core/`: `password_hash` is a column on `hr_users` and no second feature
+reads it yet.
+
+- `verify_password` catches `InvalidHashError` **as well as**
+  `VerificationError`. The first is a `ValueError`, outside the Argon2 error
+  hierarchy, so a corrupted column would otherwise 500 the login instead of
+  refusing it. A test covers it.
+- 64 MiB per hash is the cost that makes it worth having, and also a memory
+  cost per concurrent login — **T06.2 should measure the login path** before
+  an instance size is picked.
+
+##### T06.1b · Sessions
+
+**Status:** Done — [PR #33](https://github.com/TestZucky/hr_mitra/pull/33)
+
+The `sessions` table (the fourth in `docs/database-schema.md`) and the service
+behind it. Additive migration, proven up → down → up, `alembic check` clean.
+
+- **The stored hash is SHA-256, not Argon2**, and that is the point: a session
+  token is 256 bits from `secrets`, so nobody guesses it, and a slow hash would
+  add its cost to every authenticated request. A password is the short,
+  human-chosen case that needs grinding.
+- **`sessions/repository.py` is the one repository that takes a session rather
+  than a `Scope`**, and the exception is what makes `Scope` possible: these
+  queries run before anyone is authenticated, and finding the row for a token
+  is what produces the `hr_user_id` every other read is then filtered by. Safe
+  here alone, because the lookup key is a secret nothing but the token holder
+  can supply. Said out loud in the module docstring so it never reads as an
+  oversight.
+- Unknown, expired and revoked are **one** answer, so a bad token tells its
+  holder nothing. Validity is judged in the service; the repository returns the
+  row either way, because filtering expired rows there would be a business rule
+  in the wrong layer.
+- `expires_at` is set and compared with the **application** clock while
+  `created_at` uses the database's `now()` — self-consistent for expiry, and
+  the skew is seconds.
+- Two notes from the database review were carried to their stories rather than
+  fixed here: the session table's growth (T30.1) and a `lock_timeout`
+  convention for migrations (T27.2).
 
 #### T06.2 · Auth endpoints
 
@@ -1790,6 +1846,11 @@ Automatic deploy of `main` to dev.
 
 - Deploys by SHA; migrations run as an explicit release step.
 - Dev is seeded with the T04a tooling.
+- **Decide the `lock_timeout` convention here**, where the release step is
+  built. No migration sets one, which is harmless while nothing is deployed;
+  once something is, a DDL blocked behind a long transaction queues every write
+  to that table behind it. `SET LOCAL lock_timeout = '5s'` at the top of each
+  migration, and the release step retries.
 
 #### T27.3 · Prod deploy
 
@@ -1919,6 +1980,10 @@ Configurable retention and a purge job.
 
 - Covers CVs, parsed data, transcripts and recordings.
 - The purge job reports what it removed, by count.
+- **And `sessions`.** Since T06.1b it grows by one row per login and nothing
+  ever deletes one, so this job is the only thing that bounds it.
+  `ix_sessions_expires_at` exists for that sweep and has no other reader — if
+  this is done some other way, drop the index with it.
 
 #### T30.2 · Deletion on request
 
