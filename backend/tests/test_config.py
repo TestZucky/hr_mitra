@@ -85,13 +85,26 @@ def test_the_suite_runs_on_its_own_configuration_not_the_developers() -> None:
     assert settings.secret_key.endswith("-long-enough")
 
 
-def test_the_openai_key_is_optional_and_not_printable(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Optional because nothing reads it until T12; `SecretStr` because it is
-    handed to a third-party library, and a credential that reaches a traceback
-    or a log costs money as well as data."""
+def test_the_openai_key_is_optional(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Nothing reads it until T12, so an environment without one is valid.
+
+    **Both the variable and `.env` have to be out of the way.** `Settings` reads
+    that file too, so a developer who has put a real key in theirs — which is
+    where it is supposed to go — would otherwise fail this. That is the same
+    leak `conftest.py` exists to stop, arriving through a file rather than an
+    export.
+    """
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.chdir(tmp_path)
+
     assert Settings().openai_api_key is None
 
+
+def test_the_openai_key_is_not_printable(monkeypatch: pytest.MonkeyPatch) -> None:
+    """`SecretStr` because it is handed to a third-party library, and a
+    credential that reaches a traceback or a log costs money as well as data."""
     monkeypatch.setenv("OPENAI_API_KEY", "sk-not-a-real-key")
+
     key = Settings().openai_api_key
 
     assert key is not None
