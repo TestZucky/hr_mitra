@@ -16,6 +16,7 @@ from app.core.health import router as health_router
 from app.core.logs import configure_logging
 from app.core.openapi import describe_problems_correctly
 from app.core.redis import create_redis_client, redis_readiness_check
+from app.core.request_limits import RequestSizeLimitMiddleware
 from app.core.request_logging import RequestLoggingMiddleware
 from app.core.storage import ObjectStore, create_object_store
 from app.features.auth.mailer import LoggingMailer, Mailer
@@ -101,7 +102,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(auth_router, dependencies=[Depends(identify_caller)])
     app.include_router(jobs_router, dependencies=[Depends(identify_caller)])
     register_error_handlers(app)
-    # The middleware added last runs first: request logging wraps the error handling.
+    # The middleware added last runs first, so this reads inside-out: the size
+    # limit is nearest the app, wrapped by the error handling, wrapped by
+    # request logging. That order is what gives a refused request a trace ID and
+    # an access-log line, and turns a mistake in the size limit into a clean 500.
+    app.add_middleware(RequestSizeLimitMiddleware)
     app.add_middleware(UnhandledErrorMiddleware)
     app.add_middleware(RequestLoggingMiddleware)
     return app

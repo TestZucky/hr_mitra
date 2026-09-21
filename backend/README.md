@@ -55,6 +55,7 @@ app/
     ├── logs.py             JSON log format, logging setup, the current trace ID
     ├── ownership.py        Who the caller is, and the Scope owned rows go through
     ├── redis.py            Redis client and its readiness check
+    ├── request_limits.py   Refuses an oversized request before its body is read
     ├── request_logging.py  Trace ID + one access-log line per request
     └── storage.py          The private GCS bucket, signed downloads, and a fake
 alembic/
