@@ -136,9 +136,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             allow_credentials=True,
             allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
             allow_headers=["Content-Type"],
-            # Lets the frontend read the trace ID off a failed response, which is
-            # what a support conversation needs. A cross-origin caller cannot see
-            # a response header unless it is named here.
-            expose_headers=["X-Trace-Id"],
+            # A cross-origin caller cannot see a response header unless it is
+            # named here. The trace ID is what a support conversation needs, and
+            # `Retry-After` is the difference between telling somebody who is
+            # rate-limited to wait five minutes and telling them "shortly".
+            expose_headers=["X-Trace-Id", "Retry-After"],
         )
     return app

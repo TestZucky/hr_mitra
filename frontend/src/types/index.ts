@@ -58,8 +58,11 @@ export interface Call {
   scheduledAt: string;
 }
 
+/** The signed-in HR, as `GET /auth/me` returns them. No role: there are none
+ * (D10), and one HR owns everything they can see. */
 export interface User {
   name: string;
-  role: string;
   email: string;
+  /** Asked for at signup and editable later, so it can be absent on an older account. */
+  companyName: string | null;
 }

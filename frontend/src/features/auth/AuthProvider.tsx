@@ -1,37 +1,76 @@
-import { useCallback, useMemo, useState, type ReactNode } from 'react';
-import { currentUser } from '@/mocks';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { onSessionExpired } from '@/lib/api';
 import type { User } from '@/types';
-import { AuthContext, type AuthContextValue } from './authContext';
-
-const SESSION_KEY = 'hr-mitra.session';
-const FAKE_LATENCY_MS = 600;
-
-function readSession(): User | null {
-  return sessionStorage.getItem(SESSION_KEY) ? currentUser : null;
-}
+import { AuthContext, type AuthContextValue, type AuthStatus } from './authContext';
+import { fetchCurrentUser, signIn, signOut } from './api';
 
 /**
- * Placeholder auth: any credentials sign in as the mock user, and a flag in
- * sessionStorage keeps the session across reloads. Replace `login`/`logout`
- * with real API calls once the backend exists.
+ * Who is signed in, from the API rather than from a flag in the browser.
+ *
+ * The session is an `HttpOnly` cookie the page cannot read, so there is nothing
+ * to restore from storage: on mount this asks the server, which is also the only
+ * answer that accounts for a session revoked or expired since the last load.
  */
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<User | null>(readSession);
+  const [user, setUser] = useState<User | null>(null);
+  const [status, setStatus] = useState<AuthStatus>('checking');
 
-  const login = useCallback(async () => {
-    await new Promise((resolve) => setTimeout(resolve, FAKE_LATENCY_MS));
-    sessionStorage.setItem(SESSION_KEY, '1');
-    setUser(currentUser);
+  // Session restore. Aborted on unmount so a slow answer cannot set state on a
+  // provider that is gone — and so React's development double-mount does not
+  // leave the first request running.
+  useEffect(() => {
+    const controller = new AbortController();
+
+    fetchCurrentUser(controller.signal)
+      .then((restored) => {
+        setUser(restored);
+        setStatus('authenticated');
+      })
+      .catch(() => {
+        // Every failure reads the same way: no session. A 401 is the ordinary
+        // case, and if the API is unreachable the app cannot act signed in
+        // anyway — the screens that then fail will say so with their own error.
+        if (!controller.signal.aborted) setStatus('signedOut');
+      });
+
+    return () => controller.abort();
   }, []);
 
-  const logout = useCallback(() => {
-    sessionStorage.removeItem(SESSION_KEY);
-    setUser(null);
+  // The one place a 401 from anywhere lands. A screen never checks for one, so
+  // an endpoint added later cannot forget to — see `src/lib/api/client.ts`.
+  useEffect(
+    () =>
+      onSessionExpired(() => {
+        setUser(null);
+        setStatus('signedOut');
+      }),
+    [],
+  );
+
+  const login = useCallback(async (email: string, password: string) => {
+    await signIn(email, password);
+    // A second request, because the cookie is all login returns. It also proves
+    // the cookie was actually kept: if the browser refused it, this answers 401
+    // and the form reports a failure rather than showing a signed-in shell with
+    // nothing behind it.
+    setUser(await fetchCurrentUser());
+    setStatus('authenticated');
+  }, []);
+
+  const logout = useCallback(async () => {
+    try {
+      await signOut();
+    } finally {
+      // Signed out locally whatever the server said. The alternative is a
+      // person who pressed "sign out", saw an error, and is still signed in.
+      setUser(null);
+      setStatus('signedOut');
+    }
   }, []);
 
   const value = useMemo<AuthContextValue>(
-    () => ({ user, isAuthenticated: user !== null, login, logout }),
-    [user, login, logout],
+    () => ({ user, status, isAuthenticated: status === 'authenticated', login, logout }),
+    [user, status, login, logout],
   );
 
   return <AuthContext value={value}>{children}</AuthContext>;

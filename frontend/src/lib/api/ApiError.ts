@@ -18,6 +18,9 @@ export class ApiError extends Error {
   readonly fieldErrors: FieldProblem[];
   /** Quote this in a support conversation; it ties the failure to the server's logs. */
   readonly traceId?: string;
+  /** From `Retry-After` on a 429: how long until trying again is worth it.
+   * Absent unless the server sent it — and it only does when it knows. */
+  readonly retryAfterSeconds?: number;
 
   constructor(init: {
     status: number;
@@ -25,6 +28,7 @@ export class ApiError extends Error {
     message: string;
     fieldErrors?: FieldProblem[];
     traceId?: string;
+    retryAfterSeconds?: number;
   }) {
     super(init.message);
     this.name = 'ApiError';
@@ -32,6 +36,7 @@ export class ApiError extends Error {
     this.code = init.code;
     this.fieldErrors = init.fieldErrors ?? [];
     this.traceId = init.traceId;
+    this.retryAfterSeconds = init.retryAfterSeconds;
   }
 
   /** The message for one field, if the server refused it. */
@@ -45,7 +50,7 @@ export class ApiError extends Error {
     return this.status === 0;
   }
 
-  static fromProblem(problem: Problem): ApiError {
+  static fromProblem(problem: Problem, retryAfterSeconds?: number): ApiError {
     return new ApiError({
       status: problem.status,
       code: problem.code,
@@ -54,6 +59,7 @@ export class ApiError extends Error {
       message: problem.detail ?? problem.title ?? 'Something went wrong.',
       fieldErrors: problem.errors,
       traceId: problem.traceId,
+      retryAfterSeconds,
     });
   }
 }
