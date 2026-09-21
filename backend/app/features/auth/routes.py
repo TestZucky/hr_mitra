@@ -14,6 +14,7 @@ from app.features.auth import service
 from app.features.auth.resource import (
     CurrentUser,
     LoginRequest,
+    RegisterRequest,
     clear_session_cookie,
     client_ip,
     session_token,
@@ -27,6 +28,22 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 Session = Annotated[AsyncSession, Depends(db_session)]
 RedisClient = Annotated[Redis, Depends(redis_client)]
 SessionFactory = Annotated[async_sessionmaker[AsyncSession], Depends(session_factory)]
+
+
+@router.post("/register", status_code=status.HTTP_202_ACCEPTED, response_class=Response)
+async def register(
+    db: Session, client: RedisClient, request: Request, body: RegisterRequest
+) -> Response:
+    """Register an HR.
+
+    **202 whether or not an account was created**, and no body: telling the
+    caller that an address is taken is telling them who has an account here.
+    The HR finds out by email either way — T06.4b sends it.
+    """
+    await service.sign_up(db, client, client_ip(request), body.name, body.email, body.password)
+    # An explicit empty response: returning `None` from a 202 serialises the
+    # body as `null`, and 202 — unlike 204 — is allowed to carry one.
+    return Response(status_code=status.HTTP_202_ACCEPTED)
 
 
 @router.post("/login", status_code=status.HTTP_204_NO_CONTENT)

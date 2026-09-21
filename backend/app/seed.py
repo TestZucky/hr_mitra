@@ -95,13 +95,14 @@ async def seed(session: AsyncSession) -> Created:
         hr_user = await hr_users.get_by_email(session, demo.email)
         if hr_user is None:
             hr_user = await hr_users.insert(
-                session, name=demo.name, email=demo.email, company_name=demo.company_name
+                session,
+                name=demo.name,
+                email=demo.email,
+                company_name=demo.company_name,
+                # Without a password the demo HRs exist but cannot sign in,
+                # which makes dev useless for trying the product.
+                password_hash=hash_password(DEMO_PASSWORD),
             )
-            # Set here rather than by the repository, which has no password
-            # argument until signup needs one (T06.4). Without it the demo HRs
-            # exist but cannot sign in, which makes dev useless for trying the
-            # thing this seed is for.
-            hr_user.password_hash = hash_password(DEMO_PASSWORD)
             hr_users_created += 1
 
         # A command has no request to take a caller from, so it says whose data

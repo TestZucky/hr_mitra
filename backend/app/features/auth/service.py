@@ -35,6 +35,8 @@ _REFUSED = "Email or password is incorrect."
 # trail is read by matching on it.
 SIGNED_IN = "auth.signed_in"
 SIGN_IN_FAILED = "auth.sign_in_failed"
+SIGNED_UP = "auth.signed_up"
+SIGNUP_DUPLICATE = "auth.signup_duplicate"
 
 
 async def sign_in(
@@ -78,7 +80,7 @@ async def sign_in(
             await lockout.record_failure(
                 client, session_factory, credentials.hr_user_id, credentials.locked_until, ip
             )
-        await audit_logs.record(
+        await audit_logs.record_regardless(
             session_factory,
             action=SIGN_IN_FAILED,
             # None for an address that belongs to nobody. What was typed is not
@@ -91,9 +93,49 @@ async def sign_in(
     await lockout.clear(client, credentials.hr_user_id)
 
     token = await sessions.start(db, credentials.hr_user_id)
-    await audit_logs.record(
-        session_factory, action=SIGNED_IN, hr_user_id=credentials.hr_user_id, ip_address=ip
-    )
+    # The caller's transaction: this row and the session it records commit
+    # together, or neither does.
+    await audit_logs.record(db, action=SIGNED_IN, hr_user_id=credentials.hr_user_id, ip_address=ip)
     # The id, never the address: a log line is not the place for an email.
     logger.info("signed in", extra={"event": SIGNED_IN, "hrUserId": str(credentials.hr_user_id)})
     return token
+
+
+async def sign_up(
+    db: AsyncSession, client: Redis, ip: str, name: str, email: str, password: str
+) -> None:
+    """Register an HR — or do nothing, if the address is already taken.
+
+    **The caller is not told which.** A signup form that says "that address is
+    already registered" is a way to ask whether someone has an account here,
+    and for a hiring product that leaks who is hiring. So both paths answer the
+    same, and both cost the same: the password is hashed before the address is
+    even looked at, so the work is done whatever the answer turns out to be.
+
+    The address that is already taken still leaves a trail — recorded against
+    the account that owns it, which is how its real owner can later be told
+    that somebody tried.
+    """
+    await rate_limit.guard_signup(client, ip)
+    # Counted before the outcome is known: counting only the ones that created
+    # an account would let a script probe addresses for free.
+    await rate_limit.record_signup(client, ip)
+
+    # Before the lookup, so a taken address costs exactly what a free one does.
+    password_hash = hash_password(password)
+    hr_user_id = await hr_users.create(db, name=name, email=email, password_hash=password_hash)
+
+    if hr_user_id is None:
+        taken = await hr_users.credentials_for(db, email)
+        await audit_logs.record(
+            db,
+            action=SIGNUP_DUPLICATE,
+            hr_user_id=taken.hr_user_id if taken else None,
+            ip_address=ip,
+        )
+        return
+
+    # Must be the caller's transaction: the account it points at has not been
+    # committed yet, so a row written anywhere else has nothing to refer to.
+    await audit_logs.record(db, action=SIGNED_UP, hr_user_id=hr_user_id, ip_address=ip)
+    logger.info("signed up", extra={"event": SIGNED_UP, "hrUserId": str(hr_user_id)})

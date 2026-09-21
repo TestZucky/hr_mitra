@@ -27,6 +27,28 @@ MAX_EMAIL_LENGTH = 320
 MAX_PASSWORD_LENGTH = 1024
 
 
+# Long enough for any real name, short enough not to be a place to store
+# something else.
+MAX_NAME_LENGTH = 200
+
+# Short passwords are the ones that get guessed. Eight is the floor every
+# guideline agrees on; the cap above is what stops the other extreme.
+MIN_PASSWORD_LENGTH = 8
+
+
+class RegisterRequest(BaseModel):
+    """`extra="forbid"`: a field nobody reads is a field somebody thinks works.
+
+    No company name — that is typed in at onboarding, after the account exists.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1, max_length=MAX_NAME_LENGTH)
+    email: str = Field(min_length=1, max_length=MAX_EMAIL_LENGTH)
+    password: str = Field(min_length=MIN_PASSWORD_LENGTH, max_length=MAX_PASSWORD_LENGTH)
+
+
 class LoginRequest(BaseModel):
     """`extra="forbid"`: a field nobody reads is a field somebody thinks works."""
 

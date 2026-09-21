@@ -1,0 +1,180 @@
+"""`POST /auth/register` end to end.
+
+The thing these mostly protect is a negative: that the endpoint never says
+whether an address already has an account. For a hiring product that leak is
+not abstract — it tells you who is hiring.
+"""
+
+import asyncio
+import time
+from http import HTTPStatus
+
+import pytest
+from httpx import AsyncClient, Response
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.features.audit_logs.model import AuditLog
+from app.features.auth.rate_limit import MAX_SIGNUPS
+from app.features.auth.resource import MIN_PASSWORD_LENGTH
+from app.features.auth.service import SIGNED_UP, SIGNUP_DUPLICATE
+from app.features.hr_users.model import HrUser
+from tests.database import committing_api, prepare_test_database, register_hr
+
+EMAIL = "asha@northwind.test"
+# Not named for what it is: ruff reads that as a credential left in the source.
+PHRASE = "correct horse battery staple"
+
+
+@pytest.fixture(scope="module", autouse=True)
+def database() -> None:
+    """Skips this module, with a reason, when the stack is not up."""
+    prepare_test_database()
+
+
+async def _register(client: AsyncClient, email: str = EMAIL, password: str = PHRASE) -> Response:
+    return await client.post(
+        "/auth/register", json={"name": "Asha Menon", "email": email, "password": password}
+    )
+
+
+async def _count(db: AsyncSession, model: type[HrUser] | type[AuditLog]) -> int:
+    db.expire_all()  # written by another connection since this one last looked
+    return (await db.scalars(select(func.count()).select_from(model))).one()
+
+
+def test_registering_creates_an_account_that_can_sign_in() -> None:
+    """The point of the endpoint, and the proof that the password was stored
+    in a form `verify_password` accepts rather than merely stored."""
+
+    async def check() -> None:
+        async with committing_api() as (client, db):
+            assert (await _register(client)).status_code == HTTPStatus.ACCEPTED
+
+            assert await _count(db, HrUser) == 1
+            signed_in = await client.post("/auth/login", json={"email": EMAIL, "password": PHRASE})
+            assert signed_in.status_code == HTTPStatus.NO_CONTENT
+
+    asyncio.run(check())
+
+
+def test_a_taken_address_answers_exactly_as_a_free_one_does() -> None:
+    """The enumeration leak this endpoint exists to not have."""
+
+    async def check() -> None:
+        async with committing_api() as (client, db):
+            await register_hr(db, EMAIL, PHRASE)
+            await db.commit()
+
+            response = await _register(client)
+
+            assert response.status_code == HTTPStatus.ACCEPTED
+            assert response.content == b""
+            # And no second account, whatever the answer says.
+            assert await _count(db, HrUser) == 1
+
+    asyncio.run(check())
+
+
+def test_a_taken_address_costs_the_same_work_as_a_free_one() -> None:
+    """The timing half of the same rule: hashing happens before the address is
+    looked at, so a quick answer cannot mean 'already registered'."""
+
+    async def check() -> None:
+        async with committing_api() as (client, db):
+            await register_hr(db, EMAIL, PHRASE)
+            await db.commit()
+
+            started = time.perf_counter()
+            await _register(client)
+            taken = time.perf_counter() - started
+
+            started = time.perf_counter()
+            await _register(client, email="someone.else@northwind.test")
+            free = time.perf_counter() - started
+
+            # Both hash a password, so neither can be an order of magnitude
+            # quicker than the other. A floor comparison rather than an exact
+            # one, because scheduler noise is not a bug.
+            assert taken > free / 4
+
+    asyncio.run(check())
+
+
+def test_both_outcomes_leave_a_trail_and_the_duplicate_names_the_owner() -> None:
+    """Which is how the real owner can later be told somebody tried."""
+
+    async def check() -> None:
+        async with committing_api() as (client, db):
+            await _register(client)
+            await _register(client)  # same address again
+
+            db.expire_all()
+            entries = (await db.scalars(select(AuditLog).order_by(AuditLog.id))).all()
+            assert [entry.action for entry in entries] == [SIGNED_UP, SIGNUP_DUPLICATE]
+            assert entries[1].hr_user_id == entries[0].hr_user_id
+
+    asyncio.run(check())
+
+
+def test_signing_up_too_often_from_one_address_is_refused() -> None:
+    """Counted by attempt, not by success: a script working through a list of
+    addresses never fails, so there would be nothing to count."""
+
+    async def check() -> None:
+        async with committing_api() as (client, db):
+            for i in range(MAX_SIGNUPS):
+                response = await _register(client, email=f"hr{i}@northwind.test")
+                assert response.status_code == HTTPStatus.ACCEPTED
+
+            refused = await _register(client, email="one.too.many@northwind.test")
+
+            assert refused.status_code == HTTPStatus.TOO_MANY_REQUESTS
+            assert int(refused.headers["retry-after"]) > 0
+            assert await _count(db, HrUser) == MAX_SIGNUPS
+
+    asyncio.run(check())
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"name": "Asha", "email": EMAIL},
+        {"name": "Asha", "password": PHRASE},
+        {"email": EMAIL, "password": PHRASE},
+        {"name": "Asha", "email": EMAIL, "password": "x" * (MIN_PASSWORD_LENGTH - 1)},
+        {"name": "Asha", "email": EMAIL, "password": PHRASE, "role": "ADMIN"},
+    ],
+    ids=["no password", "no email", "no name", "short password", "unknown field"],
+)
+def test_a_malformed_request_creates_nothing(body: dict[str, object]) -> None:
+    """The unknown field matters most here: silently ignoring `role` would let
+    a client believe it had asked for something (D10 removed roles)."""
+
+    async def check() -> None:
+        async with committing_api() as (client, db):
+            response = await client.post("/auth/register", json=body)
+
+            assert response.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
+            assert await _count(db, HrUser) == 0
+
+    asyncio.run(check())
+
+
+def test_a_new_account_starts_unverified_and_can_still_sign_in() -> None:
+    """D4: an open signup has to treat the address as a claim. Signing in is
+    allowed; what an unverified account may *do* is fenced off where those
+    actions are — T08 for jobs, T14 for CVs."""
+
+    async def check() -> None:
+        async with committing_api() as (client, db):
+            await _register(client)
+
+            db.expire_all()
+            hr_user = (await db.scalars(select(HrUser))).one()
+            assert hr_user.email_verified_at is None
+
+            signed_in = await client.post("/auth/login", json={"email": EMAIL, "password": PHRASE})
+            assert signed_in.status_code == HTTPStatus.NO_CONTENT
+
+    asyncio.run(check())
