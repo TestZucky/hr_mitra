@@ -65,6 +65,12 @@ class Settings(BaseSettings):
     # Where a link in an email points — the frontend, not the API.
     public_base_url: str
 
+    # Which mailer is wired in at startup. `log` writes the link to the log and
+    # delivers nothing, which is right for dev and refused in prod below.
+    # **There is no valid prod value yet**: a story adding a real provider adds
+    # its name here, its credentials, and the cap on what it may spend.
+    email_provider: Literal["log"] = "log"
+
     @field_validator("database_url")
     @classmethod
     def _must_be_async(cls, url: PostgresDsn) -> PostgresDsn:
@@ -94,6 +100,10 @@ def prod_violations(settings: Settings) -> list[str]:
         problems.append("DOCS_ENABLED is on, which publishes the API schema")
     if settings.log_level == "DEBUG":
         problems.append("LOG_LEVEL is DEBUG, which puts detail meant for a developer in the logs")
+    if settings.email_provider == "log":
+        problems.append(
+            "EMAIL_PROVIDER is log, which delivers nothing — nobody could verify an address"
+        )
     return problems
 
 

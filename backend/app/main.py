@@ -16,6 +16,7 @@ from app.core.health import router as health_router
 from app.core.logs import configure_logging
 from app.core.redis import create_redis_client, redis_readiness_check
 from app.core.request_logging import RequestLoggingMiddleware
+from app.features.auth.mailer import LoggingMailer, Mailer
 from app.features.auth.routes import identify_caller
 from app.features.auth.routes import router as auth_router
 
@@ -72,6 +73,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     redis = create_redis_client(str(settings.redis_url))
     app.state.redis = redis
     add_readiness_check(app, "redis", redis_readiness_check(redis))
+
+    # Chosen here, once, from configuration — never with an `if` further in.
+    # Only the dev mailer exists, and `prod_violations()` refuses to boot prod
+    # with it, so a fake can never reach a real inbox.
+    mailer: Mailer = LoggingMailer()
+    app.state.mailer = mailer
 
     app.include_router(health_router)
     # Every router with an endpoint that needs to know who is calling gets
