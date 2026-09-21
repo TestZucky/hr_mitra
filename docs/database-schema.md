@@ -110,6 +110,8 @@ erDiagram
         numeric salary_max_lpa "T08.1a, CHECK: max >= min"
         text experience "T08.1a, free text; T13 extracts the comparable form"
         text notice_period "T08.1a, nullable"
+        text jd_storage_uri "T09.2b, private GCS object name, never public"
+        text jd_file_name "T09.2b, as uploaded, shown to HR"
         jsonb requirements "extracted by T13, editable by HR"
         text requirements_status "CHECK: PENDING, READY, FAILED"
         text status "CHECK: DRAFT, OPEN, CLOSED"
@@ -298,8 +300,10 @@ constraints, not native `ENUM` types, which are painful to change.
 **History, not overwrites.** `cv_screenings` is append-only. `calls` is updated
 in place by webhooks, keyed by `(provider, provider_call_id)`.
 
-**Files live in GCS.** `cv_storage_uri` and `recording_uri` point at private
-objects behind an access-controlled download endpoint.
+**Files live in GCS.** `jobs.jd_storage_uri`, `cv_storage_uri` and
+`recording_uri` point at private objects behind an access-controlled download
+endpoint. Each holds the object's **name within the environment's bucket**, not a
+`gs://` URI: the bucket is configuration, so moving it is not a data migration.
 
 ## Personal and sensitive data
 
