@@ -10,11 +10,21 @@ import secrets
 import time
 from collections.abc import AsyncIterator
 from datetime import datetime
+from enum import StrEnum
 from typing import ClassVar
 from uuid import UUID
 
 from fastapi import Request
-from sqlalchemy import DateTime, ForeignKey, MetaData, Text, func, text
+from sqlalchemy import (
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    MetaData,
+    Text,
+    column,
+    func,
+    text,
+)
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
@@ -109,6 +119,18 @@ def uuid7() -> UUID:
         | random_bits & (2**62 - 1)
     )
     return UUID(int=value)
+
+
+def allowed_values(name: str, values: type[StrEnum]) -> CheckConstraint:
+    """A CHECK rather than a native enum type: adding a value to a PostgreSQL
+    enum is an `ALTER TYPE` that cannot run in a transaction, while a CHECK is
+    dropped and recreated in an ordinary migration.
+
+    Here rather than in one feature's model because every table that has a
+    status writes the same constraint, and a feature reaches another feature
+    only through its service — never into its model.
+    """
+    return CheckConstraint(column(name).in_([value.value for value in values]), name=f"{name}_set")
 
 
 class Owned:
