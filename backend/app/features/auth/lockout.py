@@ -104,7 +104,7 @@ async def _lock(
         await hr_users.lock(db, hr_user_id, until)
         await db.commit()
 
-    await audit_logs.record(
+    await audit_logs.record_regardless(
         session_factory, action=LOCKED_OUT, hr_user_id=hr_user_id, ip_address=ip
     )
     logger.warning("account locked", extra={"event": LOCKED_OUT, "hrUserId": str(hr_user_id)})

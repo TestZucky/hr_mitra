@@ -155,14 +155,15 @@ async def register_hr(db: AsyncSession, email: str, password: str | None = None)
     """An HR to hang rows off, for a test that needs the session itself rather
     than a scope — the sessions feature, which runs before a caller exists.
 
-    With a `password`, one that can sign in. Written to the column directly
-    because no signup path exists to write it yet; T06.4 adds one, and this
-    should use it then.
+    With a `password`, one that can sign in.
     """
-    hr_user = await hr_users.insert(db, name="Demo HR", email=email, company_name="Demo Company")
-    if password is not None:
-        hr_user.password_hash = hash_password(password)
-        await db.flush()
+    hr_user = await hr_users.insert(
+        db,
+        name="Demo HR",
+        email=email,
+        company_name="Demo Company",
+        password_hash=hash_password(password) if password else None,
+    )
     return hr_user.id
 
 

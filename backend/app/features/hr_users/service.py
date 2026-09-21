@@ -10,6 +10,7 @@ from datetime import datetime
 from typing import NamedTuple
 from uuid import UUID
 
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.features.hr_users import repository
@@ -70,3 +71,23 @@ async def lock(db: AsyncSession, hr_user_id: UUID, until: datetime) -> None:
     here is what stops another feature reaching into this one's table.
     """
     await repository.set_locked_until(db, hr_user_id, until)
+
+
+async def create(db: AsyncSession, *, name: str, email: str, password_hash: str) -> UUID | None:
+    """Register an HR, or `None` when the address is already taken.
+
+    `None` rather than an exception, because the caller does not treat a taken
+    address as a failure — it must answer exactly as it would have anyway.
+
+    The unique index decides, not a look-then-insert: two signups for the same
+    address at the same moment would both find it free. A savepoint keeps the
+    conflict from poisoning the caller's transaction.
+    """
+    try:
+        async with db.begin_nested():
+            hr_user = await repository.insert(
+                db, name=name, email=email, password_hash=password_hash
+            )
+    except IntegrityError:
+        return None
+    return hr_user.id

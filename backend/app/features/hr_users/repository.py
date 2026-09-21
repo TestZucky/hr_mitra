@@ -14,8 +14,18 @@ async def get_by_email(session: AsyncSession, email: str) -> HrUser | None:
     return (await session.scalars(select(HrUser).where(HrUser.email == email))).first()
 
 
-async def insert(session: AsyncSession, *, name: str, email: str, company_name: str) -> HrUser:
-    hr_user = HrUser(name=name, email=email, company_name=company_name)
+async def insert(
+    session: AsyncSession,
+    *,
+    name: str,
+    email: str,
+    company_name: str | None = None,
+    password_hash: str | None = None,
+) -> HrUser:
+    """`company_name` is filled in at onboarding, after the account exists, and
+    `password_hash` is absent for an HR who only ever uses an identity
+    provider — so neither is required to create one."""
+    hr_user = HrUser(name=name, email=email, company_name=company_name, password_hash=password_hash)
     session.add(hr_user)
     # Flush rather than commit: the row gets its id and defaults now, but the
     # caller decides what the whole unit of work is.

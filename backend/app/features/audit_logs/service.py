@@ -1,10 +1,15 @@
-"""Recording what happened, in a way the thing that happened cannot undo.
+"""Recording what happened.
 
-Every write here opens **its own session and commits it**. An audit trail is a
-record of what was attempted, so it must not be contingent on the attempt
-succeeding: a failed sign-in rolls its request back, and a row written in that
-request's session would roll back with it — leaving no trace of exactly the
-event most worth having one.
+Which transaction a row belongs in depends on what it records:
+
+- **What succeeded** goes in the caller's own transaction, so the row and the
+  thing it describes stand or fall together. A row saying an account was
+  created, for an account that was not, is worse than no row — and a row
+  referring to one that has not been committed yet cannot even be written, as
+  its foreign key has nothing to point at.
+- **What was refused** goes in a transaction of its own, because the request
+  recording it is about to be rolled back, and a row written there would go
+  with it — leaving no trace of exactly the event most worth having one.
 """
 
 from uuid import UUID
@@ -15,13 +20,20 @@ from app.features.audit_logs import repository
 
 
 async def record(
+    db: AsyncSession, *, action: str, hr_user_id: UUID | None, ip_address: str | None
+) -> None:
+    """Write one event as part of the caller's transaction. For what succeeded."""
+    await repository.insert(db, action=action, hr_user_id=hr_user_id, ip_address=ip_address)
+
+
+async def record_regardless(
     session_factory: async_sessionmaker[AsyncSession],
     *,
     action: str,
     hr_user_id: UUID | None,
     ip_address: str | None,
 ) -> None:
-    """Write one event.
+    """Write one event in a transaction of its own. For what was refused.
 
     `hr_user_id` is `None` when there is no known actor — a sign-in attempt for
     an address that belongs to nobody. What was typed is deliberately **not**

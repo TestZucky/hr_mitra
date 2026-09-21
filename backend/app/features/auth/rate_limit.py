@@ -23,54 +23,84 @@ logger = logging.getLogger(__name__)
 MAX_FAILURES = 10
 WINDOW = timedelta(minutes=5)
 
-_REFUSED = "Too many sign-in attempts. Try again shortly."
+# Signing up is limited by **attempts**, not failures: every one of them costs
+# an Argon2 hash whether the address was free or not, and a script working
+# through a list of addresses succeeds every time — there is no failure to
+# count. Generous for a shared office, useless for bulk registration.
+MAX_SIGNUPS = 5
+SIGNUP_WINDOW = timedelta(hours=1)
+
+_REFUSED = "Too many attempts. Try again shortly."
 
 # What the caller is told when the counters cannot be read. Deliberately the
 # same shape of answer as any other outage, and deliberately not a login.
 _CANNOT_CHECK = "Sign-in is briefly unavailable. Try again shortly."
 
 
-def _key(ip: str) -> str:
+def _login_key(ip: str) -> str:
     return f"login:failures:{ip}"
 
 
-async def guard(client: Redis, ip: str) -> None:
-    """Refuse before a password is checked, so a blocked address costs no Argon2.
+def _signup_key(ip: str) -> str:
+    return f"signup:attempts:{ip}"
 
-    **Fails closed**: an attempt that cannot be counted is the one this exists
-    to stop, so an unreachable Redis is a 503 rather than a login.
+
+async def guard(client: Redis, ip: str) -> None:
+    """Refuse before a password is checked, so a blocked address costs no Argon2."""
+    await _guard(client, _login_key(ip), MAX_FAILURES, "auth.rate_limited")
+
+
+async def record_failure(client: Redis, ip: str) -> None:
+    """Count one wrong password against the address it came from."""
+    await _count(client, _login_key(ip), WINDOW)
+
+
+async def guard_signup(client: Redis, ip: str) -> None:
+    """Refuse before an account is made, so a blocked address costs no Argon2."""
+    await _guard(client, _signup_key(ip), MAX_SIGNUPS, "auth.signup_rate_limited")
+
+
+async def record_signup(client: Redis, ip: str) -> None:
+    """Count one signup attempt, taken address or not.
+
+    Counted **before** the outcome is known, and regardless of it: counting
+    only successes would let someone probe addresses for free, and that is the
+    same enumeration the silent response exists to prevent.
     """
+    await _count(client, _signup_key(ip), SIGNUP_WINDOW)
+
+
+async def _guard(client: Redis, key: str, limit: int, event: str) -> None:
+    """**Fails closed**: an attempt that cannot be counted is the one this
+    exists to stop, so an unreachable Redis is a 503 rather than a way in."""
     try:
-        failures = await client.get(_key(ip))
-        if failures is None or int(failures) < MAX_FAILURES:
+        used = await client.get(key)
+        if used is None or int(used) < limit:
             return
-        retry_after = await client.ttl(_key(ip))
+        retry_after = await client.ttl(key)
     except RedisError:
         logger.warning("rate limit unavailable", extra={"event": "auth.rate_limit_unavailable"})
         raise ServiceUnavailableError(_CANNOT_CHECK) from None
 
-    logger.warning("sign-in rate limited", extra={"event": "auth.rate_limited"})
+    logger.warning("rate limited", extra={"event": event})
     # A TTL can come back as -1 (no expiry set) or -2 (key gone) in the moment
     # between the two calls; either way the client is told to wait a second
     # rather than handed a negative number.
     raise TooManyRequestsError(_REFUSED, retry_after=max(retry_after, 1))
 
 
-async def record_failure(client: Redis, ip: str) -> None:
-    """Count one wrong password against the address it came from.
+async def _count(client: Redis, key: str, window: timedelta) -> None:
+    """`nx=True` sets the window once, on the first one counted, rather than
+    sliding it forward with every attempt.
 
-    `nx=True` sets the window once, on the first failure, rather than sliding
-    it forward with every attempt.
-
-    A failure that cannot be recorded is logged and swallowed: the caller is
-    already being told their password was wrong, and turning that into a 503
-    would say the counter, not the password, was the problem.
+    What cannot be counted is logged and swallowed: the caller is already
+    getting the answer their request earned, and turning a counter's outage
+    into a 503 would say so.
     """
-    key = _key(ip)
     try:
         async with client.pipeline(transaction=True) as pipe:
             pipe.incr(key)
-            pipe.expire(key, WINDOW, nx=True)
+            pipe.expire(key, window, nx=True)
             await pipe.execute()
     except RedisError:
-        logger.warning("failure not counted", extra={"event": "auth.rate_limit_unavailable"})
+        logger.warning("not counted", extra={"event": "auth.rate_limit_unavailable"})

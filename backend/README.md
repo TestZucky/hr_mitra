@@ -171,6 +171,7 @@ asks for another's row (T05.2).
 
 | Endpoint | Does |
 | --- | --- |
+| `POST /auth/register` | `{name, email, password}` → **202, whatever the outcome** |
 | `POST /auth/login` | `{email, password}` → **204 with a session cookie** |
 | `GET /auth/me` | The signed-in HR, or 401 |
 | `POST /auth/logout` | Revokes the session **on the server**, clears the cookie, always 204 |
@@ -207,6 +208,25 @@ into an identity.
   the caller unset; the endpoint decides whether that matters.
 - **Signing out revokes the row**, not just the cookie. A token copied before
   sign-out is refused afterwards — the thing a stateless token could not do.
+
+### Signing up
+
+**202 with no body whether or not an account was created.** Telling the caller
+that an address is taken is telling them who has an account here, and for a
+hiring product that is who is hiring. Both paths cost the same too: the
+password is hashed before the address is looked at.
+
+- The **unique index decides**, not a look-then-insert — two signups for the
+  same address at the same moment would both find it free. The conflict is
+  caught inside a savepoint so it cannot poison the request.
+- A taken address still leaves an `auth.signup_duplicate` row **against the
+  account that owns it**, which is how its real owner can later be told.
+- **Attempts are counted, not failures**: five per address per hour. A script
+  working through a list of addresses never fails, so there would be nothing to
+  count.
+- A new account is **unverified and can still sign in** (D4). What an
+  unverified account may *do* is fenced off where those actions are — T08 for
+  jobs, T14 for CVs — not here.
 
 ### Rate limiting
 
