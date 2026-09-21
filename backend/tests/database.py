@@ -35,6 +35,7 @@ from app.core.config import AppEnv, Settings
 from app.core.db import Base
 from app.core.ownership import Scope
 from app.core.redis import create_redis_client
+from app.core.storage import InMemoryObjectStore, ObjectStore
 from app.features.hr_users import repository as hr_users
 from app.features.hr_users.passwords import hash_password
 from app.main import create_app
@@ -246,7 +247,10 @@ async def emptied_redis() -> Redis:
 
 
 @asynccontextmanager
-async def committing_api() -> AsyncIterator[tuple[AsyncClient, AsyncSession]]:
+async def committing_api(
+    *,
+    object_store: ObjectStore | None = None,
+) -> AsyncIterator[tuple[AsyncClient, AsyncSession]]:
     """`api()`, but the writes are real, and the tables are emptied afterwards.
 
     For the few things that are *about* a write outliving the request that made
@@ -261,6 +265,11 @@ async def committing_api() -> AsyncIterator[tuple[AsyncClient, AsyncSession]]:
     themselves rather than being undone. Emptied from the metadata rather than
     a list of names, so a table added later is included without anyone
     remembering.
+
+    The object store is always the fake, never the one `create_app` built, so
+    nothing here reaches the emulator — `test_storage.py` is the only module that
+    should depend on it being up. Pass `object_store` and keep the reference when
+    the test needs to read back what the request stored.
     """
     engine = create_async_engine(TEST_DATABASE_URL)
     try:
@@ -271,6 +280,7 @@ async def committing_api() -> AsyncIterator[tuple[AsyncClient, AsyncSession]]:
         redis = await emptied_redis()
         await app.state.redis.aclose()
         app.state.redis = redis
+        app.state.object_store = object_store or InMemoryObjectStore()
 
         async with (
             AsyncClient(transport=ASGITransport(app=app), base_url="https://testserver") as client,
