@@ -49,7 +49,7 @@ renumbered. A story added later gets a letter (`T02a`, `T04a`).
 
 ## Board
 
-**Next up: T09a.6 · Frontend test setup**, then T09a.3.
+**Next up: T09a.3a · The job the API returns.**
 
 | Epic | Story | Title                                         | Sub-tasks | Status      |
 | ---- | ----- | --------------------------------------------- | --------- | ----------- |
@@ -1548,13 +1548,59 @@ CI.
 
 #### T09a.3 · Jobs list and detail
 
-**Status:** To do
+**Status:** To do, **split in three** — the fixtures and the API do not describe
+the same thing, so the vocabulary has to be reconciled before either page can be
+moved.
 
 `JobsProvider` fixtures replaced by API calls.
 
 - The list and detail pages load from the API, with loading, empty and error
   states.
 - Search, status filter and pagination are done by the server.
+
+**The frontend invented statuses the API does not have.** `Job.status` is
+`Active | Paused | Draft | Closed`; the API's is `DRAFT | OPEN | CLOSED`.
+"Active" is "OPEN" under another name and **there is no "Paused" at all** —
+nothing in the backend can produce one, and T08.3's transitions (draft → open →
+closed, forwards only) leave no room for one either. The filter tab, the badge
+and the fixtures all have to go.
+
+**The shapes differ too**: `salaryMin: number` against `salaryMinLpa` as a
+decimal string, `jd` against `description`, and a `createdAt` the API does not
+return — used by nothing, so it goes rather than being added to the API.
+
+**Candidate counts have no source until T14.** The list's "Candidates" column
+and the detail page's stats are counted from the candidate fixtures, keyed by
+fixture job ids. Against real jobs every one of them is zero. The column goes
+until there is something to count (T14.2 adds the endpoint, T14.3 the screen);
+the detail page's candidate sections keep their empty states, which is the
+truthful thing to show.
+
+##### T09a.3a · The job the API returns
+
+**Status:** To do
+
+`Job` becomes what `GET /jobs` sends, with the fixtures rewritten to match and
+still driving both pages. No API call yet: this is the change that makes the
+next two small enough to read.
+
+##### T09a.3b · Jobs list from the API
+
+**Status:** To do
+
+`JobsProvider` replaced by a fetch, with loading, empty and error states, and
+search, status filter and pagination done by the server.
+
+- The cursor is `nextCursor` from the page before (T08.2b), so "load more"
+  rather than numbered pages — which is what a keyset endpoint can serve.
+- Typing in the search box must not fire a request per keystroke.
+
+##### T09a.3c · Job detail from the API
+
+**Status:** To do
+
+`GET /jobs/{job_id}`, with its own loading and error states, and a 404 that says
+so rather than silently redirecting to the list.
 
 #### T09a.4 · Create opening
 
