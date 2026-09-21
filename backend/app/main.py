@@ -5,7 +5,13 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from app.core.config import Settings, load_settings
+from app.core.db import (
+    create_database_engine,
+    create_session_factory,
+    database_readiness_check,
+)
 from app.core.error_handlers import UnhandledErrorMiddleware, register_error_handlers
+from app.core.health import add_readiness_check
 from app.core.health import router as health_router
 from app.core.logs import configure_logging
 from app.core.request_logging import RequestLoggingMiddleware
@@ -17,7 +23,8 @@ logger = logging.getLogger(__name__)
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     logger.info("service started", extra={"event": "service.started"})
     yield
-    # Runs after in-flight requests have drained. Close connection pools here.
+    # Runs after in-flight requests have drained, so no session is cut short.
+    await app.state.db_engine.dispose()
     logger.info("service stopped", extra={"event": "service.stopped"})
 
 
@@ -38,6 +45,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         openapi_url="/openapi.json" if settings.docs_enabled else None,
     )
     app.state.readiness_checks = {}
+
+    # Per app rather than module-level, so importing this module needs no valid
+    # database configuration and each test gets its own pool. Building the
+    # engine opens no connection — the first query does.
+    engine = create_database_engine(str(settings.database_url))
+    app.state.db_engine = engine
+    app.state.db_session_factory = create_session_factory(engine)
+    add_readiness_check(app, "database", database_readiness_check(engine))
+
     app.include_router(health_router)
     register_error_handlers(app)
     # The middleware added last runs first: request logging wraps the error handling.

@@ -1,7 +1,9 @@
 from typing import Literal
 
-from pydantic import Field, ValidationError
+from pydantic import Field, PostgresDsn, ValidationError, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+ASYNC_POSTGRES_SCHEME = "postgresql+asyncpg"
 
 
 class ConfigurationError(Exception):
@@ -23,6 +25,17 @@ class Settings(BaseSettings):
 
     docs_enabled: bool = False
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
+
+    # No default: there is no database that is safe to connect to by accident.
+    database_url: PostgresDsn
+
+    @field_validator("database_url")
+    @classmethod
+    def _must_be_async(cls, url: PostgresDsn) -> PostgresDsn:
+        """`postgresql://` would work until the first query, then block the event loop."""
+        if url.scheme != ASYNC_POSTGRES_SCHEME:
+            raise ValueError(f"must use the {ASYNC_POSTGRES_SCHEME} driver")
+        return url
 
 
 def load_settings() -> Settings:

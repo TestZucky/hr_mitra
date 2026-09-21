@@ -1,9 +1,18 @@
 import io
 import json
 import logging
+import os
 from typing import Any
 
 from app.core.logs import JsonFormatter
+
+# DATABASE_URL has no default, so every `Settings()` in the suite needs one.
+# Setting it here rather than relying on a local `.env` keeps the suite the same
+# on every machine and in CI — and an environment variable wins over `.env`, so
+# a developer's own database cannot be picked up by accident. Nothing connects
+# to it: the tests that exercise the database fake the session, or point at an
+# unreachable address on purpose.
+os.environ.setdefault("DATABASE_URL", "postgresql+asyncpg://test:test@127.0.0.1:5432/hr_mitra_test")
 
 
 def capture_logs() -> io.StringIO:

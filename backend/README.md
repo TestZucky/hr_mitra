@@ -1,7 +1,6 @@
 # HR Mitra — Backend
 
-Python 3.13 + FastAPI + Pydantic v2. PostgreSQL (SQLAlchemy 2 + Alembic) arrives
-with the database task.
+Python 3.13 + FastAPI + Pydantic v2 + PostgreSQL 16 (SQLAlchemy 2 + Alembic).
 
 ## Getting started
 
@@ -10,8 +9,12 @@ Requires [uv](https://docs.astral.sh/uv/); it installs the right Python for you.
 ```bash
 uv sync                  # create .venv and install dependencies
 cp .env.example .env     # local configuration
+make up                  # (from the repo root) PostgreSQL, Redis and the GCS emulator
 uv run uvicorn app.main:create_app --factory --reload   # http://localhost:8000/docs
 ```
+
+The app will not start without `DATABASE_URL`, so the stack has to be up (or
+some other PostgreSQL reachable) before the server will boot.
 
 Deployed environments run `python -m app` instead (see [Health and shutdown](#health-and-shutdown)).
 
@@ -34,6 +37,7 @@ app/
 ├── main.py                 create_app() — the application factory
 └── core/                   Cross-cutting infrastructure
     ├── config.py           Settings, loaded and validated at startup
+    ├── db.py               Engine, session per request, database readiness check
     ├── errors.py           Application error types (AppError and its subclasses)
     ├── error_handlers.py   Error → problem+json responses, unhandled-error middleware
     ├── health.py           /health/live, /health/ready and readiness checks
@@ -108,6 +112,46 @@ problem details (`application/problem+json`) plus `code`, `errors` and `traceId`
   once, with its stack and trace ID, and the client gets a generic 500 that
   reveals nothing. Do not log an error and re-raise it.
 
+## Database
+
+PostgreSQL 16 through SQLAlchemy 2 (async, `asyncpg`). `DATABASE_URL` is
+required and must use the `postgresql+asyncpg` driver — a plain `postgresql://`
+URL would work right up to the first query, then block the event loop, so
+startup refuses it.
+
+**One session per request, committed or rolled back in one place.** Depend on
+`db_session`; never commit in a route handler or a service:
+
+```python
+from typing import Annotated
+
+from fastapi import Depends
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.db import db_session
+
+Session = Annotated[AsyncSession, Depends(db_session)]
+
+
+@router.post("/jobs")
+async def create_job(session: Session, body: NewJob) -> Job:
+    job = Job(title=body.title)
+    session.add(job)
+    return job  # committed once the handler returns; on any error, rolled back
+```
+
+The pool is deliberately small (5, plus 5 overflow): every instance keeps its
+own, and Cloud SQL caps the total. Connections time out after 5 seconds, and
+the **server** cancels any statement running longer than 10 seconds, so a
+runaway query cannot hold a connection open once the client has given up.
+`pool_pre_ping` means a connection dropped by Cloud SQL is replaced rather than
+failing a request — readiness recovers on its own after a database restart.
+
+There are no tables yet: models and migrations arrive in T04.1b and T04.2.
+**The app will never create or migrate them on start** — several instances
+booting at once would race, and one bad migration would stop all of them from
+starting.
+
 ## Health and shutdown
 
 | Endpoint            | Answers                         | Use it for                       |
@@ -126,13 +170,17 @@ problem details (`application/problem+json`) plus `code`, `errors` and `traceId`
   add_readiness_check(app, "database", ping_database)  # async; raises when unusable
   ```
 
+  The database is registered this way in `create_app`, so `/health/ready`
+  answers 503 while PostgreSQL is unreachable and recovers on its own when it
+  returns.
+
 - Health requests are left out of the access log and must stay free of auth.
 
 `python -m app` runs the server the way production needs it: listening on
 `HOST`/`PORT`, uvicorn's access log off (ours replaces it) and a bounded
 graceful shutdown. On `SIGTERM` the server stops accepting connections, lets
 in-flight requests finish for up to 25 seconds, then runs the shutdown hook in
-`app/main.py` (`lifespan`) — the place to close connection pools — and exits.
+`app/main.py` (`lifespan`), which disposes the database pool, and exits.
 Run directly, the exit status is 143: uvicorn re-raises the signal once it has
 shut down cleanly. **In the container it is 0**, because PID 1 gets no default
 signal dispositions, so that re-raise does nothing and Python exits normally.
