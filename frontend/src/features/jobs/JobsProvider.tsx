@@ -4,13 +4,12 @@ import type { Job } from '@/types';
 import { JobsContext, type JobsContextValue } from './jobsContext';
 
 /**
- * **On its way out.** The list reads from the API now (T09a.3b); what is left
- * here serves the two screens that have not moved yet — `getJob` for the detail
- * page (T09a.3c) and `addJob` for the create form (T09a.4). It goes when the
- * second of those lands.
+ * **On its way out.** The jobs list and the job detail page read from the API
+ * now; what is left here serves the create form (T09a.4 replaces it) and the
+ * candidate and calls screens, which have no API behind them yet.
  *
- * Which means these fixtures are no longer what the list shows: a job created
- * here appears on the detail page and nowhere else until then.
+ * Until then a job created in the form is remembered here and nowhere else — it
+ * will not appear in the list, because the list asks the server.
  */
 export function JobsProvider({ children }: { children: ReactNode }) {
   const [jobs, setJobs] = useState<Job[]>(initialJobs);

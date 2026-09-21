@@ -34,3 +34,14 @@ export function fetchJobs(query: JobQuery = {}, signal?: AbortSignal): Promise<J
   const queryString = params.toString();
   return request<JobPage>(`/jobs${queryString ? `?${queryString}` : ''}`, { signal });
 }
+
+/**
+ * One opening of the caller's.
+ *
+ * Rejects with `ApiError` and a 404 both for somebody else's job and for one
+ * that never existed — the API answers the same either way on purpose, so that
+ * guessing an id cannot be used to find out which ones are real.
+ */
+export function fetchJob(jobId: string, signal?: AbortSignal): Promise<Job> {
+  return request<Job>(`/jobs/${encodeURIComponent(jobId)}`, { signal });
+}
