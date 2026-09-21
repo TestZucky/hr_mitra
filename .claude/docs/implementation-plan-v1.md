@@ -1461,7 +1461,7 @@ exists (T01a); what it does not have is a real request behind it.
 
 #### T09a.1 · API client
 
-**Status:** To do
+**Status:** Done — [PR #75](https://github.com/TestZucky/hr_mitra/pull/75)
 
 A typed client used by every feature, **and the CORS allow-list without which it
 cannot make a single call**.
@@ -1494,7 +1494,24 @@ until a deploy.
 
 - Login, logout and session restore on page reload all work.
 - The prefilled demo email is gone.
-- Wrong credentials and lockout each show a clear message.
+- ~~Wrong credentials and lockout each show a clear message.~~ **Corrected:
+  a wrong password, an unknown address and a locked account are one 401 with one
+  message, deliberately** (`sign_in` in `app/features/auth/service.py`). Saying
+  which would turn lockout into a way to ask whether an address has an account:
+  lock it, and read the answer off the response. The frontend cannot show a
+  message the API refuses to give it, and should not try. **What it can tell
+  apart is the 429** — the per-IP rate limit, which carries `Retry-After` — so
+  the two clear messages are "those credentials were refused" and "too many
+  attempts, try again in N minutes".
+
+**Session restore is a third state, not a boolean.** `GET /auth/me` is a
+request, so on every page load there is a moment when the answer is not known
+yet. `isAuthenticated: false` during it would bounce a signed-in HR to the login
+screen on every refresh, so `RequireAuth` has to wait rather than redirect.
+
+**`User.role` goes.** There are no roles (D10) and the API's `GET /auth/me`
+returns `name`, `email` and `companyName`. The sidebar shows the company instead
+of the invented "HR" the mock carried.
 
 #### T09a.3 · Jobs list and detail
 
