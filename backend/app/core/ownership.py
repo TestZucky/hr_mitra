@@ -1,0 +1,92 @@
+"""Who a request is acting as, and the only way an owned row is read or written.
+
+HR Mitra is multi-tenant and the tenant is the HR (D10), so "may I?" is always
+"is this row mine?". Relying on every query to remember `WHERE hr_user_id = …`
+is how a leak happens — it takes one forgotten clause, in one endpoint, to show
+one customer another's candidates. So the filter is not something a repository
+applies; it is something `Scope` applies for it, and a repository is given a
+`Scope` instead of a session so that there is nothing else to run a query with.
+"""
+
+from typing import Annotated, TypeVar
+from uuid import UUID
+
+from fastapi import Depends, Request
+from sqlalchemy import ColumnExpressionArgument, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.db import Owned, db_session
+from app.core.errors import UnauthenticatedError
+
+OwnedT = TypeVar("OwnedT", bound=Owned)
+
+
+class Scope:
+    """A database session bound to one HR. Every owned read and write goes through it.
+
+    Its methods take a model and criteria rather than a statement, and build the
+    statement themselves: that is what makes the owner filter impossible to
+    leave off, because there is no way to hand `Scope` a query that lacks one.
+    The session stays private for the same reason.
+
+    Constructed from the request by `caller_scope` below, and directly by code
+    that has no request — the seed, and the worker that will screen CVs. Both
+    have to answer "on whose behalf?" before they can read anything, which is
+    the point.
+    """
+
+    def __init__(self, session: AsyncSession, hr_user_id: UUID) -> None:
+        self._session = session
+        self.hr_user_id = hr_user_id
+
+    async def first(
+        self, model: type[OwnedT], *criteria: ColumnExpressionArgument[bool]
+    ) -> OwnedT | None:
+        """The caller's first matching row, or `None` — never another HR's.
+
+        `None` rather than a "not yours" of any kind: a caller must not be able
+        to tell a row that does not exist from one it may not see, which is why
+        the answer above this is 404 and never 403.
+        """
+        rows = await self._session.scalars(
+            select(model).where(model.hr_user_id == self.hr_user_id, *criteria)
+        )
+        return rows.first()
+
+    async def insert(self, row: OwnedT) -> OwnedT:
+        """Write a new row, owned by the caller.
+
+        The owner is stamped here, over whatever the row carried: a repository
+        cannot pass one in, so no request body can choose who a row belongs to.
+        Flushed rather than committed — the row gets its id and defaults now,
+        and the request boundary still decides what the unit of work is.
+        """
+        row.hr_user_id = self.hr_user_id
+        self._session.add(row)
+        await self._session.flush()
+        return row
+
+
+async def caller_hr_user_id(request: Request) -> UUID:
+    """The HR this request is acting as.
+
+    T06.2 puts it on `request.state` once it has validated the session cookie.
+    Until then nothing can be authenticated, so every scoped endpoint answers
+    401 — and there are no scoped endpoints yet, the first being T08.
+    """
+    hr_user_id: UUID | None = getattr(request.state, "hr_user_id", None)
+    if hr_user_id is None:
+        raise UnauthenticatedError("Sign in to continue.")
+    return hr_user_id
+
+
+async def caller_scope(
+    hr_user_id: Annotated[UUID, Depends(caller_hr_user_id)],
+    session: Annotated[AsyncSession, Depends(db_session)],
+) -> Scope:
+    return Scope(session, hr_user_id)
+
+
+# What a route handler depends on: `scope: CallerScope`. It gets no session of
+# its own, so the scope is not one way to reach the data — it is the way.
+CallerScope = Annotated[Scope, Depends(caller_scope)]

@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import ConfigurationError, Settings, load_settings, require_dev
 from app.core.db import create_database_engine, create_session_factory
 from app.core.logs import configure_logging
+from app.core.ownership import Scope
 from app.features.hr_users import repository as hr_users
 from app.features.jobs import repository as jobs
 from app.features.jobs.model import JobStatus
@@ -92,11 +93,14 @@ async def seed(session: AsyncSession) -> Created:
             )
             hr_users_created += 1
 
+        # A command has no request to take a caller from, so it says whose data
+        # it is writing. Owned rows are reached the same way here as in an
+        # endpoint — there is no second, unscoped path for a script to use.
+        scope = Scope(session, hr_user.id)
         for job in demo.jobs:
-            if await jobs.get_by_title(session, hr_user.id, job.title) is None:
+            if await jobs.get_by_title(scope, job.title) is None:
                 await jobs.insert(
-                    session,
-                    hr_user_id=hr_user.id,
+                    scope,
                     title=job.title,
                     description=job.description,
                     status=job.status,
