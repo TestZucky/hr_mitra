@@ -13,6 +13,8 @@ cp .env.example .env     # local configuration
 uv run uvicorn app.main:create_app --factory --reload   # http://localhost:8000/docs
 ```
 
+Deployed environments run `python -m app` instead (see [Health and shutdown](#health-and-shutdown)).
+
 ## Commands
 
 | Command                        | What it does                           |
@@ -28,11 +30,13 @@ uv run uvicorn app.main:create_app --factory --reload   # http://localhost:8000/
 
 ```
 app/
+├── __main__.py             `python -m app` — the production entrypoint
 ├── main.py                 create_app() — the application factory
 └── core/                   Cross-cutting infrastructure
     ├── config.py           Settings, loaded and validated at startup
     ├── errors.py           Application error types (AppError and its subclasses)
     ├── error_handlers.py   Error → problem+json responses, unhandled-error middleware
+    ├── health.py           /health/live, /health/ready and readiness checks
     ├── logs.py             JSON log format, logging setup, the current trace ID
     └── request_logging.py  Trace ID + one access-log line per request
 tests/
@@ -68,7 +72,7 @@ logger.info("cv batch queued", extra={"event": "cv_batch.queued", "jobId": job.i
   as `traceId` and returned in the `X-Trace-Id` response header.
 - One access line per request (`event: "http.request"`) with the method, route
   template, status and `durationMs`. `route` is `null` when no API route matched
-  (404s, the docs pages). URLs, query strings, headers and bodies are never
+  (404s, the docs pages). Health probes are not logged. URLs, query strings, headers and bodies are never
   logged.
 - **Never log secrets or personal data** (names, emails, phone numbers, CV text,
   transcripts, salary). Log IDs instead. Fields whose name contains `password`,
@@ -103,3 +107,31 @@ problem details (`application/problem+json`) plus `code`, `errors` and `traceId`
 - **Bugs**: do not catch what you cannot handle. Anything unhandled is logged
   once, with its stack and trace ID, and the client gets a generic 500 that
   reveals nothing. Do not log an error and re-raise it.
+
+## Health and shutdown
+
+| Endpoint            | Answers                         | Use it for                       |
+| ------------------- | ------------------------------- | -------------------------------- |
+| `GET /health/live`  | Is the process responsive?      | Liveness probe (restart on fail) |
+| `GET /health/ready` | Can this instance take traffic? | Readiness probe, compose health  |
+
+- **Liveness checks no dependencies**, on purpose: if it checked the database, a
+  database blip would restart every instance at once.
+- **Readiness** runs the registered checks concurrently, each with a 2 second
+  timeout, and returns `503` when any fails. The response names the failed
+  check and nothing else; the reason is logged as a warning. Register a check
+  for a dependency the API cannot serve without:
+
+  ```python
+  add_readiness_check(app, "database", ping_database)  # async; raises when unusable
+  ```
+
+- Health requests are left out of the access log and must stay free of auth.
+
+`python -m app` runs the server the way production needs it: listening on
+`HOST`/`PORT`, uvicorn's access log off (ours replaces it) and a bounded
+graceful shutdown. On `SIGTERM` the server stops accepting connections, lets
+in-flight requests finish for up to 25 seconds, then runs the shutdown hook in
+`app/main.py` (`lifespan`) — the place to close connection pools — and exits.
+The exit status is 143 (uvicorn re-raises the signal once it has shut down
+cleanly), which Docker and Kubernetes treat as a normal stop.
