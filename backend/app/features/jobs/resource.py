@@ -1,12 +1,13 @@
 """The HTTP contract for jobs: what a request may contain, and what comes back."""
 
 from decimal import Decimal
+from typing import Any
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validator
 from pydantic.alias_generators import to_camel
 
-from app.features.jobs.model import Job
+from app.features.jobs.model import Job, JobStatus
 
 # Long enough for any real title or place name, short enough that neither is a
 # place to store something else.
@@ -124,3 +125,32 @@ class JobPage(BaseModel):
 
     items: list[JobResponse]
     next_cursor: UUID | None
+
+
+class JobChanges(BaseModel):
+    """A partial update: whatever the caller sent, and nothing else.
+
+    Every field is optional, so `model_dump(exclude_unset=True)` is what
+    separates "leave this alone" from "set this to null" — a distinction a
+    default value cannot make, and the whole difference between PATCH and PUT.
+    """
+
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True, extra="forbid")
+
+    title: str | None = Field(default=None, min_length=1, max_length=MAX_TITLE_LENGTH)
+    description: str | None = Field(default=None, min_length=1, max_length=MAX_DESCRIPTION_LENGTH)
+    department: str | None = Field(default=None, min_length=1, max_length=MAX_SHORT_TEXT_LENGTH)
+    location: str | None = Field(default=None, min_length=1, max_length=MAX_SHORT_TEXT_LENGTH)
+    salary_min_lpa: Decimal | None = Field(default=None, ge=0, le=MAX_SALARY_LPA)
+    salary_max_lpa: Decimal | None = Field(default=None, ge=0, le=MAX_SALARY_LPA)
+    experience: str | None = Field(default=None, max_length=MAX_SHORT_TEXT_LENGTH)
+    notice_period: str | None = Field(default=None, max_length=MAX_SHORT_TEXT_LENGTH)
+
+    # An unknown value here is a typo, and 422 says which field. Whether a
+    # *known* one is reachable from where the job is now is a rule, not a
+    # spelling mistake, and the service answers that with a 409.
+    status: JobStatus | None = None
+
+    def changes(self) -> dict[str, Any]:
+        """Only what was actually sent — `None` included, when it was meant."""
+        return self.model_dump(exclude_unset=True)

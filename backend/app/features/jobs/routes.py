@@ -16,6 +16,7 @@ from app.features.jobs.resource import (
     DEFAULT_PAGE_SIZE,
     MAX_PAGE_SIZE,
     MAX_SEARCH_LENGTH,
+    JobChanges,
     JobPage,
     JobResponse,
     NewJob,
@@ -80,3 +81,17 @@ async def read_job(scope: CallerScope, job_id: UUID) -> JobResponse:
     """One job of the caller's. 404 for anybody else's, and for one that was
     never created — the two are deliberately the same answer."""
     return JobResponse.of(await service.get(scope, job_id))
+
+
+@router.patch("/{job_id}", responses=problems(401, 404, 409, 422))
+async def update_job(
+    db: Session, scope: CallerScope, request: Request, job_id: UUID, body: JobChanges
+) -> JobResponse:
+    """Edit an opening, and move it through its life.
+
+    Fields left out are unchanged; an explicit `null` clears an optional one.
+    `status` moves the job — forwards only, and 409 when it cannot go where it
+    was asked to.
+    """
+    job = await service.update(db, scope, client_ip(request), job_id, body.changes())
+    return JobResponse.of(job)

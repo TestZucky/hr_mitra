@@ -3,11 +3,12 @@
 import logging
 from collections.abc import Sequence
 from decimal import Decimal
+from typing import Any
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import ForbiddenError, NotFoundError
+from app.core.errors import ConflictError, ForbiddenError, NotFoundError, UnprocessableError
 from app.core.ownership import Scope
 from app.features.audit_logs import service as audit_logs
 from app.features.hr_users import service as hr_users
@@ -19,6 +20,22 @@ logger = logging.getLogger(__name__)
 # What this event is called in `audit_logs`. Never reword one in use: the trail
 # is read by matching on it.
 JOB_CREATED = "job.created"
+JOB_UPDATED = "job.updated"
+JOB_PUBLISHED = "job.published"
+JOB_CLOSED = "job.closed"
+
+# Where a job can go from where it is. Forwards only: applications accumulate
+# against an opening, so reopening one makes "which round was this"
+# unanswerable. Reopening is a new opening.
+TRANSITIONS: dict[str, frozenset[str]] = {
+    JobStatus.DRAFT: frozenset({JobStatus.OPEN, JobStatus.CLOSED}),
+    JobStatus.OPEN: frozenset({JobStatus.CLOSED}),
+    JobStatus.CLOSED: frozenset(),
+}
+
+# The audit action a move deserves. "Updated" tells nobody that a role went
+# live, which is the event somebody will one day need to find.
+_TRANSITION_ACTIONS = {JobStatus.OPEN: JOB_PUBLISHED, JobStatus.CLOSED: JOB_CLOSED}
 
 ENTITY = "job"
 
@@ -117,3 +134,82 @@ async def list_page(
     page = found[:limit]
     next_cursor = page[-1].id if len(found) > limit else None
     return page, next_cursor
+
+
+async def update(
+    db: AsyncSession, scope: Scope, ip: str, job_id: UUID, changes: dict[str, Any]
+) -> Job:
+    """Apply what the caller sent, and move the job if it asked to.
+
+    Raises `NotFoundError` for a job that is not the caller's, `ConflictError`
+    for a move the job cannot make from where it is, and `UnprocessableError`
+    for a pay band the change would leave running backwards.
+
+    Everything is checked before anything is applied. Writing an audit row
+    flushes the session, so a check made afterwards is a check the database
+    reaches first — and a constraint violation is a 500, not the 422 the
+    caller should get.
+    """
+    job = await get(scope, job_id)
+    moving_to = changes.pop("status", None)
+
+    if job.status == JobStatus.CLOSED and (changes or moving_to):
+        # A closed opening is a record of what happened, not a draft to revise.
+        raise ConflictError("This job is closed.", code="JOB_CLOSED")
+
+    if (
+        moving_to is not None
+        and moving_to != job.status
+        and moving_to not in TRANSITIONS[job.status]
+    ):
+        # Phrased without an article, so every pair reads correctly — "a open
+        # job" is what the obvious wording produces.
+        raise ConflictError(
+            f"A job cannot go from {job.status.lower()} to {moving_to.lower()}.",
+            code="INVALID_STATUS_CHANGE",
+        )
+
+    _check_band(job, changes)
+
+    if moving_to is not None and moving_to != job.status:
+        job.status = moving_to
+        await _record(db, scope, ip, job, _TRANSITION_ACTIONS[moving_to])
+
+    if changes:
+        for field, value in changes.items():
+            setattr(job, field, value)
+        await _record(db, scope, ip, job, JOB_UPDATED)
+
+    await db.flush()
+    return job
+
+
+def _check_band(job: Job, changes: dict[str, Any]) -> None:
+    """The gap a partial update opens: each end is valid on its own, and a
+    change to one of them can leave the pair inverted.
+
+    Checked against what the row *will* hold, not what was sent, because a
+    request that lowers only the maximum sends nothing wrong at all.
+    """
+    minimum = changes.get("salary_min_lpa", job.salary_min_lpa)
+    maximum = changes.get("salary_max_lpa", job.salary_max_lpa)
+    if minimum is not None and maximum is not None and maximum < minimum:
+        raise UnprocessableError(
+            "The maximum salary must be at least the minimum.",
+            errors=[{"field": "salaryMaxLpa", "message": "must be at least the minimum salary"}],
+        )
+
+
+async def _record(db: AsyncSession, scope: Scope, ip: str, job: Job, action: str) -> None:
+    await audit_logs.record(
+        db,
+        action=action,
+        hr_user_id=scope.hr_user_id,
+        ip_address=ip,
+        entity_type=ENTITY,
+        entity_id=job.id,
+    )
+    logger.info(
+        action.replace(".", " "),
+        extra={"event": action, "hrUserId": str(scope.hr_user_id), "jobId": str(job.id)},
+    )
