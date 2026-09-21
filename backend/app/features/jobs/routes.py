@@ -17,6 +17,7 @@ from app.features.jobs.resource import (
     DEFAULT_PAGE_SIZE,
     MAX_PAGE_SIZE,
     MAX_SEARCH_LENGTH,
+    JdDownload,
     JobChanges,
     JobPage,
     JobResponse,
@@ -130,6 +131,20 @@ async def upload_jd(
         data=await file.read(),
     )
     return JobResponse.of(job)
+
+
+@router.get("/{job_id}/jd", responses=problems(401, 404, 422))
+async def download_jd(
+    db: Session, scope: CallerScope, store: Store, request: Request, job_id: UUID
+) -> JdDownload:
+    """A short-lived link to this job's description document.
+
+    404 both for a job that is not the caller's and for one of theirs with no
+    file attached; the `code` tells them apart. The link expires, so it is
+    fetched when the download is wanted rather than kept.
+    """
+    url, file_name = await service.jd_download_url(db, scope, store, client_ip(request), job_id)
+    return JdDownload(url=url, file_name=file_name)
 
 
 @router.patch("/{job_id}", responses=problems(401, 404, 409, 422))

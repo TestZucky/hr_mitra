@@ -16,7 +16,7 @@ empties the bucket when it is done with it.
 
 import asyncio
 from collections.abc import Iterator
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
 import httpx
 import pytest
@@ -33,6 +33,7 @@ from app.core.storage import (
     GcsObjectStore,
     InMemoryObjectStore,
     ObjectStore,
+    attachment,
     create_object_store,
     development_signing_credentials,
     object_name,
@@ -154,6 +155,48 @@ def test_a_signed_url_expires_and_is_addressed_to_the_host_the_browser_uses(
     assert query["X-Goog-Expires"] == [str(int(DOWNLOAD_URL_TTL.total_seconds()))]
     # V4. V2 is deprecated, and its URLs can be minted with no expiry at all.
     assert query["X-Goog-Algorithm"] == ["GOOG4-RSA-SHA256"]
+
+
+def test_a_signed_url_can_say_what_the_browser_should_save_the_file_as(
+    store: GcsObjectStore,
+) -> None:
+    """Without this the browser saves the object's generated name, which is a
+    uuid. It goes in as a signed query parameter, so it is not something the
+    holder of a link can change to make the file arrive as something else.
+
+    **The emulator ignores `response-content-disposition`** — it serves the bytes
+    and sends no such header — so what can be proved here is that the URL carries
+    it. Real GCS turns it into the response header, and there is no local way to
+    show that.
+    """
+
+    async def check() -> tuple[str, str]:
+        name = await store.put(folder=FOLDER, data=b"named", content_type="application/pdf")
+        return (
+            await store.download_url(name=name, as_file_name="अभियंता résumé.pdf"),
+            await store.download_url(name=name),
+        )
+
+    named, unnamed = asyncio.run(check())
+
+    disposition = parse_qs(urlparse(named).query)["response-content-disposition"][0]
+    assert disposition.startswith("attachment;")
+    # Both spellings: the ASCII one for any client that predates RFC 5987, and
+    # the percent-encoded UTF-8 one that keeps the name intact.
+    assert 'filename="' in disposition
+    assert unquote(disposition.split("filename*=UTF-8''")[1]) == "अभियंता résumé.pdf"
+    # Nothing added when no name was asked for.
+    assert "response-content-disposition" not in parse_qs(urlparse(unnamed).query)
+
+
+def test_a_name_that_would_break_the_header_is_made_safe_here_too() -> None:
+    """`jobs` already cleans what it stores, but a function that builds a header
+    does not get to assume that: a quote would end the filename early and a
+    control character would split the header in two."""
+    disposition = attachment('say "hello"\r\nX-Injected: 1.pdf')
+
+    assert "\r" not in disposition and "\n" not in disposition
+    assert disposition.count('"') == 2  # the pair around the ASCII fallback, no more
 
 
 def test_an_upload_never_overwrites_an_object_that_is_already_there(

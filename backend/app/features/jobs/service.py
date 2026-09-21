@@ -25,6 +25,7 @@ JOB_UPDATED = "job.updated"
 JOB_PUBLISHED = "job.published"
 JOB_CLOSED = "job.closed"
 JD_UPLOADED = "job.jd_uploaded"
+JD_DOWNLOADED = "job.jd_downloaded"
 
 # Where a job can go from where it is. Forwards only: applications accumulate
 # against an opening, so reopening one makes "which round was this"
@@ -49,6 +50,7 @@ _UNVERIFIED = "Confirm your email address before creating a job."
 _UNVERIFIED_UPLOAD = "Confirm your email address before uploading a job description."
 _UNSUPPORTED_FILE = "A job description must be a PDF or a Word (.docx) document."
 _EMPTY_FILE = "That file is empty."
+_NO_JD = "This job has no job description file."
 
 
 async def create(
@@ -257,6 +259,30 @@ async def attach_jd(
     await _record(db, scope, ip, job, JD_UPLOADED)
     await db.flush()
     return job
+
+
+async def jd_download_url(
+    db: AsyncSession, scope: Scope, store: ObjectStore, ip: str, job_id: UUID
+) -> tuple[str, str | None]:
+    """A link to one of the caller's job descriptions, and what to call it.
+
+    Raises `NotFoundError` both for a job that is not the caller's and for one of
+    theirs that has no file — the first is the ownership rule every read here
+    follows, the second is a different answer with the same status, told apart by
+    its `code`.
+
+    **Recorded, unlike the other reads.** A list or a detail view is somebody
+    looking at their own dashboard; opening a file is the action worth being able
+    to account for afterwards, because the link outlives the request and the file
+    is the personal data (D9, T30).
+    """
+    job = await get(scope, job_id)
+    if job.jd_storage_uri is None:
+        raise NotFoundError(_NO_JD, code="JD_NOT_FOUND")
+
+    url = await store.download_url(name=job.jd_storage_uri, as_file_name=job.jd_file_name)
+    await _record(db, scope, ip, job, JD_DOWNLOADED)
+    return url, job.jd_file_name
 
 
 def _check_band(job: Job, changes: dict[str, Any]) -> None:
