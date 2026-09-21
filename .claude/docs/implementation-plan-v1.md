@@ -49,7 +49,7 @@ renumbered. A story added later gets a letter (`T02a`, `T04a`).
 
 ## Board
 
-**Next up: T06.2 · Auth endpoints.**
+**Next up: T06.3b · Lockout and the audit trail.**
 
 | Epic | Story | Title                                         | Sub-tasks | Status      |
 | ---- | ----- | --------------------------------------------- | --------- | ----------- |
@@ -60,7 +60,7 @@ renumbered. A story added later gets a letter (`T02a`, `T04a`).
 | E1   | T04   | Database foundation and first migration       | 3 / 3     | Done        |
 | E1   | T04a  | Environments: dev and prod                    | 4 / 4     | Done        |
 | E1   | T05   | Ownership isolation                           | 2 / 2     | Done        |
-| E1   | T06   | Registration and authentication               | 2 / 5     | In progress |
+| E1   | T06   | Registration and authentication               | 5 / 7     | In progress |
 | E1   | T07   | ~~Role-based permissions~~                    | —         | **Dropped** (D10) |
 | E1   | T08   | Jobs API                                      | 0 / 2     | To do       |
 | E1   | T09   | File storage and JD upload                    | 0 / 2     | To do       |
@@ -99,8 +99,9 @@ renumbered. A story added later gets a letter (`T02a`, `T04a`).
   settings) and run entirely on fixtures in `src/mocks`. Usable from a 360px
   phone upward since T01.
 - **`backend/`** — FastAPI skeleton since T02, on PostgreSQL since T04.1, with
-  the first three tables since T04.2. No business endpoints yet. Python 3.13,
-  uv, ruff, strict mypy, pytest (65 tests). Laid out **feature-first** since
+  the first three tables since T04.2. The `/auth` endpoints since T06.2; no
+  business endpoints yet. Python 3.13,
+  uv, ruff, strict mypy, pytest (94 tests). Laid out **feature-first** since
   T04.2: routes → resource → service → repository → model, one folder per
   feature, per `.claude/skills/engineering-standards/references/backend-layering.md`.
   - `app/main.py` — `create_app()` factory and the `lifespan` hook, which builds
@@ -122,13 +123,18 @@ renumbered. A story added later gets a letter (`T02a`, `T04a`).
     the package is what registers every table. The jobs repository takes a
     `Scope` and no `hr_user_id` since T05.1; `hr_users` also holds
     `passwords.py` (Argon2id) since T06.1a.
-  - `app/features/sessions/` — since T06.1b, the first feature with a
-    `service.py`: start, authenticate and revoke a server-side session, only
-    the token's SHA-256 stored. **Its repository is the one that takes a
-    session rather than a `Scope`** — these queries run before anyone is
-    authenticated, and finding the row for a token is what produces the
-    `hr_user_id` every other read is then filtered by. No endpoint uses it
-    yet; that is T06.2.
+  - `app/features/sessions/` — since T06.1b: start, authenticate and revoke a
+    server-side session, only the token's SHA-256 stored. **Its repository is
+    the one that takes a session rather than a `Scope`** — these queries run
+    before anyone is authenticated, and finding the row for a token is what
+    produces the `hr_user_id` every other read is then filtered by.
+  - `app/features/auth/` — since T06.2, the `/auth` endpoints and the rules
+    behind them: sign-in (one answer and one duration for every way of
+    failing), the session cookie, and `identify_caller`, the router dependency
+    that turns that cookie into `request.state.hr_user_id`. Owns no table.
+  - `app/core/redis.py` — since T06.3a. Redis holds what may be lost:
+    rate-limit counters now, the task queue from T11. A readiness dependency,
+    because login refuses rather than skipping its rate limit without it.
   - `app/seed.py`, `app/dev_reset.py` — dev-only commands behind
     `require_dev()`, run by `make seed` and `make dev-reset`.
   - `tests/database.py` — since T05.2, the suite can reach a real PostgreSQL:
@@ -653,10 +659,9 @@ carried, which is why no repository function takes an `hr_user_id` any more.
   account.
 - `app/seed.py` builds a `Scope` per demo HR. A command has no request, so it
   says whose data it writes — there is no second, unscoped path for a script.
-- **Depends on T06.2 to become reachable.** The caller is read from
-  `request.state.hr_user_id` and nothing sets it yet, so a scoped endpoint would
-  answer 401 today. That is the safe way round, and there are no scoped
-  endpoints before T08.
+- **Made reachable by T06.2b**, which sets `request.state.hr_user_id` from the
+  session cookie. Until then every scoped endpoint answered 401, which was the
+  safe way round to be incomplete.
 - Reads beyond `get_by_title` were left out here: nothing called them yet.
   T05.2 added `get_by_id` and `list_all` when its isolation tests needed
   something to call.
@@ -698,7 +703,7 @@ endpoint to write one for until T08.
 
 ### T06 · Registration and authentication
 
-**Status:** In progress — T06.1 done (as T06.1a and T06.1b); T06.2 next
+**Status:** In progress — T06.1 and T06.2 done, T06.3 half done; T06.3b next
 · **Needs:** D4, D10
 
 **Description.** Self-service signup and real login, replacing the mock. An HR
@@ -776,24 +781,104 @@ behind it. Additive migration, proven up → down → up, `alembic check` clean.
 
 #### T06.2 · Auth endpoints
 
-**Status:** To do
-
-`POST /auth/login`, logout and current user.
+**Status:** Done, **split in two** at ~545 changed lines. Acceptance criteria
+are recorded here and were met across both halves:
 
 - The session cookie is `HttpOnly`, `Secure` and `SameSite`.
 - Unknown user and wrong password return the same response in the same time.
 - Logout revokes the session on the server, not just the cookie.
 
+##### T06.2a · Login
+
+**Status:** Done — [PR #35](https://github.com/TestZucky/hr_mitra/pull/35)
+
+`POST /auth/login`: credentials in, session cookie out, **204 with no body**.
+Who the caller is has one representation and it belongs to `/auth/me` — one
+round trip more, one definition of the user fewer.
+
+- A wrong password, an unknown address and an account with no password are one
+  401 with one message, **and the same Argon2 work**: the service verifies
+  against a hash of a value nobody can produce when there is no real one. A
+  test asserts that as a floor against one real verify; short-circuited, the
+  request drops from ~100 ms to 7 ms and the test fails.
+- `Secure` is **not configurable**. `localhost` is a secure context so dev
+  works, and a flag that can be turned off is one that gets turned off in prod.
+- The password is capped at 1024 characters — Argon2 has no limit of its own,
+  so the cap is what stops one request buying a lot of CPU.
+- `tests/database.py` grows `api()`: the real app over a rolled-back
+  transaction, with `join_transaction_mode="create_savepoint"` so the request
+  boundary can commit without anything surviving. Every later contract test
+  inherits it.
+- The seed gives both demo HRs a password, so a reset dev stack can be signed
+  in to. An endpoint that cannot be tried in dev is not really delivered.
+
+##### T06.2b · The caller, current user and logout
+
+**Status:** Done — [PR #37](https://github.com/TestZucky/hr_mitra/pull/37)
+
+`GET /auth/me` and `POST /auth/logout`, and the piece that makes **all of T05
+reachable**: a cookie becomes `request.state.hr_user_id`.
+
+- `identify_caller` is a **router dependency, not middleware**, so it shares
+  the request's own database session rather than opening a second one, and a
+  route needing no caller pays nothing (`/health` opens none). Applied per
+  router in `main.py`, so `app/core/` still imports no feature and no feature
+  imports another to be authenticated. **A router wired up without it answers
+  401** — the safe way to get it wrong.
+- It never refuses: absent, unknown, expired and revoked cookies all leave the
+  caller unset, and the endpoint decides whether that matters.
+- **Sign-out revokes the row.** A test replays the token by hand afterwards and
+  gets 401; with the revocation removed it gets 200. Signing out twice, or with
+  a long-expired cookie, is 204 either way.
+- `/auth/me` answers from `hr_users.profile_for`, never the model — a DTO built
+  from that row would publish the password hash to whoever added the next
+  field.
+
 #### T06.3 · Abuse protection and audit
 
-**Status:** To do
-
-Rate limiting, lockout and audit events on signup and login.
+**Status:** In progress, **split in two** at ~600 changed lines — T06.3a done,
+T06.3b next. Acceptance criteria for the story:
 
 - Repeated failures set `hr_users.locked_until` and are rate-limited per IP;
   the counters live in Redis, only the lockout is persisted.
 - Success, failure and lockout are written to `audit_logs`.
-- Tests cover the locked-out and expired-session paths.
+- Tests cover the locked-out and expired-session paths. *(The expired-session
+  half landed with T06.2b.)*
+
+##### T06.3a · Redis and login rate limiting
+
+**Status:** Done — [PR #36](https://github.com/TestZucky/hr_mitra/pull/36)
+
+Ten **failed** sign-ins from one address in five minutes; the eleventh is a 429
+with `Retry-After`. Checked before the password is, so a blocked address costs
+no Argon2 — which matters, because each guess is ~35 ms of CPU and an
+unlimited login form is a way to buy the server's processor by the request.
+
+- **Failures only**, so an office behind one address cannot lock itself out by
+  working normally — which is what lets the allowance be small.
+- **It fails closed.** An unreachable Redis answers 503 rather than skipping
+  the check: an attempt that cannot be counted is the attempt the limit exists
+  to stop. Redis is a readiness dependency for the same reason. **The trade-off
+  is that a Redis outage stops sign-in entirely**, taken knowingly and easy to
+  reverse.
+- Brings Redis into the app: `app/core/redis.py`, `REDIS_URL` with no default
+  and in both `.env` examples, the service in compose. `AppError` grows a
+  headers hook so 429 can carry `Retry-After`, and a 503 type so an outage is
+  not reported as a bug with a stack trace.
+- **The key is the peer address, never `X-Forwarded-For`** — a rate-limit key
+  the caller chooses is no limit. See T27.3.
+
+##### T06.3b · Lockout and the audit trail
+
+**Status:** To do
+
+What T06.3a did not cover.
+
+- Repeated failures against **one account** set `hr_users.locked_until`; the
+  column already exists, so no migration.
+- Success, failure and lockout are written to `audit_logs`, which has had a
+  model since T04.2 and no repository yet.
+- Signup events wait for T06.4 to have a signup.
 
 #### T06.4 · Signup and email verification
 
@@ -1861,6 +1946,11 @@ Manual promotion to prod.
 - Only a SHA already running in dev can be promoted.
 - Separate credentials and secrets from dev.
 - The rollback procedure is written down and has been tried.
+- **Decide how the client address is read once there is a proxy in front.**
+  `client_ip()` in `app/features/auth/resource.py` uses the peer address, which
+  is right with nothing in front and wrong behind Cloud Run — every request
+  would arrive from the same front end and share one rate-limit bucket. It
+  needs that proxy's own header rules, which is why T06.3a did not guess.
 
 ### T28 · Observability
 
