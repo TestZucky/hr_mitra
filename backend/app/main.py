@@ -1,6 +1,7 @@
 from fastapi import FastAPI
 
 from app.core.config import Settings, load_settings
+from app.core.error_handlers import UnhandledErrorMiddleware, register_error_handlers
 from app.core.logs import configure_logging
 from app.core.request_logging import RequestLoggingMiddleware
 
@@ -20,5 +21,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         redoc_url=None,
         openapi_url="/openapi.json" if settings.docs_enabled else None,
     )
+    register_error_handlers(app)
+    # The middleware added last runs first: request logging wraps the error handling.
+    app.add_middleware(UnhandledErrorMiddleware)
     app.add_middleware(RequestLoggingMiddleware)
     return app

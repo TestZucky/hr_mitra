@@ -31,6 +31,8 @@ app/
 ├── main.py                 create_app() — the application factory
 └── core/                   Cross-cutting infrastructure
     ├── config.py           Settings, loaded and validated at startup
+    ├── errors.py           Application error types (AppError and its subclasses)
+    ├── error_handlers.py   Error → problem+json responses, unhandled-error middleware
     ├── logs.py             JSON log format, logging setup, the current trace ID
     └── request_logging.py  Trace ID + one access-log line per request
 tests/
@@ -72,3 +74,32 @@ logger.info("cv batch queued", extra={"event": "cv_batch.queued", "jobId": job.i
   transcripts, salary). Log IDs instead. Fields whose name contains `password`,
   `secret`, `token`, `authorization`, `cookie` or `api_key` are replaced with
   `[REDACTED]` — a safety net, not a licence.
+
+## Errors
+
+Every error response has one shape — [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457)
+problem details (`application/problem+json`) plus `code`, `errors` and `traceId`:
+
+```json
+{
+  "type": "about:blank",
+  "title": "Conflict",
+  "status": 409,
+  "detail": "This job is already closed.",
+  "instance": "/jobs/j_1/close",
+  "code": "JOB_CLOSED",
+  "traceId": "4bf92f3577b34da6a3ce929d0e0e4736"
+}
+```
+
+- **Expected failures**: raise a subclass of `AppError` from `app/core/errors.py`
+  (`NotFoundError`, `ConflictError`, `ForbiddenError`, `UnauthenticatedError`,
+  `UnprocessableError`). Do not build error responses in route handlers and do
+  not raise `HTTPException`. `detail` is shown to the client, so write it for the
+  user. Clients branch on `code`, never on the text: pass a specific
+  `code="JOB_CLOSED"` when the default is too coarse, and never rename one in use.
+- **Invalid requests** (schema validation) become a 422 with
+  `errors: [{"field", "message"}]`. The rejected input is never echoed back.
+- **Bugs**: do not catch what you cannot handle. Anything unhandled is logged
+  once, with its stack and trace ID, and the client gets a generic 500 that
+  reveals nothing. Do not log an error and re-raise it.

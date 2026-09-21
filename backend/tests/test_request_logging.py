@@ -1,14 +1,13 @@
 import io
 import json
 import logging
-from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 
 from app.core.config import Settings
-from app.core.logs import JsonFormatter
 from app.main import create_app
+from tests.conftest import capture_logs, log_lines
 
 TRACE_ID = "4bf92f3577b34da6a3ce929d0e0e4736"
 
@@ -31,21 +30,7 @@ def client() -> TestClient:
 
 @pytest.fixture
 def log_output(client: TestClient) -> io.StringIO:
-    """Points the handler that `create_app` configured at a buffer instead of stdout."""
-    handler = next(
-        handler
-        for handler in logging.getLogger().handlers
-        if isinstance(handler, logging.StreamHandler)
-        and isinstance(handler.formatter, JsonFormatter)
-    )
-    buffer = io.StringIO()
-    handler.setStream(buffer)
-    return buffer
-
-
-def log_lines(log_output: io.StringIO) -> list[dict[str, Any]]:
-    lines = [json.loads(line) for line in log_output.getvalue().splitlines()]
-    return [line for line in lines if line["logger"] != "httpx"]  # the test client's own logs
+    return capture_logs()
 
 
 def test_one_access_line_per_request_without_url_details(
