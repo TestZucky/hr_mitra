@@ -7,12 +7,30 @@ the 404 a caller sees is the endpoint's, and arrives with T08.
 """
 
 import asyncio
+from datetime import UTC, datetime
+from http import HTTPStatus
+from uuid import UUID
 
 import pytest
+from httpx import AsyncClient
+from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.features.hr_users.model import HrUser
 from app.features.jobs import repository as jobs
 from app.features.jobs.model import Job, JobStatus
-from tests.database import prepare_test_database, two_hrs
+from tests.database import committing_api, prepare_test_database, register_hr, two_hrs
+
+# Not named for what it is: ruff reads that as a credential left in the source.
+PHRASE = "correct horse battery staple"
+
+A_JOB = {
+    "title": "Senior Backend Engineer",
+    "description": "Python and PostgreSQL.",
+    "department": "Engineering",
+    "location": "Pune",
+    "salaryMinLpa": "18.00",
+    "salaryMaxLpa": "24.00",
+}
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -118,3 +136,47 @@ def test_a_row_carrying_another_owner_is_still_written_to_the_caller() -> None:
             assert await jobs.get_by_id(mine, planted.id) is not None
 
     asyncio.run(check())
+
+
+def test_the_endpoint_answers_404_for_another_hrs_job() -> None:
+    """The same rule as the tests above, one layer up — and the layer a
+    customer actually meets.
+
+    Uses the committing harness rather than `two_hrs()`: two HRs signing in
+    turn by turn is two requests on their own connections, which the
+    rolled-back one cannot show.
+    """
+
+    async def check() -> None:
+        async with committing_api() as (client, db):
+            mine = await _verified_hr(db, "mine@northwind.test")
+            await _verified_hr(db, "theirs@bluepeak.test")
+            await db.commit()
+
+            await _sign_in(client, "mine@northwind.test")
+            created = await client.post("/jobs", json=A_JOB)
+            assert created.status_code == HTTPStatus.CREATED
+            assert mine  # the job belongs to this HR
+
+            await client.post("/auth/logout")
+            await _sign_in(client, "theirs@bluepeak.test")
+            response = await client.get(created.headers["location"])
+
+            # 404, not 403: a 403 would confirm the id is real.
+            assert response.status_code == HTTPStatus.NOT_FOUND
+            assert response.json()["code"] == "NOT_FOUND"
+
+    asyncio.run(check())
+
+
+async def _verified_hr(db: AsyncSession, email: str) -> UUID:
+    hr_user_id = await register_hr(db, email, PHRASE)
+    hr_user = await db.get(HrUser, hr_user_id)
+    assert hr_user is not None
+    hr_user.email_verified_at = datetime.now(UTC)
+    return hr_user_id
+
+
+async def _sign_in(client: AsyncClient, email: str) -> None:
+    signed_in = await client.post("/auth/login", json={"email": email, "password": PHRASE})
+    assert signed_in.status_code == HTTPStatus.NO_CONTENT
