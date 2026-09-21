@@ -6,30 +6,34 @@ from typing import Any
 
 from app.core.logs import JsonFormatter
 
-# DATABASE_URL has no default, so every `Settings()` in the suite needs one.
-# Setting it here rather than relying on a local `.env` keeps the suite the same
-# on every machine and in CI — and an environment variable wins over `.env`, so
-# a developer's own database cannot be picked up by accident. Nothing connects
-# to it: the tests that exercise the database fake the session, or point at an
-# unreachable address on purpose.
-os.environ.setdefault("DATABASE_URL", "postgresql+asyncpg://test:test@127.0.0.1:5432/hr_mitra_test")
-
-# Same again for Redis: a URL so that `Settings()` validates, on a port the
-# compose stack does not publish so that nothing can reach a real instance. The
-# tests that need Redis use `TEST_REDIS_URL` from `tests/database.py` instead.
-os.environ.setdefault("REDIS_URL", "redis://127.0.0.1:6379/9")
-
-# The verification links need a signing secret and a front door to point at.
-# Both are required with no default, so the suite supplies its own rather than
-# borrowing a developer's — a test that signs with the real key is a test that
-# mints real links.
-os.environ.setdefault("SECRET_KEY", "a-secret-key-for-tests-only-long-enough")
-os.environ.setdefault("PUBLIC_BASE_URL", "https://testserver")
-
-# APP_ENV defaults to prod, whose guards would refuse a suite that turns docs on
-# or raises the log level. The tests that do exercise those guards set APP_ENV
-# themselves, so this is the baseline every other test runs under.
-os.environ.setdefault("APP_ENV", "test")
+# The suite supplies its own configuration and **overwrites** anything the
+# developer has exported, rather than deferring to it. `setdefault` looked like
+# the polite choice and was not: a shell with SECRET_KEY exported — to run
+# alembic, say — silently changed what the tests signed with, and four of them
+# failed for a reason that had nothing to do with the code.
+#
+# The escape hatches are TEST_DATABASE_URL and TEST_REDIS_URL in
+# `tests/database.py`. They point the database-backed tests somewhere else
+# without changing what the rest of the suite believes about the world.
+os.environ.update(
+    {
+        # No default in `Settings`, and nothing here connects to it: the tests
+        # that exercise the database fake the session, or point at an
+        # unreachable address on purpose.
+        "DATABASE_URL": "postgresql+asyncpg://test:test@127.0.0.1:5432/hr_mitra_test",
+        # A URL so `Settings()` validates, on a port the compose stack does not
+        # publish, so nothing can reach a real instance.
+        "REDIS_URL": "redis://127.0.0.1:6379/9",
+        # A test that signs with the real key is a test that mints real links.
+        "SECRET_KEY": "a-secret-key-for-tests-only-long-enough",
+        "PUBLIC_BASE_URL": "https://testserver",
+        # `prod` is the default, and its guards would refuse a suite that turns
+        # docs on or raises the log level. The tests that do exercise those
+        # guards set APP_ENV themselves with `monkeypatch`, which still works —
+        # it restores the value afterwards rather than leaking it.
+        "APP_ENV": "test",
+    }
+)
 
 
 def capture_logs() -> io.StringIO:

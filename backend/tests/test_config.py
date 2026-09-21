@@ -63,3 +63,18 @@ def test_the_same_configuration_is_allowed_outside_prod(
 
     assert settings.docs_enabled is True
     assert settings.log_level == "DEBUG"
+
+
+def test_the_suite_runs_on_its_own_configuration_not_the_developers() -> None:
+    """`conftest.py` overwrites these rather than defaulting them.
+
+    Fails exactly when it matters: on a machine where one of them is exported
+    and `conftest` has gone back to `setdefault`. That combination used to make
+    the verification tests sign with one key and check against another, which
+    reads as four unrelated failures.
+    """
+    settings = Settings()
+
+    assert settings.app_env is AppEnv.TEST
+    assert str(settings.public_base_url) == "https://testserver"
+    assert settings.secret_key.endswith("-long-enough")
