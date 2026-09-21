@@ -49,7 +49,7 @@ renumbered. A story added later gets a letter (`T02a`, `T04a`).
 
 ## Board
 
-**Next up: T09 · File storage and JD upload.**
+**Next up: T09.2 · JD upload**, the last sub-task of T09.
 
 | Epic | Story | Title                                         | Sub-tasks | Status      |
 | ---- | ----- | --------------------------------------------- | --------- | ----------- |
@@ -64,7 +64,7 @@ renumbered. A story added later gets a letter (`T02a`, `T04a`).
 | E1   | T06   | Registration and authentication               | 10 / 10   | Done        |
 | E1   | T07   | ~~Role-based permissions~~                    | —         | **Dropped** (D10) |
 | E1   | T08   | Jobs API                                      | 6 / 6     | Done        |
-| E1   | T09   | File storage and JD upload                    | 0 / 3     | To do       |
+| E1   | T09   | File storage and JD upload                    | 2 / 3     | In progress |
 | E1   | T09a  | Frontend on the real API: auth and jobs       | 0 / 5     | To do       |
 | E2   | T10   | Schema: applications and screenings           | 0 / 2     | To do       |
 | E2   | T11   | Background worker and queue                   | 0 / 3     | To do       |
@@ -1259,7 +1259,7 @@ before the body is read.
 
 #### T09.1 · Storage service
 
-**Status:** To do, **split in two** — ~640 changed lines as one branch, and
+**Status:** Done, **split in two** — ~640 changed lines as one branch, and
 storing a file and handing out a link to it turn out to be two different
 problems: one is the SDK and the bucket, the other is signing, which dev has no
 service account for.
@@ -1274,7 +1274,7 @@ against S3/MinIO before D3 was decided).
 
 ##### T09.1a · The bucket and the seam
 
-**Status:** To do
+**Status:** Done — [PR #63](https://github.com/TestZucky/hr_mitra/pull/63)
 
 `ObjectStore` with the two implementations behind it, and uploads working end to
 end against the emulator.
@@ -1293,7 +1293,7 @@ end against the emulator.
 
 ##### T09.1b · Signed downloads
 
-**Status:** To do
+**Status:** Done — [PR #64](https://github.com/TestZucky/hr_mitra/pull/64)
 
 `download_url()`, and the signer that dev does not have.
 
@@ -1307,6 +1307,31 @@ end against the emulator.
 - The link's host is its own setting (`STORAGE_PUBLIC_ENDPOINT`): locally the
   browser and the API reach the emulator at two different addresses, and the
   emulator serves a signed path only to the host it was started with.
+
+**What building T09.1 taught**
+
+- **`-public-host` was documented wrong in `compose.yaml` since T03.2.** It said
+  the flag decides the host the emulator writes into the URLs it returns; it
+  does not — that is `-external-url`. `-public-host` decides which Host header
+  the emulator will serve `/{bucket}/{object}` to, and it 404s every other. That
+  is the path a signed URL uses, so the value has to be the address the
+  *browser* resolves.
+- **The emulator writes `0.0.0.0:4443` into `mediaLink`.** A blob whose metadata
+  has been loaded downloads from there rather than from the client's endpoint,
+  so `get_blob(...).download_as_bytes()` dials an address nothing can reach —
+  and google-api-core retries it for **two minutes** before saying so. A handle
+  that has loaded nothing uses the configured endpoint. This will bite T13, which
+  reads a JD back out.
+- **The emulator does not echo `cacheControl`** in object metadata, though it
+  does serve the header. So the test asserts on the response the browser gets,
+  which is the thing that matters anyway.
+- **The Google SDKs ship no `py.typed`**, so strict mypy saw `Any` for every
+  bucket and blob. `follow_untyped_imports` for `google.*` plus
+  `disallow_untyped_calls = false` on exactly the two modules that touch the SDK
+  — rather than a dozen `# type: ignore` lines that would each have to be read.
+- **The dev bucket needs creating before the first upload** and the application
+  must not be what creates it, so a one-shot `gcs-init` compose service does it
+  and the API waits on it.
 
 #### T09.2 · JD upload
 
