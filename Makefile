@@ -1,0 +1,80 @@
+# HR Mitra — the front door for this repo.
+#
+# Every target here only delegates to the backend (uv) or frontend (npm)
+# tooling. The real configuration lives in backend/pyproject.toml and
+# frontend/package.json; nothing is configured twice.
+
+BACKEND := backend
+FRONTEND := frontend
+
+.DEFAULT_GOAL := help
+
+.PHONY: help \
+	install backend-install frontend-install \
+	format backend-format frontend-format \
+	format-check backend-format-check frontend-format-check \
+	lint backend-lint frontend-lint \
+	typecheck backend-typecheck frontend-typecheck \
+	test backend-test frontend-test \
+	check run-backend run-frontend
+
+help: ## List the available targets
+	@echo "Usage: make <target>"
+	@echo
+	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z0-9_-]+:.*## / {printf "  %-22s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
+
+install: backend-install frontend-install ## Install all dependencies
+
+backend-install: ## Install backend dependencies (uv sync)
+	cd $(BACKEND) && uv sync
+
+frontend-install: ## Install frontend dependencies (npm ci)
+	cd $(FRONTEND) && npm ci
+
+format: backend-format frontend-format ## Format all code
+
+backend-format: ## Format the backend (ruff)
+	cd $(BACKEND) && uv run ruff format .
+
+frontend-format: ## Format the frontend (prettier)
+	cd $(FRONTEND) && npm run format
+
+format-check: backend-format-check frontend-format-check ## Verify formatting without writing
+
+backend-format-check: ## Verify backend formatting
+	cd $(BACKEND) && uv run ruff format --check .
+
+frontend-format-check: ## Verify frontend formatting
+	cd $(FRONTEND) && npm run format:check
+
+lint: backend-lint frontend-lint ## Lint all code
+
+backend-lint: ## Lint the backend (ruff check)
+	cd $(BACKEND) && uv run ruff check .
+
+frontend-lint: ## Lint the frontend (eslint)
+	cd $(FRONTEND) && npm run lint
+
+typecheck: backend-typecheck frontend-typecheck ## Type-check all code
+
+backend-typecheck: ## Type-check the backend (mypy, strict)
+	cd $(BACKEND) && uv run mypy
+
+frontend-typecheck: ## Type-check the frontend (tsc)
+	cd $(FRONTEND) && npm run typecheck
+
+test: backend-test frontend-test ## Run all tests
+
+backend-test: ## Run the backend tests (pytest)
+	cd $(BACKEND) && uv run pytest
+
+frontend-test: ## Run the frontend tests
+	@echo "No frontend test runner yet — nothing to run."
+
+check: format-check lint typecheck test ## Run every check CI runs
+
+run-backend: ## Start the backend dev server (http://localhost:8000)
+	cd $(BACKEND) && uv run uvicorn app.main:create_app --factory --reload
+
+run-frontend: ## Start the frontend dev server (http://localhost:5173)
+	cd $(FRONTEND) && npm run dev
