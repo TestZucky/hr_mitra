@@ -17,6 +17,7 @@ from redis.asyncio import Redis
 from redis.exceptions import RedisError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.features.audit_logs import service as audit_logs
 from app.features.hr_users import service as hr_users
 
 logger = logging.getLogger(__name__)
@@ -32,6 +33,10 @@ WINDOW = timedelta(minutes=15)
 # filing a support request.
 LOCKED_FOR = timedelta(minutes=15)
 
+# What this event is called in `audit_logs`. Never reword one in use: the trail
+# is read by matching on it.
+LOCKED_OUT = "auth.locked_out"
+
 
 def _key(hr_user_id: UUID) -> str:
     return f"login:failures:account:{hr_user_id}"
@@ -46,6 +51,7 @@ async def record_failure(
     session_factory: async_sessionmaker[AsyncSession],
     hr_user_id: UUID,
     locked_until: datetime | None,
+    ip: str,
 ) -> None:
     """Count one wrong password against the account, and lock it at the limit.
 
@@ -69,7 +75,7 @@ async def record_failure(
         return
 
     if int(failures) >= MAX_FAILURES:
-        await _lock(session_factory, hr_user_id)
+        await _lock(session_factory, hr_user_id, ip)
 
 
 async def clear(client: Redis, hr_user_id: UUID) -> None:
@@ -84,7 +90,9 @@ async def clear(client: Redis, hr_user_id: UUID) -> None:
         logger.warning("failures not cleared", extra={"event": "auth.lockout_unavailable"})
 
 
-async def _lock(session_factory: async_sessionmaker[AsyncSession], hr_user_id: UUID) -> None:
+async def _lock(
+    session_factory: async_sessionmaker[AsyncSession], hr_user_id: UUID, ip: str
+) -> None:
     """Write the lock in a session of its own, and commit it.
 
     The request this happens in is about to raise — the password was wrong —
@@ -96,7 +104,7 @@ async def _lock(session_factory: async_sessionmaker[AsyncSession], hr_user_id: U
         await hr_users.lock(db, hr_user_id, until)
         await db.commit()
 
-    logger.warning(
-        "account locked",
-        extra={"event": "auth.locked_out", "hrUserId": str(hr_user_id)},
+    await audit_logs.record(
+        session_factory, action=LOCKED_OUT, hr_user_id=hr_user_id, ip_address=ip
     )
+    logger.warning("account locked", extra={"event": LOCKED_OUT, "hrUserId": str(hr_user_id)})

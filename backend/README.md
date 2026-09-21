@@ -225,7 +225,9 @@ so a blocked address costs no Argon2.
 - The key is the **peer address**, never `X-Forwarded-For` — a rate-limit key
   the caller chooses is no limit. Nothing runs behind a proxy yet; when it does
   (T27.3), `client_ip()` in `app/features/auth/resource.py` is the one place to
-  revisit, or every request will share one bucket.
+  revisit, or every request will share one bucket. It is already visible in
+  dev: inside compose the peer is the Docker bridge, so every request from the
+  host arrives as the same address.
 
 ### Account lockout
 
@@ -247,6 +249,26 @@ a list of addresses spends one guess each and never trips it.
   rolled back — a lock recorded there would be rolled back with it. That is
   what `session_factory` in `app/core/db.py` is for, and it is for facts about
   a failure, never for ordinary work.
+
+### The audit trail
+
+Signing in writes to `audit_logs`: `auth.signed_in`, `auth.sign_in_failed` and
+`auth.locked_out`, with the HR's id where there is one and the caller's
+address.
+
+- **Each row is written in its own session and committed**, for the same
+  reason a lock is: a failed sign-in rolls its request back, and a row written
+  there would go with it — losing exactly the event most worth keeping.
+- **`hr_user_id` is null when the address belongs to nobody, and the address
+  itself is never stored.** The cost is real: a failure against an unknown
+  address says only that it happened, and from where. The reason is that this
+  table is built to outlive account deletion (T30), which holds only while it
+  holds nothing personal.
+- **Errors are not swallowed.** A trail that quietly drops entries is worse
+  than one that fails loudly, and a database that cannot take the row could not
+  have served the request that caused it.
+- Action names are a contract — the trail is read by matching on them, so one
+  in use is never reworded.
 
 ## Logging
 
