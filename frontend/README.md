@@ -56,6 +56,9 @@ markup at all — not hidden with CSS, absent.
 
 `VITE_API_BASE_URL` has no reader yet; T09a wires the app to the real API.
 
+[`docs/environments.md`](../docs/environments.md) is the runbook for both
+environments, front and back.
+
 ## Project structure
 
 ```
