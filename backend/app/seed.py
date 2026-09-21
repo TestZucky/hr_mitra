@@ -12,6 +12,7 @@ them can reach a real inbox.
 
 import asyncio
 import logging
+from decimal import Decimal
 from typing import NamedTuple
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -32,6 +33,12 @@ class DemoJob(NamedTuple):
     title: str
     description: str
     status: JobStatus
+    department: str
+    location: str
+    salary_min_lpa: Decimal
+    salary_max_lpa: Decimal
+    experience: str
+    notice_period: str
 
 
 class DemoHr(NamedTuple):
@@ -56,8 +63,24 @@ DEMO_HRS = (
                 "Senior Backend Engineer",
                 "Python and PostgreSQL, five years or more. Owns a service end to end.",
                 JobStatus.OPEN,
+                "Engineering",
+                "Pune",
+                Decimal("18.00"),
+                Decimal("24.00"),
+                "5 to 8 years",
+                "60 days",
             ),
-            DemoJob("Data Analyst", "SQL and dashboards. Not advertised yet.", JobStatus.DRAFT),
+            DemoJob(
+                "Data Analyst",
+                "SQL and dashboards. Not advertised yet.",
+                JobStatus.DRAFT,
+                "Analytics",
+                "Remote",
+                Decimal("12.00"),
+                Decimal("18.00"),
+                "2 to 5 years",
+                "30 days",
+            ),
         ),
     ),
     DemoHr(
@@ -69,8 +92,24 @@ DEMO_HRS = (
                 "Frontend Engineer",
                 "React and TypeScript. Cares how it feels on a phone.",
                 JobStatus.OPEN,
+                "Engineering",
+                "Bengaluru",
+                Decimal("15.00"),
+                Decimal("22.00"),
+                "3 to 6 years",
+                "Immediate",
             ),
-            DemoJob("DevOps Engineer", "Terraform and GCP. Filled in March.", JobStatus.CLOSED),
+            DemoJob(
+                "DevOps Engineer",
+                "Terraform and GCP. Filled in March.",
+                JobStatus.CLOSED,
+                "Platform",
+                "Hyderabad",
+                Decimal("20.00"),
+                Decimal("30.00"),
+                "4 to 8 years",
+                "90 days",
+            ),
         ),
     ),
 )
@@ -116,6 +155,12 @@ async def seed(session: AsyncSession) -> Created:
                     title=job.title,
                     description=job.description,
                     status=job.status,
+                    department=job.department,
+                    location=job.location,
+                    salary_min_lpa=job.salary_min_lpa,
+                    salary_max_lpa=job.salary_max_lpa,
+                    experience=job.experience,
+                    notice_period=job.notice_period,
                 )
                 jobs_created += 1
 
