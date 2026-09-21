@@ -115,6 +115,9 @@ make dev-reset   # drop the schema, migrate, seed — dev rebuilt from nothing
   inbox.
 - **The seed is idempotent** — it looks before it inserts and reports what it
   created, so a second run visibly does nothing.
+- **Both demo HRs share the password `demo-password-not-secret`**, so dev can
+  actually be signed in to. It is written only when the HR is created, so an
+  older dev database picks it up with `make dev-reset`, not `make seed`.
 - **Both refuse to run unless `APP_ENV` is `dev`**, `test` included: the suite
   must not be able to empty a real database either. `dev-reset` is one command
   rather than a chain of `migrate-down` and `seed`, so the guard runs *before*
@@ -152,6 +155,25 @@ asks for another's row (T05.2).
   `async with two_hrs() as (mine, theirs):`, create a row through one scope,
   and show the other cannot reach it. `tests/test_jobs_isolation.py` is the
   pattern.
+
+## Authentication
+
+`POST /auth/login` takes `{email, password}` and answers **204 with a session
+cookie** — no body, because who the caller is has one representation and it
+belongs to `GET /auth/me` (T06.2b). The cookie is `HttpOnly`, `Secure`,
+`SameSite=Lax`, `Path=/`, and lives as long as the row behind it.
+
+- `Secure` is not configurable. Browsers treat `localhost` as a secure context,
+  so dev works without it being switched off — and a flag that can be switched
+  off is one that gets switched off in production.
+- **A wrong password, an unknown address and an account with no password are
+  one 401 with one message** — and take the same time, because the service
+  verifies against a throwaway hash when there is no real one. The time a
+  request takes is an answer too.
+- The password is capped at 1024 characters. Argon2 has no limit of its own, so
+  that cap is what stops one request buying a lot of CPU.
+- Only the token's SHA-256 is stored; see [Ownership](#ownership) for what
+  happens once a request is authenticated.
 
 ## Logging
 

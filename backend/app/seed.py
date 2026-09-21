@@ -21,6 +21,7 @@ from app.core.db import create_database_engine, create_session_factory
 from app.core.logs import configure_logging
 from app.core.ownership import Scope
 from app.features.hr_users import repository as hr_users
+from app.features.hr_users.passwords import hash_password
 from app.features.jobs import repository as jobs
 from app.features.jobs.model import JobStatus
 
@@ -39,6 +40,11 @@ class DemoHr(NamedTuple):
     company_name: str
     jobs: tuple[DemoJob, ...]
 
+
+# The same password for both demo HRs, so that signing in to dev is one thing
+# to remember rather than two. Safe to read: it only ever reaches a database
+# `make dev-reset` rebuilds from nothing, and prod holds no demo account.
+DEMO_PASSWORD = "demo-password-not-secret"  # noqa: S105
 
 DEMO_HRS = (
     DemoHr(
@@ -91,6 +97,11 @@ async def seed(session: AsyncSession) -> Created:
             hr_user = await hr_users.insert(
                 session, name=demo.name, email=demo.email, company_name=demo.company_name
             )
+            # Set here rather than by the repository, which has no password
+            # argument until signup needs one (T06.4). Without it the demo HRs
+            # exist but cannot sign in, which makes dev useless for trying the
+            # thing this seed is for.
+            hr_user.password_hash = hash_password(DEMO_PASSWORD)
             hr_users_created += 1
 
         # A command has no request to take a caller from, so it says whose data
