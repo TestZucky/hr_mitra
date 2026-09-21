@@ -176,6 +176,7 @@ asks for another's row (T05.2).
 | `POST /auth/verify` | `{token}` from the verification link → 204 |
 | `GET /auth/me` | The signed-in HR, or 401 |
 | `POST /auth/logout` | Revokes the session **on the server**, clears the cookie, always 204 |
+| `POST /jobs` | Opens a job as a draft → **201** with `Location` |
 
 Login answers with no body because who the caller is has one representation,
 and it belongs to `/auth/me`. The cookie is `HttpOnly`, `Secure`,
@@ -327,6 +328,27 @@ address.
   have served the request that caused it.
 - Action names are a contract — the trail is read by matching on them, so one
   in use is never reworded.
+
+## Jobs
+
+`POST /jobs` is the first business endpoint, and the template the rest follow.
+
+- **The owner comes from the session, never the body.** The route takes a
+  `CallerScope`, which stamps the new row — see [Ownership](#ownership).
+- **A confirmed address is required** (D4): an unverified account is somebody
+  who typed an address, not somebody who has one, and everything a job leads to
+  costs money or reaches a candidate. `403 EMAIL_NOT_VERIFIED`, not a 404 — the
+  caller is who they say they are and needs to know what to fix.
+- **A job is created as a draft.** Publishing one is a change to a job that
+  exists and belongs with the endpoint that makes those.
+- The pay band is checked in the request *and* by `ck_jobs_salary_range`. The
+  request check names the field, so a form knows which input to highlight; the
+  constraint holds for every other writer.
+- Unknown fields are rejected rather than ignored — `status` is the one a
+  client will try, and dropping it silently would leave them believing they had
+  published something.
+- Creating one writes `job.created` to `audit_logs`, naming the job, in the
+  request's own transaction: the row and the record of it commit together.
 
 ## Logging
 

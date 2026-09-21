@@ -19,6 +19,7 @@ from app.core.request_logging import RequestLoggingMiddleware
 from app.features.auth.mailer import LoggingMailer, Mailer
 from app.features.auth.routes import identify_caller
 from app.features.auth.routes import router as auth_router
+from app.features.jobs.routes import router as jobs_router
 
 logger = logging.getLogger(__name__)
 
@@ -86,6 +87,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # answer 401. Wired here, at the composition root, so that a feature does
     # not have to import another feature to be authenticated.
     app.include_router(auth_router, dependencies=[Depends(identify_caller)])
+    app.include_router(jobs_router, dependencies=[Depends(identify_caller)])
     register_error_handlers(app)
     # The middleware added last runs first: request logging wraps the error handling.
     app.add_middleware(UnhandledErrorMiddleware)
