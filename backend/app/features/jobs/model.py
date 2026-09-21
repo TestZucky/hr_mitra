@@ -75,6 +75,16 @@ class Job(Owned, TimestampMixin, Base):
     experience: Mapped[str | None]
     notice_period: Mapped[str | None]
 
+    # The uploaded job description, if there is one (T09.2b). Separate from
+    # `description`, which is the pasted text: a job may have either, both or
+    # neither. `jd_storage_uri` is the object's *name* within this
+    # environment's bucket, never a `gs://` URI — the bucket is configuration,
+    # so keeping it out of the row means moving buckets is not a data migration.
+    # `jd_file_name` is what the HR called the file, kept to show them and never
+    # used as a path.
+    jd_storage_uri: Mapped[str | None]
+    jd_file_name: Mapped[str | None]
+
     # Extracted from the description by T13 and editable by the HR afterwards.
     requirements: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONB)
     requirements_status: Mapped[str] = mapped_column(server_default=RequirementsStatus.PENDING)
