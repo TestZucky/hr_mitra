@@ -49,7 +49,7 @@ renumbered. A story added later gets a letter (`T02a`, `T04a`).
 
 ## Board
 
-**Next up: T09a.3a · The job the API returns.**
+**Next up: T09a.4 · Create opening.**
 
 | Epic | Story | Title                                         | Sub-tasks | Status      |
 | ---- | ----- | --------------------------------------------- | --------- | ----------- |
@@ -1548,9 +1548,9 @@ CI.
 
 #### T09a.3 · Jobs list and detail
 
-**Status:** To do, **split in three** — the fixtures and the API do not describe
-the same thing, so the vocabulary has to be reconciled before either page can be
-moved.
+**Status:** Done, **split in three** — the fixtures and the API did not describe
+the same thing, so the vocabulary had to be reconciled before either page could
+be moved.
 
 `JobsProvider` fixtures replaced by API calls.
 
@@ -1578,7 +1578,7 @@ truthful thing to show.
 
 ##### T09a.3a · The job the API returns
 
-**Status:** To do
+**Status:** Done — [PR #83](https://github.com/TestZucky/hr_mitra/pull/83)
 
 `Job` becomes what `GET /jobs` sends, with the fixtures rewritten to match and
 still driving both pages. No API call yet: this is the change that makes the
@@ -1586,7 +1586,7 @@ next two small enough to read.
 
 ##### T09a.3b · Jobs list from the API
 
-**Status:** To do
+**Status:** Done — [PR #84](https://github.com/TestZucky/hr_mitra/pull/84)
 
 `JobsProvider` replaced by a fetch, with loading, empty and error states, and
 search, status filter and pagination done by the server.
@@ -1595,9 +1595,25 @@ search, status filter and pagination done by the server.
   rather than numbered pages — which is what a keyset endpoint can serve.
 - Typing in the search box must not fire a request per keystroke.
 
+**What building T09a.3 taught**
+
+- **React's own lint rule rejects `setState` in an effect body**
+  (`react-hooks/set-state-in-effect`). Satisfying it produced better code: the
+  hooks hold a *question* and an answer that names the question it answers, so
+  loading is derived. A derived value cannot be left switched on, and a page
+  arriving after the filter changed is dropped instead of appended to a list
+  nobody is looking at. **Both later data screens should copy this shape.**
+- **`waitForLoadState('networkidle')` proves nothing after a client-side click**
+  — no navigation happens, so it returns immediately and the assertion reads the
+  previous page. A browser check that waits on the network rather than on what
+  it is asserting will report a bug that is not there. Wait on the thing.
+- **Typecheck found the consumers, not reading.** Changing `Job` listed every
+  place that assumed the old shape, including a candidate card; removing
+  `getJob` listed two screens that still needed it.
+
 ##### T09a.3c · Job detail from the API
 
-**Status:** To do
+**Status:** Done — [PR #85](https://github.com/TestZucky/hr_mitra/pull/85)
 
 `GET /jobs/{job_id}`, with its own loading and error states, and a 404 that says
 so rather than silently redirecting to the list.
