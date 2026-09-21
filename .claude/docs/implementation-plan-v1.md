@@ -49,7 +49,7 @@ renumbered. A story added later gets a letter (`T02a`, `T04a`).
 
 ## Board
 
-**Next up: T06.3b · Lockout and the audit trail.**
+**Next up: T06.4 · Signup and email verification.**
 
 | Epic | Story | Title                                         | Sub-tasks | Status      |
 | ---- | ----- | --------------------------------------------- | --------- | ----------- |
@@ -60,7 +60,7 @@ renumbered. A story added later gets a letter (`T02a`, `T04a`).
 | E1   | T04   | Database foundation and first migration       | 3 / 3     | Done        |
 | E1   | T04a  | Environments: dev and prod                    | 4 / 4     | Done        |
 | E1   | T05   | Ownership isolation                           | 2 / 2     | Done        |
-| E1   | T06   | Registration and authentication               | 5 / 7     | In progress |
+| E1   | T06   | Registration and authentication               | 7 / 8     | In progress |
 | E1   | T07   | ~~Role-based permissions~~                    | —         | **Dropped** (D10) |
 | E1   | T08   | Jobs API                                      | 0 / 2     | To do       |
 | E1   | T09   | File storage and JD upload                    | 0 / 2     | To do       |
@@ -101,7 +101,7 @@ renumbered. A story added later gets a letter (`T02a`, `T04a`).
 - **`backend/`** — FastAPI skeleton since T02, on PostgreSQL since T04.1, with
   the first three tables since T04.2. The `/auth` endpoints since T06.2; no
   business endpoints yet. Python 3.13,
-  uv, ruff, strict mypy, pytest (94 tests). Laid out **feature-first** since
+  uv, ruff, strict mypy, pytest (106 tests). Laid out **feature-first** since
   T04.2: routes → resource → service → repository → model, one folder per
   feature, per `.claude/skills/engineering-standards/references/backend-layering.md`.
   - `app/main.py` — `create_app()` factory and the `lifespan` hook, which builds
@@ -135,6 +135,11 @@ renumbered. A story added later gets a letter (`T02a`, `T04a`).
   - `app/core/redis.py` — since T06.3a. Redis holds what may be lost:
     rate-limit counters now, the task queue from T11. A readiness dependency,
     because login refuses rather than skipping its rate limit without it.
+  - `app/core/db.py` also has `session_factory` since T06.3b — a session that
+    is **not** the request's, for the writes that must outlive a failed one: a
+    lockout and an audit row are both set while a login is being refused.
+  - `app/features/audit_logs/` — a repository and service since T06.3c, and the
+    three sign-in events written through them.
   - `app/seed.py`, `app/dev_reset.py` — dev-only commands behind
     `require_dev()`, run by `make seed` and `make dev-reset`.
   - `tests/database.py` — since T05.2, the suite can reach a real PostgreSQL:
@@ -703,7 +708,7 @@ endpoint to write one for until T08.
 
 ### T06 · Registration and authentication
 
-**Status:** In progress — T06.1 and T06.2 done, T06.3 half done; T06.3b next
+**Status:** In progress — T06.1, T06.2 and T06.3 done; T06.4 is the last
 · **Needs:** D4, D10
 
 **Description.** Self-service signup and real login, replacing the mock. An HR
@@ -836,14 +841,16 @@ reachable**: a cookie becomes `request.state.hr_user_id`.
 
 #### T06.3 · Abuse protection and audit
 
-**Status:** In progress, **split in two** at ~600 changed lines — T06.3a done,
-T06.3b next. Acceptance criteria for the story:
+**Status:** Done, **split in three** — ~600 changed lines as one branch, and
+lockout and the trail turned out to share a mechanism worth landing on its own.
+Acceptance criteria for the story:
 
 - Repeated failures set `hr_users.locked_until` and are rate-limited per IP;
   the counters live in Redis, only the lockout is persisted.
 - Success, failure and lockout are written to `audit_logs`.
 - Tests cover the locked-out and expired-session paths. *(The expired-session
   half landed with T06.2b.)*
+- Signup events wait for T06.4 to have a signup.
 
 ##### T06.3a · Redis and login rate limiting
 
@@ -868,17 +875,51 @@ unlimited login form is a way to buy the server's processor by the request.
 - **The key is the peer address, never `X-Forwarded-For`** — a rate-limit key
   the caller chooses is no limit. See T27.3.
 
-##### T06.3b · Lockout and the audit trail
+##### T06.3b · Account lockout
 
-**Status:** To do
+**Status:** Done — [PR #39](https://github.com/TestZucky/hr_mitra/pull/39)
 
-What T06.3a did not cover.
+Five wrong passwords for **one account** in fifteen minutes lock it for
+fifteen — the attack a per-address limit cannot see, since a list of addresses
+costs one guess each. No migration: `locked_until` has existed since T04.2.
 
-- Repeated failures against **one account** set `hr_users.locked_until`; the
-  column already exists, so no migration.
-- Success, failure and lockout are written to `audit_logs`, which has had a
-  model since T04.2 and no repository yet.
-- Signup events wait for T06.4 to have a signup.
+- The count is in Redis, the lock is a column: a count of recent mistakes is
+  not a record, and a lock a restart forgets is not a lock.
+- **A locked account is refused in the same words as a wrong password.** Saying
+  so would turn lockout into a way to ask whether an address has an account.
+- **Guessing at a locked account does not extend the lock**, or anyone could
+  keep a real HR out indefinitely — the denial of service lockout is famous for.
+- **Introduced `session_factory` in `app/core/db.py`**, for writes that must
+  outlive a failed request: the request that sets a lock is the one being
+  refused, so a lock recorded in its session is never recorded at all.
+- That broke the test harness usefully. `api()` puts every session on one
+  connection, so the "independent" one nests inside the request's savepoint and
+  goes with it; `committing_api()` exists for behaviour that is *about*
+  surviving a rollback. Its trap, now documented: arranged rows must be
+  **committed**, or the requests see nothing and the tests pass for the wrong
+  reason.
+- A sabotage run changed the code. Removing the already-locked guard failed
+  nothing, because `sign_in` was duplicating the rule and the guard could never
+  fire. The rule now lives only in `lockout`.
+
+##### T06.3c · The audit trail
+
+**Status:** Done — [PR #40](https://github.com/TestZucky/hr_mitra/pull/40)
+
+`audit_logs` gains the repository and service it has lacked since T04.2, and
+signing in writes `auth.signed_in`, `auth.sign_in_failed` and
+`auth.locked_out`.
+
+- Each row is written in **its own session and committed**, for the same reason
+  a lock is.
+- **`hr_user_id` is null when the address belongs to nobody, and what was typed
+  is never recorded.** A real cost, taken deliberately: a failure against an
+  unknown address says only that it happened, and from where. The reason is
+  that this table is built to outlive account deletion (T30), which holds only
+  while it holds nothing personal.
+- Errors are not swallowed: a trail that quietly drops entries is worse than
+  one that fails loudly.
+- Action names are a contract, since the trail is read by matching on them.
 
 #### T06.4 · Signup and email verification
 
@@ -1584,6 +1625,10 @@ Check every state-changing action against the audit log.
 
 - Each one records who, what and when.
 - `metadata` holds IDs only — no names, emails or CV content.
+- **The trail does not hold the address a failed sign-in was tried against**
+  (T06.3c), on purpose: a row for an unknown address names nobody. Worth
+  knowing before reading it as a complete record, and worth revisiting here if
+  attempted-address forensics matter more than T30's promise.
 
 #### T20a.2 · Read endpoint
 
