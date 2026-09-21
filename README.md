@@ -47,18 +47,20 @@ Every target except `hooks` and the two `run-*` ones has `backend-` and
 
 ## Local stack
 
-`make up` builds the backend image and brings up the whole thing, waiting until
-every service reports healthy. It is the local form of the **dev** environment,
-on the same major versions that run on GCP.
+`make up` builds both application images and brings up the whole thing, waiting
+until every service reports healthy. It is the local form of the **dev**
+environment, on the same major versions that run on GCP. The app is then on
+<http://localhost:13000>.
 
 | Service | Image                    | Stands in for  | Host port |
 | ------- | ------------------------ | -------------- | --------- |
+| `web`   | built from `frontend/`   | Cloud Run      | 13000     |
 | `api`   | built from `backend/`    | Cloud Run      | 8000      |
 | `db`    | `postgres:16-alpine`     | Cloud SQL      | 15432     |
 | `redis` | `redis:7-alpine`         | Memorystore    | 16379     |
 | `gcs`   | `fake-gcs-server`        | Cloud Storage  | 14443     |
 
-The backing services sit on offset host ports, bound to `127.0.0.1` only, so
+Everything but the API sits on an offset host port, bound to `127.0.0.1` only, so
 another project's stack can run at the same time and none of this is reachable
 from the network. Change any of them in `.env` — `make up` creates that file
 from [.env.example](.env.example) the first time, and never overwrites it after.
@@ -69,6 +71,10 @@ from [.env.example](.env.example) the first time, and never overwrites it after.
   `backend/app` bind-mounted read-only and `uvicorn --reload` on top of it —
   and Docker layers it on automatically. To run the stack the way production
   does, use `docker compose -f compose.yaml up`.
+- **`web` is the built bundle**, served by nginx exactly as Cloud Run will serve
+  it — not a dev server. It has no hot reload on purpose; for that, run
+  `make run-frontend` alongside the stack. Its API base URL is compiled in at
+  build time (`VITE_API_BASE_URL`), so changing it means rebuilding the image.
 - **Data lives in named volumes** and survives `make down`. To throw it away,
   `docker compose down -v`; T04a adds a `dev-reset` target for this.
 - **Nothing restarts itself.** A container that dies stays dead so you notice,
