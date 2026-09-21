@@ -44,19 +44,22 @@ export function JobsPage() {
   const activeCount = jobs.filter((job) => job.status === 'Active').length;
 
   return (
-    <div className="p-8">
+    <div className="p-4 sm:p-6 lg:p-8">
       <PageHeader
         title="Jobs"
         subtitle={`${activeCount} active openings`}
         action={
-          <Link to={paths.createJob} className={buttonStyles()}>
+          <Link
+            to={paths.createJob}
+            className={buttonStyles({ className: 'max-sm:justify-center' })}
+          >
             <Plus size={15} strokeWidth={2} /> Create Opening
           </Link>
         }
       />
 
-      <div className="mb-4 flex items-center gap-3">
-        <div className="relative w-[260px] shrink-0">
+      <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center">
+        <div className="relative sm:w-[260px] sm:shrink-0">
           <Search
             size={14}
             strokeWidth={1.75}
@@ -86,25 +89,27 @@ export function JobsPage() {
         )}
         {filteredJobs.map((job) => (
           <TableRow key={job.id} onActivate={() => navigate(paths.jobDetail(job.id))}>
-            <TableCell className="font-medium">{job.title}</TableCell>
-            <TableCell className="text-ink-muted">{job.department}</TableCell>
-            <TableCell className="text-ink-muted">
+            <TableCell className="font-medium max-md:pr-8">{job.title}</TableCell>
+            <TableCell label="Department" className="text-ink-muted">
+              {job.department}
+            </TableCell>
+            <TableCell label="Location" className="text-ink-muted">
               <span className="flex items-center gap-1">
                 <MapPin size={12} strokeWidth={1.75} /> {job.location}
               </span>
             </TableCell>
-            <TableCell className="text-ink-muted tabular-nums">
+            <TableCell label="Salary (LPA)" className="text-ink-muted tabular-nums">
               {formatSalaryRange(job.salaryMin, job.salaryMax)}
             </TableCell>
-            <TableCell className="text-ink-muted">
+            <TableCell label="Candidates" className="text-ink-muted">
               <span className="flex items-center gap-1">
                 <Users size={12} strokeWidth={1.75} /> {candidateCounts.get(job.id) ?? 0}
               </span>
             </TableCell>
-            <TableCell>
+            <TableCell label="Status">
               <Badge status={job.status} />
             </TableCell>
-            <TableCell className="text-ink-subtle">
+            <TableCell className="text-ink-subtle max-md:absolute max-md:top-3 max-md:right-4">
               <ChevronRight size={15} strokeWidth={1.75} className="ml-auto" />
             </TableCell>
           </TableRow>

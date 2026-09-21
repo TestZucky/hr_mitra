@@ -14,8 +14,13 @@ interface PageHeaderProps {
 
 export function PageHeader({ title, subtitle, backTo, action, className }: PageHeaderProps) {
   return (
-    <header className={cn('mb-6 flex items-center justify-between', className)}>
-      <div className="flex items-center gap-3">
+    <header
+      className={cn(
+        'mb-6 flex items-center justify-between gap-3 max-sm:flex-col max-sm:items-stretch',
+        className,
+      )}
+    >
+      <div className="flex min-w-0 items-center gap-3">
         {backTo && <BackButton to={backTo} />}
         <div>
           <h1 className="text-[22px] font-semibold tracking-[-0.5px] text-ink">{title}</h1>

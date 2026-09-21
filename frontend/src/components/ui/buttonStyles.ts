@@ -4,7 +4,7 @@ export type ButtonVariant = 'primary' | 'ghost' | 'success';
 export type ButtonSize = 'sm' | 'md' | 'lg' | 'icon';
 
 const BASE =
-  'inline-flex cursor-pointer items-center rounded-control text-[13px] whitespace-nowrap transition-opacity disabled:cursor-default disabled:opacity-70';
+  'inline-flex cursor-pointer items-center rounded-control text-[13px] whitespace-nowrap transition-opacity disabled:cursor-default disabled:opacity-70 touch:min-h-11';
 
 const VARIANTS: Record<ButtonVariant, string> = {
   primary: 'gap-1.5 bg-primary px-3.5 py-[7px] font-medium text-white',
@@ -17,7 +17,7 @@ const SIZES: Record<ButtonSize, string> = {
   sm: 'px-2 py-[3px] text-[12px]',
   md: '',
   lg: 'h-10 w-full justify-center py-0 text-[14px]',
-  icon: 'px-2 py-[5px]',
+  icon: 'px-2 py-[5px] touch:min-w-11 touch:justify-center',
 };
 
 interface ButtonStyleOptions {

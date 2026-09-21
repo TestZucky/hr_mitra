@@ -47,7 +47,7 @@ export function ScreeningSummaryCard({ candidate }: { candidate: Candidate }) {
   }
 
   return (
-    <Card className="mb-4 p-6">
+    <Card className="mb-4 p-4 sm:p-6">
       <h2 className="mb-3.5 text-[13px] font-medium text-ink">AI Screening Summary</h2>
       <p className="mb-4 text-[13px] leading-[1.7] text-ink-body">{candidate.screeningEvidence}</p>
       <PointList

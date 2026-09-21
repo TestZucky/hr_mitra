@@ -31,35 +31,52 @@ function CandidateDetail({ candidate, job }: { candidate: Candidate; job: Job })
   const jobPath = paths.jobDetail(job.id);
 
   return (
-    <div className="max-w-[900px] p-8">
+    <div className="max-w-[900px] p-4 sm:p-6 lg:p-8">
       <div className="mb-6 flex items-center gap-2">
         <BackButton to={jobPath} label={`Back to ${job.title}`} />
-        <nav aria-label="Breadcrumb" className="text-[13px] text-ink-muted">
-          <Link to={paths.jobs} className="text-ink-subtle hover:text-ink-muted">
+        <nav
+          aria-label="Breadcrumb"
+          className="flex min-w-0 items-center text-[13px] whitespace-nowrap text-ink-muted"
+        >
+          <Link
+            to={paths.jobs}
+            className="text-ink-subtle hover:text-ink-muted touch:-mx-[7px] touch:px-[7px] touch:py-3"
+          >
             Jobs
           </Link>
-          {' / '}
-          <Link to={jobPath} className="text-ink-subtle hover:text-ink-muted">
+          <span aria-hidden="true" className="whitespace-pre">
+            {' / '}
+          </span>
+          <Link
+            to={jobPath}
+            className="min-w-12 shrink-[99] truncate text-ink-subtle hover:text-ink-muted touch:py-3"
+          >
             {job.title}
           </Link>
-          {' / '}
-          <span aria-current="page" className="text-ink">
+          <span aria-hidden="true" className="whitespace-pre">
+            {' / '}
+          </span>
+          <span aria-current="page" className="truncate text-ink">
             {candidate.name}
           </span>
         </nav>
       </div>
 
-      <div className="grid grid-cols-[1fr_320px] gap-5">
-        <div>
-          <CandidateProfileCard candidate={candidate} job={job} status={status} />
-          <ScreeningSummaryCard candidate={candidate} />
-          <ResumeCard candidateName={candidate.name} />
-        </div>
-        <div>
+      {/*
+        Source order is the single-column order: the decision and call panels
+        sit right under the profile. From `lg` they move to a second column that
+        spans every row; the trailing 1fr row absorbs any extra height so the
+        left cards never spread apart.
+      */}
+      <div className="grid grid-cols-1 gap-x-5 lg:grid-cols-[1fr_320px] lg:grid-rows-[auto_auto_auto_1fr]">
+        <CandidateProfileCard candidate={candidate} job={job} status={status} />
+        <div className="max-lg:mb-4 lg:col-start-2 lg:row-span-4 lg:row-start-1">
           <DecisionPanel status={status} onChange={setStatus} />
           <PhoneScreenPanel call={call} />
           <RoleSummaryCard job={job} />
         </div>
+        <ScreeningSummaryCard candidate={candidate} />
+        <ResumeCard candidateName={candidate.name} />
       </div>
     </div>
   );

@@ -53,20 +53,30 @@ export function CandidatesTable({ jobId, candidates }: CandidatesTableProps) {
                 </div>
               </div>
             </TableCell>
-            <TableCell className="text-ink-muted">{candidate.experienceYears} yrs</TableCell>
-            <TableCell className="text-ink-muted">{candidate.location}</TableCell>
-            <TableCell className="text-ink-muted">{candidate.noticePeriod}</TableCell>
-            <TableCell>
+            <TableCell label="Experience" className="text-ink-muted">
+              {candidate.experienceYears} yrs
+            </TableCell>
+            <TableCell label="Location" className="text-ink-muted">
+              {candidate.location}
+            </TableCell>
+            <TableCell label="Notice period" className="text-ink-muted">
+              {candidate.noticePeriod}
+            </TableCell>
+            <TableCell label="Screening">
               <Badge status={candidate.screeningStatus} />
             </TableCell>
-            <TableCell>
+            <TableCell label="Score">
               <ScorePill score={candidate.score} />
             </TableCell>
-            <TableCell className="text-right">
+            <TableCell className="text-right max-md:pt-2">
               <Link
                 to={detailPath}
                 onClick={(event) => event.stopPropagation()}
-                className={buttonStyles({ variant: 'ghost', size: 'sm' })}
+                className={buttonStyles({
+                  variant: 'ghost',
+                  size: 'sm',
+                  className: 'max-md:w-full max-md:justify-center',
+                })}
               >
                 <Eye size={13} strokeWidth={1.75} /> View
               </Link>

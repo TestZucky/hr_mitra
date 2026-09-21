@@ -20,7 +20,7 @@ export function JobStats({ candidates }: { candidates: Candidate[] }) {
   ];
 
   return (
-    <div className="mb-6 flex gap-3">
+    <div className="mb-6 grid grid-cols-3 gap-3 sm:flex">
       {stats.map((stat) => (
         <Card key={stat.label} className="min-w-[90px] px-[18px] py-3">
           <div

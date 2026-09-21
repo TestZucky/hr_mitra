@@ -59,6 +59,11 @@ Import from `src/` with the `@/` alias, e.g. `import { Button } from '@/componen
 - **Routing** — never hard-code URLs; use the builders in `routes/paths.ts`.
 - **Links vs buttons** — navigation is a `<Link>` (style it with
   `buttonStyles()` when it should look like a button); actions are `<Button>`.
+- **Responsive** — every screen must work from 360px up. `lg` (1024px) is the
+  desktop design: below it the sidebar becomes a drawer and side panels open as
+  sheets (`Dialog`, `useIsDesktop`). Give each `<TableCell>` a `label` so rows
+  can stack into cards below `md`. Use the `touch:` variant (coarse pointer or
+  below `lg`) to grow hit areas to 44px instead of changing desktop sizes.
 
 ## Connecting the backend
 

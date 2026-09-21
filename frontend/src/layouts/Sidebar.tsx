@@ -23,14 +23,20 @@ const NAV_ITEMS: NavItem[] = [
 ];
 
 const NAV_LINK =
-  'flex w-full items-center gap-2 rounded-control px-2.5 py-[7px] text-[14px] transition-colors';
+  'flex w-full items-center gap-2 rounded-control px-2.5 py-[7px] text-[14px] transition-colors touch:py-3';
 const NAV_LINK_IDLE = 'text-ink-muted hover:bg-surface-hover';
 
-export function Sidebar() {
+interface SidebarProps {
+  /** Called when a nav link is followed, so an enclosing drawer can close. */
+  onNavigate?: () => void;
+  className?: string;
+}
+
+export function Sidebar({ onNavigate, className }: SidebarProps) {
   const { user, logout } = useAuth();
 
   return (
-    <aside className="fixed top-0 left-0 flex h-screen w-[220px] flex-col border-r border-line bg-canvas">
+    <aside className={cn('flex w-[220px] flex-col bg-canvas', className)}>
       <div className="border-b border-line px-5 pt-5 pb-4">
         <BrandMark />
       </div>
@@ -46,7 +52,12 @@ export function Sidebar() {
 
           if (!highlightActive) {
             return (
-              <Link key={label} to={to} className={cn(NAV_LINK, NAV_LINK_IDLE)}>
+              <Link
+                key={label}
+                to={to}
+                onClick={onNavigate}
+                className={cn(NAV_LINK, NAV_LINK_IDLE)}
+              >
                 {content}
               </Link>
             );
@@ -55,6 +66,7 @@ export function Sidebar() {
             <NavLink
               key={label}
               to={to}
+              onClick={onNavigate}
               className={({ isActive }) =>
                 cn(NAV_LINK, isActive ? 'bg-surface-active font-medium text-ink' : NAV_LINK_IDLE)
               }
@@ -82,7 +94,7 @@ export function Sidebar() {
             onClick={logout}
             title="Log out"
             aria-label="Log out"
-            className="cursor-pointer p-0.5 text-ink-subtle transition-colors hover:text-ink-muted"
+            className="cursor-pointer p-0.5 text-ink-subtle transition-colors hover:text-ink-muted touch:-m-[13px] touch:p-[15px]"
           >
             <LogOut size={14} strokeWidth={1.75} />
           </button>

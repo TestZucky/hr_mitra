@@ -43,15 +43,15 @@ export function JobDetailPage() {
   if (!job) return <Navigate to={paths.jobs} replace />;
 
   return (
-    <div className="p-8">
+    <div className="p-4 sm:p-6 lg:p-8">
       <header className="mb-6 flex items-start gap-3">
         <BackButton to={paths.jobs} label="Back to jobs" className="mt-0.5" />
-        <div className="flex-1">
-          <div className="mb-1 flex items-center gap-2.5">
+        <div className="min-w-0 flex-1">
+          <div className="mb-1 flex flex-wrap items-center gap-x-2.5 gap-y-1">
             <h1 className="text-[22px] font-semibold tracking-[-0.5px] text-ink">{job.title}</h1>
             <Badge status={job.status} />
           </div>
-          <div className="flex gap-4 text-[13px] text-ink-muted">
+          <div className="flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-ink-muted">
             <MetaItem icon={Building2}>{job.department}</MetaItem>
             <MetaItem icon={MapPin}>{job.location}</MetaItem>
             <MetaItem icon={Banknote}>

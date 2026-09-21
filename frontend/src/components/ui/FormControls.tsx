@@ -26,11 +26,11 @@ export function FormField({ label, children, className }: FormFieldProps) {
 }
 
 export function Input({ className, ...props }: InputHTMLAttributes<HTMLInputElement>) {
-  return <input className={cn(CONTROL, 'h-9 px-2.5', className)} {...props} />;
+  return <input className={cn(CONTROL, 'h-9 px-2.5 touch:h-11', className)} {...props} />;
 }
 
 export function Select({ className, ...props }: SelectHTMLAttributes<HTMLSelectElement>) {
-  return <select className={cn(CONTROL, 'h-9 px-2.5', className)} {...props} />;
+  return <select className={cn(CONTROL, 'h-9 px-2.5 touch:h-11', className)} {...props} />;
 }
 
 export function Textarea({ className, ...props }: TextareaHTMLAttributes<HTMLTextAreaElement>) {

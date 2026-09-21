@@ -17,7 +17,7 @@ export function CallDetailPanel({
   onClose,
 }: CallDetailPanelProps) {
   return (
-    <Card className="overflow-hidden">
+    <Card className="overflow-hidden max-lg:flex max-lg:h-full max-lg:flex-col max-lg:rounded-none max-lg:border-0">
       <div className="flex items-center justify-between border-b border-line px-5 py-4">
         <div>
           <h2 className="text-[13px] font-medium text-ink">{candidate?.name}</h2>
@@ -27,14 +27,14 @@ export function CallDetailPanel({
           type="button"
           onClick={onClose}
           aria-label="Close call details"
-          className="cursor-pointer text-ink-subtle transition-colors hover:text-ink-muted"
+          className="cursor-pointer text-ink-subtle transition-colors hover:text-ink-muted touch:-m-3.5 touch:p-3.5"
         >
           <X size={16} strokeWidth={1.75} />
         </button>
       </div>
 
-      <div className="max-h-[calc(100vh-240px)] overflow-y-auto px-5 py-4">
-        <dl className="mb-5 flex gap-4">
+      <div className="overflow-y-auto px-5 py-4 max-lg:min-h-0 max-lg:flex-1 lg:max-h-[calc(100vh-240px)]">
+        <dl className="mb-5 flex flex-wrap gap-4">
           <LabeledValue label="Status" className="mt-1">
             <Badge status={call.status} />
           </LabeledValue>

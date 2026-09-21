@@ -42,7 +42,7 @@ export function DecisionPanel({ status, onChange }: DecisionPanelProps) {
               aria-pressed={isSelected}
               onClick={() => onChange(value)}
               className={cn(
-                'flex cursor-pointer items-center gap-2 rounded-control border px-3.5 py-[9px] text-left text-[13px] transition-colors',
+                'flex cursor-pointer items-center gap-2 rounded-control border px-3.5 py-[9px] text-left text-[13px] transition-colors touch:min-h-11',
                 isSelected
                   ? cn('font-semibold', selectedStyle)
                   : 'border-line bg-surface text-ink-muted',
