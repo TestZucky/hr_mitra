@@ -49,7 +49,7 @@ renumbered. A story added later gets a letter (`T02a`, `T04a`).
 
 ## Board
 
-**Next up: T04.2 · First migration.**
+**Next up: T04a.1 · Environment model.**
 
 | Epic | Story | Title                                         | Sub-tasks | Status      |
 | ---- | ----- | --------------------------------------------- | --------- | ----------- |
@@ -57,7 +57,7 @@ renumbered. A story added later gets a letter (`T02a`, `T04a`).
 | E1   | T02   | Backend skeleton                              | 4 / 4     | Done        |
 | E1   | T02a  | Developer workflow: Makefile and commit hooks | 2 / 2     | Done        |
 | E1   | T03   | Containers and local stack                    | 3 / 3     | Done        |
-| E1   | T04   | Database foundation and first migration       | 2 / 3     | In progress |
+| E1   | T04   | Database foundation and first migration       | 3 / 3     | Done        |
 | E1   | T04a  | Environments: dev and prod                    | 0 / 4     | To do       |
 | E1   | T05   | Ownership isolation                           | 0 / 2     | To do       |
 | E1   | T06   | Registration and authentication               | 0 / 4     | To do       |
@@ -98,16 +98,22 @@ renumbered. A story added later gets a letter (`T02a`, `T04a`).
   exist (login, jobs, create opening, job detail, candidate detail, calls,
   settings) and run entirely on fixtures in `src/mocks`. Usable from a 360px
   phone upward since T01.
-- **`backend/`** — FastAPI skeleton since T02, on PostgreSQL since T04.1. No
-  business endpoints and no tables yet. Python 3.13, uv, ruff, strict mypy,
-  pytest (25 tests).
+- **`backend/`** — FastAPI skeleton since T02, on PostgreSQL since T04.1, with
+  the first three tables since T04.2. No business endpoints yet. Python 3.13,
+  uv, ruff, strict mypy, pytest (29 tests). Laid out **feature-first** since
+  T04.2: routes → resource → service → repository → model, one folder per
+  feature, per `.claude/skills/engineering-standards/references/backend-layering.md`.
   - `app/main.py` — `create_app()` factory and the `lifespan` hook, which builds
     the engine and disposes it on shutdown.
     `app/__main__.py` — production entrypoint (`python -m app`, 25 s drain).
   - `app/core/db.py` — async engine, one session per request (`db_session`),
-    the database readiness check, and `Base` for the models T04.2 adds.
-  - `alembic/` — migrations, run by `make migrate-up` and never on app start.
-    `alembic/versions/` is still empty.
+    the database readiness check, and what every model is built from: `Base`
+    with its constraint naming convention, `uuid7()` and the timestamp mixin.
+  - `app/features/` — one folder per feature (`hr_users`, `jobs`,
+    `audit_logs`), each holding only the layers it has, which today is a
+    `model.py`. Importing the package is what registers every table.
+  - `alembic/` — migrations, run by `make migrate-up` / `make migrate-down` and
+    never on app start. One revision so far, creating those three tables.
   - `app/core/config.py` — settings validated at startup; a bad value stops the
     boot and is never echoed. So far: `DOCS_ENABLED`, `LOG_LEVEL`, `HOST`,
     `PORT`, `DATABASE_URL`.
@@ -368,7 +374,7 @@ from a small non-root web server.
 
 ### T04 · Database foundation and first migration
 
-**Status:** In progress — T04.1a and T04.1b merged; T04.2 next
+**Status:** Done — T04.1a, T04.1b and T04.2 merged
 
 **Description.** Connect the API to PostgreSQL and create the first tables, as
 drawn in [`docs/database-schema.md`](../../docs/database-schema.md). Migrations
@@ -421,16 +427,23 @@ Alembic set up, taking its URL from `Settings`.
 
 #### T04.2 · First migration
 
-**Status:** To do
+**Status:** Done — [PR #16](https://github.com/TestZucky/hr_mitra/pull/16)
 
 Models and the migration for `hr_users`, `jobs` and `audit_logs` (D10 — no
-`companies`, no `role`).
+`companies`, no `role`). The three `phone_*` columns on `hr_users` are the only
+part of these tables left for a later story (T22).
 
-- `hr_users.email` is unique and `password_hash` is nullable (D4).
+- `hr_users.email` is `citext` and unique, so a different case is the same
+  address; `password_hash` is nullable (D4).
 - `jobs.status` is a checked set: DRAFT, OPEN, CLOSED.
 - `timestamptz` everywhere, every foreign key indexed, `hr_user_id` on every
-  owned table.
+  owned table — asserted over the whole metadata, so a new table cannot forget
+  it. Primary keys are UUIDv7, hand-written because `uuid.uuid7` is Python 3.14
+  and this runs on 3.13; `audit_logs` alone uses a `bigint` identity.
 - Up → down → up is clean on an empty database; `/review-db-change` passes.
+- **One deploy condition:** the migration runs `CREATE EXTENSION IF NOT EXISTS
+  citext`, which on Cloud SQL needs a role with `cloudsqlsuperuser`. T27.2 must
+  run migrations as such a role, or install the extension once by hand.
 
 ### T04a · Environments: dev and prod
 
