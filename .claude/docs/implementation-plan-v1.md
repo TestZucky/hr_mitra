@@ -49,7 +49,7 @@ renumbered. A story added later gets a letter (`T02a`, `T04a`).
 
 ## Board
 
-**Next up: T09.2b · The JD columns, and what a document is.**
+**Next up: T09a · Frontend on the real API: auth and jobs.**
 
 | Epic | Story | Title                                         | Sub-tasks | Status      |
 | ---- | ----- | --------------------------------------------- | --------- | ----------- |
@@ -64,7 +64,7 @@ renumbered. A story added later gets a letter (`T02a`, `T04a`).
 | E1   | T06   | Registration and authentication               | 10 / 10   | Done        |
 | E1   | T07   | ~~Role-based permissions~~                    | —         | **Dropped** (D10) |
 | E1   | T08   | Jobs API                                      | 6 / 6     | Done        |
-| E1   | T09   | File storage and JD upload                    | 3 / 6     | In progress |
+| E1   | T09   | File storage and JD upload                    | 6 / 6     | Done        |
 | E1   | T09a  | Frontend on the real API: auth and jobs       | 0 / 5     | To do       |
 | E2   | T10   | Schema: applications and screenings           | 0 / 2     | To do       |
 | E2   | T11   | Background worker and queue                   | 0 / 3     | To do       |
@@ -1245,7 +1245,7 @@ endpoint that writes more than one row:
 
 ### T09 · File storage and JD upload
 
-**Status:** To do · **Needs:** D3
+**Status:** Done · all six sub-tasks merged
 
 **Description.** A storage service over Google Cloud Storage (D3), and its first
 user: uploading a job description with a new opening. Uploaded files are hostile
@@ -1308,6 +1308,24 @@ end against the emulator.
   browser and the API reach the emulator at two different addresses, and the
   emulator serves a signed path only to the host it was started with.
 
+**What building T09.2 taught**
+
+- **`fake-gcs-server` ignores `response-content-disposition`.** It serves the
+  bytes and sends no such header, so the local tests can only prove the signed
+  URL *carries* the parameter. Real GCS is what turns it into the response
+  header, and nothing local shows that — the first environment to prove it is
+  whatever T27 deploys.
+- **The three migrations before T09.2b have no `lock_timeout`**, which
+  `database-changes.md` asks for on every DDL migration. They are already applied
+  everywhere, and editing an applied migration is the one thing that document
+  forbids, so they stay as they are. **The next migration should copy T09.2b, not
+  the older files.**
+- **Two audit actions, not one.** `job.jd_downloaded` is recorded and
+  `job.read` is not: a detail view is somebody looking at their own dashboard,
+  while a download hands out a link that outlives the request. The ownership
+  check runs before the record, so a refused download writes nothing — which is
+  the difference between a trail and a trail with invented entries in it.
+
 **What building T09.1 taught**
 
 - **`-public-host` was documented wrong in `compose.yaml` since T03.2.** It said
@@ -1335,7 +1353,7 @@ end against the emulator.
 
 #### T09.2 · JD upload
 
-**Status:** In progress, **split in four** — ~1000 changed lines as one branch.
+**Status:** Done, **split in four** — ~1000 changed lines as one branch.
 Two of the cuts were not obvious in advance: the size limit turned out not to be
 part of the endpoint at all, and the endpoint plus its contract tests came to
 ~660 lines on its own once the columns were in the same branch.
@@ -1373,7 +1391,7 @@ application reads a byte of it.
 
 ##### T09.2b · The JD columns, and what a document is
 
-**Status:** To do
+**Status:** Done — [PR #70](https://github.com/TestZucky/hr_mitra/pull/70)
 
 The schema and the rules about the file, with no endpoint yet — the same cut
 T08.1 made, and for the same reason: the columns have to exist before anything
@@ -1398,7 +1416,7 @@ can write them, and the two together do not fit in one review.
 
 ##### T09.2c · The upload endpoint
 
-**Status:** To do
+**Status:** Done — [PR #71](https://github.com/TestZucky/hr_mitra/pull/71)
 
 `PUT /jobs/{job_id}/jd`.
 
@@ -1414,7 +1432,7 @@ can write them, and the two together do not fit in one review.
 
 ##### T09.2d · JD download
 
-**Status:** To do
+**Status:** Done — [PR #72](https://github.com/TestZucky/hr_mitra/pull/72)
 
 `GET /jobs/{job_id}/jd`, answering with the signed URL.
 
