@@ -1,6 +1,7 @@
 """The rules about job openings, with no idea that HTTP exists."""
 
 import logging
+from collections.abc import Sequence
 from decimal import Decimal
 from uuid import UUID
 
@@ -94,3 +95,25 @@ async def get(scope: Scope, job_id: UUID) -> Job:
     if job is None:
         raise NotFoundError("No such job.")
     return job
+
+
+async def list_page(
+    scope: Scope,
+    *,
+    status: JobStatus | None,
+    search: str | None,
+    after: UUID | None,
+    limit: int,
+) -> tuple[Sequence[Job], UUID | None]:
+    """A page of the caller's jobs, and the cursor for the next one.
+
+    Asks for one more row than the page holds. That extra row is never
+    returned — it is only how the answer to "is there more?" is obtained
+    without counting the whole table to find out.
+    """
+    found = await repository.list_page(
+        scope, status=status, search=search, after=after, limit=limit + 1
+    )
+    page = found[:limit]
+    next_cursor = page[-1].id if len(found) > limit else None
+    return page, next_cursor

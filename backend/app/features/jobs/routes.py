@@ -3,14 +3,22 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Request, Response, status
+from fastapi import APIRouter, Depends, Query, Request, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db import db_session
 from app.core.http import client_ip
 from app.core.ownership import CallerScope
 from app.features.jobs import service
-from app.features.jobs.resource import JobResponse, NewJob
+from app.features.jobs.model import JobStatus
+from app.features.jobs.resource import (
+    DEFAULT_PAGE_SIZE,
+    MAX_PAGE_SIZE,
+    MAX_SEARCH_LENGTH,
+    JobPage,
+    JobResponse,
+    NewJob,
+)
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
 
@@ -44,6 +52,26 @@ async def create_job(
     # T08.2; the address is the resource's either way.
     response.headers["Location"] = f"{router.prefix}/{job.id}"
     return JobResponse.of(job)
+
+
+@router.get("")
+async def list_jobs(
+    scope: CallerScope,
+    status_filter: Annotated[JobStatus | None, Query(alias="status")] = None,
+    search: Annotated[str | None, Query(max_length=MAX_SEARCH_LENGTH)] = None,
+    cursor: UUID | None = None,
+    limit: Annotated[int, Query(ge=1, le=MAX_PAGE_SIZE)] = DEFAULT_PAGE_SIZE,
+) -> JobPage:
+    """The caller's jobs, newest first.
+
+    `status` and `search` narrow it; `cursor` is the `nextCursor` of the page
+    before. Paginated from the first day it exists, because a list endpoint
+    that is not is one that works until a customer is successful.
+    """
+    page, next_cursor = await service.list_page(
+        scope, status=status_filter, search=search, after=cursor, limit=limit
+    )
+    return JobPage(items=[JobResponse.of(job) for job in page], next_cursor=next_cursor)
 
 
 @router.get("/{job_id}")

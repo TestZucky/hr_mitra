@@ -100,3 +100,27 @@ class JobResponse(BaseModel):
             status=job.status,
             requirements_status=job.requirements_status,
         )
+
+
+# A page nobody asked to size. Twenty fills a screen; the ceiling is what stops
+# `?limit=100000` from being a way to ask the database for everything at once.
+DEFAULT_PAGE_SIZE = 20
+MAX_PAGE_SIZE = 100
+
+# Long enough for a job title, and bounded for the same reason every other
+# string here is.
+MAX_SEARCH_LENGTH = MAX_TITLE_LENGTH
+
+
+class JobPage(BaseModel):
+    """One page of jobs, and how to ask for the next.
+
+    `nextCursor` is null on the last page, which is the only thing a client
+    needs to know to stop — no total, because counting every row to render
+    twenty is work nobody reads.
+    """
+
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+
+    items: list[JobResponse]
+    next_cursor: UUID | None
