@@ -56,7 +56,7 @@ app/
     ├── ownership.py        Who the caller is, and the Scope owned rows go through
     ├── redis.py            Redis client and its readiness check
     ├── request_logging.py  Trace ID + one access-log line per request
-    └── storage.py          The private GCS bucket, and the fake tests use
+    └── storage.py          The private GCS bucket, signed downloads, and a fake
 alembic/
 ├── env.py                  Migration environment; takes its URL from Settings
 └── versions/               One file per migration
@@ -99,9 +99,9 @@ environments: what lives where, how to reset dev, and the rules about prod data.
 
 In prod the app refuses to boot with a dev convenience left on —
 `prod_violations()` in `app/core/config.py` is the list, today `DOCS_ENABLED`,
-`LOG_LEVEL=DEBUG`, `EMAIL_PROVIDER=log` and `STORAGE_API_ENDPOINT` pointing at
-an emulator. Refusing to boot is the safe failure: the previous
-revision keeps serving, where booting with the schema published does not.
+`LOG_LEVEL=DEBUG`, `EMAIL_PROVIDER=log`, `STORAGE_SIGNER=dev-key` and a storage
+endpoint pointing at an emulator. Refusing to boot is the safe failure: the
+previous revision keeps serving, where booting with the schema published does not.
 **A story that adds an external provider adds its line to that list**, so its
 fake or sandbox client cannot reach real users.
 

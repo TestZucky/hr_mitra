@@ -50,6 +50,11 @@ services:
       # `gcs:4443` is the emulator on this network — the address the API uploads
       # through. The JSON API answers on any host, so this one needs no match.
       STORAGE_API_ENDPOINT: http://gcs:4443
+      # The address in the download links the API hands out, so it is the one
+      # the *browser* resolves, and it must equal the emulator's -public-host.
+      STORAGE_PUBLIC_ENDPOINT: http://localhost:${GCS_PORT:-14443}
+      # Hardcoded like the others: signs with a throwaway key real GCS rejects.
+      STORAGE_SIGNER: dev-key
     # The image's own HEALTHCHECK (urllib against /health/live) applies here.
     # It starts only once its dependencies report healthy, so it never boots
     # against a database still replaying WAL.
@@ -123,14 +128,20 @@ services:
     # startup. Pointing both at the volume is what makes buckets and objects
     # survive `make down`.
     #
-    # -public-host decides which host the emulator serves `/{bucket}/{object}`
-    # to; it matters once downloads are signed URLs on that path (T09.1b). The
-    # API reaches the emulator by the service name, and the JSON API it uses
-    # answers on any host.
+    # -public-host is the host the emulator answers `/{bucket}/{object}` on —
+    # the path a signed URL uses — and it 404s a request whose Host is anything
+    # else. That request comes from the *browser*, so this is the published
+    # port, not `gcs:4443`: the API talks to the emulator by the service name
+    # (STORAGE_API_ENDPOINT above), which the JSON API paths accept from any
+    # host, and hands out links on this one (STORAGE_PUBLIC_ENDPOINT).
+    #
+    # What it does not do is *verify* a signature: locally a link works with its
+    # query string stripped off. Real GCS refuses that, so nothing about this
+    # bucket being easy to read says the deployed one is.
     command:
       - -scheme=http
       - -port=4443
-      - -public-host=gcs:4443
+      - -public-host=localhost:${GCS_PORT:-14443}
       - -backend=filesystem
       - -filesystem-root=/data
     ports:

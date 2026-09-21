@@ -2,9 +2,9 @@
 
 Files are the most sensitive thing this product holds — a CV is somebody's whole
 employment history — so the bucket is private and nothing is ever served from it
-directly. A download will be a signed URL that expires, minted only once the
-caller has been shown to own the row pointing at the object (T09.1b). One bucket
-per environment (D9): dev and prod share no file.
+directly. A download is a signed URL that stops working shortly afterwards,
+minted only once the caller has been shown to own the row pointing at the
+object. One bucket per environment (D9): dev and prod share no file.
 
 Google Cloud Storage through the native SDK (D3). That SDK is synchronous, so
 every call here goes through `asyncio.to_thread` — a blocking HTTP call on the
@@ -21,15 +21,27 @@ one request instead.
 import asyncio
 import logging
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from functools import lru_cache
 from typing import Protocol
 
-from google.auth.credentials import AnonymousCredentials
+from google.auth.credentials import AnonymousCredentials, Signing
 from google.cloud.storage import Bucket, Client
+from google.oauth2.service_account import Credentials
 
 from app.core.config import Settings
 from app.core.db import uuid7
 
 logger = logging.getLogger(__name__)
+
+# Long enough for a phone on a slow connection to finish (T20), short enough
+# that a link which leaks — into a chat, a browser history, a proxy log — is
+# worth little by the time anyone finds it.
+DOWNLOAD_URL_TTL = timedelta(minutes=15)
+
+# V4 is the current signing scheme. V2 is deprecated and its URLs can be minted
+# with no expiry at all.
+SIGNING_VERSION = "v4"
 
 # Set on the object, so it travels with every response GCS serves for it: a CV
 # must not sit in a shared proxy or on disk after the browser is done with it.
@@ -46,6 +58,10 @@ class ObjectStore(Protocol):
 
     async def put(self, *, folder: str, data: bytes, content_type: str) -> str:
         """Store `data` and return the name it was given."""
+        ...
+
+    async def download_url(self, *, name: str) -> str:
+        """A URL that serves the object, and stops working shortly after."""
         ...
 
 
@@ -72,8 +88,20 @@ class GcsObjectStore:
     this line has to know.
     """
 
-    def __init__(self, bucket: Bucket) -> None:
+    def __init__(
+        self,
+        bucket: Bucket,
+        *,
+        signing_credentials: Signing,
+        public_endpoint: str | None,
+    ) -> None:
         self._bucket = bucket
+        self._signing_credentials = signing_credentials
+        # The host the *browser* fetches a signed URL from, which locally is not
+        # the host the API uploads through — the emulator answers on the compose
+        # network, the browser on a published port. `None` is real GCS, where
+        # both are the same address and the SDK's default is right.
+        self._public_endpoint = public_endpoint
 
     async def put(self, *, folder: str, data: bytes, content_type: str) -> str:
         name = object_name(folder)
@@ -94,6 +122,21 @@ class GcsObjectStore:
         )
         return name
 
+    async def download_url(self, *, name: str) -> str:
+        """Signing is local arithmetic — it neither reaches GCS nor checks that
+        the object is there. A URL for a name that does not exist is a valid URL
+        that 404s, so the caller's ownership check is what makes this safe."""
+        blob = self._bucket.blob(name)
+        url: str = await asyncio.to_thread(
+            blob.generate_signed_url,
+            version=SIGNING_VERSION,
+            expiration=DOWNLOAD_URL_TTL,
+            method="GET",
+            credentials=self._signing_credentials,
+            api_access_endpoint=self._public_endpoint,
+        )
+        return url
+
 
 @dataclass(frozen=True)
 class StoredObject:
@@ -107,8 +150,9 @@ class InMemoryObjectStore:
     """**Tests only.** The same contract, held in a dict.
 
     For the tests of everything else, which need a store that works and no
-    network at all. What the real one does is proved against the emulator in
-    `tests/test_storage.py`, because a fake agreeing with itself proves nothing.
+    network at all. The URL it hands back is not reachable by anything; what the
+    real one does is proved against the emulator in `tests/test_storage.py`,
+    because a fake agreeing with itself proves nothing.
     """
 
     def __init__(self) -> None:
@@ -118,6 +162,58 @@ class InMemoryObjectStore:
         name = object_name(folder)
         self.objects[name] = StoredObject(data=data, content_type=content_type)
         return name
+
+    async def download_url(self, *, name: str) -> str:
+        # Not a lookup, and no error for a name that is missing: the real thing
+        # signs without asking GCS anything, and a fake that is stricter than
+        # what it stands in for hides the failure until production.
+        expires_at = datetime.now(UTC) + DOWNLOAD_URL_TTL
+        return f"memory://{name}?expires={int(expires_at.timestamp())}"
+
+
+@lru_cache(maxsize=1)
+def development_signing_credentials() -> Credentials:
+    """**Dev only.** A throwaway key, generated here and written down nowhere.
+
+    Signing a URL needs a private key, and dev has no service account to take
+    one from. Prod will sign through the IAM SignBlob API against its Workload
+    Identity account, which holds no key material to hand out — that being the
+    point of it (D3) — and that account does not exist until it is deployed
+    (T27). So: the emulator checks no signature and accepts anything this mints,
+    real GCS rejects all of it, and `prod_violations()` refuses to boot prod with
+    `STORAGE_SIGNER=dev-key` so the two can never meet.
+
+    Cached for the life of the process: generating an RSA key takes long enough
+    to notice, and `create_app()` runs once per test in the suite, which would
+    otherwise be one key each.
+    """
+    # Imported here rather than at module scope: `cryptography` is only needed
+    # by the environment that has no real signer, and a prod instance should not
+    # pay to import it.
+    from cryptography.hazmat.primitives.asymmetric import rsa
+    from cryptography.hazmat.primitives.serialization import (
+        Encoding,
+        NoEncryption,
+        PrivateFormat,
+    )
+
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    pem = key.private_bytes(Encoding.PEM, PrivateFormat.PKCS8, NoEncryption()).decode()
+    logger.warning(
+        "signing download links with a throwaway key — dev only",
+        extra={"event": "storage.development_signer"},
+    )
+    credentials: Credentials = Credentials.from_service_account_info(
+        {
+            "type": "service_account",
+            "client_email": "local-dev@hr-mitra.invalid",
+            "private_key_id": "local-dev",
+            "private_key": pem,
+            # Never dialled: this credential signs and is used for nothing else.
+            "token_uri": "https://oauth2.googleapis.com/token",
+        }
+    )
+    return credentials
 
 
 def create_object_store(settings: Settings) -> ObjectStore:
@@ -135,4 +231,12 @@ def create_object_store(settings: Settings) -> ObjectStore:
         credentials=AnonymousCredentials() if endpoint else None,
         client_options={"api_endpoint": endpoint} if endpoint else None,
     )
-    return GcsObjectStore(client.bucket(settings.storage_bucket))
+    return GcsObjectStore(
+        client.bucket(settings.storage_bucket),
+        # Not chosen from `storage_signer`: there is one signer, and branching on
+        # a setting with a single valid value only reads as though there were
+        # two. The setting exists so that prod can refuse it — as the mailer's
+        # does.
+        signing_credentials=development_signing_credentials(),
+        public_endpoint=settings.storage_public_endpoint,
+    )
