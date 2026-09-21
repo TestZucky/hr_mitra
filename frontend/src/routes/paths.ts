@@ -3,6 +3,8 @@ export const paths = {
   landing: '/',
   login: '/login',
   signup: '/signup',
+  /** Where the verification email's link lands; the token is a query parameter. */
+  verify: '/verify',
   jobs: '/jobs',
   createJob: '/jobs/new',
   jobDetail: (jobId: string) => `/jobs/${jobId}`,

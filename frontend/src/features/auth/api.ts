@@ -9,6 +9,39 @@ import type { User } from '@/types';
  * without a tour of the whole client.
  */
 
+/** The backend's own `MIN_PASSWORD_LENGTH`. Here so the form can say so before
+ * the first submit rather than after the server refuses. */
+export const MIN_PASSWORD_LENGTH = 8;
+
+/**
+ * Register an HR.
+ *
+ * **202 whether or not an account was created, with no body.** Telling the
+ * caller that an address is taken is telling them who has an account here, so
+ * the answer is the same either way and the person finds out by email. Nothing
+ * that calls this may claim an account was made.
+ *
+ * Rejects with 422 for a password or address the API will not take, and 429 when
+ * the address has been tried too often.
+ */
+export async function register(name: string, email: string, password: string): Promise<void> {
+  await request<void>('/auth/register', { method: 'POST', body: { name, email, password } });
+}
+
+/**
+ * Confirm an address from the token in its link.
+ *
+ * Not authenticated: holding the link is the proof being collected. **Verifying
+ * twice succeeds** — the API answers 204 for a link clicked again or prefetched
+ * by a mail client, because neither is a mistake the person made.
+ *
+ * A token that is expired, forged or already used is one refusal with one
+ * message, which is all the page can honestly say about it.
+ */
+export async function verifyEmail(token: string): Promise<void> {
+  await request<void>('/auth/verify', { method: 'POST', body: { token } });
+}
+
 /**
  * Exchange credentials for a session cookie.
  *
