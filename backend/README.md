@@ -87,6 +87,9 @@ what it is gets the guards rather than escaping them. The startup log line names
 the environment, which is the quickest way to spot a deploy that took the wrong
 configuration.
 
+[`docs/environments.md`](../docs/environments.md) is the runbook for both
+environments: what lives where, how to reset dev, and the rules about prod data.
+
 > **An `.env` written before `APP_ENV` existed has none**, so it defaults to
 > `prod` and the app refuses to start, complaining about `DOCS_ENABLED`. Add
 > `APP_ENV=dev` to it, or copy `.env.dev.example` over it.

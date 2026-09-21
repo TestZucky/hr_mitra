@@ -8,6 +8,7 @@ HR Mitra — AI-assisted hiring: job openings, CV screening and AI phone screens
 | ----------- | ------------------------------------------------------------------------- |
 | `frontend/` | React + TypeScript web app. See [frontend/README.md](frontend/README.md). |
 | `backend/`  | Python + FastAPI API. See [backend/README.md](backend/README.md).         |
+| `docs/`     | [Environments](docs/environments.md), [database schema](docs/database-schema.md). |
 
 ## Getting started
 
@@ -94,6 +95,10 @@ from [.env.example](.env.example) the first time, and never overwrites it after.
 - **Data lives in named volumes** and survives `make down`. To throw it away
   and rebuild, `make dev-reset` — it drops the schema, migrates and seeds, and
   refuses to run unless `APP_ENV` is `dev`.
+- **This stack is the local form of dev**, the only environment that exists so
+  far. [docs/environments.md](docs/environments.md) is the runbook: what lives
+  where, how to reset dev, why real data never leaves prod, and the checklist a
+  story follows when it adds an external provider.
 - **Nothing restarts itself.** A container that dies stays dead so you notice,
   rather than looping and hiding a broken boot behind a healthy-looking stack.
 
