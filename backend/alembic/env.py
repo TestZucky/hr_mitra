@@ -11,6 +11,7 @@ from sqlalchemy import Connection, pool
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from alembic import context
+from app import models  # noqa: F401  (registers every table on Base.metadata)
 from app.core.config import load_settings
 from app.core.db import Base
 
@@ -19,8 +20,8 @@ config = context.config
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
-# Autogenerate diffs the models against the database. Models arrive in T04.2;
-# until then this metadata is empty and autogenerate has nothing to find.
+# Autogenerate diffs the models against the database, so every model module has
+# to have been imported by the time this runs — hence the import above.
 target_metadata = Base.metadata
 
 database_url = str(load_settings().database_url)

@@ -6,9 +6,11 @@ would stop every one of them from booting.
 """
 
 from collections.abc import AsyncIterator
+from datetime import datetime
+from typing import ClassVar
 
 from fastapi import Request
-from sqlalchemy import text
+from sqlalchemy import DateTime, MetaData, Text, text
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
@@ -39,12 +41,38 @@ STATEMENT_TIMEOUT_SECONDS = 10.0
 POOL_RECYCLE_SECONDS = 1800
 
 
+# Without this, PostgreSQL names constraints and indexes for us, and a
+# `downgrade()` that has to drop one would be guessing. Every name is derived
+# from the table and its columns, so it is the same on every database and
+# autogenerate can match an existing constraint to the model that declares it.
+CONSTRAINT_NAMING_CONVENTION = {
+    "ix": "ix_%(table_name)s_%(column_0_N_name)s",
+    "uq": "uq_%(table_name)s_%(column_0_N_name)s",
+    "ck": "ck_%(table_name)s_%(constraint_name)s",
+    "fk": "fk_%(table_name)s_%(column_0_N_name)s_%(referred_table_name)s",
+    "pk": "pk_%(table_name)s",
+}
+
+
 class Base(DeclarativeBase):
     """Declarative base for every model. Alembic autogenerates from its metadata.
 
-    Models arrive in T04.2, so nothing subclasses it yet — which is why the
-    first `make migrate` creates only Alembic's own version table.
+    A model is only part of that metadata once its module has been imported,
+    which is what `app/models/__init__.py` is for.
     """
+
+    metadata = MetaData(naming_convention=CONSTRAINT_NAMING_CONVENTION)
+
+    # The two schema-wide rules, applied by the base class rather than
+    # remembered at every column: `timestamptz` everywhere, because a bare
+    # `datetime` would otherwise map to `timestamp without time zone` and lose
+    # the offset; `text` rather than `varchar`, because a length limit belongs
+    # in a column only when it is a real business rule. A column still names its
+    # own type when it needs a different one — CITEXT, INET, JSONB.
+    type_annotation_map: ClassVar = {
+        datetime: DateTime(timezone=True),
+        str: Text(),
+    }
 
 
 def create_database_engine(database_url: str) -> AsyncEngine:

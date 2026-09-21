@@ -1,0 +1,41 @@
+from datetime import datetime
+from uuid import UUID
+
+from sqlalchemy.dialects.postgresql import CITEXT
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.core.db import Base
+from app.models.base import TimestampMixin, uuid7
+
+
+class HrUser(TimestampMixin, Base):
+    """An HR who registered on their own. The customer, and the tenant (D10).
+
+    There is no company account and no role: whoever owns a row may do
+    everything to it, so `hr_user_id` on an owned table is the whole permission
+    model. Personal data — `name` and `email` are the customer's own.
+    """
+
+    __tablename__ = "hr_users"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid7)
+
+    name: Mapped[str]
+    # CITEXT compares case-insensitively, so the unique index rejects
+    # `Sam@x.com` once `sam@x.com` exists and a login need not normalise first.
+    email: Mapped[str] = mapped_column(CITEXT, unique=True)
+
+    # Typed in at onboarding, which happens after registration — so the account
+    # exists without it.
+    company_name: Mapped[str | None]
+
+    # Null for an HR who has only ever signed in through an identity provider.
+    # Nullable from day one so adding Google SSO (D4) changes no column.
+    password_hash: Mapped[str | None]
+
+    # Signup is open, so an address is a claim until it is verified (T06).
+    email_verified_at: Mapped[datetime | None]
+
+    # Set by the lockout in T06.3. Persisted, unlike the attempt counter behind
+    # it, so a lockout survives a restart of the instance that applied it.
+    locked_until: Mapped[datetime | None]

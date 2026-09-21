@@ -38,6 +38,11 @@ Deployed environments run `python -m app` instead (see [Health and shutdown](#he
 app/
 ├── __main__.py             `python -m app` — the production entrypoint
 ├── main.py                 create_app() — the application factory
+├── models/                 One module per database table
+│   ├── base.py             uuid7() primary keys, created_at/updated_at
+│   ├── hr_user.py          hr_users — the customer and the tenant
+│   ├── job.py              jobs, and the values its status columns allow
+│   └── audit_log.py        audit_logs — append-only
 └── core/                   Cross-cutting infrastructure
     ├── config.py           Settings, loaded and validated at startup
     ├── db.py               Engine, session per request, database readiness check
@@ -173,8 +178,20 @@ uv run alembic upgrade head --sql          # print the DDL instead of running it
   emits drops, renames-as-drop-and-add and blocking index builds.
 - Every migration goes through `/review-db-change` and needs a `downgrade()`
   that works: up → down → up on an empty database is the minimum bar.
-- There are no tables yet. Models arrive in T04.2, so today `make migrate`
-  creates only Alembic's own version table.
+- A table only reaches a migration if its model has been imported, so a new
+  module under `app/models/` must be re-exported from `app/models/__init__.py`.
+  Autogenerate does not warn about a model it never saw — it silently generates
+  nothing.
+
+## Models
+
+`app/models/` is [`docs/database-schema.md`](../../docs/database-schema.md) in
+code, one module per table — read that for the model itself and why each table
+exists. What the code adds: primary keys are `uuid7()` from
+`app/models/base.py`, `hr_user_id` is on every owned table (D10), enumerations
+are `CHECK` constraints with their values in a `StrEnum` beside the column, and
+constraint names come from a convention on `Base.metadata` so a `downgrade()`
+can name what it drops.
 
 ## Health and shutdown
 
