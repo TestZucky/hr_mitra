@@ -1,0 +1,76 @@
+import json
+import logging
+import logging.config
+from contextvars import ContextVar
+from datetime import UTC, datetime
+from typing import Any
+
+SERVICE_NAME = "hr-api"
+
+# Set per request by RequestLoggingMiddleware; every log line written while it is set carries it.
+trace_id_var: ContextVar[str | None] = ContextVar("trace_id", default=None)
+
+# `color_message` is uvicorn's ANSI-coloured copy of `msg`.
+_IGNORED_RECORD_FIELDS = frozenset(vars(logging.makeLogRecord({}))) | {
+    "message",
+    "asctime",
+    "color_message",
+}
+_SENSITIVE_KEY_PARTS = ("password", "secret", "token", "authorization", "cookie", "api_key")
+
+
+class JsonFormatter(logging.Formatter):
+    """One JSON object per line. Values passed as `extra={...}` become top-level fields."""
+
+    def format(self, record: logging.LogRecord) -> str:
+        entry: dict[str, Any] = {
+            "ts": datetime.fromtimestamp(record.created, UTC)
+            .isoformat(timespec="milliseconds")
+            .replace("+00:00", "Z"),
+            "level": record.levelname.lower(),
+            "service": SERVICE_NAME,
+            "logger": record.name,
+            "msg": record.getMessage(),
+        }
+        if trace_id := trace_id_var.get():
+            entry["traceId"] = trace_id
+        for key, value in vars(record).items():
+            if key not in _IGNORED_RECORD_FIELDS:
+                entry[key] = _redact(key, value)
+        if record.exc_info and record.exc_info[1] is not None:
+            error = record.exc_info[1]
+            entry["err"] = {
+                "type": type(error).__name__,
+                "message": str(error),
+                "stack": self.formatException(record.exc_info),
+            }
+        return json.dumps(entry, default=str)
+
+
+def _redact(key: str, value: object) -> object:
+    # A safety net, not a licence: do not pass secrets or personal data to the logger.
+    if any(part in key.lower() for part in _SENSITIVE_KEY_PARTS):
+        return "[REDACTED]"
+    return value
+
+
+def configure_logging(level: str) -> None:
+    logging.config.dictConfig(
+        {
+            "version": 1,
+            "disable_existing_loggers": False,
+            "formatters": {"json": {"()": JsonFormatter}},
+            "handlers": {
+                "stdout": {
+                    "class": "logging.StreamHandler",
+                    "stream": "ext://sys.stdout",
+                    "formatter": "json",
+                }
+            },
+            "root": {"level": level, "handlers": ["stdout"]},
+            # Uvicorn installs its own plain-text handlers; route its logs through ours instead.
+            "loggers": {"uvicorn": {"handlers": [], "propagate": True}},
+        }
+    )
+    # RequestLoggingMiddleware writes the access line.
+    logging.getLogger("uvicorn.access").disabled = True
