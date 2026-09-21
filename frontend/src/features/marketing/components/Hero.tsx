@@ -28,7 +28,7 @@ export function Hero() {
 
           <div className="mb-6 flex flex-wrap gap-2.5">
             <Link
-              to={paths.login}
+              to={paths.signup}
               className={cn(buttonStyles(), 'px-[18px] py-2.5 text-[14px] font-semibold')}
             >
               Screen 5 Resumes Free

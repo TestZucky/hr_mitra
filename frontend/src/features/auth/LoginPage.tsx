@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Navigate, useLocation } from 'react-router';
+import { Link, Navigate, useLocation } from 'react-router';
 import { BrandMark } from '@/components/ui/BrandMark';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
@@ -66,8 +66,11 @@ export function LoginPage() {
           </form>
         </Card>
 
-        <p className="mt-5 text-center text-[12px] text-ink-subtle">
-          HR Mitra · Internal HR Platform
+        <p className="mt-5 text-center text-[13px] text-ink-muted">
+          New here?{' '}
+          <Link to={paths.signup} className="font-medium text-primary">
+            Create an account
+          </Link>
         </p>
       </div>
     </div>

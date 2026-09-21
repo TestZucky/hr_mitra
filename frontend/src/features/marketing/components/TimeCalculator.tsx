@@ -103,7 +103,7 @@ export function TimeCalculator() {
           </p>
 
           <Link
-            to={paths.login}
+            to={paths.signup}
             className={cn(buttonStyles(), 'w-full justify-center py-3 text-[15px] font-semibold')}
           >
             Try 5 Resumes Free — it's free

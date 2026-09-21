@@ -2,6 +2,7 @@
 export const paths = {
   landing: '/',
   login: '/login',
+  signup: '/signup',
   jobs: '/jobs',
   createJob: '/jobs/new',
   jobDetail: (jobId: string) => `/jobs/${jobId}`,
