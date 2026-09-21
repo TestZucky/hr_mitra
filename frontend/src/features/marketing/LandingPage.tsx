@@ -1,9 +1,12 @@
 import { Comparison } from './components/Comparison';
 import { FinalCta } from './components/FinalCta';
 import { Hero } from './components/Hero';
+import { HowItWorks } from './components/HowItWorks';
 import { LandingFooter } from './components/LandingFooter';
 import { LandingHeader } from './components/LandingHeader';
+import { Pricing } from './components/Pricing';
 import { Problem } from './components/Problem';
+import { TimeCalculator } from './components/TimeCalculator';
 
 /**
  * The public front page — the one screen that is not behind `RequireAuth`.
@@ -19,6 +22,9 @@ export function LandingPage() {
         <Hero />
         <Comparison />
         <Problem />
+        <HowItWorks />
+        <TimeCalculator />
+        <Pricing />
         <FinalCta />
       </main>
       <LandingFooter />
