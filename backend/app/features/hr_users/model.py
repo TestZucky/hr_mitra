@@ -4,8 +4,7 @@ from uuid import UUID
 from sqlalchemy.dialects.postgresql import CITEXT
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.core.db import Base
-from app.models.base import TimestampMixin, uuid7
+from app.core.db import Base, TimestampMixin, uuid7
 
 
 class HrUser(TimestampMixin, Base):

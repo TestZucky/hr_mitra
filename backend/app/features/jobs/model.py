@@ -6,8 +6,7 @@ from sqlalchemy import CheckConstraint, ForeignKey, column
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.core.db import Base
-from app.models.base import TimestampMixin, uuid7
+from app.core.db import Base, TimestampMixin, uuid7
 
 
 class JobStatus(StrEnum):

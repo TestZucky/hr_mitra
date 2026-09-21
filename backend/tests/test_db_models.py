@@ -1,9 +1,8 @@
 import time
 import uuid
 
-import app.models  # noqa: F401  (puts every table on the metadata below)
-from app.core.db import Base
-from app.models.base import TIMESTAMP_BITS, uuid7
+import app.features  # noqa: F401  (puts every table on the metadata below)
+from app.core.db import TIMESTAMP_BITS, Base, uuid7
 
 
 def test_uuid7_is_a_valid_version_7_uuid() -> None:

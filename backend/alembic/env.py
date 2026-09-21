@@ -11,7 +11,7 @@ from sqlalchemy import Connection, pool
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from alembic import context
-from app import models  # noqa: F401  (registers every table on Base.metadata)
+from app import features  # noqa: F401  (registers every table on Base.metadata)
 from app.core.config import load_settings
 from app.core.db import Base
 
