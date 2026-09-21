@@ -177,6 +177,7 @@ asks for another's row (T05.2).
 | `GET /auth/me` | The signed-in HR, or 401 |
 | `POST /auth/logout` | Revokes the session **on the server**, clears the cookie, always 204 |
 | `POST /jobs` | Opens a job as a draft → **201** with `Location` |
+| `GET /jobs/{id}` | One of the caller's jobs, or **404** |
 
 Login answers with no body because who the caller is has one representation,
 and it belongs to `/auth/me`. The cookie is `HttpOnly`, `Secure`,
@@ -349,6 +350,11 @@ address.
   published something.
 - Creating one writes `job.created` to `audit_logs`, naming the job, in the
   request's own transaction: the row and the record of it commit together.
+- **Another HR's job is a 404, exactly as one that never existed.** The scope
+  returns nothing either way, and a 403 would confirm the id is real — turning
+  the detail endpoint into a way to ask which ids exist. Reading needs a caller
+  but not a confirmed address: the fence is on what a job leads to, not on
+  looking at one you already own.
 
 ## Logging
 

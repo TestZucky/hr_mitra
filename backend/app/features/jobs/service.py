@@ -2,10 +2,11 @@
 
 import logging
 from decimal import Decimal
+from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import ForbiddenError
+from app.core.errors import ForbiddenError, NotFoundError
 from app.core.ownership import Scope
 from app.features.audit_logs import service as audit_logs
 from app.features.hr_users import service as hr_users
@@ -79,4 +80,17 @@ async def create(
         "job created",
         extra={"event": JOB_CREATED, "hrUserId": str(scope.hr_user_id), "jobId": str(job.id)},
     )
+    return job
+
+
+async def get(scope: Scope, job_id: UUID) -> Job:
+    """One of the caller's jobs.
+
+    **404 for another HR's, exactly as for one that never existed.** The scope
+    returns nothing either way, and a 403 here would confirm the id is real —
+    turning the detail endpoint into a way to ask which ids exist.
+    """
+    job = await repository.get_by_id(scope, job_id)
+    if job is None:
+        raise NotFoundError("No such job.")
     return job

@@ -16,6 +16,7 @@ from httpx import AsyncClient, Response
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.db import uuid7
 from app.features.audit_logs.model import AuditLog
 from app.features.hr_users.model import HrUser
 from app.features.jobs.model import Job, JobStatus
@@ -229,5 +230,83 @@ def test_the_optional_fields_can_be_left_out() -> None:
 
             assert response.status_code == HTTPStatus.CREATED
             assert response.json()["experience"] is None
+
+    asyncio.run(check())
+
+
+def test_a_job_can_be_read_back_at_the_url_creating_it_gave() -> None:
+    """Which is what makes the `Location` header on the 201 worth sending."""
+
+    async def check() -> None:
+        async with committing_api() as (client, db):
+            await _sign_in(client, db)
+            created = await _create(client)
+
+            response = await client.get(created.headers["location"])
+
+            assert response.status_code == HTTPStatus.OK
+            assert response.json() == created.json()
+
+    asyncio.run(check())
+
+
+def test_a_job_that_was_never_created_is_not_found() -> None:
+    async def check() -> None:
+        async with committing_api() as (client, db):
+            await _sign_in(client, db)
+
+            response = await client.get(f"/jobs/{uuid7()}")
+
+            assert response.status_code == HTTPStatus.NOT_FOUND
+            assert response.json()["code"] == "NOT_FOUND"
+
+    asyncio.run(check())
+
+
+def test_a_malformed_id_is_rejected_rather_than_looked_up() -> None:
+    async def check() -> None:
+        async with committing_api() as (client, db):
+            await _sign_in(client, db)
+
+            response = await client.get("/jobs/not-a-uuid")
+
+            assert response.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
+
+    asyncio.run(check())
+
+
+def test_reading_a_job_needs_a_caller_but_not_a_confirmed_address() -> None:
+    """The fence is on what a job leads to — money spent, candidates
+    contacted — not on looking at one you already own."""
+
+    async def check() -> None:
+        async with committing_api() as (client, db):
+            await _sign_in(client, db)
+            created = await _create(client)
+
+            await client.post("/auth/logout")
+            assert (await client.get(created.headers["location"])).status_code == (
+                HTTPStatus.UNAUTHORIZED
+            )
+
+    asyncio.run(check())
+
+
+def test_the_right_job_comes_back_when_the_caller_has_several() -> None:
+    """With one job each, a lookup that ignored the id and returned the
+    caller's only job would pass every other test in this file — it did, when
+    the id filter was removed to check."""
+
+    async def check() -> None:
+        async with committing_api() as (client, db):
+            await _sign_in(client, db)
+            first = await _create(client, title="First")
+            second = await _create(client, title="Second")
+
+            response = await client.get(second.headers["location"])
+
+            assert response.status_code == HTTPStatus.OK
+            assert response.json()["title"] == "Second"
+            assert response.json()["id"] != first.json()["id"]
 
     asyncio.run(check())

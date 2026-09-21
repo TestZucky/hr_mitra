@@ -1,6 +1,7 @@
 """The `/jobs` endpoints. Wiring only — no rules live here."""
 
 from typing import Annotated
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -43,3 +44,10 @@ async def create_job(
     # T08.2; the address is the resource's either way.
     response.headers["Location"] = f"{router.prefix}/{job.id}"
     return JobResponse.of(job)
+
+
+@router.get("/{job_id}")
+async def read_job(scope: CallerScope, job_id: UUID) -> JobResponse:
+    """One job of the caller's. 404 for anybody else's, and for one that was
+    never created — the two are deliberately the same answer."""
+    return JobResponse.of(await service.get(scope, job_id))
