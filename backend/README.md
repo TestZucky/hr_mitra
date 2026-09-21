@@ -31,6 +31,8 @@ Deployed environments run `python -m app` instead (see [Health and shutdown](#he
 | `uv add <package>`             | Add a dependency (`--dev` for tooling) |
 | `uv run alembic upgrade head`  | Apply migrations (`make migrate-up`)   |
 | `uv run alembic downgrade -1`  | Undo the last migration                |
+| `uv run python -m app.seed`    | Seed dev demo data (`make seed`)       |
+| `uv run python -m app.dev_reset` | Rebuild dev (`make dev-reset`)       |
 
 ## Project structure
 
@@ -38,6 +40,8 @@ Deployed environments run `python -m app` instead (see [Health and shutdown](#he
 app/
 ├── __main__.py             `python -m app` — the production entrypoint
 ├── main.py                 create_app() — the application factory
+├── seed.py                 Dev demo data (`make seed`); dev-only
+├── dev_reset.py            Drop, migrate, seed (`make dev-reset`); dev-only
 ├── features/               One folder per feature; importing it registers every table
 │   ├── hr_users/           The customer, and the tenant everything hangs off
 │   ├── jobs/               Job openings
@@ -83,12 +87,39 @@ what it is gets the guards rather than escaping them. The startup log line names
 the environment, which is the quickest way to spot a deploy that took the wrong
 configuration.
 
+> **An `.env` written before `APP_ENV` existed has none**, so it defaults to
+> `prod` and the app refuses to start, complaining about `DOCS_ENABLED`. Add
+> `APP_ENV=dev` to it, or copy `.env.dev.example` over it.
+
 In prod the app refuses to boot with a dev convenience left on —
 `prod_violations()` in `app/core/config.py` is the list, today `DOCS_ENABLED`
 and `LOG_LEVEL=DEBUG`. Refusing to boot is the safe failure: the previous
 revision keeps serving, where booting with the schema published does not.
 **A story that adds an external provider adds its line to that list**, so its
 fake or sandbox client cannot reach real users.
+
+## Dev data
+
+```bash
+make seed        # add the demo HRs and their jobs; safe to run repeatedly
+make dev-reset   # drop the schema, migrate, seed — dev rebuilt from nothing
+```
+
+- **Two demo HRs**, not one: ownership isolation (D10, T05) is the kind of thing
+  you want to be able to see by hand, and one tenant cannot show it. Their
+  addresses are on the reserved `.test` domain, so none of them can reach a real
+  inbox.
+- **The seed is idempotent** — it looks before it inserts and reports what it
+  created, so a second run visibly does nothing.
+- **Both refuse to run unless `APP_ENV` is `dev`**, `test` included: the suite
+  must not be able to empty a real database either. `dev-reset` is one command
+  rather than a chain of `migrate-down` and `seed`, so the guard runs *before*
+  the drop instead of after the tables are gone.
+- `dev-reset` drops the schema rather than downgrading to base, so whatever a
+  half-finished branch left behind goes too, and what comes back is exactly
+  what the migrations say.
+- Real personal data is never copied from prod into dev. A bug that needs real
+  data is reproduced with synthetic data of the same shape.
 
 ## Logging
 
