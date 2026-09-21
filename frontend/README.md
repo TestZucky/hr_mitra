@@ -91,6 +91,8 @@ Import from `src/` with the `@/` alias, e.g. `import { Button } from '@/componen
   context and hooks. Anything reused across features moves to `components/ui`
   or `lib`.
 - **Routing** — never hard-code URLs; use the builders in `routes/paths.ts`.
+  `/` is the public landing page (`features/marketing`), the only screen outside
+  `RequireAuth`.
 - **Links vs buttons** — navigation is a `<Link>` (style it with
   `buttonStyles()` when it should look like a button); actions are `<Button>`.
 - **Responsive** — every screen must work from 360px up. `lg` (1024px) is the

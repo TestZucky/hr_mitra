@@ -6,6 +6,7 @@ import { CandidateDetailPage } from '@/features/candidates/CandidateDetailPage';
 import { CreateJobPage } from '@/features/jobs/CreateJobPage';
 import { JobDetailPage } from '@/features/jobs/JobDetailPage';
 import { JobsPage } from '@/features/jobs/JobsPage';
+import { LandingPage } from '@/features/marketing/LandingPage';
 import { SettingsPage } from '@/features/settings/SettingsPage';
 import { AppLayout } from '@/layouts/AppLayout';
 import { paths } from './paths';
@@ -13,6 +14,7 @@ import { paths } from './paths';
 export function AppRoutes() {
   return (
     <Routes>
+      <Route path={paths.landing} element={<LandingPage />} />
       <Route path={paths.login} element={<LoginPage />} />
 
       <Route element={<RequireAuth />}>

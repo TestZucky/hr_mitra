@@ -54,6 +54,15 @@
   --color-avatar-4: #eae0d4;
   --color-avatar-5: #e0ead4;
 
+  /*
+   * Marketing surfaces. The landing page is the one place that goes darker and
+   * bolder than the product: a near-black for headlines and the inverted
+   * sections, and a border that reads on it.
+   */
+  --color-ink-strong: #0a0a08;
+  --color-surface-dark: #0a0a08;
+  --color-line-dark: #1e1e1c;
+
   /* Scrollbar */
   --color-scrollbar: #d4d3ce;
   --color-scrollbar-hover: #bfbebb;

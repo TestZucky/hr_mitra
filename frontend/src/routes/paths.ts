@@ -1,5 +1,6 @@
 /** Single source of truth for route URLs. */
 export const paths = {
+  landing: '/',
   login: '/login',
   jobs: '/jobs',
   createJob: '/jobs/new',
