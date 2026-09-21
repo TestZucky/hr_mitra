@@ -1,32 +1,28 @@
 # HR Mitra — the front door for this repo.
 #
-# Only two kinds of target belong here: operating the local stack (up, down,
-# logs, db, migrate, run-*) and the one gate that has to pass before a branch
-# is pushed (check). Wrapping a tool that is already one command away —
-# `uv run ruff format .`, `npm run lint` — is not worth a target; those are in
-# backend/README.md and frontend/README.md, and a wrapper only adds a second
-# name for the same thing that then has to be kept in step.
+# Only two kinds of target belong here: operating the local stack, and the
+# loops you run many times a day (tests, migrations). Wrapping a tool that is
+# already one command away — `uv run ruff format .`, `npm run lint` — is not
+# worth a target; those live in backend/README.md and frontend/README.md, and a
+# wrapper only adds a second name that then has to be kept in step.
 
 BACKEND := backend
 FRONTEND := frontend
-
-UV := uv run --project $(BACKEND)
-NPM := npm --prefix $(FRONTEND)
 COMPOSE := docker compose
 
 .DEFAULT_GOAL := help
 
-.PHONY: help install up down logs db migrate run-backend run-frontend check
+.PHONY: help install up down logs db migrate-up migrate-down test
 
 help: ## List the available targets
 	@echo "Usage: make <target>"
 	@echo
-	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z0-9_-]+:.*## / {printf "  %-16s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
+	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z0-9_-]+:.*## / {printf "  %-14s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
-install: ## Install dependencies for both apps and the git commit hooks
+install: ## Install backend and frontend dependencies, and the git commit hooks
 	cd $(BACKEND) && uv sync
-	$(NPM) ci
-	$(UV) pre-commit install
+	npm --prefix $(FRONTEND) ci
+	uv run --project $(BACKEND) pre-commit install
 
 up: .env ## Start the local stack: frontend, API, PostgreSQL, Redis, GCS emulator
 	$(COMPOSE) up --build --detach --wait
@@ -42,26 +38,29 @@ logs: ## Follow the local stack's logs
 db: ## Open a psql shell on the local database
 	$(COMPOSE) exec db sh -c 'psql -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"'
 
-# Never run on application start: several instances booting at once would race,
-# and one bad migration would stop all of them from starting. Deployed
-# environments run this as their own release step (T27.2).
-migrate: ## Apply database migrations (alembic upgrade head)
+# Migrations never run on application start: several instances booting at once
+# would race, and one bad migration would stop all of them from starting.
+# Deployed environments run migrate-up as their own release step (T27.2).
+#
+# Before pushing a new migration, prove it goes both ways on the local stack:
+#
+#     make migrate-up && make migrate-down && make migrate-up
+#
+migrate-up: ## Apply migrations (alembic upgrade head)
 	cd $(BACKEND) && uv run alembic upgrade head
 
-run-backend: ## Start the backend dev server (http://localhost:8000)
-	cd $(BACKEND) && uv run uvicorn app.main:create_app --factory --reload
+migrate-down: ## Roll back the last migration (alembic downgrade -1)
+	cd $(BACKEND) && uv run alembic downgrade -1
 
-run-frontend: ## Start the frontend dev server (http://localhost:5173)
-	$(NPM) run dev
-
-check: ## Run every check CI runs: format, lint, types, tests
-	$(UV) ruff format --check $(BACKEND)
-	$(UV) ruff check $(BACKEND)
-	cd $(BACKEND) && uv run mypy
-	cd $(BACKEND) && uv run pytest
-	$(NPM) run format:check
-	$(NPM) run lint
-	$(NPM) run typecheck
+# T takes anything pytest takes, so one file, one case or a name filter:
+#
+#     make test
+#     make test T=tests/test_db.py
+#     make test T=tests/test_db.py::test_a_synchronous_driver_is_refused
+#     make test T="-k uuid7"
+#
+test: ## Run the tests; one file or case with T=<file>, T=<file>::<test>
+	cd $(BACKEND) && uv run pytest $(T)
 
 # No prerequisites, so this runs only when .env is missing — a later edit to
 # .env.example must never silently overwrite someone's local values.

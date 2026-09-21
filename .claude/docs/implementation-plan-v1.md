@@ -106,7 +106,7 @@ renumbered. A story added later gets a letter (`T02a`, `T04a`).
     `app/__main__.py` — production entrypoint (`python -m app`, 25 s drain).
   - `app/core/db.py` — async engine, one session per request (`db_session`),
     the database readiness check, and `Base` for the models T04.2 adds.
-  - `alembic/` — migrations, run by `make migrate` and never on app start.
+  - `alembic/` — migrations, run by `make migrate-up` and never on app start.
     `alembic/versions/` is still empty.
   - `app/core/config.py` — settings validated at startup; a bad value stops the
     boot and is never echoed. So far: `DOCS_ENABLED`, `LOG_LEVEL`, `HOST`,
@@ -270,8 +270,8 @@ the same thing.
 
 **Acceptance criteria**
 
-- A new contributor can go from clone to a fully checked repo with
-  `make install` and `make check`.
+- A new contributor can go from clone to a working repo with `make install`,
+  and the checks CI runs are all one command each.
 - A commit containing unformatted code, a lint error or a secret is rejected
   locally, with a message that says how to fix it.
 - The root README documents both.
@@ -284,13 +284,16 @@ A root `Makefile` wrapping the existing backend and frontend commands. It only
 delegates — the real configuration stays in `pyproject.toml` and `package.json`.
 
 - `make help` lists every target with a one-line description.
-- `make install`, `format`, `lint`, `typecheck`, `test` and `check` (everything
-  CI will run) work for both apps, with `backend-*` and `frontend-*` variants
-  to run one side only.
-- `make run-backend` and `make run-frontend` start the dev servers.
+- `make install` sets up both apps and the commit hooks; `make test` runs the
+  suite, and `T=<file>` or `T=<file>::<test>` narrows it to one.
 - A failing step fails the target with a non-zero exit code.
+- **The Makefile is for operating the stack and the loops run many times a day,
+  not for wrapping tools.** A single tool is already a single command
+  (`uv run ruff format .`, `npm run lint`), documented in each app's README; a
+  target that only renames one earns nothing and has to be kept in step.
 - Later stories add their own targets here rather than new scripts:
-  `up` / `down` / `logs` (T03.2), `migrate` (T04.1b), `seed` / `dev-reset` (T04a.2).
+  `up` / `down` / `logs` (T03.2), `migrate-up` / `migrate-down` (T04.1b),
+  `seed` / `dev-reset` (T04a.2).
 
 #### T02a.2 · Pre-commit hooks
 
@@ -304,8 +307,8 @@ Hooks managed by the `pre-commit` framework, installed with `make install`.
 - A secret scanner blocks keys and tokens; `.env` files cannot be committed.
 - Committing directly to `main` is blocked.
 - Slow checks (mypy, tests) stay out of the commit hook so committing remains
-  fast; they run in `make check` and CI.
-- `make hooks` runs every hook against the whole repo, and that run is clean.
+  fast; they run in CI, and locally as `make test` and `uv run mypy`.
+- `pre-commit run --all-files` is clean against the whole repo.
 
 ### T03 · Containers and local stack
 
@@ -409,7 +412,7 @@ SQLAlchemy 2 (async, `asyncpg`): engine, session and transaction handling.
 
 Alembic set up, taking its URL from `Settings`.
 
-- `make migrate` runs Alembic; the app never migrates on start.
+- `make migrate-up` runs Alembic; the app never migrates on start.
 - `alembic.ini` holds no connection string; `alembic/` ships in the image so a
   deployed environment migrates as its own release step (T27.2).
 - Generated revisions are date-prefixed and ruff-formatted; `compare_type=True`
@@ -1617,7 +1620,7 @@ the pilot.
 artefact to both environments from T04a. Every merge to `main` goes to **dev**
 automatically. **Prod** is a manual promotion of a commit that is already
 running and verified in dev, with its own credentials. CI runs the same
-`make check` a developer runs locally.
+format, lint, typecheck and test commands a developer runs locally.
 
 **Acceptance criteria**
 
