@@ -100,3 +100,14 @@ async def mark_verified(db: AsyncSession, hr_user_id: UUID) -> None:
     should not rewrite when the address was actually proven.
     """
     await repository.set_email_verified_at(db, hr_user_id, datetime.now(UTC))
+
+
+async def has_verified_email(db: AsyncSession, hr_user_id: UUID) -> bool:
+    """Whether the address has been confirmed.
+
+    Signing up is open, so an address is a claim until somebody proves they
+    read a message sent to it (D4). What an unverified account may *do* is
+    decided by the feature deciding it, not here.
+    """
+    hr_user = await repository.get_by_id(db, hr_user_id)
+    return hr_user is not None and hr_user.email_verified_at is not None
