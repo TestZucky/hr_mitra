@@ -49,7 +49,11 @@ renumbered. A story added later gets a letter (`T02a`, `T04a`).
 
 ## Board
 
-**Next up: T09a.5a · Signup on the API, and the verification page.**
+**Next up: T10 · Schema: applications and screenings** — the start of Epic E2.
+
+> **Before starting E2**, read its stories against `docs/database-schema.md`.
+> They were written before the D10 pivot, and T09a showed what it costs to
+> find that drift mid-sub-task rather than before one.
 
 | Epic | Story | Title                                         | Sub-tasks | Status      |
 | ---- | ----- | --------------------------------------------- | --------- | ----------- |
@@ -65,7 +69,7 @@ renumbered. A story added later gets a letter (`T02a`, `T04a`).
 | E1   | T07   | ~~Role-based permissions~~                    | —         | **Dropped** (D10) |
 | E1   | T08   | Jobs API                                      | 6 / 6     | Done        |
 | E1   | T09   | File storage and JD upload                    | 6 / 6     | Done        |
-| E1   | T09a  | Frontend on the real API: auth and jobs       | 0 / 5     | To do       |
+| E1   | T09a  | Frontend on the real API: auth and jobs       | 8 / 8     | Done        |
 | E2   | T10   | Schema: applications and screenings           | 0 / 2     | To do       |
 | E2   | T11   | Background worker and queue                   | 0 / 3     | To do       |
 | E2   | T12   | LLM client                                    | 0 / 3     | To do       |
@@ -245,7 +249,12 @@ features, no new dependency.
 
 **Outcome:** an HR can register, log in and create openings stored in
 PostgreSQL. The frontend's auth and jobs screens run on the API instead of
-mocks. (TDD Phase 1, with D10's account model.)
+mocks. (TDD Phase 1, with D10's account model.) **Status: Done.**
+
+Proved end to end on the local stack: an HR registers, follows the link from
+the email, confirms, signs in, creates an opening with a JD attached, sees it in
+the list, opens it, and signs out. What is left of the fixtures is the candidate
+and calls screens, which have no API behind them until E2 and E4.
 
 ### T01a · Landing page and signup
 
@@ -1446,7 +1455,28 @@ can write them, and the two together do not fit in one review.
 
 ### T09a · Frontend on the real API: auth and jobs
 
-**Status:** To do
+**Status:** Done · all eight sub-tasks merged
+
+**What building T09a taught**
+
+- **Check the API before planning a frontend story.** Three of these sub-tasks
+  hit something the API did not have: no CORS at all (nothing could be
+  requested), no resend endpoint, and no way to ask whether an address was
+  confirmed. Each was found by starting the work, not by reading the plan.
+- **A criterion can be wrong.** T09a.2 asked for lockout and a wrong password to
+  read differently; the API refuses them identically on purpose. T09a.5 asked to
+  remove a settings section that does not exist. Both were corrected in the plan
+  with the reason, rather than worked around in code.
+- **Invented data goes bad the moment real data appears beside it.** The mock
+  statuses, the candidate counts and the whole settings screen were harmless
+  until one real value was on screen with them.
+- **React's lint rule pushed the data hooks into a better shape** — a question,
+  and an answer that names the question it answers, so loading is derived.
+  **T14's screens should copy it.**
+- **`waitForLoadState('networkidle')` proves nothing after a client-side click.**
+  It reported a bug that was not there.
+- **Exact-shape assertions on a response body earn their keep**: adding
+  `emailVerified` to `/auth/me` broke one immediately, which is what it is for.
 
 **Description.** Replace the mocked login and the job fixtures with the real
 API. This is the first time frontend and backend meet, so it also sets up the
@@ -1630,7 +1660,7 @@ The create form submits to the API, with JD upload.
 
 #### T09a.5 · Registration and verification UI
 
-**Status:** To do, **split in three** — two of its criteria need the API to grow
+**Status:** Done, **split in three** — two of its criteria need the API to grow
 first, and a third turns out to describe something that is not there.
 
 The verification landing page, and a real request behind the signup screen.
@@ -1665,7 +1695,7 @@ The verification landing page, and a real request behind the signup screen.
 
 ##### T09a.5a · Signup on the API, and the verification page
 
-**Status:** To do
+**Status:** Done — [PR #89](https://github.com/TestZucky/hr_mitra/pull/89)
 
 `POST /auth/register` behind the existing screen, and `/verify?token=…`.
 
@@ -1676,7 +1706,7 @@ The verification landing page, and a real request behind the signup screen.
 
 ##### T09a.5b · Resend the verification link
 
-**Status:** To do
+**Status:** Done — [PR #90](https://github.com/TestZucky/hr_mitra/pull/90)
 
 `POST /auth/resend` on the API, and the banner that uses it.
 
@@ -1686,7 +1716,7 @@ The verification landing page, and a real request behind the signup screen.
 
 ##### T09a.5c · Settings on the real account
 
-**Status:** To do
+**Status:** Done — [PR #92](https://github.com/TestZucky/hr_mitra/pull/92)
 
 The settings screen shows the signed-in HR rather than invented values.
 
