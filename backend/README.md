@@ -179,6 +179,7 @@ asks for another's row (T05.2).
 | `POST /jobs` | Opens a job as a draft → **201** with `Location` |
 | `GET /jobs` | The caller's jobs, newest first, paginated |
 | `GET /jobs/{id}` | One of the caller's jobs, or **404** |
+| `PATCH /jobs/{id}` | Edits it, and moves it through its life |
 
 Login answers with no body because who the caller is has one representation,
 and it belongs to `/auth/me`. The cookie is `HttpOnly`, `Secure`,
@@ -351,6 +352,25 @@ address.
   published something.
 - Creating one writes `job.created` to `audit_logs`, naming the job, in the
   request's own transaction: the row and the record of it commit together.
+### The life of a job
+
+`DRAFT → OPEN`, `DRAFT → CLOSED`, `OPEN → CLOSED`. **Forwards only.**
+Applications accumulate against an opening, so reopening one makes "which
+round was this" unanswerable — reopening is a new opening.
+
+- **An impossible move is 409; an unknown status is 422.** One is a rule, the
+  other a typo, and a client handles them differently.
+- **A closed job is not editable.** It is a record of what happened.
+- Fields left out are unchanged; an explicit `null` clears an optional one.
+  `exclude_unset` is what tells those apart, and is the whole difference
+  between PATCH and PUT.
+- **Publishing and closing are their own audit actions.** A trail that says
+  `job.updated` when a role went live is one nobody can answer a question from.
+  A job's life reads `job.created → job.published → job.updated → job.closed`.
+- Everything is checked **before** anything is applied: writing an audit row
+  flushes the session, so a check made afterwards is one the database reaches
+  first — and a constraint violation is a 500, not the 422 the caller deserves.
+
 ### The list
 
 `GET /jobs?status=&search=&cursor=&limit=` — newest first, 20 by default and
