@@ -1,6 +1,6 @@
 ---
 name: engineering-standards
-description: The team's standards for writing production-grade application code — scope discipline (smallest change, no speculative work), exception/error handling, logging and observability, configuration and secrets, security, API design, pragmatic testing, database changes, containerization and deployment readiness. Consult this whenever writing, changing or reviewing backend, frontend, infrastructure or database code that is meant to ship — adding an endpoint, a service, a migration, a Dockerfile, a background job, error handling or logging — and whenever the user asks for "production ready", "production grade", "best practices", "do it properly", hardening, or asks how something should be done. The implement-task, fix-bug, review-mr and review-db-change skills build on it.
+description: The team's standards for writing production-grade application code — scope discipline (smallest change, no speculative work), backend layering (routes → resource → service → repository → model, one folder per feature), exception/error handling, logging and observability, configuration and secrets, security, API design, pragmatic testing, database changes, containerization and deployment readiness. Consult this whenever writing, changing or reviewing backend, frontend, infrastructure or database code that is meant to ship — adding an endpoint, a service, a migration, a Dockerfile, a background job, error handling or logging — and whenever the user asks for "production ready", "production grade", "best practices", "do it properly", hardening, or asks how something should be done. The implement-task, fix-bug, review-mr and review-db-change skills build on it.
 ---
 
 # Engineering standards
@@ -75,6 +75,13 @@ Small, non-root, reproducible images; configuration and secrets from the
 environment; health endpoints; graceful shutdown.
 → [`references/containerization.md`](references/containerization.md)
 
+### Put backend code in the same place every time
+
+Every backend change follows one path — routes → resource → service →
+repository → model — and every feature owns all five of its files in its own
+folder. The ORM stops at the repository; HTTP stops at the resource.
+→ [`references/backend-layering.md`](references/backend-layering.md)
+
 ### Design APIs as contracts
 
 Consistent resource naming, correct status codes, one error shape, pagination
@@ -87,6 +94,7 @@ Read only what the change touches — they are independent.
 
 | The change involves…                                            | Read                                                                        |
 | --------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| any new or moved backend file — where the code goes             | [`backend-layering.md`](references/backend-layering.md)                     |
 | try/catch, error types, API error responses, retries, timeouts  | [`error-handling.md`](references/error-handling.md)                         |
 | log statements, request IDs, metrics, tracing, health endpoints | [`logging-observability.md`](references/logging-observability.md)           |
 | migrations, schema, indexes, queries, transactions, backfills   | [`database-changes.md`](references/database-changes.md)                     |
