@@ -17,6 +17,7 @@ from app.core.logs import configure_logging
 from app.core.openapi import describe_problems_correctly
 from app.core.redis import create_redis_client, redis_readiness_check
 from app.core.request_logging import RequestLoggingMiddleware
+from app.core.storage import ObjectStore, create_object_store
 from app.features.auth.mailer import LoggingMailer, Mailer
 from app.features.auth.routes import identify_caller
 from app.features.auth.routes import router as auth_router
@@ -81,6 +82,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # with it, so a fake can never reach a real inbox.
     mailer: Mailer = LoggingMailer()
     app.state.mailer = mailer
+
+    # Built here for the same reason, and cheap for the same reason: the client
+    # connects on its first upload, not now. Not a readiness check on purpose —
+    # `app/core/storage.py` says why.
+    object_store: ObjectStore = create_object_store(settings)
+    app.state.object_store = object_store
 
     # The published schema must describe the errors this API actually sends,
     # not FastAPI's defaults — see `app/core/openapi.py`.

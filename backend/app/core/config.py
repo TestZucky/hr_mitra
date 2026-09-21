@@ -71,6 +71,15 @@ class Settings(BaseSettings):
     # its name here, its credentials, and the cap on what it may spend.
     email_provider: Literal["log"] = "log"
 
+    # The private bucket this environment's files live in. No default: dev and
+    # prod share no file (D9), and a bucket name guessed wrong is either an
+    # upload that fails or, worse, one that lands somewhere it should not.
+    storage_bucket: str
+
+    # Where the Cloud Storage API is. Unset is real GCS, which is what prod
+    # wants; dev points it at the emulator on the compose network.
+    storage_api_endpoint: str | None = None
+
     @field_validator("database_url")
     @classmethod
     def _must_be_async(cls, url: PostgresDsn) -> PostgresDsn:
@@ -104,6 +113,8 @@ def prod_violations(settings: Settings) -> list[str]:
         problems.append(
             "EMAIL_PROVIDER is log, which delivers nothing — nobody could verify an address"
         )
+    if settings.storage_api_endpoint:
+        problems.append("STORAGE_API_ENDPOINT is set, which points prod's files at an emulator")
     return problems
 
 
