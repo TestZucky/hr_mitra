@@ -125,7 +125,19 @@ def test_a_cv_that_meets_the_opening_comes_out_a_pass() -> None:
     renders."""
     store = InMemoryObjectStore()
     llm = FakeLlmClient()
-    llm.script(a_candidate(), Matches(matches=[]))
+    llm.script(
+        a_candidate(),
+        # The rules send the experience to the matcher now (T18a.3): five years
+        # overall clears a four-year minimum and says nothing about four years
+        # of *this*, so the model reads the requirement's wording. AWS is
+        # preferred and absent, which never stops a PASS.
+        Matches(
+            matches=[
+                Match(index=0, verdict=MatchVerdict.MATCHED, evidence="Flipkart, 2019 to 2024"),
+                Match(index=1, verdict=MatchVerdict.MISSING, evidence=""),
+            ]
+        ),
+    )
 
     async def check() -> None:
         async with worker_session() as (db, mine, _):
@@ -160,7 +172,7 @@ def test_a_cv_that_meets_the_opening_comes_out_a_pass() -> None:
                 "FastAPI",
             ]
             assert all(item["evidence"] for item in screening.matched_requirements)
-            assert [item["label"] for item in screening.missing_requirements] == []
+            assert [item["label"] for item in screening.missing_requirements] == ["AWS"]
             assert screening.reason
 
     asyncio.run(check())

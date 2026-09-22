@@ -95,7 +95,21 @@ likely to be in `extract_candidate`'s wording — a line addressed to the reader
 is not a fact about the candidate — and it needs a **v2 of that prompt**, not
 an edit, because this baseline measured v1.
 
-### 2. Experience is one number, and requirements are not
+### 2. Experience is one number, and requirements are not — **fixed, T18a.3**
+
+**Fixed without a schema change.** The total on the row is an *upper bound*,
+not a measurement of the right thing — so the rule layer now uses it only to
+reject (nobody with two years in total has four years of anything) and never to
+confirm. At or above the minimum it answers UNKNOWN and the model reads the
+requirement's own wording. 15/16 → **16/16**, and no other case moved.
+
+The cost is real and worth knowing: every experience requirement now reaches
+the matcher, so a run went from 23 model calls to 28 and from 23k to 35k input
+tokens. That is the price of not having a schema that knows what kind of
+experience it is holding.
+
+What follows is what the single figure did.
+
 
 `review-career-changer` comes back **PASS**. Seven years as a mechanical
 engineer plus eighteen months of software, against a requirement for "4 years
