@@ -22,6 +22,7 @@ import logging
 from taskiq import TaskiqScheduler
 
 from app.core.config import ConfigurationError, load_settings
+from app.core.error_reporting import init_error_reporting
 from app.core.logs import configure_logging
 from app.core.queue import create_broker, create_schedule_source
 
@@ -49,6 +50,9 @@ def build_scheduler() -> TaskiqScheduler:
         raise SystemExit(str(exc)) from None
 
     configure_logging(settings.log_level, service=SERVICE_NAME)
+    # Every process reports its own errors: a crash in the worker is invisible
+    # from the API's, and the worker is where the screening happens (T28.2).
+    init_error_reporting(settings)
 
     # The schedule source announces its sweep of past-minute buckets at INFO,
     # and that sweep is every poll — a line every few seconds, forever, saying

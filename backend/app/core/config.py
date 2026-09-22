@@ -70,6 +70,23 @@ class Settings(BaseSettings):
     # task and most model calls are counted into a void. Unpublished in compose
     # and unexposed in the deploy, which is why it carries no token.
     worker_metrics_port: int = Field(default=9100, ge=1, le=65535)
+
+    # Where unhandled errors are reported (T28.2). **Unset means nothing is
+    # sent anywhere**, which is right for a laptop and for the test suite: an
+    # error tracker that reports a developer's own crashes buries the ones that
+    # happened to a real person. Prod is refused without one below.
+    sentry_dsn: SecretStr | None = None
+
+    # What version is running, so errors group by the deploy that caused them.
+    # The container is built with `--build-arg GIT_SHA`, which becomes this.
+    # `unknown` outside a built image, which is honest: a working tree is not a
+    # release.
+    git_sha: str = "unknown"
+
+    # What share of errors to report. **One**, until a volume exists that makes
+    # turning it down worth the cost — sampling errors is how the rare one goes
+    # missing, and the rare one is usually the interesting one.
+    sentry_sample_rate: float = Field(default=1.0, ge=0.0, le=1.0)
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
 
     # No default: there is no database that is safe to connect to by accident.
@@ -229,6 +246,17 @@ def prod_violations(settings: Settings) -> list[str]:
     problems = []
     if settings.docs_enabled:
         problems.append("DOCS_ENABLED is on, which publishes the API schema")
+    # Blank counts as missing, for the reason `init_error_reporting` spells
+    # out — otherwise prod boots believing it reports errors when it does not,
+    # which is worse than knowing it does not.
+    if settings.sentry_dsn is None or not settings.sentry_dsn.get_secret_value():
+        problems.append(
+            "SENTRY_DSN is not set, so an unhandled error is a log line nobody is watching"
+        )
+    if settings.git_sha == "unknown":
+        problems.append(
+            "GIT_SHA is unknown, so errors cannot be grouped by the deploy that caused them"
+        )
     if settings.metrics_token is None:
         problems.append(
             "METRICS_TOKEN is not set, which leaves /metrics open to anyone who can reach the "

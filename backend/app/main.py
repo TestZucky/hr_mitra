@@ -12,6 +12,7 @@ from app.core.db import (
     database_readiness_check,
 )
 from app.core.error_handlers import UnhandledErrorMiddleware, register_error_handlers
+from app.core.error_reporting import init_error_reporting
 from app.core.health import add_readiness_check
 from app.core.health import router as health_router
 from app.core.logs import configure_logging
@@ -66,6 +67,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     """
     settings = settings or load_settings()
     configure_logging(settings.log_level)
+    # Every process reports its own errors: a crash in the worker is invisible
+    # from the API's, and the worker is where the screening happens (T28.2).
+    init_error_reporting(settings)
 
     app = FastAPI(
         title="HR Mitra API",

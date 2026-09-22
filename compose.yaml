@@ -58,6 +58,10 @@ services:
       # From the repo-root `.env`, which is git-ignored — unlike the values
       # above, this one is a real credential when it is set at all. Empty
       # unless somebody has put a key there, and nothing reads it until T12.
+      SENTRY_DSN: ${SENTRY_DSN:-}
+      GIT_SHA: ${GIT_SHA:-unknown}
+      # Unset in dev on purpose: nothing is reported anywhere, and the logs are
+      # right there. Prod refuses to boot without both (T28.2).
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       # **The two that decide whether a model is called at all.** Without them
       # the key arrives alone, every service falls back to `fake`, and the stack
@@ -122,6 +126,8 @@ services:
       STORAGE_API_ENDPOINT: http://gcs:4443
       STORAGE_PUBLIC_ENDPOINT: http://localhost:${GCS_PORT:-14443}
       STORAGE_SIGNER: dev-key
+      SENTRY_DSN: ${SENTRY_DSN:-}
+      GIT_SHA: ${GIT_SHA:-unknown}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       # Here too: the worker is what screens, so a stack where only the API can
       # reach a model is one where no CV is ever screened by one.
@@ -202,6 +208,8 @@ services:
       STORAGE_API_ENDPOINT: http://gcs:4443
       STORAGE_PUBLIC_ENDPOINT: http://localhost:${GCS_PORT:-14443}
       STORAGE_SIGNER: dev-key
+      SENTRY_DSN: ${SENTRY_DSN:-}
+      GIT_SHA: ${GIT_SHA:-unknown}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       # Here too: the worker is what screens, so a stack where only the API can
       # reach a model is one where no CV is ever screened by one.
@@ -248,6 +256,10 @@ services:
         # API published on the host, not the `api` name on this network, which
         # nothing outside these containers can resolve.
         VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:8000}
+        # Off unless somebody sets it: a tracker reporting a developer's own
+        # typos buries the crashes that happened to a real person (T28.2).
+        VITE_SENTRY_DSN: ${VITE_SENTRY_DSN:-}
+        VITE_GIT_SHA: ${GIT_SHA:-unknown}
         # Hardcoded like the API's APP_ENV: this stack is the local form of dev,
         # so the built bundle carries the DEV badge.
         VITE_APP_ENV: dev

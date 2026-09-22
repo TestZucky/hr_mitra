@@ -19,7 +19,9 @@ _IGNORED_RECORD_FIELDS = frozenset(vars(logging.makeLogRecord({}))) | {
     "asctime",
     "color_message",
 }
-_SENSITIVE_KEY_PARTS = ("password", "secret", "token", "authorization", "cookie", "api_key")
+# Also read by `error_reporting.scrub` (T28.2), so a field name cannot be
+# sensitive in a log line and fine in a crash report.
+SENSITIVE_KEY_PARTS = ("password", "secret", "token", "authorization", "cookie", "api_key")
 
 # Field names that survive the check above despite matching it. Exact names,
 # never substrings, and each one a number rather than a string: `input_tokens`
@@ -64,7 +66,7 @@ def _redact(key: str, value: object) -> object:
     # A safety net, not a licence: do not pass secrets or personal data to the logger.
     if key in _NOT_SENSITIVE_KEYS:
         return value
-    if any(part in key.lower() for part in _SENSITIVE_KEY_PARTS):
+    if any(part in key.lower() for part in SENSITIVE_KEY_PARTS):
         return "[REDACTED]"
     return value
 

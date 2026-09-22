@@ -38,7 +38,10 @@ LABEL org.opencontainers.image.title="hr-mitra-backend" \
       org.opencontainers.image.source="https://github.com/TestZucky/hr_mitra" \
       org.opencontainers.image.revision="${GIT_SHA}"
 
-ENV PYTHONUNBUFFERED=1 \
+# The label above is for whoever inspects the image; this is for the process,
+# which reports it as the release an error came from (T28.2).
+ENV GIT_SHA=${GIT_SHA} \
+    PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     PATH="/app/.venv/bin:$PATH" \
     HOST=0.0.0.0 \

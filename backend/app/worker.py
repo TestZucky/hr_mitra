@@ -24,6 +24,7 @@ from taskiq import AsyncBroker
 
 from app.core.config import ConfigurationError, load_settings
 from app.core.db import create_database_engine, create_session_factory
+from app.core.error_reporting import init_error_reporting
 from app.core.llm import create_llm_client
 from app.core.logs import configure_logging
 from app.core.metrics import serve_worker_metrics
@@ -66,6 +67,9 @@ def build_broker() -> AsyncBroker:
         raise SystemExit(str(exc)) from None
 
     configure_logging(settings.log_level, service=SERVICE_NAME)
+    # Every process reports its own errors: a crash in the worker is invisible
+    # from the API's, and the worker is where the screening happens (T28.2).
+    init_error_reporting(settings)
     # Before the broker, so a task that runs immediately is already counted
     # somewhere something can read.
     serve_worker_metrics(settings.worker_metrics_port)

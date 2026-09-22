@@ -26,3 +26,17 @@ export const isDevEnvironment = import.meta.env.VITE_APP_ENV === 'dev';
  * No trailing slash, so callers can write `request('/jobs')` and get one `/`.
  */
 export const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, '');
+
+/**
+ * Where browser errors are reported, and which build they came from (T28.2).
+ *
+ * Empty means **nothing is sent anywhere**, which is right for `npm run dev`:
+ * a tracker that reports a developer's own typos buries the crashes that
+ * happened to a real person.
+ *
+ * `release` is the commit the bundle was built from — the container takes it as
+ * `--build-arg GIT_SHA`. Outside a built image it is `unknown`, which is
+ * honest: a working tree is not a release.
+ */
+export const sentryDsn = import.meta.env.VITE_SENTRY_DSN ?? '';
+export const release = import.meta.env.VITE_GIT_SHA || 'unknown';
