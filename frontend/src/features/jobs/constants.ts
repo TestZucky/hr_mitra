@@ -1,4 +1,10 @@
-import type { JobStatus, ScreeningStatus } from '@/types';
+import type {
+  ApplicationSort,
+  ApplicationStatus,
+  JobStatus,
+  ScreeningNarrowing,
+  ScreeningStatus,
+} from '@/types';
 
 /**
  * The status tabs, as they are written on screen.
@@ -21,6 +27,14 @@ export const JOB_STATUS_BY_FILTER = {
   Closed: 'CLOSED',
 } as const satisfies Record<JobStatusFilter, JobStatus | undefined>;
 
+/**
+ * The decision tabs above the candidate list, as they are written on screen.
+ *
+ * Display text, because `FilterTabs` renders what it is given.
+ * `NARROWING_BY_FILTER` turns the chosen one into what the API understands, at
+ * the one place that asks it something — which is also where "All" correctly
+ * becomes no filter at all.
+ */
 export const SCREENING_STATUS_FILTERS = [
   'All',
   'PASS',
@@ -28,6 +42,39 @@ export const SCREENING_STATUS_FILTERS = [
   'REJECT',
   'Pending',
 ] as const satisfies readonly (ScreeningStatus | 'All')[];
+
+export type ScreeningFilter = (typeof SCREENING_STATUS_FILTERS)[number];
+
+export const NARROWING_BY_FILTER = {
+  All: undefined,
+  PASS: 'PASS',
+  REVIEW: 'REVIEW',
+  REJECT: 'REJECT',
+  // Not a decision the engine reaches — the absence of one (T20.1).
+  Pending: 'PENDING',
+} as const satisfies Record<ScreeningFilter, ScreeningNarrowing | undefined>;
+
+/**
+ * Where a CV has got to, which is a different question from what the engine
+ * decided: the last two are the HR's own verdict (T10.1). Written the way they
+ * are read, and mapped to the API's values at the one place that asks.
+ */
+export const APPLICATION_STATUS_FILTERS = {
+  '': 'Any status',
+  UPLOADED: 'Waiting to be screened',
+  PROCESSING: 'Being screened',
+  SCREENED: 'Screened',
+  FAILED: 'Could not be read',
+  SHORTLISTED: 'Shortlisted',
+  REJECTED: 'Rejected',
+} as const satisfies Record<ApplicationStatus | '', string>;
+
+/** Both are the upload order. Sorting by a name needs a wider cursor than the
+ * API issues, and nothing has asked for one (T20.1). */
+export const APPLICATION_SORTS = {
+  newest: 'Newest first',
+  oldest: 'Oldest first',
+} as const satisfies Record<ApplicationSort, string>;
 
 export const JOB_LOCATIONS = [
   'Pune',

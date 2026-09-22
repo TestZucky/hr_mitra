@@ -1,4 +1,4 @@
-import { Loader, Users } from 'lucide-react';
+import { Loader, SearchX, Users } from 'lucide-react';
 import { useNavigate } from 'react-router';
 import { Avatar } from '@/components/ui/Avatar';
 import { Badge } from '@/components/ui/Badge';
@@ -41,18 +41,34 @@ const PROGRESS: Record<string, string> = {
   REJECTED: 'Rejected',
 };
 
-export function CandidatesTable({ applications }: { applications: ApplicationSummary[] }) {
+interface CandidatesTableProps {
+  applications: ApplicationSummary[];
+  /** Whether the list has been narrowed. An empty list means two different
+   * things — nothing sent yet, or nothing matching — and only one of them is
+   * solved by uploading a CV. */
+  isFiltered?: boolean;
+}
+
+export function CandidatesTable({ applications, isFiltered = false }: CandidatesTableProps) {
   const navigate = useNavigate();
 
   return (
     <Table headers={HEADERS}>
       {applications.length === 0 && (
         <TableMessageRow colSpan={HEADERS.length}>
-          <EmptyState
-            icon={Users}
-            title="No candidates yet"
-            subtitle="Upload CVs above to start screening candidates for this role."
-          />
+          {isFiltered ? (
+            <EmptyState
+              icon={SearchX}
+              title="No candidates match these filters"
+              subtitle="Try a different decision, status or search term — the counts above are of the whole opening."
+            />
+          ) : (
+            <EmptyState
+              icon={Users}
+              title="No candidates yet"
+              subtitle="Upload CVs above to start screening candidates for this role."
+            />
+          )}
         </TableMessageRow>
       )}
       {applications.map((application) => (

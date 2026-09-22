@@ -5,30 +5,38 @@ import {
   Clock,
   Loader,
   MapPin,
+  Search,
   SearchX,
   TriangleAlert,
   type LucideIcon,
 } from 'lucide-react';
-import { useMemo, useState, type ReactNode } from 'react';
-import { Link, useParams } from 'react-router';
+import { type ReactNode } from 'react';
+import { Link, useParams, useSearchParams } from 'react-router';
 import { BackButton } from '@/components/ui/BackButton';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { buttonStyles } from '@/components/ui/buttonStyles';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { FilterTabs } from '@/components/ui/FilterTabs';
+import { Input, Select } from '@/components/ui/FormControls';
 import { cn } from '@/lib/cn';
 import { formatSalaryRange } from '@/lib/format';
 import { paths } from '@/routes/paths';
+import type { ApplicationStatus } from '@/types';
 import { CandidatesTable } from './components/CandidatesTable';
 import { CvUploadCard } from './components/CvUploadCard';
 import { JobStats } from './components/JobStats';
 import { RequirementsCard } from './components/RequirementsCard';
-import { SCREENING_STATUS_FILTERS } from './constants';
+import {
+  APPLICATION_SORTS,
+  APPLICATION_STATUS_FILTERS,
+  NARROWING_BY_FILTER,
+  SCREENING_STATUS_FILTERS,
+  type ScreeningFilter,
+} from './constants';
+import { useApplicationStats } from './useApplicationStats';
 import { useApplications, type ApplicationsState } from './useApplications';
 import { useJob } from './useJob';
-
-type ScreeningFilter = (typeof SCREENING_STATUS_FILTERS)[number];
 
 function MetaItem({ icon: Icon, children }: { icon: LucideIcon; children: ReactNode }) {
   return (
@@ -50,26 +58,52 @@ function DetailShell({ children }: { children: ReactNode }) {
   );
 }
 
+/**
+ * The filters live in the URL, so a refresh keeps them (T20.2) — and so a
+ * filtered list is a link somebody can send to themselves. Anything unknown in
+ * the address is ignored rather than trusted: the server validates what it is
+ * given, and a hand-edited parameter should leave the page working.
+ */
+function useFilterParams() {
+  const [params, setParams] = useSearchParams();
+
+  const decision = SCREENING_STATUS_FILTERS.find((option) => option === params.get('decision'));
+  const status = params.get('status') ?? '';
+  const sort = params.get('sort') === 'oldest' ? 'oldest' : 'newest';
+
+  const set = (key: string, value: string) => {
+    const next = new URLSearchParams(params);
+    if (value) next.set(key, value);
+    else next.delete(key);
+    // Replace, not push: filtering is not a place in history, and a back button
+    // that walks a person keystroke by keystroke out of a search is worse than
+    // one that leaves the page.
+    setParams(next, { replace: true });
+  };
+
+  return {
+    decision: decision ?? ('All' as ScreeningFilter),
+    status: status in APPLICATION_STATUS_FILTERS ? status : '',
+    search: params.get('q') ?? '',
+    sort: sort as keyof typeof APPLICATION_SORTS,
+    set,
+  };
+}
+
 export function JobDetailPage() {
   const { jobId = '' } = useParams();
-  const [filter, setFilter] = useState<ScreeningFilter>('All');
+  const filters = useFilterParams();
   const { job, status, error, isMissing, retry } = useJob(jobId);
-  const applications = useApplications(jobId);
+  const applications = useApplications(jobId, {
+    decision: NARROWING_BY_FILTER[filters.decision],
+    status: (filters.status || undefined) as ApplicationStatus | undefined,
+    search: filters.search,
+    sort: filters.sort,
+  });
+  const stats = useApplicationStats(jobId, applications.revision);
 
-  // "Pending" is every CV without a decision — waiting, being screened, or one
-  // that could not be read. The rows say which; the filter only has to separate
-  // "decided" from "not yet".
-  const visible = useMemo(
-    () =>
-      applications.applications.filter((application) =>
-        filter === 'All'
-          ? true
-          : filter === 'Pending'
-            ? application.decision === null
-            : application.decision === filter,
-      ),
-    [applications.applications, filter],
-  );
+  const isFiltered =
+    filters.decision !== 'All' || filters.status !== '' || filters.search.trim() !== '';
 
   if (status === 'loading') {
     return (
@@ -145,7 +179,7 @@ export function JobDetailPage() {
         </div>
       </header>
 
-      <JobStats applications={applications.applications} />
+      <JobStats stats={stats} />
       {/* Above the upload on purpose: this list is what every CV is screened
           against, so it is the thing to check before sending any (T13.3). */}
       <RequirementsCard jobId={job.id} jobStatus={job.status} />
@@ -154,17 +188,73 @@ export function JobDetailPage() {
           says they were added, not four seconds later. */}
       <CvUploadCard jobId={job.id} jobStatus={job.status} onUploaded={applications.refresh} />
 
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <FilterTabs
-          label="Filter candidates by screening status"
-          options={SCREENING_STATUS_FILTERS}
-          value={filter}
-          onChange={setFilter}
-          size="sm"
-        />
+      {/* Every control writes to the address bar and nothing else: the list is
+          the server's answer to what is in it, so there is no second copy of
+          the filter state to keep in step. */}
+      <div className="mb-3 flex flex-col gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <FilterTabs
+            label="Filter candidates by screening decision"
+            options={SCREENING_STATUS_FILTERS}
+            value={filters.decision}
+            onChange={(value) => filters.set('decision', value === 'All' ? '' : value)}
+            size="sm"
+          />
+          <div className="relative min-w-[180px] flex-1 sm:max-w-[280px]">
+            <Search
+              size={14}
+              strokeWidth={1.75}
+              className="absolute top-1/2 left-2.5 -translate-y-1/2 text-ink-subtle"
+            />
+            <Input
+              aria-label="Search candidates by name or skill"
+              value={filters.search}
+              onChange={(event) => filters.set('q', event.target.value)}
+              placeholder="Name or skill…"
+              className="pl-8"
+            />
+          </div>
+          <Select
+            aria-label="Filter candidates by status"
+            className="sm:w-auto"
+            value={filters.status}
+            onChange={(event) => filters.set('status', event.target.value)}
+          >
+            {Object.entries(APPLICATION_STATUS_FILTERS).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </Select>
+          <Select
+            aria-label="Sort candidates"
+            className="sm:w-auto"
+            value={filters.sort}
+            onChange={(event) => filters.set('sort', event.target.value)}
+          >
+            {Object.entries(APPLICATION_SORTS).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </Select>
+        </div>
         <ListNote applications={applications} />
       </div>
-      <CandidatesTable applications={visible} />
+
+      <CandidatesTable applications={applications.applications} isFiltered={isFiltered} />
+
+      {applications.hasMore && (
+        <div className="mt-4 flex justify-center">
+          <Button
+            variant="ghost"
+            onClick={applications.loadMore}
+            disabled={applications.isLoadingMore}
+          >
+            {applications.isLoadingMore ? 'Loading…' : 'Load more candidates'}
+          </Button>
+        </div>
+      )}
     </div>
   );
 }

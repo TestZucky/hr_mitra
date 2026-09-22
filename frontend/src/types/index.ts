@@ -87,6 +87,36 @@ export interface ApplicationSummary {
 }
 
 /**
+ * What a candidate list may be narrowed to, on the engine's verdict (T20.1).
+ *
+ * Four where `ScreeningDecision` has three: **`PENDING` is the absence of a
+ * decision**, which is the pile an HR most wants to single out — waiting,
+ * being read, or unreadable. It is not something the engine ever concludes, so
+ * it is not in that type.
+ */
+export type ScreeningNarrowing = ScreeningDecision | 'PENDING';
+
+/** Which end of the list to read from. Both are the upload order: sorting by a
+ * name or a decision needs a wider cursor, and nothing asks for one yet. */
+export type ApplicationSort = 'newest' | 'oldest';
+
+/**
+ * How one opening's CVs are doing, as `GET /jobs/{id}/applications/stats` says.
+ *
+ * **Of the whole opening, not of the page**, and unaffected by the filters —
+ * they are what these numbers are chosen from. Counted in the browser until
+ * T20.1, which held only while the free allowance was smaller than one page.
+ */
+export interface ApplicationStats {
+  total: number;
+  passed: number;
+  review: number;
+  rejected: number;
+  /** Every CV without a decision: waiting, being read, or unreadable. */
+  pending: number;
+}
+
+/**
  * One requirement the engine looked at, and what it found (T17).
  *
  * `evidence` is the quote from the CV that settled it. A matched item **must**
