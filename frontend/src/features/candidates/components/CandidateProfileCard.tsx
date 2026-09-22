@@ -2,7 +2,6 @@ import { Avatar } from '@/components/ui/Avatar';
 import { Badge } from '@/components/ui/Badge';
 import { Card } from '@/components/ui/Card';
 import { LabeledValue } from '@/components/ui/LabeledValue';
-import { ScorePill } from '@/components/ui/ScorePill';
 import type { Candidate, Job, ScreeningStatus } from '@/types';
 
 interface CandidateProfileCardProps {
@@ -29,8 +28,10 @@ export function CandidateProfileCard({ candidate, job, status }: CandidateProfil
         <div className="min-w-0 flex-1">
           <div className="mb-1 flex flex-wrap items-center gap-x-2.5 gap-y-1">
             <h1 className="text-[17px] font-semibold text-ink">{candidate.name}</h1>
+            {/* The HR's verdict, not the engine's. What the engine decided, and
+                the evidence for it, is the screening card's — and there is no
+                score beside either of them any more (T14.5). */}
             <Badge status={status} />
-            {candidate.score !== null && <ScorePill score={candidate.score} />}
           </div>
           <div className="text-[13px] text-ink-muted">
             {candidate.currentRole} · {candidate.currentCompany}
