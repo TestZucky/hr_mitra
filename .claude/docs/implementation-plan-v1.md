@@ -50,24 +50,23 @@ renumbered. A story added later gets a letter (`T02a`, `T04a`).
 
 ## Board
 
-**Next up: T17 · Screening engine: rules + LLM** — the last story between an
-uploaded CV and a decision, and the one that finally turns the pipeline on.
-T16 is done, so a CV becomes text and the text becomes a candidate, with the
-words each value came from.
+**Next up: T18 · Screening evaluation set**, and it is the one that matters
+most. T17 is done, so a CV uploaded through the API now becomes text, then a
+candidate, then a decision with the evidence behind it — **the pipeline runs
+end to end for the first time.**
 
-> **T17 is where the half-built pipeline is finished.** `extract_cv_text` and
-> `parse_candidate` both work and **nothing calls either of them**: an
-> application with text and a parsed candidate still has no decision, so
-> registering the task early would park rows in PROCESSING, which the list's
-> poll gives up on after two minutes. **T17.3 registers `screen_application`
-> and composes all three steps** — that is the commit where every screen built
-> since T14 starts showing something.
+> **Everything built since T15 has been tested against a fake model.** The
+> plumbing is proved: the queue, the three worker steps, the schemas, the
+> policy, the row, the screens. **Not one claim about screening *quality* has
+> been tested at all**, because nothing standing in front of a scripted client
+> can make one. T18 is where that evidence comes from, and until it exists the
+> product works and nobody knows how well.
 
-> **Three pieces of T17 are already built and waiting.** The screening write
-> (`cv_screenings.record`, T15.2) — widen it rather than adding a second path
-> to the table. The item shape the card renders (`{ label, evidence }`,
-> T14.5). And the REVIEW/FAILED line (T15.2): REVIEW is "we cannot settle
-> this, you look"; FAILED is for what is ours rather than the candidate's.
+> **Dev runs the fake client, which refuses rather than inventing.** So a CV
+> uploaded on a laptop today reaches REVIEW with `model_name` null and a reason
+> naming what a person must look at — which is the designed behaviour when a
+> model is unavailable, and is *not* what the product does with a real one.
+> Point `LLM_PROVIDER=openai` at a key to see the real thing.
 
 > **Before starting E2**, read its stories against `docs/database-schema.md`.
 > They were written before the D10 pivot, and T09a showed what it costs to
@@ -95,7 +94,7 @@ words each value came from.
 | E2   | T14   | Bulk CV upload                                | 5 / 5     | Done        |
 | E2   | T15   | CV text extraction                            | 2 / 2     | Done        |
 | E2   | T16   | Candidate information extraction              | 2 / 2     | Done        |
-| E2   | T17   | Screening engine: rules + LLM                 | 0 / 4     | To do       |
+| E2   | T17   | Screening engine: rules + LLM                 | 4 / 4     | Done        |
 | E2   | T18   | Screening evaluation set                      | 0 / 2     | To do       |
 | E3   | T19   | Application detail and candidate page         | 0 / 4     | To do       |
 | E3   | T20   | Candidate list: filters and search            | 0 / 2     | To do       |
@@ -2758,7 +2757,9 @@ Isolation of CV text from instructions.
 
 ### T17 · Screening engine: rules + LLM
 
-**Status:** To do
+**Status:** Done — four sub-tasks, stacked. **T17.3 is the commit that turned
+the pipeline on**: every CV uploaded since T14.1 had been queuing
+`screen_application` into silence.
 
 **Description.** The decision itself, in three layers:
 
@@ -2778,74 +2779,152 @@ confidently on thin evidence.
 **Acceptance criteria**
 
 - The TDD's three worked examples produce exactly: 5.2 years → PASS with AWS
-  missing; 2.1 years → REJECT; unclear experience → REVIEW.
-- The rule layer is unit-tested with no LLM call.
-- Every screening stores its model name and prompt version.
+  missing; 2.1 years → REJECT; unclear experience → REVIEW. **Met** (T17.3) —
+  the three are tests, against outcomes rather than against a model.
+- The rule layer is unit-tested with no LLM call. **Met** (T17.1) — and with no
+  database either: 30 tests over two pieces of plain data.
+- Every screening stores its model name and prompt version. **Met** (T17.3),
+  and **null when no model ran** — the rules settled everything, or nothing
+  could be read. Naming a model there would claim something that never
+  happened, and T18 reads these rows.
 
 #### T17.1 · Rule layer
 
-**Status:** To do
+**Status:** Done — [PR #139](https://github.com/TestZucky/hr_mitra/pull/139)
 
 Deterministic checks for experience, location, certifications and explicit
 required skills.
 
 - Pure functions, unit-tested with no LLM and no database.
 - Each check returns met, not met or cannot tell — never a guess.
-- **Reads `cv_parsed_data` as T16.1 stores it**: every value is
-  `{value, evidence}`, experience is `{years, evidence}` already a number, and a
-  field the CV did not give is **absent rather than empty** — which is exactly
-  "cannot tell" and must not be read as "not met".
-- **A dropped value is a gap, not a zero.** T16.1 drops an experience figure it
-  judges impossible, so "no years on the row" can mean the CV did not say *or*
-  that the answer was nonsense. Both are "cannot tell".
+- **Reads `cv_parsed_data` as T16.1 stores it**: a field the CV did not give is
+  absent rather than empty, which is "cannot tell" and must not be read as
+  "not met".
+
+**What T17.1 settled**
+
+- **Exactly one check may say NOT_MET, and it needs two numbers to do it.**
+  Experience is the only requirement a rule can fail honestly. Location and
+  skills answer MET or UNKNOWN only, because the alternative is a machine
+  deciding that "Bengaluru" is not "Pune" for somebody who wrote "open to
+  relocation" three lines further down. **That asymmetry is the promise the
+  product rests on**, so most of the tests assert that something is *not* a
+  rejection — which is what a later "improvement" to the matching would
+  quietly break.
+- **Matching is strict, and a near miss is cheap.** UNKNOWN costs one model
+  call; a loose match is a MET nobody checked. Whole words after normalising,
+  so "Java" does not match "JavaScript" — which is a bug with a name, and would
+  report a Java requirement as met by every frontend CV in the batch, quoting
+  JavaScript as the evidence.
+- A CV nothing could be parsed from is UNKNOWN throughout, not NOT_MET
+  throughout: the difference between a candidate nobody could read and one who
+  does not qualify is the whole of T15.2's REVIEW.
 
 #### T17.2 · LLM matcher
 
-**Status:** To do
+**Status:** Done — [PR #140](https://github.com/TestZucky/hr_mitra/pull/140)
 
 Resolves what the rules could not.
 
 - Handles wording variations and equivalent technologies.
 - Every match comes with the evidence quote from the CV.
 - Without evidence, an item is "uncertain", not "matched".
-- **The CV goes as `data`, never in the prompt** (T16.2), and the answer's
-  schema holds requirements and evidence — **not a decision**. Giving the model
-  somewhere to put a verdict here would hand back the injection defence T16.2
-  established.
-- **Only this CV and this opening's requirements leave**, and the fake client
-  records every call so that is testable as a property of the request.
+
+**What T17.2 settled**
+
+- **Only the unresolved requirements are sent.** Asking again about what the
+  rules settled pays for a second opinion on a deterministic question and
+  invites a model to disagree with arithmetic. **An opening the rules settled
+  outright costs no model call at all** — the ordinary case for a tidy CV and
+  an opening that names its skills.
+- **Evidence or it did not happen, enforced in code.** A MATCHED with no quote
+  becomes UNCERTAIN. The prompt asks for the same thing and a prompt is a
+  request; this is the layer where it is true. A quote offered alongside
+  MISSING is dropped — a model showing its working for an absence is not
+  evidence, and would read on the card as though it were.
+- **Paired by number, not by label.** Pairing on a label means trusting the
+  model to echo a string exactly; an answer about "Python 3" for a requirement
+  that said "Python" would attach to the wrong row, silently.
+- **The model is not told which requirements are mandatory.** `necessity` is
+  withheld: telling the matcher which items matter is an invitation to try
+  harder on those, which is a thumb on the scale rather than better matching.
 
 #### T17.3 · Decision policy and persistence
 
-**Status:** To do
+**Status:** Done — [PR #141](https://github.com/TestZucky/hr_mitra/pull/141)
 
 The PASS / REJECT / REVIEW policy and the `cv_screenings` row.
 
 - The policy is code, not a prompt.
 - The row stores matched, missing, uncertain, reason, model name and prompt
-  version. **The write already exists** — `cv_screenings.record` (T15.2), which
-  an unreadable CV goes through. Widen it rather than adding a second path to
-  the same table; the repository underneath already takes all six fields.
-- **REVIEW already means something specific** (T15.2): "we cannot settle this,
-  you look". FAILED is for what is ours rather than the candidate's. Keep the
-  line where T15 drew it.
-- **The item shape is already being rendered** (T14.5): `{ label, evidence }`
-  per item, `evidence` null on a missing one, and a matched item must have one
-  because without evidence an item is uncertain (T17.2). Produce that, or
-  change the card with it — but do not leave the two disagreeing.
-- **This is also what registers `screen_application`.** The task has been
-  enqueued since T14.1 and nothing answers to it; until this lands, every
-  uploaded CV stays UPLOADED and the worker logs an unknown task per file.
+  version, through `cv_screenings.record` — the write T15.2 built, widened
+  rather than duplicated.
+- **This is what registered `screen_application`.**
 - The three TDD worked examples are tests.
+
+**What T17.3 settled**
+
+- **Only the rule layer can reject anybody.** A model saying MISSING produces
+  the same verdict on the same list as a failed minimum does, so the difference
+  is carried explicitly (`failed_a_rule`) rather than inferred. It is set in
+  one place, and a test asserts the model's own answer type has no way to set
+  it. A required item the model could not find sends the candidate to a person.
+- **An opening that asks for nothing reviews rather than passing.**
+  Rubber-stamping every CV would be consistent and useless.
+- **The reason is always specific.** A rejection says the arithmetic — "2.1
+  years against a minimum of 4" — because "does not meet the requirements" is a
+  sentence an HR cannot check and a candidate cannot be told. A REVIEW names
+  what is open, because one that says "needs review" wastes the minute it
+  costs.
+- **The task commits after each step, not once at the end.** PROCESSING has to
+  be visible: it is what tells the HR's screen a CV is being worked on, and
+  what a dead worker leaves behind for another to claim (T11.2a).
 
 #### T17.4 · Retry endpoint
 
-**Status:** To do
+**Status:** Done — [PR #142](https://github.com/TestZucky/hr_mitra/pull/142)
 
 `POST /applications/{id}/screening/retry`.
 
 - Creates a new `cv_screenings` row; the previous one is kept.
 - Ownership-checked and audit-logged.
+
+**What T17.4 settled**
+
+- **A verdict the HR made is not erased.** `status` carries both the
+  pipeline's state and the person's own decision, so resetting a SHORTLISTED
+  row to UPLOADED would throw away a judgement somebody made. Refused with
+  `ALREADY_DECIDED`. **T19.2 owns that verdict**; if re-screening after one is
+  ever wanted, that is the story to decide how — and the two meanings sharing
+  one column is the thing that makes it awkward.
+- The status goes back to UPLOADED because that is what the claim expects
+  (T11.2a): a SCREENED row is not claimable, so a retry that left it alone
+  would queue work the worker correctly refused to do.
+- **A second router, at `/applications`.** An application has two addresses and
+  only one is a sub-resource of the opening. **T19.1's `GET /applications/{id}`
+  mounts here.**
+
+**What building T17 taught**
+
+- **Composition finds what layers cannot.** Every one of the three steps had
+  green tests, and wiring them together immediately exposed that
+  `parse_candidate` would re-ask the model on a redelivered task — which a
+  Redis stream produces whenever a worker dies. It checked for text and not for
+  the claim. Two test fixtures were modelling a row the pipeline never
+  produces, which is how it stayed hidden.
+- **The safety property is negative, so the tests are too.** Most of T17.1 and
+  T17.3 assert that something is *not* a rejection. That reads oddly next to a
+  normal suite and it is the right shape: the bug this product must not have is
+  a confident wrong REJECT, and nothing about a passing PASS would catch it.
+- **A verdict and a pipeline state on one column is a design cost that has now
+  come due.** `SHORTLISTED`/`REJECTED` living in `applications.status` beside
+  `UPLOADED`/`SCREENED` is why a retry has to refuse rather than just re-run.
+  It was the right call at T10 and it is the first thing to reconsider if T19.2
+  finds it constraining.
+- **Dev cannot demonstrate the product.** The fake client refuses rather than
+  inventing, so a laptop run reaches REVIEW with no model named. That is
+  correct behaviour and it means **nobody has seen this product actually
+  screen a CV** — which is T18's job and is why it is next.
 
 ### T18 · Screening evaluation set
 
@@ -2861,6 +2940,12 @@ quality moved. The number that matters most is wrongly rejected candidates.
 - A baseline is recorded.
 - Zero REJECTs of an expected PASS on the set.
 
+> **This is the first evidence anybody will have that the product works.**
+> Everything from T15 to T17 was built and tested against the fake client, on
+> purpose — it proves the plumbing and says nothing about quality. Until this
+> story runs, **no claim about how well a CV is screened has been tested at
+> all.**
+
 #### T18.1 · Evaluation dataset
 
 **Status:** To do
@@ -2868,7 +2953,13 @@ quality moved. The number that matters most is wrongly rejected candidates.
 The file format and the anonymised pairs.
 
 - Covers clear passes, clear rejects and genuinely ambiguous cases.
-- No real personal data.
+- No real personal data. **T15.2 settled how**: build the documents rather than
+  collecting them, because "real-world samples" read properly means real-world
+  *shapes*, and anything else puts real people's employment histories in the
+  repository forever.
+- **The pairs are (requirements, CV text)** rather than (JD, CV): the engine
+  screens against `jobs.requirements`, and putting a JD in would measure T13's
+  extraction and T17's matching together with no way to tell which moved.
 
 #### T18.2 · Runner and baseline
 
@@ -2878,6 +2969,13 @@ A script that runs the engine over the set.
 
 - Reports overall agreement and lists every REJECT of an expected PASS.
 - The baseline result is committed next to the dataset.
+- **Call `cv_screenings.screen`** (T17.3) rather than reassembling the three
+  layers: the thing worth measuring is what the product does, and a runner with
+  its own copy of the policy would measure itself.
+- **Every screening stores its model name and prompt version** (T17.3), so a
+  baseline can say which model and which prompt produced it — and a run whose
+  rules settled everything names no model at all, which is a real and
+  interesting result rather than a gap.
 
 ---
 
@@ -3358,6 +3456,15 @@ Lint → typecheck → test → build → scan → push, for backend and fronten
 - **`make test` runs with PostgreSQL up.** The ownership tests (T05.2) skip
   without it, so a green pipeline that never started the database would be
   reporting that the isolation guarantee holds without having checked it.
+- **One test is timing-based and will flake on a loaded runner.**
+  `test_an_unknown_address_costs_the_same_work_as_a_wrong_password` (T06.2a)
+  measures one Argon2 verify, then a login, and asserts the login took at least
+  half as long. Observed failing once in roughly a dozen runs on a machine also
+  running Docker and a browser — and passing 8/8 and 6/6 when the machine was
+  quiet. It is not a regression and the rule it guards is real; what it needs
+  is a floor that does not depend on the runner's mood. **Decide here whether
+  to retry it, re-base it on a fixed cost, or accept the flake**, rather than
+  discovering it as a red build nobody can reproduce.
 
 #### T27.2 · Dev deploy
 
