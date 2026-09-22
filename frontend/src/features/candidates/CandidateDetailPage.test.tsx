@@ -1,4 +1,5 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/lib/api';
@@ -16,11 +17,12 @@ import { CandidateDetailPage } from './CandidateDetailPage';
  * leave the HR wondering what they clicked.
  */
 
-const { fetchApplication, fetchCvDownload } = vi.hoisted(() => ({
+const { fetchApplication, fetchCvDownload, decide } = vi.hoisted(() => ({
   fetchApplication: vi.fn(),
   fetchCvDownload: vi.fn(),
+  decide: vi.fn(),
 }));
-vi.mock('./api', () => ({ fetchApplication, fetchCvDownload }));
+vi.mock('./api', () => ({ fetchApplication, fetchCvDownload, decide }));
 
 function run(overrides: Partial<ScreeningRun> = {}): ScreeningRun {
   return {
@@ -73,6 +75,7 @@ function renderPage() {
 afterEach(() => {
   fetchApplication.mockReset();
   fetchCvDownload.mockReset();
+  decide.mockReset();
 });
 
 describe('CandidateDetailPage', () => {
@@ -172,6 +175,58 @@ describe('CandidateDetailPage', () => {
 
     expect(await screen.findByRole('heading', { name: 'Priya Sharma' })).toBeVisible();
     expect(screen.queryByText('Earlier screenings')).not.toBeInTheDocument();
+  });
+
+  it('shows a decision the moment it is made, without asking again', async () => {
+    fetchApplication.mockResolvedValue(detail());
+    decide.mockResolvedValue(detail({ status: 'SHORTLISTED', updatedAt: '2026-09-22T11:00:00Z' }));
+
+    renderPage();
+    await screen.findByRole('heading', { name: 'Priya Sharma' });
+    await userEvent.click(screen.getByRole('button', { name: /move to interview/i }));
+
+    expect(await screen.findByText('Shortlisted')).toBeVisible();
+    // The decision answers with the whole application, so asking again would
+    // only leave a moment showing the verdict that was just replaced.
+    expect(fetchApplication).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the conflict message while it reloads what the other tab left', async () => {
+    fetchApplication.mockResolvedValueOnce(detail());
+    decide.mockRejectedValue(
+      new ApiError({
+        status: 409,
+        code: 'STALE_APPLICATION',
+        message:
+          'Someone else already updated this candidate. Reload to see where they are now, and decide again.',
+      }),
+    );
+    // Held open on purpose: the window between the refusal and the answer is
+    // exactly where a page that blanks itself throws the message away.
+    let landed!: (application: ApplicationDetail) => void;
+    fetchApplication.mockImplementationOnce(
+      () => new Promise<ApplicationDetail>((resolve) => (landed = resolve)),
+    );
+
+    renderPage();
+    await screen.findByRole('heading', { name: 'Priya Sharma' });
+    await userEvent.click(screen.getByRole('button', { name: /^reject/i }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Someone else already updated this candidate.',
+    );
+    // Mid-reload: the candidate is still there and the page has not blanked.
+    expect(screen.queryByText('Loading candidate…')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Priya Sharma' })).toBeVisible();
+
+    // What the other tab left behind arrives underneath the message.
+    await act(async () => landed(detail({ status: 'SHORTLISTED' })));
+
+    expect(await screen.findByText('Shortlisted')).toBeVisible();
+    expect(screen.getByText('Moved to interview. You can change this.')).toBeVisible();
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Someone else already updated this candidate.',
+    );
   });
 
   it('says a candidate is not here rather than redirecting somewhere else', async () => {

@@ -73,6 +73,9 @@ export const ErrorCode = {
   validation: 'VALIDATION_ERROR',
   requestTooLarge: 'REQUEST_TOO_LARGE',
   unsupportedFileType: 'UNSUPPORTED_FILE_TYPE',
+  /** A decision was made against a copy of the candidate that has since moved
+   * — another tab, or a screening that landed while the page sat open. */
+  staleApplication: 'STALE_APPLICATION',
   /** The request never reached the API. Ours, not the server's. */
   networkFailure: 'NETWORK_FAILURE',
 } as const;

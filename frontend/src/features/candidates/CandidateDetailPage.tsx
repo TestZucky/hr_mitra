@@ -9,6 +9,7 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { cn } from '@/lib/cn';
 import { paths } from '@/routes/paths';
 import { CandidateProfileCard } from './components/CandidateProfileCard';
+import { DecisionPanel } from './components/DecisionPanel';
 import { ResumeCard } from './components/ResumeCard';
 import { ScreeningHistoryCard } from './components/ScreeningHistoryCard';
 import { ScreeningSummaryCard } from './components/ScreeningSummaryCard';
@@ -22,17 +23,19 @@ import { useApplication, type ApplicationState } from './useApplication';
  * address to be wrong. Until it arrives the way back is the jobs list, and
  * after it the opening itself.
  *
- * **Every panel here is fed by that one response.** The HR decision buttons and
- * the AI phone screen were on this page as fixtures; the first is T19.4 and the
- * second is T26, and a control that looks live and does nothing is worse than
- * one that is not there yet.
+ * **Every panel here is fed by that one response.** The AI phone screen was on
+ * this page as a fixture and is not back until T26: a control that looks live
+ * and does nothing is worse than one that is not there yet.
  */
 export function CandidateDetailPage() {
   const { applicationId = '' } = useParams();
   const state = useApplication(applicationId);
   const { application } = state;
 
-  if (state.status === 'loading') {
+  // Only when there is nothing to show. A refresh — after a decision conflict,
+  // or from the note above — keeps the candidate on screen and updates
+  // underneath, rather than throwing the page away and losing what was said.
+  if (state.status === 'loading' && application === null) {
     return (
       <Shell>
         <div className="py-12 text-center text-[14px] text-ink-muted">Loading candidate…</div>
@@ -125,6 +128,10 @@ export function CandidateDetailPage() {
 
       <PageNote state={state} />
       <CandidateProfileCard application={application} />
+      {/* Above the screening rather than below it. The HR has usually read the
+          CV before they get here, and burying the two buttons under three
+          lists would make the machine's opinion the thing to scroll past. */}
+      <DecisionPanel application={application} onDecided={state.apply} onStale={state.refresh} />
       {application.status === 'FAILED' ? (
         <UnreadableCvCard reason={application.failureReason} />
       ) : (

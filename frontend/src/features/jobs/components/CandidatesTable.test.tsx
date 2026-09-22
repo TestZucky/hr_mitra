@@ -112,6 +112,22 @@ describe('CandidatesTable', () => {
     expect(headers).toEqual(['Candidate', 'Email', 'Phone', 'Screening']);
   });
 
+  it('shows the HR’s own verdict over the engine’s, and keeps the engine’s beside it', () => {
+    renderTable(
+      <CandidatesTable
+        applications={[
+          application({ candidateName: 'Priya Sharma', status: 'SHORTLISTED', decision: 'REJECT' }),
+        ]}
+      />,
+    );
+
+    // Somebody scanning this list should notice a candidate shortlisted in
+    // spite of what the engine said — not have the engine's answer hidden.
+    const row = screen.getByText('Priya Sharma').closest('tr') as HTMLElement;
+    expect(within(row).getByText('Shortlisted')).toBeVisible();
+    expect(within(row).getByText('screened REJECT')).toBeVisible();
+  });
+
   it('opens the candidate, including one whose CV could not be read', async () => {
     // Every row, not only the screened ones: the page is where the reason a CV
     // could not be read is written out, so that is the row an HR most wants to
