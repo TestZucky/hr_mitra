@@ -52,12 +52,16 @@ renumbered. A story added later gets a letter (`T02a`, `T04a`).
 
 ## Board
 
-**Next up: T20 · Candidate list: filters and search**, and then everything else
-between here and **Release 1 — which is the whole product except AI calling**
-(scope below). **Epic 2 is built and measured**; **T19 finished the first half
-of Epic 3**, so a CV can now be uploaded, read, screened, opened and decided on
-by a person — the product's whole loop, end to end, on real data. Seven stories
-stand between that and something other people can use.
+**Next up: T28 · Observability**, or **T27.2** the moment the GCP project from
+D7 exists — that one is the critical path and the only release-blocking story
+that cannot be started today.
+
+**Epic 3 is built.** A CV can be uploaded, read, screened, found among hundreds,
+opened, decided on, and every one of those acts is in a trail the HR can read.
+That is the whole product loop, end to end, on real data. **Epic 2 is built and
+measured.** What stands between here and **Release 1 — the whole product except
+AI calling** (scope below) is the four E5 stories: the two deploys,
+observability, the security pass and deletion.
 
 > **There is CI now** (T27.1, pulled forward out of E5). Every pull request and
 > every merge to `main` runs lint, typecheck, tests, build, the commit hooks and
@@ -93,9 +97,9 @@ says to.
 
 | Story | Why it is release-blocking |
 | ----- | -------------------------- |
-| T20 · Candidate list: filters and search | Hundreds of CVs per opening, and the job page still counts from one page of a hundred in the browser — true only while the free allowance is a quarter of that. |
-| T20a · Audit log | Entries have been written since T04; an HR cannot read their own. It is what a security question after the fact is answered from. |
-| T27.2, T27.3 · Dev and prod deploy | There is no way to ship at all until these exist. |
+| ~~T20 · Candidate list~~ | **Done.** Filters, search, sort and the counts all moved to the server. |
+| ~~T20a · Audit log~~ | **Done.** Every state-changing action is recorded, and an HR can read their own history. |
+| T27.2, T27.3 · Dev and prod deploy | There is no way to ship at all until these exist. **Blocked on the GCP project and credentials from D7** — which makes them the critical path, and the only thing on this list that cannot be started today. |
 | T28 · Observability | Running something real for other people without knowing when it is broken is the thing this prevents. |
 | T29 · Security hardening | The last pass before people who are not us depend on it. |
 | T30 · Data retention and deletion | The product holds CVs — other people's personal data — and a candidate can ask to be removed. |
@@ -113,8 +117,9 @@ says to.
   this release does not do. That is a real gap and it has no owner: see *Where
   the frontend differs from the TDD*.
 
-**The order after this**: T20 → T20a → T27.2 → T27.3 → T28 → T29 → T30 →
-**release** → T33 → pilot → the go / no-go on Epic 4.
+**The order from here**: T27.2 → T27.3 → T28 → T29 → T30 → **release** → T33 →
+pilot → the go / no-go on Epic 4. T28, T29 and T30 need nothing that does not
+exist, so they can be done while the GCP project is being arranged.
 
 | Epic | Story | Title                                         | Sub-tasks | Status      |
 | ---- | ----- | --------------------------------------------- | --------- | ----------- |
@@ -142,8 +147,8 @@ says to.
 | E2   | T18   | Screening evaluation set                      | 2 / 2     | Done        |
 | E2   | T18a  | Hardening from the first baseline             | 3 / 3     | Done        |
 | E3   | T19   | Application detail and candidate page         | 4 / 4     | Done        |
-| E3   | T20   | Candidate list: filters and search            | 0 / 2     | To do       |
-| E3   | T20a  | Audit log                                     | 0 / 3     | To do       |
+| E3   | T20   | Candidate list: filters and search            | 2 / 2     | Done        |
+| E3   | T20a  | Audit log                                     | 3 / 3     | Done        |
 | E5   | T27   | CI/CD                                         | 1 / 3     | In progress |
 | E5   | T28   | Observability                                 | 0 / 3     | To do       |
 | E5   | T29   | Security hardening                            | 0 / 4     | To do       |
@@ -3294,7 +3299,7 @@ Move to Interview and Reject buttons.
 
 ### T20 · Candidate list: filters and search
 
-**Status:** To do
+**Status:** Done
 
 **Description.** With hundreds of CVs per opening, HR needs to narrow the list:
 by decision, by status, by name or skill. Filtering and paging happen on the
@@ -3303,36 +3308,72 @@ being computed in the browser.
 
 **Acceptance criteria**
 
-- Filter, search, sort and pagination all work against the API.
-- The job detail stats match the list.
+- Filter, search, sort and pagination all work against the API. ✅
+- The job detail stats match the list. ✅
+
+**What this story settled**
+
+- **Decision and status are different questions**, and both get asked. The
+  engine's verdict is one thing; how far the CV has got, or what the HR decided
+  about it, is another (T10.1). They combine with AND, because that is what
+  ticking two boxes means. `PENDING` is a fourth decision value and it is the
+  *absence* of one — waiting, being read, and unreadable are one pile.
+- **Which screening counts stays `cv_screenings`' rule.** It hands the
+  applications repository a *subquery* of the ids whose latest row says a
+  thing, rather than a list of ids read out and passed back in — so the cost of
+  a page does not grow with how much an HR has uploaded.
+- **That subquery's owner filter is load-bearing**, not decoration.
+  `application_id` is a foreign key to `applications.id`, and nothing stops a
+  screening row from carrying one HR's application beside another's
+  `hr_user_id`; the pair is only ever consistent because `Scope` stamps it. A
+  test writes exactly that row.
+- **Sort is the upload order, both ways**, and the cursor pages on the same
+  column. Sorting by a name or a decision needs a cursor of that column *and*
+  the id to break ties — a wider cursor later, not a different endpoint.
+- **The stats ignore the filters**, because they are what the filters get
+  chosen from. A count that shrank as you narrowed would be the size of the
+  page already on screen.
+- **Filter state is the URL**, so a refresh keeps it and a filtered list is a
+  link somebody can send themselves. A value the API would not accept is
+  ignored rather than trusted.
 
 #### T20.1 · List query
 
-**Status:** To do
+**Status:** Done
 
 Server-side filtering, and a stats endpoint.
 
 - Filter by decision and status; search by name and skill; sort.
 - Keyset pagination, so paging stays correct while new results arrive.
-  **`GET /jobs/{id}/applications` already pages this way** (T14.2); this adds
-  the filters to it rather than a second endpoint.
-- A job stats endpoint returns the counts. **Today they are counted in the
-  browser from one page of a hundred** (T14.4), which is true only because the
-  free allowance is a quarter of that — this is the story that makes it true in
-  general.
+- **Search is one term over the candidate, the file name and the parsed
+  skills.** The file name is in there because a CV nobody has parsed is named
+  by its file (T14.4) — leaving it out would make the rows hardest to identify
+  the ones that cannot be found. The CV's full text is deliberately *not*
+  searched: it matches "Python" in a covering letter that says the candidate is
+  learning it. `%` and `_` are escaped, because a search box is where somebody
+  types one.
+- A job stats endpoint returns the counts. **Five scoped counts rather than one
+  grouped query**: a single statement needs a join `Scope` does not build, and
+  `Scope` building every statement itself is what makes the owner filter
+  impossible to leave off.
 
 #### T20.2 · List UI
 
-**Status:** To do
+**Status:** Done
 
 Filters, search and pagination wired to the API.
 
 - The job detail stats come from the API.
 - Filter state survives a page refresh.
+- **A poll would have thrown away a page somebody had just loaded.** The loop
+  refetches the first page, so once "load more" has added a second one,
+  applying that answer takes away what the HR paged to. The loop now ends there
+  and the note offers a refresh — a list somebody is paging through is one they
+  are reading, not one they are watching.
 
 ### T20a · Audit log
 
-**Status:** To do
+**Status:** Done
 
 **Description.** Audit entries have been written since T04 and T06. This story
 makes sure nothing was missed and gives the HR a way to read their own. The log
@@ -3343,39 +3384,71 @@ is what a security question after the fact is answered from.
 **Acceptance criteria**
 
 - Every state-changing action is recorded: signup, login, job create, upload,
-  decision change, screening retry, CV download.
-- An HR reads only their own entries.
+  decision change, screening retry, CV download. ✅
+- An HR reads only their own entries. ✅
 
 #### T20a.1 · Coverage sweep
 
-**Status:** To do
+**Status:** Done
 
 Check every state-changing action against the audit log.
 
-- Each one records who, what and when.
-- `metadata` holds IDs only — no names, emails or CV content.
+- Each one records who, what and when. Twelve endpoints; eleven already did.
+- **Signing out did not.** A trail with sign-ins and no sign-outs cannot answer
+  whether a session was still open when something happened. Recorded only when
+  a live session was really ended: a cookie that expired last week revokes
+  nothing and belongs to nobody, and the endpoint still answers 204 either way
+  because saying which it was is a way to ask whether a token is real.
+- **The sweep is a test rather than an afternoon.** It reads the application's
+  own OpenAPI schema and fails when a state-changing endpoint is in neither the
+  audited table nor an exempt one, so a new one cannot arrive without somebody
+  deciding. The exempt table is empty.
+- `metadata` holds IDs only — and today holds nothing at all, with a test
+  saying so. It is the easiest place for a name or a file name to end up, which
+  would quietly break this table's promise to outlive deletion (T30).
 - **The trail does not hold the address a failed sign-in was tried against**
-  (T06.3c), on purpose: a row for an unknown address names nobody. Worth
-  knowing before reading it as a complete record, and worth revisiting here if
-  attempted-address forensics matter more than T30's promise.
+  (T06.3c), on purpose: a row for an unknown address names nobody. Revisit here
+  if attempted-address forensics ever matter more than T30's promise.
 
 #### T20a.2 · Read endpoint
 
-**Status:** To do
+**Status:** Done
 
 The audit log API.
 
-- Paginated, and filterable by action and date.
+- Paginated, and filterable by action, by category and by date.
 - Scoped to the calling HR's own entries.
+- **This is the one owned read `Scope` does not build.** `audit_logs` is
+  deliberately not an `Owned` table: its `hr_user_id` is nullable and it
+  survives the account rather than cascading with it. So the owner filter is
+  written by hand, once, and a test stands where the type system stands
+  everywhere else. The same equality test excludes the null-owner rows — they
+  name nobody, so they are nobody's to read.
+- **A category as well as an action.** Actions are named
+  `feature.what_happened`; a filter offering twenty exact strings is one nobody
+  uses, and the prefix is the grouping a person thinks in.
+- Dates are half-open, `[since, until)`, so two adjacent days cannot both claim
+  one entry.
+- **`ip_address` reads back as an `IPv4Address`, not the `str` the model
+  claims.** Nothing had ever read the column, so nothing had noticed; it
+  arrived as a 500 the first time this endpoint ran.
 
 #### T20a.3 · Audit screen
 
-**Status:** To do
+**Status:** Done
 
 A simple activity page in settings.
 
-- Lists entries with the filters above.
-- Reads as "your account activity", not as an oversight console.
+- Lists entries with the filters above, at `/settings/activity`.
+- Reads as "your account activity", not as an oversight console: the lines say
+  "You signed in", and each links to the job or candidate it was about.
+- **Three lines deliberately do not say "you"** — a refused sign-in, a lockout,
+  and somebody trying to sign up with your address. Those are the entries the
+  page exists for, and claiming the reader did them would be the page saying
+  the opposite of what it is for.
+- An action this build has never heard of shows as its raw string. The trail's
+  job is to be complete, and a line somebody can search for beats one that is
+  not there.
 
 ---
 
