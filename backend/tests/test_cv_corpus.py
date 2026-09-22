@@ -20,8 +20,6 @@ move is to upload it again.
 
 import asyncio
 import zipfile
-from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from io import BytesIO
 from uuid import uuid4
@@ -29,7 +27,6 @@ from uuid import uuid4
 import pytest
 from docx import Document
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.documents import MAX_DOCX_EXPANDED_BYTES
 from app.core.ownership import Scope
@@ -45,7 +42,8 @@ from app.features.applications.service import (
 from app.features.cv_screenings.model import CvScreening, ScreeningDecision
 from app.features.jobs import repository as jobs
 from app.features.jobs.model import JobStatus
-from tests.database import prepare_test_database, register_hr, transaction
+from tests.cv_worker import worker_session
+from tests.database import prepare_test_database
 from tests.pdfs import pdf, text_at
 
 TOP = 760
@@ -171,24 +169,6 @@ CORPUS = [
     Sample("broken PDF", broken_pdf(), ScreeningDecision.REVIEW),
     Sample("a DOCX that is a zip bomb", zip_bomb_docx(), ScreeningDecision.REVIEW),
 ]
-
-
-@asynccontextmanager
-async def worker_session() -> AsyncIterator[tuple[AsyncSession, Scope, Scope]]:
-    """The session and two HRs on it, as the worker has them.
-
-    `two_hrs()` yields scopes alone, which is all an isolation test needs.
-    These tests also have to read the rows back and to hand the service the
-    session it commits through — the worker's own shape — so the session is
-    yielded beside the scopes rather than reached for through `Scope`, whose
-    whole point is that there is no other way to run a query.
-    """
-    async with transaction() as db:
-        yield (
-            db,
-            Scope(db, await register_hr(db, f"mine-{uuid4()}@northwind.test")),
-            Scope(db, await register_hr(db, f"theirs-{uuid4()}@bluepeak.test")),
-        )
 
 
 async def an_application(scope: Scope, store: InMemoryObjectStore, data: bytes) -> Application:
