@@ -21,9 +21,9 @@ from typing import Any
 from uuid import uuid4
 
 from redis.asyncio import Redis
-from taskiq import AckableMessage, AsyncBroker, TaskiqMessage, TaskiqMiddleware
+from taskiq import AckableMessage, AsyncBroker, ScheduleSource, TaskiqMessage, TaskiqMiddleware
 from taskiq.middlewares import SmartRetryMiddleware
-from taskiq_redis import RedisStreamBroker
+from taskiq_redis import ListRedisScheduleSource, RedisStreamBroker
 
 from app.core.logs import trace_id_var
 
@@ -61,6 +61,11 @@ MAX_RETRY_DELAY_SECONDS = 60
 # minutes (T11), so ten minutes leaves room and still bounds how long a crash
 # costs. taskiq's default, kept deliberately rather than by accident.
 RECLAIM_AFTER_MS = 600_000
+
+# Where a retry waiting for its turn is kept. Named for this product for the
+# same reason as the stream: these keys share a Redis database with the queue
+# and the rate-limit counters.
+SCHEDULE_PREFIX = "hr-mitra:schedule"
 
 # Set on every task, and read back on the worker so its log lines join up with
 # the request that queued the work.
@@ -100,7 +105,31 @@ class TraceMiddleware(TaskiqMiddleware):
         return message
 
 
-def retry_middleware() -> SmartRetryMiddleware:
+def create_schedule_source(redis_url: str) -> ListRedisScheduleSource:
+    """Where a retry waits out its delay, and what the scheduler reads back.
+
+    **This is the piece that makes the delay real** (T11.2b). Without it
+    `SmartRetryMiddleware` computes a delay and then re-sends immediately with
+    the number as a label the stream broker does not read — measured, three
+    attempts inside ten milliseconds.
+
+    `ListRedisScheduleSource` files a timed schedule under the *minute* it is
+    due, so the scheduler finds it by reading one key rather than scanning
+    everything. The cost is that a schedule due in the next minute is invisible
+    to a poll taken in this one, which is why the scheduler polls for new
+    schedules every few seconds rather than at taskiq's default of once a
+    minute — see the `scheduler` service in compose.yaml.
+
+    `skip_past_schedules` is left at its default of False, which is what makes
+    the source sweep minute buckets already gone by on every poll. It costs a
+    `SCAN` per poll, and it buys the only recovery there is: a bucket missed
+    because the scheduler was restarting is picked up on the next poll instead
+    of leaving a CV in PROCESSING with nothing left to move it.
+    """
+    return ListRedisScheduleSource(url=redis_url, prefix=SCHEDULE_PREFIX)
+
+
+def retry_middleware(schedule_source: ScheduleSource) -> SmartRetryMiddleware:
     """Bounded, spread-out retries for every task.
 
     `default_retry_label=True` is the important one: taskiq retries **nothing**
@@ -109,17 +138,14 @@ def retry_middleware() -> SmartRetryMiddleware:
     nobody was told about, so the default is inverted — a task that should not
     be retried says so, rather than the other way round.
 
-    **The delay is computed and then discarded — see T11.2b.** taskiq applies it
-    by handing the retry to a schedule source, and with none configured it
-    re-sends immediately with the delay as a label that `RedisStreamBroker`
-    does not read. Measured: three attempts inside ten milliseconds. So what
-    works today is the bound, and what does not is the wait; the settings below
-    are left in place because T11.2b turns them on by adding the schedule
-    source, and removing them would only hide what is missing.
+    **The source is not optional.** Passing it is the difference between a
+    retry that waits and one that does not, and taskiq's signature makes it
+    default to None — so it is required here, where forgetting it would put
+    the failure back exactly as it was found, silently.
 
-    The jitter matters more than it looks once it does work: a batch of CVs is
-    uploaded at once and fails at once, and without it every one of them would
-    come back at the same instant and knock over whatever had just recovered.
+    The jitter matters: a batch of CVs is uploaded at once and fails at once,
+    and without it every one of them would come back at the same instant and
+    knock over whatever had just recovered.
     """
     return SmartRetryMiddleware(
         default_retry_count=MAX_ATTEMPTS,
@@ -130,6 +156,7 @@ def retry_middleware() -> SmartRetryMiddleware:
         # rather than a doubling. Capped below either way.
         use_delay_exponent=True,
         max_delay_exponent=MAX_RETRY_DELAY_SECONDS,
+        schedule_source=schedule_source,
     )
 
 
