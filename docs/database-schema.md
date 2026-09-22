@@ -56,7 +56,7 @@ why, is recorded below so nobody re-adds it by reflex.
 | --- | --- |
 | `hr_users`, `jobs`, `audit_logs` | T04.2 · First migration |
 | `sessions` | T06 · Authentication |
-| `applications`, `cv_screenings` | T10 · Schema: candidates and screening |
+| `applications`, `cv_screenings` | T10 · Schema: applications and screenings |
 | `calls`, plus the three `phone_*` columns on `hr_users` | T22 · Schema: phone numbers and calls |
 
 ## Entity relationship diagram
@@ -126,7 +126,7 @@ erDiagram
         text status "CHECK: UPLOADED, PROCESSING, SCREENED, FAILED, SHORTLISTED, REJECTED"
         text failure_reason "what HR is shown when status is FAILED"
         text candidate_name "personal data, extracted from the CV"
-        citext candidate_email "personal data, indexed with hr_user_id"
+        citext candidate_email "personal data; the index with hr_user_id waits for T30"
         text candidate_phone_number "personal data, E.164, needed for calls"
         text cv_file_name "as uploaded, shown to HR"
         text cv_storage_uri "private GCS object, never public"
@@ -146,8 +146,8 @@ erDiagram
         jsonb missing_requirements
         jsonb uncertain_requirements
         text reason "the plain-language explanation HR reads"
-        text model_name
-        text prompt_version
+        text model_name "null when the rules alone decided it (T17.1)"
+        text prompt_version "null with model_name"
         timestamptz created_at "latest row wins"
     }
 
@@ -309,8 +309,13 @@ endpoint. Each holds the object's **name within the environment's bucket**, not 
 
 The columns retention and deletion (T30) must reach. A candidate is deleted by
 `hr_user_id` plus `candidate_email` or `candidate_phone_number` on
-`applications`; `cv_screenings` and `calls` follow by cascade, and the GCS
-objects are removed with them.
+`applications`; `cv_screenings` and `calls` follow by cascade. **The GCS
+objects do not** — no `DELETE` reaches them, so T30.2 removes them itself or a
+CV outlives the row that named it.
+
+`applications.job_id` is `ON DELETE RESTRICT`, not cascade: deleting an opening
+would otherwise destroy every CV sent to it from one statement. `hr_user_id`
+cascades on every owned table, so closing an account still removes everything.
 
 | Table | Columns | Sensitivity |
 | --- | --- | --- |
