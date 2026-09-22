@@ -23,9 +23,10 @@ import logging
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from functools import lru_cache
-from typing import Protocol
+from typing import Annotated, Protocol
 from urllib.parse import quote
 
+from fastapi import Depends, Request
 from google.auth.credentials import AnonymousCredentials, Signing
 from google.cloud.storage import Bucket, Client
 from google.oauth2.service_account import Credentials
@@ -277,3 +278,18 @@ def create_object_store(settings: Settings) -> ObjectStore:
         signing_credentials=development_signing_credentials(),
         public_endpoint=settings.storage_public_endpoint,
     )
+
+
+async def store_of(request: Request) -> ObjectStore:
+    """The instance's object store, chosen at startup.
+
+    Started in `features/jobs/routes.py`, which was the only place that took a
+    file, and came down here when `applications` became the second (T14.1) —
+    the same move `documents.py` made, for the same reason.
+    """
+    store: ObjectStore = request.app.state.object_store
+    return store
+
+
+# What a route handler depends on: `store: Store`.
+Store = Annotated[ObjectStore, Depends(store_of)]

@@ -1,12 +1,20 @@
-"""What an uploaded job description is allowed to be, and what it is called.
+"""What an uploaded document is allowed to be, and what it is called.
 
-In `jobs` because it is the only feature that takes a file. It moves to
-`app/core/` when T14 accepts CVs the same way — which it will, with the same two
-types.
+Two features take files and both take the same two types: a job description
+(T09.2) and a CV (T14.1). It started in `jobs`, which was the only one that did,
+and moved here the moment the second arrived — which is the rule `app/core/` is
+for.
+
+The rules are security rather than bookkeeping. The type is decided by reading
+the file, because the extension and the client's `Content-Type` are typed by
+whoever is uploading. The name is reduced to something safe to store and to put
+in a header, because it is the one piece of the upload that a person chose.
 """
 
+import hashlib
 import zipfile
 from io import BytesIO
+from typing import Protocol
 
 PDF_MAGIC = b"%PDF-"
 ZIP_MAGIC = b"PK\x03\x04"
@@ -20,6 +28,34 @@ DOCX_MARKER = "word/document.xml"
 # Longer than any name a person types, and the limit most filesystems have had
 # for decades. Bounded because it is stored and shown, like every other string.
 MAX_FILE_NAME_LENGTH = 255
+
+
+class IncomingFile(Protocol):
+    """One file of a request, before anything has been read from it.
+
+    Narrower than Starlette's `UploadFile`, which satisfies it: a service is not
+    allowed to know about HTTP, and a bulk upload has to read its files **one at
+    a time** rather than be handed a hundred `bytes` — the request may carry
+    fifty megabytes, and Starlette has already spooled most of that to disk.
+    Taking the file rather than its content is what keeps only one of them in
+    memory at once.
+    """
+
+    # What the client called it. `None` when the part carried no filename.
+    filename: str | None
+
+    async def read(self) -> bytes: ...
+
+
+def content_hash(data: bytes) -> str:
+    """SHA-256 of the bytes, hex — what `applications.cv_content_hash` holds.
+
+    Of the bytes rather than of any text extracted from them, so the same file
+    sent twice is recognised before anything has been parsed. Not a security
+    boundary: it answers "have I seen this exact file?", and an attacker with
+    something to gain from a collision would be colliding with their own upload.
+    """
+    return hashlib.sha256(data).hexdigest()
 
 
 def document_type(data: bytes) -> str | None:

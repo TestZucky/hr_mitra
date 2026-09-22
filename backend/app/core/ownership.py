@@ -13,7 +13,7 @@ from typing import Annotated, Any, TypeVar
 from uuid import UUID
 
 from fastapi import Depends, Request
-from sqlalchemy import ColumnExpressionArgument, Select, select
+from sqlalchemy import ColumnExpressionArgument, Select, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db import Owned, db_session
@@ -80,6 +80,21 @@ class Scope:
             statement = statement.limit(limit)
         rows = await self._session.scalars(statement)
         return rows.all()
+
+    async def count(self, model: type[OwnedT], *criteria: ColumnExpressionArgument[bool]) -> int:
+        """How many of the caller's rows match — never anybody else's.
+
+        A count rather than `len(await self.all(...))`, because the one place
+        this is wanted is an allowance (D10), and loading every row of every
+        opening to find out how many there are is the shape that works until a
+        customer is successful.
+        """
+        total = await self._session.scalar(
+            select(func.count()).select_from(self._statement(model, criteria).subquery())
+        )
+        # `count()` over a subquery always returns a row; the fallback is for
+        # the type, not for a case that happens.
+        return total or 0
 
     async def insert(self, row: OwnedT) -> OwnedT:
         """Write a new row, owned by the caller.

@@ -21,6 +21,7 @@ from app.core.redis import create_redis_client, redis_readiness_check
 from app.core.request_limits import RequestSizeLimitMiddleware
 from app.core.request_logging import RequestLoggingMiddleware
 from app.core.storage import ObjectStore, create_object_store
+from app.features.applications.routes import router as applications_router
 from app.features.auth.mailer import LoggingMailer, Mailer
 from app.features.auth.routes import identify_caller
 from app.features.auth.routes import router as auth_router
@@ -118,6 +119,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # not have to import another feature to be authenticated.
     app.include_router(auth_router, dependencies=[Depends(identify_caller)])
     app.include_router(jobs_router, dependencies=[Depends(identify_caller)])
+    app.include_router(applications_router, dependencies=[Depends(identify_caller)])
     register_error_handlers(app)
     # The middleware added last runs first, so this reads inside-out: the size
     # limit is nearest the app, wrapped by the error handling, wrapped by

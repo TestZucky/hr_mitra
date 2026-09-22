@@ -18,10 +18,10 @@ there to be re-queued.
 
 import logging
 from collections.abc import AsyncGenerator
-from typing import Any
+from typing import Annotated, Any
 from uuid import uuid4
 
-from fastapi import BackgroundTasks
+from fastapi import BackgroundTasks, Depends, Request
 from redis.asyncio import Redis
 from taskiq import AckableMessage, AsyncBroker, ScheduleSource, TaskiqMessage, TaskiqMiddleware
 from taskiq.kicker import AsyncKicker
@@ -273,14 +273,24 @@ class TaskQueue:
         self._broker = broker
         self._after_response = after_response
 
-    def enqueue(self, task_name: str, **arguments: Any) -> None:
+    def enqueue(
+        self, task_name: str, *, labels: dict[str, str] | None = None, **arguments: Any
+    ) -> None:
         """Send `task_name` once this request's response is on its way.
 
         The trace is read here rather than in the publish, because by then the
         request's context is gone and every task would carry a fresh id
         belonging to nothing.
+
+        `labels` are what middleware on the worker reads off the message without
+        running the task — `FailApplicationMiddleware` needs the application and
+        its owner to mark a CV failed once the retries are gone, and it has only
+        the message to learn them from. The trace is merged in last, so a caller
+        cannot overwrite it with one of its own.
         """
-        self._after_response.add_task(self._publish, task_name, trace_labels(), arguments)
+        self._after_response.add_task(
+            self._publish, task_name, {**(labels or {}), **trace_labels()}, arguments
+        )
 
     async def _publish(
         self, task_name: str, labels: dict[str, str], arguments: dict[str, Any]
@@ -305,3 +315,18 @@ class TaskQueue:
                 "could not queue a task",
                 extra={"event": "task.enqueue_failed", "queueTask": task_name},
             )
+
+
+async def queue_of(request: Request, background: BackgroundTasks) -> TaskQueue:
+    """This request's way of putting work on the queue.
+
+    Built per request rather than at startup, because it publishes through the
+    response's background tasks — which is what puts the send after the session
+    commits. Started in `features/jobs/routes.py`, and came down here when
+    `applications` became the second feature to queue work (T14.1).
+    """
+    return TaskQueue(request.app.state.broker, background)
+
+
+# What a route handler depends on: `queue: Queue`.
+Queue = Annotated[TaskQueue, Depends(queue_of)]

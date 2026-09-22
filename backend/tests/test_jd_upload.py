@@ -8,7 +8,7 @@ is not one.
 The store is the in-memory fake, so what a request stored can be read back
 without the emulator. What the real store does with it is proved against
 `fake-gcs-server` in `test_storage.py`, and the type and filename rules
-themselves in `test_jd_documents.py`.
+themselves in `test_documents.py`.
 """
 
 import asyncio
@@ -23,10 +23,10 @@ from httpx import AsyncClient, Response
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.documents import DOCX_TYPE, PDF_TYPE
 from app.core.storage import InMemoryObjectStore
 from app.features.audit_logs.model import AuditLog
 from app.features.hr_users.model import HrUser
-from app.features.jobs.documents import DOCX_TYPE, PDF_TYPE
 from app.features.jobs.model import Job, JobStatus
 from app.features.jobs.service import JD_FOLDER, JD_UPLOADED
 from tests.database import committing_api, prepare_test_database, register_hr
@@ -50,7 +50,7 @@ PDF = b"%PDF-1.7\nthe job description\n%%EOF"
 
 def docx() -> bytes:
     """A zip shaped like a Word document. What makes one of these *not* a
-    document is `tests/test_jd_documents.py`'s business; here it just has to be
+    document is `tests/test_documents.py`'s business; here it just has to be
     accepted and stored as the right type."""
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w") as archive:

@@ -21,11 +21,8 @@ from app.core.ownership import Scope
 from app.core.queue import MAX_ATTEMPTS, create_schedule_source, retry_middleware
 from app.features.applications import repository as applications
 from app.features.applications.model import Application, ApplicationStatus
-from app.features.applications.tasks import (
-    EXHAUSTED_REASON,
-    FailApplicationMiddleware,
-    application_labels,
-)
+from app.features.applications.screening import application_labels
+from app.features.applications.tasks import EXHAUSTED_REASON, FailApplicationMiddleware
 from app.features.jobs import repository as jobs
 from app.features.jobs.model import JobStatus
 from tests.database import (

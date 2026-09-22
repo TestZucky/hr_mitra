@@ -13,8 +13,7 @@ A route that needs a *smaller* limit than this — a paste box, say — enforces
 on its own field, where the error can name the field.
 
 The cap is a constant, not a setting: it does not differ between dev and prod,
-and every environment should refuse the same request. T14.1 raises it or takes
-its own view when 100 CVs arrive in one request.
+and every environment should refuse the same request.
 """
 
 import logging
@@ -26,10 +25,16 @@ from app.core.error_handlers import problem_response
 
 logger = logging.getLogger(__name__)
 
-# Comfortably more than a job description or a CV, comfortably less than
-# anything that would threaten an instance. Raise it when a real workload asks,
-# not in advance.
-MAX_REQUEST_BYTES = 10 * 1024 * 1024
+# Sized by the largest request this API accepts, which is a bulk CV upload
+# (T14.1): a hundred files at five megabytes each would be five hundred, so the
+# honest bound is not that product but what a real batch weighs — a hundred CVs
+# averaging half a megabyte. A batch above this is refused whole, with the limit
+# in the message, and the HR sends it in two halves.
+#
+# It is the *outer* bound and not the only one. `applications` caps the file
+# count and each file's size separately, where the answer can name the file
+# rather than the request; this is what stops the body being read at all.
+MAX_REQUEST_BYTES = 50 * 1024 * 1024
 
 # The methods this API accepts a body on. A request that carries one has to say
 # how long it is, so that the answer is known before a byte is read.

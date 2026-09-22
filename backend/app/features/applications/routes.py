@@ -1,0 +1,76 @@
+"""The `/jobs/{job_id}/applications` endpoints. Wiring only — no rules live here."""
+
+from typing import Annotated
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, File, Request, UploadFile, status
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.config import Settings, app_settings
+from app.core.db import db_session
+from app.core.http import client_ip
+from app.core.openapi import problems
+from app.core.ownership import CallerScope
+from app.core.queue import Queue
+from app.core.storage import Store
+from app.features.applications import service
+from app.features.applications.resource import UploadResult
+
+# A sub-resource of the opening, which is what the repo's convention for a file
+# is (T09.2) and what `docs/database-schema.md` describes. Its own router rather
+# than a handful of paths on the jobs one, because the feature owns its own
+# folder — `main.py` is where the two are mounted side by side.
+router = APIRouter(prefix="/jobs/{job_id}/applications", tags=["applications"])
+
+Session = Annotated[AsyncSession, Depends(db_session)]
+AppSettings = Annotated[Settings, Depends(app_settings)]
+
+
+@router.post(
+    "",
+    status_code=status.HTTP_202_ACCEPTED,
+    responses=problems(401, 403, 404, 409, 413, 422),
+)
+async def upload_cvs(
+    db: Session,
+    scope: CallerScope,
+    store: Store,
+    queue: Queue,
+    settings: AppSettings,
+    request: Request,
+    job_id: UUID,
+    files: Annotated[list[UploadFile], File(description="The CVs, PDF or .docx")],
+) -> UploadResult:
+    """Send a batch of CVs to an opening.
+
+    **202, not 201.** The request stores the files and writes a row for each,
+    then answers — the screening they are for happens on the worker afterwards,
+    and the rows move on their own. A client watches them through
+    `GET /jobs/{job_id}/applications` (T14.2) rather than by holding this
+    request open.
+
+    One status whatever the mix: what happened to each file is in the body, and
+    a batch of a hundred CVs with one PNG in it is not a failed request. The
+    refusals that *are* the request's — no files, too many, an opening that is
+    not the caller's or is closed, an exhausted free allowance — come back as
+    problem documents.
+
+    413 is listed because a body over the limit is refused before this function
+    exists (`app/core/request_limits.py`), and a client should find that in the
+    schema rather than in production.
+    """
+    accepted, rejected = await service.upload_cvs(
+        db,
+        scope,
+        store,
+        queue,
+        client_ip(request),
+        job_id,
+        # `UploadFile` satisfies `IncomingFile`, which is all the service knows
+        # about a file: the bytes are read from each one in turn rather than
+        # handed over in a list, so a fifty-megabyte batch is never in memory
+        # at once.
+        files=list(files),
+        free_cv_allowance=settings.free_cv_allowance,
+    )
+    return UploadResult.of(accepted, rejected)

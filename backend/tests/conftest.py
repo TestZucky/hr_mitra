@@ -49,6 +49,11 @@ os.environ.update(
         # the signup rate-limit test means. Same reason as everything else
         # here: the suite supplies its own configuration.
         "SIGNUP_MAX_ATTEMPTS": "5",
+        # Pinned low, and for the same reason: the allowance test has to be
+        # able to exhaust it in a handful of uploads, and a developer's own
+        # generous value would make it pass without proving anything. Every
+        # other module here uploads fewer than this.
+        "FREE_CV_ALLOWANCE": "5",
         # `prod` is the default, and its guards would refuse a suite that turns
         # docs on or raises the log level. The tests that do exercise those
         # guards set APP_ENV themselves with `monkeypatch`, which still works —

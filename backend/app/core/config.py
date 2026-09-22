@@ -128,6 +128,17 @@ class Settings(BaseSettings):
     # a limit, in case dev's reaches prod.
     signup_max_attempts: int = Field(default=5, ge=1)
 
+    # How many CVs an HR may have screened before paying (D10). Pricing is per
+    # resume and there is no payment yet, so the allowance is enforced by
+    # counting the HR's own `applications` rows rather than by a column that
+    # would have to be kept in step with them — one fewer thing to get wrong,
+    # and one fewer migration when the price arrives.
+    #
+    # Configuration rather than a constant because it is a commercial number,
+    # not an engineering one: it is the thing that gets changed for a pilot
+    # customer, and a change to it should not need a release.
+    free_cv_allowance: int = Field(default=25, ge=0)
+
     # The private bucket this environment's files live in. No default: dev and
     # prod share no file (D9), and a bucket name guessed wrong is either an
     # upload that fails or, worse, one that lands somewhere it should not.
