@@ -23,12 +23,20 @@ from uuid import uuid4
 
 from fastapi import BackgroundTasks, Depends, Request
 from redis.asyncio import Redis
-from taskiq import AckableMessage, AsyncBroker, ScheduleSource, TaskiqMessage, TaskiqMiddleware
+from taskiq import (
+    AckableMessage,
+    AsyncBroker,
+    ScheduleSource,
+    TaskiqMessage,
+    TaskiqMiddleware,
+    TaskiqResult,
+)
 from taskiq.kicker import AsyncKicker
 from taskiq.middlewares import SmartRetryMiddleware
 from taskiq_redis import ListRedisScheduleSource, RedisStreamBroker
 
 from app.core.logs import trace_id_var
+from app.core.metrics import record_task
 
 logger = logging.getLogger(__name__)
 
@@ -108,6 +116,31 @@ class TraceMiddleware(TaskiqMiddleware):
         raw = message.labels.get(TRACE_ID_LABEL)
         trace_id_var.set(str(raw) if raw else uuid4().hex)
         return message
+
+
+class MetricsMiddleware(TaskiqMiddleware):
+    """Counts every task that finishes, and how long it took (T28.1).
+
+    **Both outcomes.** A success-only counter makes a task that always fails
+    invisible — and that is the one worth waking somebody for. `post_execute`
+    is called either way and carries the result, so one hook answers both
+    rather than two that can disagree about how many ran.
+
+    The duration comes from taskiq's own `execution_time` rather than a clock
+    started in `pre_execute`: this middleware may not be the outermost one, and
+    a number that silently included another middleware's work would be measuring
+    the wrong thing.
+
+    The label is the **task name** — a fixed set decided in `app/worker.py` —
+    never an argument, which is an application id.
+    """
+
+    async def post_execute(self, message: TaskiqMessage, result: TaskiqResult[object]) -> None:
+        record_task(
+            message.task_name,
+            "failed" if result.is_err else "succeeded",
+            result.execution_time,
+        )
 
 
 def create_schedule_source(redis_url: str) -> ListRedisScheduleSource:

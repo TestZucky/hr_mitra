@@ -26,7 +26,9 @@ from app.core.config import ConfigurationError, load_settings
 from app.core.db import create_database_engine, create_session_factory
 from app.core.llm import create_llm_client
 from app.core.logs import configure_logging
+from app.core.metrics import serve_worker_metrics
 from app.core.queue import (
+    MetricsMiddleware,
     TraceMiddleware,
     create_broker,
     create_schedule_source,
@@ -64,6 +66,9 @@ def build_broker() -> AsyncBroker:
         raise SystemExit(str(exc)) from None
 
     configure_logging(settings.log_level, service=SERVICE_NAME)
+    # Before the broker, so a task that runs immediately is already counted
+    # somewhere something can read.
+    serve_worker_metrics(settings.worker_metrics_port)
     redis_url = str(settings.redis_url)
     broker = create_broker(redis_url)
 
@@ -86,6 +91,9 @@ def build_broker() -> AsyncBroker:
         # First, so the two below log under the trace of the request that
         # queued the work rather than under none.
         TraceMiddleware(),
+        # Counts every task that finishes, either way (T28.1). Before the two
+        # below, so a task they act on is counted exactly once whatever they do.
+        MetricsMiddleware(),
         # The source is where a delayed retry is filed; `app/scheduler.py` is
         # the process that reads it back and puts the task on the queue when
         # the wait is up. **A worker running without that process retries

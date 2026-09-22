@@ -8,6 +8,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.core.health import HEALTH_PATH_PREFIX
 from app.core.logs import trace_id_var
+from app.core.metrics import record_request
 
 logger = logging.getLogger(__name__)
 
@@ -23,10 +24,14 @@ def _incoming_trace_id(scope: Scope) -> str | None:
 
 
 class RequestLoggingMiddleware:
-    """Gives every request a trace ID and writes one access-log line when it completes.
+    """Gives every request a trace ID, writes one access-log line, and counts it.
 
     Only the method, route template, status and duration are logged — never the
     query string, headers or bodies, which is where secrets and personal data live.
+
+    **The metric is taken from the same clock as the line** (T28.1), rather than
+    from a second middleware with its own idea of when a request started: two
+    numbers that disagree about the same request are worse than one.
     """
 
     def __init__(self, app: ASGIApp) -> None:
@@ -55,6 +60,7 @@ class RequestLoggingMiddleware:
             # Probes hit the health endpoints every few seconds; their failures are logged there.
             if not scope["path"].startswith(f"{HEALTH_PATH_PREFIX}/"):
                 route = scope.get("route")
+                seconds = time.perf_counter() - started
                 logger.info(
                     "request completed",
                     extra={
@@ -62,7 +68,10 @@ class RequestLoggingMiddleware:
                         "method": scope["method"],
                         "route": route.path if route else None,
                         "status": status,
-                        "durationMs": round((time.perf_counter() - started) * 1000, 1),
+                        "durationMs": round(seconds * 1000, 1),
                     },
                 )
+                # The *template*, never `scope["path"]`: a uuid in a label is a
+                # new time series per row (T28.1).
+                record_request(scope["method"], route.path if route else None, status, seconds)
             trace_id_var.reset(token)
