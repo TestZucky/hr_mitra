@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import { AuthContext, type AuthContextValue } from '@/features/auth/authContext';
 import type { User } from '@/types';
@@ -29,9 +30,13 @@ function renderFor(user: User) {
     logout: vi.fn(),
   };
   render(
-    <AuthContext value={value}>
-      <SettingsPage />
-    </AuthContext>,
+    // The page links to the activity screen now, so it needs somewhere to
+    // link from.
+    <MemoryRouter>
+      <AuthContext value={value}>
+        <SettingsPage />
+      </AuthContext>
+    </MemoryRouter>,
   );
 }
 

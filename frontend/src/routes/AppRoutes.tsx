@@ -9,6 +9,7 @@ import { CreateJobPage } from '@/features/jobs/CreateJobPage';
 import { JobDetailPage } from '@/features/jobs/JobDetailPage';
 import { JobsPage } from '@/features/jobs/JobsPage';
 import { LandingPage } from '@/features/marketing/LandingPage';
+import { ActivityPage } from '@/features/settings/ActivityPage';
 import { SettingsPage } from '@/features/settings/SettingsPage';
 import { AppLayout } from '@/layouts/AppLayout';
 import { paths } from './paths';
@@ -30,6 +31,7 @@ export function AppRoutes() {
           <Route path={paths.application(':applicationId')} element={<CandidateDetailPage />} />
           <Route path={paths.calls} element={<CallsPage />} />
           <Route path={paths.settings} element={<SettingsPage />} />
+          <Route path={paths.activity} element={<ActivityPage />} />
         </Route>
       </Route>
 

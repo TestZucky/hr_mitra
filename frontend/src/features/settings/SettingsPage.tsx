@@ -1,6 +1,10 @@
+import { History } from 'lucide-react';
+import { Link } from 'react-router';
+import { buttonStyles } from '@/components/ui/buttonStyles';
 import { Card, CardHeader } from '@/components/ui/Card';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { useAuth } from '@/features/auth/useAuth';
+import { paths } from '@/routes/paths';
 
 /**
  * What the account actually is, from `GET /auth/me`.
@@ -57,6 +61,26 @@ export function SettingsPage() {
             <Value>{user.companyName}</Value>
           </div>
         </dl>
+      </Card>
+
+      {/* The one thing on this page that is not a fact about the account: what
+          has been *done* with it. Its own screen rather than a section here,
+          because it pages and filters and this page is a short list of
+          values. */}
+      <Card className="mb-4">
+        <CardHeader>Security</CardHeader>
+        <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
+          <div className="min-w-0">
+            <div className="text-[13px] text-ink">Account activity</div>
+            <p className="mt-0.5 text-[12px] text-ink-muted">
+              Every sign-in and every change, including the ones that were refused. Only you can see
+              it.
+            </p>
+          </div>
+          <Link to={paths.activity} className={buttonStyles({ variant: 'ghost' })}>
+            <History size={13} strokeWidth={1.75} /> View activity
+          </Link>
+        </div>
       </Card>
 
       {/* Not a feature that is coming "soon" — just the truthful reason the
