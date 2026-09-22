@@ -50,13 +50,13 @@ renumbered. A story added later gets a letter (`T02a`, `T04a`).
 
 ## Board
 
-**Next up: T13 · JD requirements extraction**, which ships the first prompt
-into the directory T12.1 left empty. T11 and T12 are done: the queue, the
-worker and the scheduler run and carry no task yet, and there is a model client
-nothing calls — which T13, T14 and T17 change.
+**Next up: T13.2 · Requirements API.** T13.1 is merged, so the first prompt is
+in the directory T12.1 left empty, the queue carries its first task and
+`jobs.requirements` is filled by a worker — but nothing reads it back out over
+HTTP yet, so the HR cannot see or correct what was extracted.
 
-> **T13 is the first E2 story to touch `applications`.** The warning above is
-> not a formality for it.
+> **T14 is the first E2 story to touch `applications`** — not T13, which works
+> on `jobs` alone. The warning below is not a formality for it.
 
 > **Before starting E2**, read its stories against `docs/database-schema.md`.
 > They were written before the D10 pivot, and T09a showed what it costs to
@@ -80,7 +80,7 @@ nothing calls — which T13, T14 and T17 change.
 | E2   | T10   | Schema: applications and screenings           | 3 / 3     | Done        |
 | E2   | T11   | Background worker and queue                   | 4 / 4     | Done        |
 | E2   | T12   | LLM client                                    | 3 / 3     | Done        |
-| E2   | T13   | JD requirements extraction                    | 0 / 3     | To do       |
+| E2   | T13   | JD requirements extraction                    | 1 / 3     | In progress |
 | E2   | T14   | Bulk CV upload                                | 0 / 5     | To do       |
 | E2   | T15   | CV text extraction                            | 0 / 2     | To do       |
 | E2   | T16   | Candidate information extraction              | 0 / 2     | To do       |
@@ -2097,28 +2097,54 @@ Cost logging and the invalid-output path.
 
 ### T13 · JD requirements extraction
 
-**Status:** To do
+**Status:** In progress — T13.1 merged; T13.2 and T13.3 to do
 
 **Description.** Turn a free-text job description into structured requirements:
 minimum years, location, required skills, preferred skills and mandatory
 certifications. These are the rules the deterministic checks in T17 run on, so
 HR must be able to see and correct them before any CV is screened.
 
+> **Only the pasted description is read** (T13.1). A job whose requirements are
+> really in the uploaded JD file (T09.2b) extracts from whatever little was
+> typed, and the HR fixes it by hand in T13.3. Reading the file needs the
+> PDF/DOCX extractor **T15** builds for CVs, so it is not worth writing twice —
+> revisit once T15 exists, and until then T13.3 is what makes the gap
+> survivable.
+
 **Acceptance criteria**
 
 - The TDD's sample JD yields: minimum 4 years, Pune, required [Python, REST
-  APIs, SQL, one of FastAPI / Flask / Django], preferred [AWS].
+  APIs, SQL, one of FastAPI / Flask / Django], preferred [AWS]. **Half met**
+  (T13.1): that answer round-trips through `jobs.requirements` and comes back
+  as the four things T17.1 will ask about, but with a scripted model. Whether a
+  real one reads the JD that way is **T18's** to show, and no test standing in
+  front of a fake can.
 - HR can correct the extracted requirements, and the correction is audit-logged.
+  **T13.2.**
 
 #### T13.1 · Extraction service
 
-**Status:** To do
+**Status:** Done — [PR #119](https://github.com/TestZucky/hr_mitra/pull/119)
 
 The prompt, the schema and a worker job that fills `jobs.requirements`.
 
-- Runs when a job is created and when its description changes.
-- The TDD sample JD is a test.
+- Runs when a job is created and when its description changes — and on nothing
+  else, including a `PATCH` that sends the same description back.
+- The TDD sample JD is a test, with the limit above written into it.
 - A failed extraction leaves requirements empty and flagged, not half-filled.
+- **The shape is settled** and T13.2, T13.3 and T17.1 all read it:
+  `kind` (SKILL, EXPERIENCE, LOCATION, CERTIFICATION — one per deterministic
+  check in T17.1), `label`, `necessity` (REQUIRED or PREFERRED, since a
+  preferred item must never reject anyone), `alternatives` (so
+  "FastAPI / Flask / Django" is one requirement and not three) and
+  `minimum_years`.
+- **A failed extraction is not retried by the queue.** The SDK already retried
+  the transient failures inside that one call (T12.2), so what is left ends
+  FAILED immediately rather than sitting in PENDING, and the HR re-triggers by
+  editing the description.
+- **A failure never clears requirements that are already there**, so a
+  correction made by hand (T13.2) survives a model that was briefly away. The
+  criterion's "empty" is what a *first* extraction leaves.
 
 #### T13.2 · Requirements API
 
@@ -2174,6 +2200,10 @@ removes the numeric score the design came with.
   never a 403.
 - Store the file → create one `applications` row per file → enqueue one task per
   row → answer with a per-file accepted / rejected result.
+- **Enqueue through `TaskQueue`** (T13.1), which sends after the response so a
+  worker cannot reach a row the request has not committed yet. `queue_of` lives
+  in `features/jobs/routes.py` today and moves down to `core` here, the way
+  `store_of` was always meant to.
 - A duplicate is detected by content hash within the job, which
   `(job_id, cv_content_hash)` enforces (T10.1).
 - The free-CV allowance is checked here: `count(applications)` for the HR
