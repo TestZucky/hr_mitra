@@ -49,12 +49,9 @@ renumbered. A story added later gets a letter (`T02a`, `T04a`).
 
 ## Board
 
-**Next up: T11.2b · Retry backoff**, once D12 is settled — or T12, which does
-not depend on it. T11.1, T11.2a and T11.3 are in review
-([#104](https://github.com/TestZucky/hr_mitra/pull/104),
-[#106](https://github.com/TestZucky/hr_mitra/pull/106),
-[#107](https://github.com/TestZucky/hr_mitra/pull/107)); the queue and the
-worker exist and carry no task yet, which T14 and T17 change.
+**Next up: T12 · LLM client**, which needs nothing from D12 — or **T11.2b ·
+Retry backoff** once D12 is settled. T11.1, T11.2a and T11.3 are merged, so the
+queue and the worker exist and carry no task yet, which T14 and T17 change.
 
 > **Before starting E2**, read its stories against `docs/database-schema.md`.
 > They were written before the D10 pivot, and T09a showed what it costs to
@@ -76,7 +73,7 @@ worker exist and carry no task yet, which T14 and T17 change.
 | E1   | T09   | File storage and JD upload                    | 6 / 6     | Done        |
 | E1   | T09a  | Frontend on the real API: auth and jobs       | 8 / 8     | Done        |
 | E2   | T10   | Schema: applications and screenings           | 3 / 3     | Done        |
-| E2   | T11   | Background worker and queue                   | 0 / 4     | In review   |
+| E2   | T11   | Background worker and queue                   | 3 / 4     | In progress |
 | E2   | T12   | LLM client                                    | 0 / 3     | To do       |
 | E2   | T13   | JD requirements extraction                    | 0 / 3     | To do       |
 | E2   | T14   | Bulk CV upload                                | 0 / 5     | To do       |
@@ -1857,8 +1854,8 @@ sensitive data in the product.
 
 ### T11 · Background worker and queue
 
-**Status:** In review · T11.1, T11.2a and T11.3 raised; T11.2b waits on D12 ·
-**Needs:** D2 (**closed** 2026-09-22)
+**Status:** In progress · T11.1, T11.2a and T11.3 merged; T11.2b waits on
+D12 · **Needs:** D2 (**closed** 2026-09-22)
 
 **What building T11 taught**
 
@@ -1922,7 +1919,7 @@ what remains, as T11.2b.
 
 #### T11.1 · Queue and worker process
 
-**Status:** In review — [PR #104](https://github.com/TestZucky/hr_mitra/pull/104)
+**Status:** Done — [PR #104](https://github.com/TestZucky/hr_mitra/pull/104)
 
 The library chosen in D2, an enqueue helper and the worker entrypoint.
 
@@ -1951,7 +1948,7 @@ recorded here and are met across both:
 
 ##### T11.2a · The claim and the failure state
 
-**Status:** In review — [PR #106](https://github.com/TestZucky/hr_mitra/pull/106)
+**Status:** Done — [PR #106](https://github.com/TestZucky/hr_mitra/pull/106)
 
 - **The idempotency key is the row's own status**, not a lock in Redis — which
   would be lost exactly when the worker holding it dies. SCREENED, SHORTLISTED
@@ -1986,7 +1983,7 @@ when waiting would have screened it fine.
 
 #### T11.3 · Traceability and recovery
 
-**Status:** In review — [PR #107](https://github.com/TestZucky/hr_mitra/pull/107)
+**Status:** Done — [PR #107](https://github.com/TestZucky/hr_mitra/pull/107)
 
 - The trace ID travels as a task label and is bound on the worker, so every
   line a task writes carries the trace of the request that queued it. Nothing
