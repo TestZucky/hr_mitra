@@ -403,3 +403,215 @@ class TestTheCvDownload:
                 ).all() == []
 
         asyncio.run(check())
+
+
+class TestTheDecision:
+    """`PUT /applications/{id}/decision` — Move to Interview and Reject (T19.2).
+
+    **The conflict check is the whole of it.** The same HR may have a candidate
+    open in two tabs, or on a laptop and a phone. Without the check the second
+    decision overwrites the first silently, and the person who made the first
+    one never finds out — which for "reject this candidate" is the worst
+    possible thing to lose quietly.
+    """
+
+    async def decide(
+        self,
+        client: AsyncClient,
+        application_id: UUID,
+        decision: str,
+        updated_at: str,
+    ) -> Response:
+        return await client.put(
+            f"/applications/{application_id}/decision",
+            json={"decision": decision, "expectedUpdatedAt": updated_at},
+        )
+
+    def test_moving_a_candidate_to_interview_shortlists_them(self) -> None:
+        async def check() -> None:
+            async with committing_api() as (client, db):
+                await _sign_in(client, db)
+                application_id = await _an_application(client, db)
+                seen = (await _detail(client, application_id)).json()
+
+                response = await self.decide(
+                    client, application_id, "SHORTLISTED", seen["updatedAt"]
+                )
+
+                assert response.status_code == HTTPStatus.OK
+                assert response.json()["status"] == ApplicationStatus.SHORTLISTED
+                db.expire_all()
+                row = await db.get(Application, application_id)
+                assert row is not None
+                assert row.status == ApplicationStatus.SHORTLISTED
+
+        asyncio.run(check())
+
+    def test_rejecting_a_candidate_records_who_decided(self) -> None:
+        """The number that says whether this product is throwing people away is
+        read off this trail, by matching on the action."""
+
+        async def check() -> None:
+            async with committing_api() as (client, db):
+                await _sign_in(client, db)
+                application_id = await _an_application(client, db)
+                seen = (await _detail(client, application_id)).json()
+
+                await self.decide(client, application_id, "REJECTED", seen["updatedAt"])
+
+                db.expire_all()
+                entry = (
+                    await db.scalars(
+                        select(AuditLog).where(AuditLog.action == "application.rejected")
+                    )
+                ).one()
+                assert entry.entity_id == application_id
+                assert entry.hr_user_id is not None
+                assert entry.ip_address
+
+        asyncio.run(check())
+
+    def test_a_second_tab_deciding_on_a_stale_copy_is_refused(self) -> None:
+        """**The reason `expectedUpdatedAt` is in the body.** Both tabs read the
+        same candidate; the first decides; the second must be told rather than
+        silently winning."""
+
+        async def check() -> None:
+            async with committing_api() as (client, db):
+                await _sign_in(client, db)
+                application_id = await _an_application(client, db)
+                first_tab = (await _detail(client, application_id)).json()
+                second_tab = (await _detail(client, application_id)).json()
+                assert first_tab["updatedAt"] == second_tab["updatedAt"]
+
+                await self.decide(client, application_id, "SHORTLISTED", first_tab["updatedAt"])
+                response = await self.decide(
+                    client, application_id, "REJECTED", second_tab["updatedAt"]
+                )
+
+                assert response.status_code == HTTPStatus.CONFLICT
+                assert response.json()["code"] == "STALE_APPLICATION"
+                # And the first decision stands, rather than half of each.
+                db.expire_all()
+                row = await db.get(Application, application_id)
+                assert row is not None
+                assert row.status == ApplicationStatus.SHORTLISTED
+
+        asyncio.run(check())
+
+    def test_the_answer_carries_a_token_the_next_decision_can_use(self) -> None:
+        """Otherwise every decision would have to be followed by a re-read
+        before the HR could change their mind."""
+
+        async def check() -> None:
+            async with committing_api() as (client, db):
+                await _sign_in(client, db)
+                application_id = await _an_application(client, db)
+                seen = (await _detail(client, application_id)).json()
+
+                after = (
+                    await self.decide(client, application_id, "SHORTLISTED", seen["updatedAt"])
+                ).json()
+                changed_mind = await self.decide(
+                    client, application_id, "REJECTED", after["updatedAt"]
+                )
+
+                assert after["updatedAt"] != seen["updatedAt"]
+                assert changed_mind.status_code == HTTPStatus.OK
+                assert changed_mind.json()["status"] == ApplicationStatus.REJECTED
+
+        asyncio.run(check())
+
+    def test_a_screening_written_since_the_page_loaded_makes_a_decision_stale(self) -> None:
+        """`updated_at` is the token rather than a version column precisely
+        because it moves for *any* write to the row. An HR deciding on a copy
+        that predates the screening is deciding on something they have not
+        seen."""
+
+        async def check() -> None:
+            async with committing_api() as (client, db):
+                hr_user_id = await _sign_in(client, db)
+                application_id = await _an_application(client, db)
+                seen = (await _detail(client, application_id)).json()
+
+                db.expire_all()
+                row = await db.get(Application, application_id)
+                assert row is not None
+                row.candidate_name = "Priya S."
+                db.add(
+                    screening(
+                        hr_user_id,
+                        application_id,
+                        ScreeningDecision.REJECT,
+                        at=datetime.now(UTC),
+                    )
+                )
+                await db.commit()
+
+                response = await self.decide(
+                    client, application_id, "SHORTLISTED", seen["updatedAt"]
+                )
+
+                assert response.status_code == HTTPStatus.CONFLICT
+
+        asyncio.run(check())
+
+    def test_the_pipeline_statuses_cannot_be_set_by_hand(self) -> None:
+        """**A decision endpoint is not a way back into PROCESSING.** The two
+        values an HR may set are their own; the other four are the pipeline's
+        to write, and the enum is what keeps them apart."""
+
+        async def check() -> None:
+            async with committing_api() as (client, db):
+                await _sign_in(client, db)
+                application_id = await _an_application(client, db)
+                seen = (await _detail(client, application_id)).json()
+
+                for forbidden in ("PROCESSING", "SCREENED", "UPLOADED", "FAILED"):
+                    response = await self.decide(
+                        client, application_id, forbidden, seen["updatedAt"]
+                    )
+                    assert response.status_code == HTTPStatus.UNPROCESSABLE_ENTITY, forbidden
+
+        asyncio.run(check())
+
+    def test_the_answer_carries_the_screening_so_the_page_needs_no_second_read(self) -> None:
+        async def check() -> None:
+            async with committing_api() as (client, db):
+                hr_user_id = await _sign_in(client, db)
+                application_id = await _an_application(client, db)
+                db.add(
+                    screening(
+                        hr_user_id, application_id, ScreeningDecision.PASS, at=datetime.now(UTC)
+                    )
+                )
+                await db.commit()
+                seen = (await _detail(client, application_id)).json()
+
+                after = (
+                    await self.decide(client, application_id, "SHORTLISTED", seen["updatedAt"])
+                ).json()
+
+                assert after["screening"]["decision"] == ScreeningDecision.PASS
+                assert after["job"]["title"] == "Senior Backend Engineer"
+
+        asyncio.run(check())
+
+    def test_another_hrs_candidate_cannot_be_decided_about(self) -> None:
+        async def check() -> None:
+            async with committing_api() as (client, db):
+                await _sign_in(client, db)
+                application_id = await _an_application(client, db)
+                seen = (await _detail(client, application_id)).json()
+                await client.post("/auth/logout")
+                await _sign_in(client, db, email=OTHER_EMAIL)
+
+                response = await self.decide(client, application_id, "REJECTED", seen["updatedAt"])
+
+                assert response.status_code == HTTPStatus.NOT_FOUND
+                db.expire_all()
+                row = await db.get(Application, application_id)
+                assert row is not None
+                assert row.status == ApplicationStatus.SCREENED
+
+        asyncio.run(check())
