@@ -1,0 +1,6 @@
+Prompt files live here, named `<name>.<version>.md` — `screen_cv.v1.md`.
+Loaded by `load_prompt()` in `app/core/llm.py`.
+
+Empty until T13, which is the first story with something to ask a model.
+A new version is a new file: the old one stays readable beside it, because
+every `cv_screenings` row points at the version that produced it.

@@ -81,11 +81,10 @@ class Settings(BaseSettings):
     # rather than an API the whole web can call.
     cors_allowed_origins: Annotated[list[str], NoDecode] = []
 
-    # The OpenAI key screening will use (D5). Optional, and unused until T12
-    # wires a client: dev runs against a fake by default, and a key is added
-    # here when prompt work needs a real one. **The story that adds that client
-    # adds its line to `prod_violations()`**, so that prod cannot boot with a
-    # fake — there is nothing to guard yet.
+    # The OpenAI key screening will use (D5). Optional, and unused until T12.2
+    # writes the real client: dev runs against the fake by default, and a key is
+    # added here when prompt work needs a real one. The guard that keeps the
+    # fake out of prod is `LLM_PROVIDER` below.
     #
     # `SecretStr` so it cannot be printed by accident: it is handed to a
     # third-party library, and a credential that reaches a traceback or a log
@@ -97,6 +96,12 @@ class Settings(BaseSettings):
     # **There is no valid prod value yet**: a story adding a real provider adds
     # its name here, its credentials, and the cap on what it may spend.
     email_provider: Literal["log"] = "log"
+
+    # Which LLM client is wired in at startup. `fake` answers from a script and
+    # calls nothing, which is right for dev and test and refused in prod below.
+    # **There is no valid prod value yet**: T12.2 adds `openai` here, and the
+    # key it needs is `OPENAI_API_KEY` above.
+    llm_provider: Literal["fake"] = "fake"
 
     # How many signup attempts one address may make an hour. **Five in prod**,
     # and deliberately generous in dev: inside compose every request from the
@@ -192,6 +197,11 @@ def prod_violations(settings: Settings) -> list[str]:
         problems.append(
             f"SIGNUP_MAX_ATTEMPTS is {settings.signup_max_attempts}, which is not a limit — "
             "dev's value has reached prod"
+        )
+    if settings.llm_provider == "fake":
+        problems.append(
+            "LLM_PROVIDER is fake, which answers from a script — every CV would be "
+            "screened by nothing"
         )
     if settings.storage_signer == "dev-key":
         problems.append(
