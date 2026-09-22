@@ -50,18 +50,20 @@ renumbered. A story added later gets a letter (`T02a`, `T04a`).
 
 ## Board
 
-**Next up: T15 · CV text extraction**, the first worker step. T14 is done, so
-the product's main action works end to end as far as it can go: an HR drops a
-folder of CVs on an opening, every file gets an answer, the rows appear in a
-list that watches itself, and a screening result has a shape somebody can
-check.
+**Next up: T16 · Candidate information extraction.** T15 is done, so a stored
+CV can be turned into text and one that cannot be read already reaches a person
+— what is missing is anything that reads *meaning* out of that text.
 
-> **Nothing screens a CV yet, and that is now the whole gap.** T14.1 enqueues
-> `screen_application`; **T15, T16 and T17 build what answers to it**, and T17.3
-> is what finally registers it. Until then every uploaded CV stays UPLOADED, the
-> worker logs the unregistered task once per file, and the list gives up
-> watching after two minutes. Every screen that reads a decision is built and
-> reads `null`.
+> **Nothing screens a CV yet.** T14.1 enqueues `screen_application`; **T16 and
+> T17 are what is left**, and T17.3 is what finally registers it. Until then
+> every uploaded CV stays UPLOADED, the worker logs the unregistered task once
+> per file, and the list gives up watching after two minutes.
+
+> **T15 left a half-built pipeline on purpose.** `extract_cv_text` works and
+> nothing calls it: an application that extracted its text has no decision yet,
+> so registering the task early would park rows in PROCESSING — a worse state
+> than UPLOADED, because the list's poll gives up on them. **T16 adds the next
+> step to the same function**, and only T17.3 turns the whole thing on.
 
 > **Before starting E2**, read its stories against `docs/database-schema.md`.
 > They were written before the D10 pivot, and T09a showed what it costs to
@@ -87,7 +89,7 @@ check.
 | E2   | T12   | LLM client                                    | 3 / 3     | Done        |
 | E2   | T13   | JD requirements extraction                    | 3 / 3     | Done        |
 | E2   | T14   | Bulk CV upload                                | 5 / 5     | Done        |
-| E2   | T15   | CV text extraction                            | 0 / 2     | To do       |
+| E2   | T15   | CV text extraction                            | 2 / 2     | Done        |
 | E2   | T16   | Candidate information extraction              | 0 / 2     | To do       |
 | E2   | T17   | Screening engine: rules + LLM                 | 0 / 4     | To do       |
 | E2   | T18   | Screening evaluation set                      | 0 / 2     | To do       |
@@ -224,6 +226,7 @@ outcome here.
 | D10 | Account model           | **An HR registers independently.** No company account, no admin/HR/recruiter roles, no quota. The HR's own row is the tenant: `hr_user_id` is on every owned table, and the only permission check is "is this row yours?". Pricing is **per resume**, not a seat or a plan; payment is bypassed at first, with the first few CVs free and no column to store it (`count(applications)` against `FREE_CV_ALLOWANCE`). **Accepted trade-off:** if teams are ever wanted, tenancy must be re-keyed to a shared account id — mechanical, because every table uses the same column name, but it touches every table and query | T04.2 | **Confirmed** 2026-09-21 |
 | D11 | Frontend/API origins    | **Open.** Locally the two are `localhost:13000` and `localhost:8000` — different *origins*, so CORS is needed, but the same *site*, so the `SameSite=Lax` session cookie is still sent. In prod they are separate Cloud Run services on different domains, which is cross-*site*, and **Lax is not sent on a cross-site `fetch` at all**: auth would work in dev and fail in prod. Either put both behind one domain (path routing at a load balancer) or move the cookie to `SameSite=None; Secure` and rely on the CORS allow-list against CSRF. **Decide in T27**, before the first deploy | T27 | **Open** 2026-09-21 |
 | D12 | Work that happens later  | **A `taskiq` scheduler process**, a third always-on container beside the API and the worker, sharing the worker's image and config. It is the library's own answer, so the schedule source plugs straight into the existing broker, and it is one more compose service beside `api`/`worker`/`db`/`redis`/`gcs`, so dev keeps matching prod. **Cloud Scheduler was the alternative and was dropped**: it solves only the periodic half — a delayed retry needs a schedule source the broker can hand a message to, which a cron hitting an endpoint is not — so it would have meant solving D12 twice and losing the local emulator on the second one. **Accepted trade-off:** a third always-on Cloud Run container is billed by the hour whether or not anything is due | T11.2b, T30.1 | **Confirmed** 2026-09-22 |
+| D13 | CV parsing libraries     | **`pdfminer.six` and `python-docx`, both MIT.** PyMuPDF is measurably the best of them at layout and is **AGPL**, which for a hosted product means publishing the service's source or buying a commercial licence — not a trade to make for a text extractor. Neither choice adds a native binary beyond the `lxml` that comes with python-docx. **Accepted trade-off:** pure-Python parsing is slower and its layout analysis is good rather than excellent, so a CV whose columns are unusually close together may still read across the gutter | T15.1 | **Confirmed** 2026-09-22 |
 
 ---
 
@@ -2517,7 +2520,7 @@ The screening result rebuilt to the TDD shape.
 
 ### T15 · CV text extraction
 
-**Status:** To do
+**Status:** Done — two sub-tasks, stacked (T15.2 needs T15.1's extractors).
 
 **Description.** The first worker step: turn a PDF or DOCX into text. Real CVs
 are messy — multi-column layouts, tables, scanned images. When a CV cannot be
@@ -2527,29 +2530,109 @@ of scope for V1. The extractor also has to survive huge or malicious files.
 **Acceptance criteria**
 
 - A corpus of about ten real-world sample CVs (multi-column, tables, DOCX,
-  scanned) extracts, or degrades to REVIEW, as expected.
-- No file can hang or crash the worker.
+  scanned) extracts, or degrades to REVIEW, as expected. **Met** (T15.2), with
+  one substitution: the corpus is **built rather than collected**. Ten real CVs
+  are ten real people's employment histories, addresses and phone numbers, and
+  committing them to test a parser would be the worst piece of data handling in
+  this product. What the criterion is about is the *shapes* CVs arrive in, and
+  each is built with the trait that makes it interesting.
+- No file can hang or crash the worker. **Half met.** Crash: yes — malformed,
+  encrypted, missing and hostile files all end as a reason rather than an
+  exception. Hang: **bounded, not prevented.** Python cannot interrupt running
+  code, so the timeout ends the *task* and leaves the thread to finish; a real
+  kill needs a subprocess spawned per CV. See "what building T15 taught".
 
 #### T15.1 · Extractors
 
-**Status:** To do
+**Status:** Done — [PR #133](https://github.com/TestZucky/hr_mitra/pull/133)
 
 PDF and DOCX to text.
 
-- Page and size caps, and a timeout on extraction.
+- Page and size caps, and a timeout on extraction. **Four caps, not two**:
+  30 pages, 40 MB expanded, 200k characters kept, 30 seconds.
 - Multi-column and table layouts produce text in a readable order.
 - **Extends `app/core/documents.py`** (T14.1) rather than starting a second
   copy: what a file is allowed to be, and the content hash, are already there
   for both features that take one.
 
+**What T15.1 settled**
+
+- **Layout order is the whole reason a library was chosen** (D13). Measured: a
+  two-column CV sorted by position reads straight across the gutter, so
+  "EXPERIENCE / Backend Engineer" and "SKILLS / Python" come back as
+  "EXPERIENCE, SKILLS, Backend Engineer, Python". pdfminer's flow algorithm
+  reads each column whole, and the test says so by failing when it is off.
+- **A DOCX has the same trap in a different shape.** `doc.paragraphs` and
+  `doc.tables` are two lists, so reading them in turn moves every table to the
+  end — and a CV whose employment history is a table loses the history. The
+  body's own children are walked instead, and a row stays on one line because
+  what reads this next is a language model.
+- **Empty is a real answer, and not this module's to interpret.** A scan parses
+  perfectly and yields nothing. T15.2 decides what nothing means.
+- **A zip declares its expanded size in its own index**, so a DOCX bomb is
+  refused without decompressing a byte — which is the entire point of the check.
+
 #### T15.2 · Unreadable CVs
 
-**Status:** To do
+**Status:** Done — [PR #134](https://github.com/TestZucky/hr_mitra/pull/134)
 
 Detection of scanned and empty documents.
 
 - They go to REVIEW with the reason "could not read CV".
 - The sample corpus runs as a test.
+
+**What T15.2 settled**
+
+- **REVIEW and FAILED now mean different things, and the line is drawn.**
+  REVIEW is "we cannot read this, you look" — a scan, an empty document, a file
+  nothing could parse. FAILED is for what is **ours rather than the
+  candidate's**: a row pointing at a file no longer in the bucket, where the
+  HR's move is to upload it again. A REVIEW there would ask them to open a file
+  that is not there. **T17 inherits this line.**
+- **Detection is a floor on characters, not a judgement about whether text
+  looks like a CV**, and it is set low on purpose: guessing high tells an HR
+  their candidate cannot be read when the CV was merely terse. The commonest
+  hard case is not a clean scan but a scanner that stamped two words of real
+  text over an image, which is in the corpus.
+- **`ObjectStore` gained `get`.** The worker wants the file itself; a signed URL
+  is minted for somebody else to fetch over the internet, and a worker
+  following one would go out and back for a file it can read directly. Tested
+  against the emulator, including the missing-object path.
+- **`cv_screenings` gained its write**, so `applications` does not reach into
+  another feature's rows. **T17.3 records a real decision through the same
+  seam** rather than inventing a second path to the table — the repository
+  already takes matched, missing and uncertain; the service exposes only what
+  every screening has, and T17.3 widens it.
+- **The pipeline is deliberately not wired up.** `extract_cv_text` works and
+  nothing calls it, because an application with text and no decision would sit
+  in PROCESSING — which the list's poll gives up on after two minutes, making
+  it a worse state than UPLOADED.
+
+**What building T15 taught**
+
+- **A parser is an attack surface, and its caps belong where it is called, not
+  where it is documented.** Four different things can grow without bound here —
+  pages, expanded bytes, characters, seconds — and only two of them were in the
+  sub-task's own bullet. The one that would have been missed is the zip bomb,
+  which is a property of the *container* rather than of the document.
+- **"No hang" is a promise a pure-Python parser cannot quite make.** The honest
+  version is that the caps bound the work before the clock has to, and the
+  timeout is a backstop that ends the task and not the thread. Writing the
+  guarantee down as weaker than it sounds is worth more than a subprocess
+  spawned on every CV against something nobody has observed. **If it ever fires
+  in production, that is the judgement to revisit.**
+- **Test data that is personal data should be built, not collected.** The
+  criterion said "ten real-world sample CVs" and the right reading was ten
+  real-world *shapes*. Anything else would have put ten people's employment
+  histories in the repository forever.
+- **A dispatch table freezes the functions in it.** A dict of `{type: function}`
+  built at import time holds them as they were then, which two tests found by
+  failing to patch through it. An explicit branch has no such surprise.
+- **Breaking a test the wrong way proves nothing.** Passing `laparams=None` to
+  pdfminer looked like turning layout analysis off and is how the library spells
+  its default — the column test passed, and said nothing, until it was broken
+  with `boxes_flow=None` instead. A code comment claiming otherwise was
+  corrected with it.
 
 ### T16 · Candidate information extraction
 
@@ -2577,7 +2660,13 @@ The prompt and schema for candidate fields.
 - Each field carries the source quote it was taken from.
 - A field that is not in the CV is left empty, never invented.
 - The application's `candidate_name`, `candidate_email` and
-  `candidate_phone_number` are filled from the parsed data.
+  `candidate_phone_number` are filled from the parsed data. **The candidate
+  table already shows all three** (T14.4) and renders a row by its filename
+  until they arrive, so this is what puts names on that screen.
+- **Continues `extract_cv_text`** (T15.2) rather than starting a second worker
+  step: that function leaves `cv_parsed_text` on the row and the application in
+  PROCESSING, which is exactly where this picks up. A CV that reached REVIEW as
+  unreadable never gets here — there is no text to parse.
 
 #### T16.2 · Untrusted input hardening
 
@@ -2643,7 +2732,12 @@ The PASS / REJECT / REVIEW policy and the `cv_screenings` row.
 
 - The policy is code, not a prompt.
 - The row stores matched, missing, uncertain, reason, model name and prompt
-  version.
+  version. **The write already exists** — `cv_screenings.record` (T15.2), which
+  an unreadable CV goes through. Widen it rather than adding a second path to
+  the same table; the repository underneath already takes all six fields.
+- **REVIEW already means something specific** (T15.2): "we cannot settle this,
+  you look". FAILED is for what is ours rather than the candidate's. Keep the
+  line where T15 drew it.
 - **The item shape is already being rendered** (T14.5): `{ label, evidence }`
   per item, `evidence` null on a missing one, and a matched item must have one
   because without evidence an item is uncertain (T17.2). Produce that, or
