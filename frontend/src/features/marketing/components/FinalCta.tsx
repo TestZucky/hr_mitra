@@ -1,7 +1,4 @@
-import { Link } from 'react-router';
-import { buttonStyles } from '@/components/ui/buttonStyles';
-import { cn } from '@/lib/cn';
-import { paths } from '@/routes/paths';
+import { CtaButton } from './CtaButton';
 
 export function FinalCta() {
   return (
@@ -13,12 +10,7 @@ export function FinalCta() {
         <p className="mb-9 text-[17px] leading-[1.65] text-ink-muted">
           Screening is free to use. No credit card. No setup. No commitment.
         </p>
-        <Link
-          to={paths.signup}
-          className={cn(buttonStyles(), 'px-7 py-3.5 text-[16px] font-semibold tracking-[-0.3px]')}
-        >
-          Start Screening Free
-        </Link>
+        <CtaButton className="px-7 py-3.5 text-[16px]" />
         {/* `ink-muted`, not the design's fainter grey: that tone on this
             near-black is about 1.9:1, which is not readable. */}
         <p className="mt-4 text-[13px] text-ink-muted">

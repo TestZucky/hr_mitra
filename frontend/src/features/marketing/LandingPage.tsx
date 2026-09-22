@@ -1,11 +1,10 @@
-import { Comparison } from './components/Comparison';
+import { Difference } from './components/Difference';
 import { FinalCta } from './components/FinalCta';
 import { Hero } from './components/Hero';
 import { HowItWorks } from './components/HowItWorks';
 import { LandingFooter } from './components/LandingFooter';
 import { LandingHeader } from './components/LandingHeader';
 import { Pricing } from './components/Pricing';
-import { Problem } from './components/Problem';
 import { TimeCalculator } from './components/TimeCalculator';
 
 /**
@@ -20,8 +19,7 @@ export function LandingPage() {
       <LandingHeader />
       <main>
         <Hero />
-        <Comparison />
-        <Problem />
+        <Difference />
         <HowItWorks />
         <TimeCalculator />
         <Pricing />

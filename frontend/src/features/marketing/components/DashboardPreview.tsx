@@ -12,6 +12,12 @@ const STATUS_STYLES: Record<string, string> = {
   REJECT: 'bg-reject-tint text-reject',
 };
 
+const METER_STYLES: Record<string, string> = {
+  PASS: 'bg-pass',
+  REVIEW: 'bg-review',
+  REJECT: 'bg-reject',
+};
+
 const WINDOW_BUTTONS = ['#ff5f57', '#ffbd2e', '#27c93f'];
 
 /**
@@ -19,7 +25,15 @@ const WINDOW_BUTTONS = ['#ff5f57', '#ffbd2e', '#27c93f'];
  * screenshot, so it never goes stale against the real screens and costs no
  * image request. Decorative: `aria-hidden`, because everything it says is
  * already in the copy next to it.
+ *
+ * It runs rather than sits. A pass sweeps down the list, and each row scores
+ * and gets its verdict a beat after the row above it, which is the one thing a
+ * still picture of a shortlist cannot show: that the list arrives ranked
+ * without anyone reading it. Every row shares one 7s cycle and is offset by
+ * its own delay, so the cascade holds its spacing for as long as it loops.
  */
+const ROW_STAGGER_MS = 450;
+
 export function DashboardPreview() {
   return (
     <div
@@ -73,8 +87,9 @@ export function DashboardPreview() {
               <span className="truncate text-[13.5px] font-bold tracking-[-0.4px] text-ink">
                 Senior Backend Engineer
               </span>
-              <span className="shrink-0 rounded-sm bg-pass-tint px-1.5 py-px text-[10px] font-semibold text-pass">
-                Active
+              <span className="flex shrink-0 items-center gap-1 rounded-sm bg-primary-tint px-1.5 py-px text-[10px] font-semibold text-primary">
+                <span className="size-1.5 rounded-full bg-primary motion-safe:animate-pulse" />
+                Screening
               </span>
             </div>
             <div className="flex gap-2 text-[10px] text-ink-muted">
@@ -99,38 +114,66 @@ export function DashboardPreview() {
             ))}
           </div>
 
-          <div className="min-h-0 flex-1 overflow-hidden rounded-md border border-line bg-surface">
-            {CANDIDATES.map((candidate, index) => (
-              <div
-                key={candidate.name}
-                className={`flex items-center gap-2 px-2.5 py-[9px] ${
-                  index > 0 ? 'border-t border-line-soft' : ''
-                }`}
-              >
-                <div className="flex size-[22px] shrink-0 items-center justify-center rounded-full bg-avatar-1 text-[8.5px] font-bold text-primary">
-                  {candidate.name
-                    .split(' ')
-                    .map((part) => part[0])
-                    .join('')}
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="truncate text-[11px] font-medium text-ink">{candidate.name}</div>
-                  <div className="truncate text-[9.5px] text-ink-muted">
-                    {candidate.experience} · {candidate.company}
-                  </div>
-                </div>
-                <span className="shrink-0 text-[10px] font-bold text-ink-body tabular-nums">
-                  {candidate.score}
-                </span>
-                <span
-                  className={`shrink-0 rounded-sm px-1.5 py-px text-[8.5px] font-bold ${
-                    STATUS_STYLES[candidate.status]
+          <div className="relative min-h-0 flex-1 overflow-hidden rounded-md border border-line bg-surface">
+            {/* The pass itself: a full-height rail carrying a soft band, so the
+                travel is a share of the list rather than a guessed pixel count. */}
+            <span className="absolute inset-0 animate-scan motion-reduce:hidden">
+              <span className="block h-10 w-full border-b border-primary/35 bg-gradient-to-b from-transparent to-primary/12" />
+            </span>
+
+            {CANDIDATES.map((candidate, index) => {
+              const delay = `${index * ROW_STAGGER_MS}ms`;
+
+              return (
+                <div
+                  key={candidate.name}
+                  className={`flex items-center gap-2 px-2.5 py-[9px] ${
+                    index > 0 ? 'border-t border-line-soft' : ''
                   }`}
                 >
-                  {candidate.status}
-                </span>
-              </div>
-            ))}
+                  <div className="flex size-[22px] shrink-0 items-center justify-center rounded-full bg-avatar-1 text-[8.5px] font-bold text-primary">
+                    {candidate.name
+                      .split(' ')
+                      .map((part) => part[0])
+                      .join('')}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-[11px] font-medium text-ink">
+                      {candidate.name}
+                    </div>
+                    <div className="truncate text-[9.5px] text-ink-muted">
+                      {candidate.experience} · {candidate.company}
+                    </div>
+                  </div>
+
+                  {/* The track is the full score; the fill is this candidate's
+                      share of it, and the animation only draws that share. */}
+                  <span className="hidden h-1 w-14 shrink-0 overflow-hidden rounded-full bg-line-soft sm:block">
+                    <span
+                      style={{ width: `${candidate.score}%`, animationDelay: delay }}
+                      className={`block h-full origin-left animate-meter rounded-full motion-reduce:animate-none ${
+                        METER_STYLES[candidate.status]
+                      }`}
+                    />
+                  </span>
+
+                  <span
+                    style={{ animationDelay: delay }}
+                    className="w-4 shrink-0 animate-verdict text-right text-[10px] font-bold text-ink-body tabular-nums motion-reduce:animate-none"
+                  >
+                    {candidate.score}
+                  </span>
+                  <span
+                    style={{ animationDelay: delay }}
+                    className={`shrink-0 animate-verdict rounded-sm px-1.5 py-px text-[8.5px] font-bold motion-reduce:animate-none ${
+                      STATUS_STYLES[candidate.status]
+                    }`}
+                  >
+                    {candidate.status}
+                  </span>
+                </div>
+              );
+            })}
           </div>
         </div>
       </div>

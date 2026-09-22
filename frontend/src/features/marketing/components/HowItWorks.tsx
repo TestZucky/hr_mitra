@@ -4,27 +4,17 @@ import { useScrollProgress } from '@/lib/useScrollProgress';
 import { Reveal } from './Reveal';
 import { SectionHeading } from './SectionHeading';
 
+/**
+ * Four verbs, and nothing under them. The setup fields, the queue, the PDF
+ * limit and the verdict names are all true and all beside the point here: the
+ * promise of this section is that there are only four things to do, and every
+ * line of detail added to a step argues against it.
+ */
 const STEPS = [
-  {
-    number: 1,
-    title: 'Create a job',
-    description: 'Set title, salary, location, experience. Upload or paste the JD.',
-  },
-  {
-    number: 2,
-    title: 'Upload CVs',
-    description: 'Drop up to 50 PDFs at once. HR Mitra queues them automatically.',
-  },
-  {
-    number: 3,
-    title: 'Pre-screening runs',
-    description: 'Every resume is scored against your requirements in minutes.',
-  },
-  {
-    number: 4,
-    title: 'Review shortlist',
-    description: 'See candidates ranked PASS / REVIEW / REJECT with evidence.',
-  },
+  { number: 1, title: 'Create a job' },
+  { number: 2, title: 'Upload CVs' },
+  { number: 3, title: 'Pre-screening runs' },
+  { number: 4, title: 'Review shortlist' },
 ];
 
 /**
@@ -49,9 +39,8 @@ export function HowItWorks() {
       <div className="mx-auto max-w-[1100px]">
         <Reveal>
           <SectionHeading
-            label="How It Works"
             title="Four steps. Done."
-            lead="No training, no config, no setup days. Start screening in under 5 minutes."
+            lead="You are four steps away from your dream hire."
             center
             className="mb-14"
           />
@@ -141,10 +130,9 @@ export function HowItWorks() {
                     'motion-reduce:opacity-100 motion-reduce:transition-none',
                   )}
                 >
-                  <h3 className="mb-2 text-[15px] font-semibold tracking-[-0.2px] text-ink-strong">
+                  <h3 className="text-[15px] font-semibold tracking-[-0.2px] text-ink-strong">
                     {step.title}
                   </h3>
-                  <p className="text-[13px] leading-[1.65] text-ink-muted">{step.description}</p>
                 </div>
               </li>
             );
