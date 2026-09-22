@@ -1,39 +1,100 @@
-import { useState } from 'react';
-import { Link, Navigate, useParams } from 'react-router';
+import { FileWarning, Loader, SearchX, TriangleAlert } from 'lucide-react';
+import type { ReactNode } from 'react';
+import { Link, useParams } from 'react-router';
 import { BackButton } from '@/components/ui/BackButton';
-import { useJobs } from '@/features/jobs/useJobs';
-import { calls, candidates } from '@/mocks';
+import { Button } from '@/components/ui/Button';
+import { buttonStyles } from '@/components/ui/buttonStyles';
+import { Card } from '@/components/ui/Card';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { cn } from '@/lib/cn';
 import { paths } from '@/routes/paths';
-import type { Candidate, Job, ScreeningStatus } from '@/types';
 import { CandidateProfileCard } from './components/CandidateProfileCard';
-import { DecisionPanel } from './components/DecisionPanel';
-import { PhoneScreenPanel } from './components/PhoneScreenPanel';
 import { ResumeCard } from './components/ResumeCard';
-import { RoleSummaryCard } from './components/RoleSummaryCard';
+import { ScreeningHistoryCard } from './components/ScreeningHistoryCard';
 import { ScreeningSummaryCard } from './components/ScreeningSummaryCard';
+import { useApplication, type ApplicationState } from './useApplication';
 
+/**
+ * One candidate, on what the API knows about them.
+ *
+ * **Reached by application id alone**, because `GET /applications/{id}` is:
+ * the opening comes back with the answer, so there is no second id in the
+ * address to be wrong. Until it arrives the way back is the jobs list, and
+ * after it the opening itself.
+ *
+ * **Every panel here is fed by that one response.** The HR decision buttons and
+ * the AI phone screen were on this page as fixtures; the first is T19.4 and the
+ * second is T26, and a control that looks live and does nothing is worse than
+ * one that is not there yet.
+ */
 export function CandidateDetailPage() {
-  const { jobId, candidateId } = useParams();
-  const { getJob } = useJobs();
+  const { applicationId = '' } = useParams();
+  const state = useApplication(applicationId);
+  const { application } = state;
 
-  const job = getJob(jobId);
-  const candidate = candidates.find((item) => item.id === candidateId && item.jobId === jobId);
+  if (state.status === 'loading') {
+    return (
+      <Shell>
+        <div className="py-12 text-center text-[14px] text-ink-muted">Loading candidate…</div>
+      </Shell>
+    );
+  }
 
-  if (!job || !candidate) return <Navigate to={paths.jobs} replace />;
+  // A 404 means the CV is not the caller's or never existed — the API answers
+  // the same either way, deliberately. Said out loud rather than redirected
+  // away, which leaves somebody who followed a stale link wondering what they
+  // clicked.
+  if (state.isMissing) {
+    return (
+      <Shell>
+        <EmptyState
+          icon={SearchX}
+          title="That candidate is not here"
+          subtitle="The CV may have been deleted, or the link may belong to another account."
+        />
+        <div className="flex justify-center">
+          <Link to={paths.jobs} className={buttonStyles({ variant: 'ghost' })}>
+            Back to jobs
+          </Link>
+        </div>
+      </Shell>
+    );
+  }
 
-  // Keyed so per-candidate state resets when navigating between candidates.
-  return <CandidateDetail key={candidate.id} candidate={candidate} job={job} />;
-}
+  // Only when there is nothing to show. A poll that fails while the CV is on
+  // screen leaves it there and says so above it — throwing away what the HR is
+  // reading because one request timed out would be the wrong trade.
+  if (application === null) {
+    return (
+      <Shell>
+        <EmptyState
+          icon={TriangleAlert}
+          title="Could not load this candidate"
+          subtitle={state.error?.message ?? 'Something went wrong.'}
+        />
+        <div className="flex justify-center">
+          <Button variant="ghost" onClick={state.refresh}>
+            Try again
+          </Button>
+        </div>
+        {state.error?.traceId && (
+          <div className="mt-3 text-center text-[11px] text-ink-faint">
+            Reference: <span className="font-mono">{state.error.traceId}</span>
+          </div>
+        )}
+      </Shell>
+    );
+  }
 
-function CandidateDetail({ candidate, job }: { candidate: Candidate; job: Job }) {
-  const [status, setStatus] = useState<ScreeningStatus>(candidate.screeningStatus);
-  const call = calls.find((item) => item.candidateId === candidate.id);
-  const jobPath = paths.jobDetail(job.id);
+  const name = application.candidateName ?? application.cvFileName;
 
   return (
     <div className="max-w-[900px] p-4 sm:p-6 lg:p-8">
       <div className="mb-6 flex items-center gap-2">
-        <BackButton to={jobPath} label={`Back to ${job.title}`} />
+        <BackButton
+          to={paths.jobDetail(application.job.id)}
+          label={`Back to ${application.job.title}`}
+        />
         <nav
           aria-label="Breadcrumb"
           className="flex min-w-0 items-center text-[13px] whitespace-nowrap text-ink-muted"
@@ -48,36 +109,125 @@ function CandidateDetail({ candidate, job }: { candidate: Candidate; job: Job })
             {' / '}
           </span>
           <Link
-            to={jobPath}
+            to={paths.jobDetail(application.job.id)}
             className="min-w-12 shrink-[99] truncate text-ink-subtle hover:text-ink-muted touch:py-3"
           >
-            {job.title}
+            {application.job.title}
           </Link>
           <span aria-hidden="true" className="whitespace-pre">
             {' / '}
           </span>
           <span aria-current="page" className="truncate text-ink">
-            {candidate.name}
+            {name}
           </span>
         </nav>
       </div>
 
-      {/*
-        Source order is the single-column order: the decision and call panels
-        sit right under the profile. From `lg` they move to a second column that
-        spans every row; the trailing 1fr row absorbs any extra height so the
-        left cards never spread apart.
-      */}
-      <div className="grid grid-cols-1 gap-x-5 lg:grid-cols-[1fr_320px] lg:grid-rows-[auto_auto_auto_1fr]">
-        <CandidateProfileCard candidate={candidate} job={job} status={status} />
-        <div className="max-lg:mb-4 lg:col-start-2 lg:row-span-4 lg:row-start-1">
-          <DecisionPanel status={status} onChange={setStatus} />
-          <PhoneScreenPanel call={call} />
-          <RoleSummaryCard job={job} />
-        </div>
-        <ScreeningSummaryCard screening={candidate.screening} />
-        <ResumeCard candidateName={candidate.name} />
-      </div>
+      <PageNote state={state} />
+      <CandidateProfileCard application={application} />
+      {application.status === 'FAILED' ? (
+        <UnreadableCvCard reason={application.failureReason} />
+      ) : (
+        <ScreeningSummaryCard screening={application.screening} />
+      )}
+      <ScreeningHistoryCard runs={application.history} />
+      <ResumeCard applicationId={application.id} fileName={application.cvFileName} />
     </div>
+  );
+}
+
+/** The page's own chrome, so every state keeps the way back. Before the answer
+ * arrives the opening is unknown — it comes back *with* the candidate — so the
+ * way back is the list of openings. */
+function Shell({ children }: { children: ReactNode }) {
+  return (
+    <div className="max-w-[900px] p-4 sm:p-6 lg:p-8">
+      <div className="mb-6 flex items-start gap-3">
+        <BackButton to={paths.jobs} label="Back to jobs" className="mt-0.5" />
+      </div>
+      {children}
+    </div>
+  );
+}
+
+/**
+ * What the page is doing, above the candidate.
+ *
+ * Three things, and they are not the same sentence: the CV is being screened
+ * and this updates itself, the watching gave up, or a refresh failed. Silence
+ * would be wrong for all three — the first because a still page looks
+ * finished, and the rest because the HR would be reading something out of date
+ * without knowing it.
+ */
+function PageNote({ state }: { state: ApplicationState }) {
+  if (state.status === 'error') {
+    return (
+      <Note tone="warning">
+        {state.error?.message ?? 'Could not refresh this candidate.'}{' '}
+        <RefreshLink onClick={state.refresh} />
+      </Note>
+    );
+  }
+  if (state.watching) {
+    return (
+      <Note>
+        <Loader size={12} strokeWidth={2} className="inline animate-spin" /> Screening in progress —
+        this updates itself.
+      </Note>
+    );
+  }
+  if (state.gaveUp) {
+    return (
+      <Note>
+        Still waiting on this CV. <RefreshLink onClick={state.refresh} />
+      </Note>
+    );
+  }
+  return null;
+}
+
+function Note({ children, tone = 'muted' }: { children: ReactNode; tone?: 'muted' | 'warning' }) {
+  return (
+    <p
+      className={cn(
+        'mb-3 flex items-center gap-1.5 text-[12px]',
+        tone === 'warning' ? 'text-review' : 'text-ink-muted',
+      )}
+      role="status"
+    >
+      {children}
+    </p>
+  );
+}
+
+function RefreshLink({ onClick }: { onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} className="cursor-pointer underline underline-offset-2">
+      Refresh
+    </button>
+  );
+}
+
+/**
+ * A CV nothing could read.
+ *
+ * In place of the screening card rather than beside it: there is no screening
+ * and there never will be for this file, and the card's empty state says
+ * "screening in progress", which would be a lie that never resolves. The
+ * worker's reason is written for the HR to act on — "the PDF has no text in
+ * it" — so it is the whole of what this says.
+ */
+function UnreadableCvCard({ reason }: { reason: string | null }) {
+  return (
+    <Card className="mb-4 p-6 text-center">
+      <FileWarning size={24} strokeWidth={1.5} className="mx-auto mb-2 text-review" />
+      <div className="text-[13px] font-medium text-ink">This CV could not be read</div>
+      <p className="mx-auto mt-1 max-w-[420px] text-[12px] leading-[1.6] text-ink-muted">
+        {reason ?? 'The file could not be opened, so nothing has been screened against it.'}
+      </p>
+      <p className="mt-2 text-[12px] text-ink-subtle">
+        The file is still here — download it below and read it yourself.
+      </p>
+    </Card>
   );
 }

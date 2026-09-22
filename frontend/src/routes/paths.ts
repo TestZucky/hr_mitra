@@ -8,8 +8,10 @@ export const paths = {
   jobs: '/jobs',
   createJob: '/jobs/new',
   jobDetail: (jobId: string) => `/jobs/${jobId}`,
-  candidateDetail: (jobId: string, candidateId: string) =>
-    `/jobs/${jobId}/candidates/${candidateId}`,
+  /** One CV sent to an opening. The id alone, because that is what
+   * `GET /applications/{id}` takes and the opening comes back with the answer
+   * — a second id in the address would be one nothing verifies. */
+  application: (applicationId: string) => `/applications/${applicationId}`,
   calls: '/calls',
   settings: '/settings',
 } as const;
