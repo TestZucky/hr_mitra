@@ -55,6 +55,12 @@ measured**; **T19 finished the first half of Epic 3**, so a CV can now be
 uploaded, read, screened, opened and decided on by a person — the product's
 whole loop, end to end, on real data.
 
+> **There is CI now** (T27.1, pulled forward out of E5). Every pull request and
+> every merge to `main` runs lint, typecheck, tests, build, the commit hooks and
+> an image scan. Until it existed, 603 backend and 161 frontend tests ran only
+> when somebody remembered to run them. **What it still does not do is deploy**:
+> T27.2 and T27.3 wait on the GCP project from D7.
+
 > **16 of 16, and still zero wrongly rejected** (`backend/evaluation/baseline.md`).
 > T18a closed all three findings from the first run, each measured on its own:
 > 13 → 14 → 15 → 16, with the zero intact throughout. What each fix moved is in
@@ -86,7 +92,7 @@ whole loop, end to end, on real data.
 | E1   | T07   | ~~Role-based permissions~~                    | —         | **Dropped** (D10) |
 | E1   | T08   | Jobs API                                      | 6 / 6     | Done        |
 | E1   | T09   | File storage and JD upload                    | 6 / 6     | Done        |
-| E1   | T09a  | Frontend on the real API: auth and jobs       | 8 / 8     | Done        |
+| E1   | T09a  | Frontend on the real API: auth and jobs       | 10 / 10   | Done        |
 | E2   | T10   | Schema: applications and screenings           | 3 / 3     | Done        |
 | E2   | T11   | Background worker and queue                   | 4 / 4     | Done        |
 | E2   | T12   | LLM client                                    | 3 / 3     | Done        |
@@ -3022,7 +3028,9 @@ generated and would lose them. Each is a **T18a** sub-task.
 
 ### T18a · Hardening from the first baseline
 
-**Status:** To do · **Needs:** T18
+**Status:** Done · **Needs:** T18 — all three findings fixed, each measured on
+its own against the same set: 13 → 14 → 15 → 16 of 16, and **zero wrongly
+rejected throughout**, which was the number to protect.
 
 **Description.** The three findings the first baseline turned up, each measured
 before and after against the same set. **The number to protect is zero wrongly
@@ -3623,7 +3631,10 @@ the pilot.
 
 ### T27 · CI/CD
 
-**Status:** To do · **Needs:** D7 · **Pulled forward** for the pilot checkpoint
+**Status:** In progress (1 / 3) · **Needs:** D7 · **Pulled forward** for the
+pilot checkpoint. **T27.1 is done and `main` is guarded by it.** T27.2 and T27.3
+are the deploys, and neither can start before the GCP project and the credentials
+to reach it exist.
 
 **Description.** A pipeline that builds each image once and deploys the same
 artefact to both environments from T04a. Every merge to `main` goes to **dev**
