@@ -14,11 +14,14 @@ inventing a second path to the same table.
 
 import logging
 from collections.abc import Sequence
+from typing import Any
 from uuid import UUID
 
+from app.core.llm import LlmClient
 from app.core.ownership import Scope
-from app.features.cv_screenings import repository
+from app.features.cv_screenings import matching, policy, repository, rules
 from app.features.cv_screenings.model import CvScreening, ScreeningDecision
+from app.features.cv_screenings.rules import Verdict
 
 logger = logging.getLogger(__name__)
 
@@ -51,20 +54,37 @@ async def record(
     application_id: UUID,
     decision: ScreeningDecision,
     reason: str,
+    matched: list[dict[str, Any]] | None = None,
+    missing: list[dict[str, Any]] | None = None,
+    uncertain: list[dict[str, Any]] | None = None,
+    model_name: str | None = None,
+    prompt_version: str | None = None,
 ) -> CvScreening:
     """Write down what was decided about one CV.
 
-    Only the parts every screening has. T17.3 widens this when it has matched,
-    missing and uncertain requirements to put in one — the shape is on the
-    repository already, and a caller that has none of them should not have to
-    pass three empty lists to say so.
+    The three lists and the provenance default to nothing, because there is a
+    real caller with none of them: a CV nobody could read (T15.2) is a REVIEW
+    with a reason and no requirements examined and no model consulted. Making
+    it pass three empty lists to say so would be ceremony.
 
-    The decision and the reason are logged; **the reason is not**, beyond its
-    length. It is written about a named candidate from the text of their CV,
-    and logs are not somewhere a candidate's file should end up.
+    **`model_name` and `prompt_version` are null when no model ran** — the
+    rules settled everything, or nothing could be read. Naming a model there
+    would claim something that never happened, and T18 reads these rows.
+
+    The decision is logged; **the reason is not**, beyond the fact of it. It is
+    written about a named candidate from the text of their CV, and logs are not
+    somewhere a candidate's file should end up.
     """
     screening = await repository.insert(
-        scope, application_id=application_id, decision=decision, reason=reason
+        scope,
+        application_id=application_id,
+        decision=decision,
+        reason=reason,
+        matched_requirements=matched,
+        missing_requirements=missing,
+        uncertain_requirements=uncertain,
+        model_name=model_name,
+        prompt_version=prompt_version,
     )
     logger.info(
         "a CV was screened",
@@ -73,6 +93,51 @@ async def record(
             "hrUserId": str(scope.hr_user_id),
             "applicationId": str(application_id),
             "decision": decision,
+            "matched": len(matched or []),
+            "missing": len(missing or []),
+            "uncertain": len(uncertain or []),
+            "model": model_name,
+            "promptVersion": prompt_version,
         },
     )
     return screening
+
+
+async def screen(
+    scope: Scope,
+    llm: LlmClient,
+    *,
+    application_id: UUID,
+    requirements: list[dict[str, Any]],
+    parsed_data: dict[str, Any] | None,
+    cv_text: str,
+) -> CvScreening:
+    """Decide one CV against one opening, and write the decision down.
+
+    The three layers in order, and **this is the only way in**: rules first
+    (T17.1), the model only for what they could not settle (T17.2), then the
+    policy that turns both into PASS, REJECT or REVIEW (T17.3). A caller cannot
+    reach past any of them — `applications` asks this, and gets a row back.
+
+    The model name and prompt version are stored when a model ran and left null
+    when none did, which is the ordinary case for an opening whose requirements
+    the rules settled outright.
+    """
+    checked = rules.check_all(requirements, parsed_data)
+    unresolved = [item.requirement for item in checked if item.verdict == Verdict.UNKNOWN]
+    resolved, model_name, prompt_version = await matching.resolve(
+        llm, requirements=unresolved, cv_text=cv_text
+    )
+
+    decided = policy.decide(policy.combine(checked, resolved), parsed_data)
+    return await record(
+        scope,
+        application_id=application_id,
+        decision=decided.decision,
+        reason=decided.reason,
+        matched=[item.stored() for item in decided.matched],
+        missing=[item.stored() for item in decided.missing],
+        uncertain=[item.stored() for item in decided.uncertain],
+        model_name=model_name,
+        prompt_version=prompt_version,
+    )

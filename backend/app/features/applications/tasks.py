@@ -1,4 +1,4 @@
-"""What happens to an application when the task working on it runs out of retries.
+"""Screening one CV on the worker, and what happens when it runs out of retries.
 
 taskiq's answer to a task that has exhausted its retries is a line in the log,
 which is no answer at all for an HR watching a CV that never finishes. T11's
@@ -6,19 +6,29 @@ rule is that a job which keeps failing ends in a visible failed state, never
 silently dropped — so this middleware turns the last failure into
 `status = FAILED` and a reason on the row the HR is looking at.
 
-The task carries the two labels this needs, which `screening.py` writes and
-this module reads back.
+The task carries the two labels the middleware needs, which `screening.py`
+writes and this module reads back.
+
+**The task is built with its collaborators rather than reaching for them**, the
+same shape `jobs/tasks.py` has: there is no request here to hang a session, an
+object store or a model client off, and a module-level one would be built at
+import time by whatever imported this — including the API, which never runs it.
+`app/worker.py` calls the factory below once, with the things that process owns.
 """
 
 import logging
+from collections.abc import Awaitable, Callable
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from taskiq import TaskiqMessage, TaskiqMiddleware, TaskiqResult
 
+from app.core.llm import LlmClient
 from app.core.ownership import Scope
 from app.core.queue import MAX_ATTEMPTS
+from app.core.storage import ObjectStore
 from app.features.applications import repository as applications
+from app.features.applications import service
 from app.features.applications.screening import APPLICATION_ID_LABEL, HR_USER_ID_LABEL
 
 logger = logging.getLogger(__name__)
@@ -26,6 +36,53 @@ logger = logging.getLogger(__name__)
 # What the HR is shown. Deliberately about them and not about us: they cannot
 # act on a stack trace, and the one thing they can do is send the file again.
 EXHAUSTED_REASON = "We could not read this CV after several attempts. Try uploading it again."
+
+
+def screen_application_task(
+    session_factory: async_sessionmaker[AsyncSession],
+    store: ObjectStore,
+    llm: LlmClient,
+) -> Callable[[str, str], Awaitable[None]]:
+    """Build the task that takes one uploaded CV all the way to a decision.
+
+    Three steps, in order, each picking up where the last left off: read the
+    text out of the file (T15.2), read the candidate out of the text (T16.1),
+    and screen the candidate against the opening (T17.3). **This is the task
+    `POST /jobs/{id}/applications` has been enqueuing since T14.1** — until now
+    nothing answered to the name, and every uploaded CV sat at UPLOADED.
+
+    **Each step commits.** Not one transaction, for two reasons. The claim has
+    to be visible: `PROCESSING` is what tells the HR's screen a CV is being
+    worked on, and what a dead worker leaves behind for another to pick up
+    (T11.2a) — neither happens if it is only ever committed at the very end.
+    And the steps cost real money and real seconds, so a crash in the third
+    should not throw away the first two.
+
+    The arguments arrive as strings: they travel through Redis as JSON, so a
+    UUID goes in as text and comes back as text whatever it was sent as.
+    """
+
+    async def screen_application(application_id: str, hr_user_id: str) -> None:
+        owner = UUID(hr_user_id)
+        application = UUID(application_id)
+
+        # Written out rather than looped, because the three are not
+        # interchangeable: each reads what the one before it wrote, and a step
+        # that finds nothing left to do returns without writing anything. That
+        # is what makes a CV already decided as unreadable skip the other two.
+        async with session_factory() as session:
+            await service.extract_cv_text(session, Scope(session, owner), store, application)
+            await session.commit()
+
+        async with session_factory() as session:
+            await service.parse_candidate(session, Scope(session, owner), llm, application)
+            await session.commit()
+
+        async with session_factory() as session:
+            await service.screen_cv(session, Scope(session, owner), llm, application)
+            await session.commit()
+
+    return screen_application
 
 
 class FailApplicationMiddleware(TaskiqMiddleware):

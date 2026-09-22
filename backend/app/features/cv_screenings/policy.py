@@ -1,0 +1,222 @@
+"""The decision itself, and it is code (T17.3).
+
+Three layers meet here: what the rules settled (T17.1), what the model resolved
+(T17.2), and this — which turns both into PASS, REJECT or REVIEW. **The policy
+is code and not a prompt**, so the same inputs always produce the same verdict,
+a change to it is a diff somebody reviewed, and no amount of text in a CV can
+argue with it.
+
+The rules it encodes, in the order they are applied:
+
+1. **A hard rule clearly failed → REJECT.** Only the rule layer can produce
+   that, and only from arithmetic: an opening asking for four years against a
+   CV showing two. A model's opinion that something is missing never rejects
+   anybody.
+2. **Every required item matched → PASS.**
+3. **Anything else → REVIEW.**
+
+**Preferred items never decide anything.** They appear as missing or uncertain
+so the HR can see them, and that is all — which is what makes the TDD's own
+example a PASS with AWS missing.
+
+When in doubt the answer is REVIEW, and the shape of this module is what makes
+that true rather than aspirational: `PASS` needs every required item positively
+matched *with evidence*, and everything that is not a match or a proven
+shortfall falls through to a person.
+"""
+
+from dataclasses import dataclass
+from typing import Any
+
+from app.features.cv_screenings.matching import MatchVerdict, Resolved
+from app.features.cv_screenings.model import ScreeningDecision
+from app.features.cv_screenings.rules import Checked, Verdict
+
+REQUIRED = "REQUIRED"
+
+
+@dataclass(frozen=True, slots=True)
+class Item:
+    """One requirement as it is stored and shown.
+
+    `{label, evidence}` because that is what the card renders (T14.5) and what
+    the column holds. `evidence` is the quote behind a match and `None`
+    otherwise — a missing item has nothing to point at, which is what makes it
+    missing.
+    """
+
+    label: str
+    evidence: str | None
+
+    def stored(self) -> dict[str, Any]:
+        return {"label": self.label, "evidence": self.evidence}
+
+
+@dataclass(frozen=True, slots=True)
+class Outcome:
+    """What both layers together made of one requirement."""
+
+    requirement: dict[str, Any]
+    verdict: MatchVerdict
+    evidence: str | None
+    # Set only by the rule layer, and only where arithmetic settled it. **This
+    # is the single thing that can reject a candidate**, so it is carried
+    # explicitly rather than inferred from `verdict` — a model saying MISSING
+    # produces the same verdict and must not have the same consequence.
+    failed_a_rule: bool = False
+
+    @property
+    def label(self) -> str:
+        label = self.requirement.get("label")
+        return label if isinstance(label, str) else ""
+
+    @property
+    def required(self) -> bool:
+        return str(self.requirement.get("necessity", REQUIRED)) == REQUIRED
+
+
+@dataclass(frozen=True, slots=True)
+class Decision:
+    """What was decided, the evidence for it, and the sentence the HR reads."""
+
+    decision: ScreeningDecision
+    matched: list[Item]
+    missing: list[Item]
+    uncertain: list[Item]
+    reason: str
+
+
+def combine(checked: list[Checked], resolved: list[Resolved]) -> list[Outcome]:
+    """Fold the model's answers into the rules' own, in the opening's order.
+
+    The rules go first and are not revisited: what arithmetic settled is not a
+    thing to ask an opinion about. `resolved` covers exactly the items the
+    rules left `UNKNOWN`, in the same order they were sent (T17.2), and an item
+    with no answer stays uncertain.
+    """
+    answers = iter(resolved)
+    outcomes: list[Outcome] = []
+    for item in checked:
+        if item.verdict == Verdict.MET:
+            outcomes.append(Outcome(item.requirement, MatchVerdict.MATCHED, item.evidence))
+        elif item.verdict == Verdict.NOT_MET:
+            outcomes.append(
+                Outcome(item.requirement, MatchVerdict.MISSING, item.evidence, failed_a_rule=True)
+            )
+        else:
+            answer = next(answers, None)
+            outcomes.append(
+                Outcome(item.requirement, MatchVerdict.UNCERTAIN, None)
+                if answer is None
+                else Outcome(item.requirement, answer.verdict, answer.evidence)
+            )
+    return outcomes
+
+
+def decide(outcomes: list[Outcome], parsed: dict[str, Any] | None = None) -> Decision:
+    """PASS, REJECT or REVIEW, and the sentence that explains it.
+
+    `parsed` is read only to write a better reason — the candidate's own years,
+    so a rejection says "2.1 years against a minimum of 4" rather than "does
+    not meet the experience requirement". It never changes the verdict.
+    """
+    matched = [
+        Item(item.label, item.evidence) for item in outcomes if _is(item, MatchVerdict.MATCHED)
+    ]
+    missing = [Item(item.label, None) for item in outcomes if _is(item, MatchVerdict.MISSING)]
+    uncertain = [Item(item.label, None) for item in outcomes if _is(item, MatchVerdict.UNCERTAIN)]
+
+    failures = [item for item in outcomes if item.failed_a_rule and item.required]
+    if failures:
+        return Decision(
+            ScreeningDecision.REJECT, matched, missing, uncertain, _rejection(failures, parsed)
+        )
+
+    required = [item for item in outcomes if item.required]
+    if not required:
+        # An opening that asks for nothing screens nobody. Rubber-stamping
+        # every CV as a PASS would be technically consistent and useless — the
+        # honest answer is that there was nothing to screen against.
+        return Decision(
+            ScreeningDecision.REVIEW,
+            matched,
+            missing,
+            uncertain,
+            "This opening does not list any requirements, so there is nothing to screen this "
+            "CV against. Read it yourself, or write the requirements and screen again.",
+        )
+
+    unsettled = [item for item in required if item.verdict != MatchVerdict.MATCHED]
+    if not unsettled:
+        return Decision(ScreeningDecision.PASS, matched, missing, uncertain, _acceptance(missing))
+
+    return Decision(ScreeningDecision.REVIEW, matched, missing, uncertain, _review(unsettled))
+
+
+def _is(outcome: Outcome, verdict: MatchVerdict) -> bool:
+    return outcome.verdict == verdict
+
+
+def _rejection(failures: list[Outcome], parsed: dict[str, Any] | None) -> str:
+    """Why this candidate was turned down, specifically.
+
+    Specific on purpose: "does not meet the requirements" is a sentence an HR
+    cannot check and a candidate cannot be told. Every rejection this product
+    makes is arithmetic, so the arithmetic is what it says.
+    """
+    sentences = [_shortfall(item, parsed) for item in failures]
+    return " ".join(sentences)
+
+
+def _shortfall(failure: Outcome, parsed: dict[str, Any] | None) -> str:
+    minimum = failure.requirement.get("minimum_years")
+    years = _years(parsed)
+    if isinstance(minimum, int | float) and years is not None:
+        return (
+            f"The CV shows {years:g} years of experience. "
+            f"This opening asks for a minimum of {minimum:g}."
+        )
+    return f"The CV does not meet this opening's requirement for {failure.label}."
+
+
+def _years(parsed: dict[str, Any] | None) -> float | None:
+    experience = (parsed or {}).get("total_experience")
+    if isinstance(experience, dict) and isinstance(experience.get("years"), int | float):
+        return float(experience["years"])
+    return None
+
+
+def _acceptance(missing: list[Item]) -> str:
+    settled = (
+        "Every requirement this opening treats as necessary is met, with evidence from the CV."
+    )
+    if not missing:
+        return settled
+    # Named rather than counted: the HR is about to phone this person, and
+    # "AWS is preferred and not shown" is something to ask them about.
+    labels = ", ".join(item.label for item in missing)
+    return f"{settled} Not shown, and preferred rather than necessary: {labels}."
+
+
+def _review(unsettled: list[Outcome]) -> str:
+    """What a person has to look at, named.
+
+    A REVIEW that says "needs review" wastes the whole minute it costs. This
+    says which requirements are open, so the HR knows what to look for before
+    they open the CV.
+    """
+    absent = [item.label for item in unsettled if item.verdict == MatchVerdict.MISSING]
+    unclear = [item.label for item in unsettled if item.verdict == MatchVerdict.UNCERTAIN]
+
+    parts = []
+    if absent:
+        parts.append(f"the CV does not show {_list(absent)}")
+    if unclear:
+        parts.append(f"the CV does not settle {_list(unclear)}")
+    return f"A person should decide this one: {'; and '.join(parts)}."
+
+
+def _list(labels: list[str]) -> str:
+    if len(labels) == 1:
+        return labels[0]
+    return f"{', '.join(labels[:-1])} or {labels[-1]}"

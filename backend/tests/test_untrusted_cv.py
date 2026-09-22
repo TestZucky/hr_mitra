@@ -27,7 +27,7 @@ from app.core.llm import FakeLlmClient
 from app.core.ownership import Scope
 from app.features.applications import repository as applications
 from app.features.applications.candidates import Detail, ParsedCandidate
-from app.features.applications.model import Application
+from app.features.applications.model import Application, ApplicationStatus
 from app.features.applications.service import parse_candidate
 from app.features.jobs import repository as jobs
 from app.features.jobs.model import JobStatus
@@ -104,6 +104,10 @@ async def an_application(scope: Scope, text: str, *, jd: str = CONFIDENTIAL_JD) 
         cv_content_hash=uuid4().hex,
     )
     application.cv_parsed_text = text
+    # The state `extract_cv_text` leaves behind: claimed, with the text on it.
+    # Setting the text without the claim models a row the pipeline never
+    # produces, and `parse_candidate` rightly does nothing with one.
+    application.status = ApplicationStatus.PROCESSING
     return application
 
 
