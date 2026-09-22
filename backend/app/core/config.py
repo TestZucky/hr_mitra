@@ -81,10 +81,9 @@ class Settings(BaseSettings):
     # rather than an API the whole web can call.
     cors_allowed_origins: Annotated[list[str], NoDecode] = []
 
-    # The OpenAI key screening will use (D5). Optional, and unused until T12.2
-    # writes the real client: dev runs against the fake by default, and a key is
-    # added here when prompt work needs a real one. The guard that keeps the
-    # fake out of prod is `LLM_PROVIDER` below.
+    # The OpenAI key screening uses (D5). Optional, because dev runs against the
+    # fake by default; a key is added here when prompt work needs a real one,
+    # and `LLM_PROVIDER=openai` is what makes it required.
     #
     # `SecretStr` so it cannot be printed by accident: it is handed to a
     # third-party library, and a credential that reaches a traceback or a log
@@ -99,9 +98,17 @@ class Settings(BaseSettings):
 
     # Which LLM client is wired in at startup. `fake` answers from a script and
     # calls nothing, which is right for dev and test and refused in prod below.
-    # **There is no valid prod value yet**: T12.2 adds `openai` here, and the
-    # key it needs is `OPENAI_API_KEY` above.
-    llm_provider: Literal["fake"] = "fake"
+    # `openai` is the real one (D5) and needs `OPENAI_API_KEY` above and
+    # `OPENAI_MODEL` below; `create_llm_client()` refuses to build it without
+    # them rather than failing on the first CV somebody paid to have screened.
+    llm_provider: Literal["fake", "openai"] = "fake"
+
+    # Which model answers. **Deliberately not defaulted.** D5 leaves the choice
+    # to a measurement against the T18 evaluation set rather than to reputation,
+    # and a default here would be a guess that every environment inherited and
+    # nobody revisited — with the failure being not an error but a cheaper model
+    # quietly screening CVs. Unset is fine until `LLM_PROVIDER` is `openai`.
+    openai_model: str | None = None
 
     # How many signup attempts one address may make an hour. **Five in prod**,
     # and deliberately generous in dev: inside compose every request from the

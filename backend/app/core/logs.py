@@ -84,3 +84,9 @@ def configure_logging(level: str, service: str = SERVICE_NAME) -> None:
     )
     # RequestLoggingMiddleware writes the access line.
     logging.getLogger("uvicorn.access").disabled = True
+    # The HTTP client under the OpenAI SDK writes one INFO line per request
+    # (T12.2). It is the outbound twin of the access line above: a second
+    # account of a call this application already reports on, in a format
+    # nothing here chose. What is worth knowing about a model call — how long,
+    # how many tokens, what it cost — is logged by the client itself.
+    logging.getLogger("httpx2").setLevel(logging.WARNING)
