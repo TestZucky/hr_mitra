@@ -67,6 +67,14 @@
   --color-scrollbar: #d4d3ce;
   --color-scrollbar-hover: #bfbebb;
 
+  /*
+   * Motion. One curve for every entrance on the landing page: expo-out covers
+   * almost all of the distance at once and spends the rest of the duration on
+   * the last few pixels, which is what makes a fade-and-rise settle rather
+   * than simply stop. Shared so sections cannot drift apart by a few ms.
+   */
+  --ease-reveal: cubic-bezier(0.16, 1, 0.3, 1);
+
   --radius-sm: 4px;
   --radius-control: 5px;
   --radius-md: 6px;
