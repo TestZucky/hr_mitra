@@ -23,7 +23,13 @@ from pydantic import SecretStr
 from taskiq import TaskiqMessage, TaskiqResult
 
 from app.core.config import AppEnv, Settings, prod_violations
-from app.core.metrics import UNMATCHED_ROUTE, record_llm_call, record_request, route_label
+from app.core.metrics import (
+    UNMATCHED_ROUTE,
+    record_backlog,
+    record_llm_call,
+    record_request,
+    route_label,
+)
 from app.core.queue import MetricsMiddleware
 from app.main import create_app
 
@@ -211,3 +217,17 @@ def test_the_clock_the_line_uses_is_the_clock_the_metric_uses() -> None:
 
     total = _value("http_request_duration_seconds_sum", method="GET", route=UNMATCHED_ROUTE)
     assert 0 < total <= elapsed + 1
+
+
+def test_a_backlog_reports_every_state_even_the_empty_ones() -> None:
+    """A gauge that simply stops being reported keeps its last value in most
+    systems, which is how a backlog that cleared goes on paging somebody."""
+    record_backlog("UPLOADED", 3, 480.0)
+    assert _value("screening_backlog", state="UPLOADED") == 3.0
+    assert _value("screening_backlog_oldest_seconds", state="UPLOADED") == 480.0
+
+    record_backlog("UPLOADED", 0, 0.0)
+
+    # Reported as zero rather than left behind at three.
+    assert _value("screening_backlog", state="UPLOADED") == 0.0
+    assert _value("screening_backlog_oldest_seconds", state="UPLOADED") == 0.0

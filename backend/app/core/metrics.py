@@ -22,6 +22,7 @@ import logging
 from prometheus_client import (
     CONTENT_TYPE_LATEST,
     Counter,
+    Gauge,
     Histogram,
     generate_latest,
     start_http_server,
@@ -88,6 +89,23 @@ llm_tokens = Counter(
 )
 
 
+# **Gauges, not counters, and read from the database rather than from this
+# process.** Every instance reports the same number because it is a fact about
+# the system and not about the instance — which is what makes an alert on it
+# mean something whether one container is running or six.
+screening_backlog = Gauge(
+    "screening_backlog",
+    "CVs the pipeline has not finished with, by where they are stuck.",
+    ("state",),
+)
+
+screening_backlog_oldest_seconds = Gauge(
+    "screening_backlog_oldest_seconds",
+    "Seconds the oldest unfinished CV has waited, by state. What an alert is written on.",
+    ("state",),
+)
+
+
 def route_label(route_path: str | None) -> str:
     """The route template, or the one value every unmatched request shares.
 
@@ -129,6 +147,17 @@ def record_llm_call(
         llm_tokens.labels(model=model, direction="input").inc(input_tokens)
     if output_tokens:
         llm_tokens.labels(model=model, direction="output").inc(output_tokens)
+
+
+def record_backlog(state: str, waiting: int, oldest_seconds: float) -> None:
+    """How many CVs are stuck in one state, and how long the oldest has been.
+
+    **The count alone cannot raise an alert worth waking up for.** A hundred
+    CVs in the queue is a busy afternoon; one CV that has been there for an
+    hour is a worker that is not running. The age is what tells them apart.
+    """
+    screening_backlog.labels(state=state).set(waiting)
+    screening_backlog_oldest_seconds.labels(state=state).set(oldest_seconds)
 
 
 def exposition() -> tuple[bytes, str]:

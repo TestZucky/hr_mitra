@@ -452,3 +452,54 @@ def test_another_hr_s_opening_has_no_stats_to_report() -> None:
             assert response.status_code == HTTPStatus.NOT_FOUND
 
     asyncio.run(check())
+
+
+def test_the_backlog_reports_what_the_pipeline_has_not_finished_with() -> None:
+    """The measurement an alert about a dead worker is written against (T28.3).
+
+    Unscoped on purpose — it is a number about the service, not about anybody's
+    data — which is why it returns counts and ages and no rows at all.
+    """
+
+    async def check() -> None:
+        async with committing_api() as (client, db):
+            await _sign_in(client, db)
+            job_id = await _a_job(client)
+            uploaded = await _upload(client, job_id, ["a.pdf", "b.pdf", "c.pdf"])
+            await _parsed(db, uploaded["a.pdf"], status=ApplicationStatus.PROCESSING)
+            await _parsed(db, uploaded["b.pdf"], status=ApplicationStatus.SCREENED)
+
+            from app.features.applications import repository
+
+            db.expire_all()
+            backlog = {stuck.state: stuck for stuck in await repository.backlog(db)}
+
+            # One waiting, one being worked on, and the screened one is not the
+            # pipeline's problem any more.
+            assert backlog[ApplicationStatus.UPLOADED].waiting == 1
+            assert backlog[ApplicationStatus.PROCESSING].waiting == 1
+            assert ApplicationStatus.SCREENED not in backlog
+            # And an age for each, from the database's clock rather than the
+            # app's — three containers with three wrong clocks would otherwise
+            # report three different backlogs for the same row.
+            assert backlog[ApplicationStatus.UPLOADED].oldest_seconds >= 0
+
+    asyncio.run(check())
+
+
+def test_an_empty_backlog_is_reported_as_zero_rather_than_left_out() -> None:
+    """A state with nothing in it still has to be published: a gauge that stops
+    being reported keeps its last value, which is how a cleared backlog goes on
+    paging somebody."""
+
+    async def check() -> None:
+        async with committing_api() as (client, db):
+            await _sign_in(client, db)
+
+            from app.features.applications import repository
+
+            states = {stuck.state: stuck.waiting for stuck in await repository.backlog(db)}
+
+            assert states == {ApplicationStatus.UPLOADED: 0, ApplicationStatus.PROCESSING: 0}
+
+    asyncio.run(check())
