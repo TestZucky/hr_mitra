@@ -16,6 +16,7 @@ from app.core.health import add_readiness_check
 from app.core.health import router as health_router
 from app.core.logs import configure_logging
 from app.core.openapi import describe_problems_correctly
+from app.core.queue import create_broker
 from app.core.redis import create_redis_client, redis_readiness_check
 from app.core.request_limits import RequestSizeLimitMiddleware
 from app.core.request_logging import RequestLoggingMiddleware
@@ -38,7 +39,16 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         extra={"event": "service.started", "environment": app.state.app_env},
     )
     yield
-    # Runs after in-flight requests have drained, so no session is cut short.
+    # Runs after in-flight requests have drained, so no session is cut short
+    # and nothing is still trying to enqueue.
+    #
+    # **There is no matching `startup()`**, on purpose. The broker's is not a
+    # connect — it declares the consumer group, which is the *worker's* job,
+    # and it dials Redis to do it. Calling it here would make an instance fail
+    # to boot when Redis blips, which is exactly what the lazy engine and the
+    # lazy Redis client above are shaped to avoid. Publishing opens its own
+    # connection on the first enqueue; readiness is what reports Redis down.
+    await app.state.broker.shutdown()
     await app.state.db_engine.dispose()
     await app.state.redis.aclose()
     logger.info("service stopped", extra={"event": "service.stopped"})
@@ -78,6 +88,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     redis = create_redis_client(str(settings.redis_url))
     app.state.redis = redis
     add_readiness_check(app, "redis", redis_readiness_check(redis))
+
+    # What a request puts background work on (T11). This process only ever
+    # publishes; the worker is a second process running the same image, and it
+    # is the one that declares the consumer group. Building this opens nothing,
+    # like the engine and the Redis client above — the first enqueue does.
+    app.state.broker = create_broker(str(settings.redis_url))
 
     # Chosen here, once, from configuration — never with an `if` further in.
     # Only the dev mailer exists, and `prod_violations()` refuses to boot prod

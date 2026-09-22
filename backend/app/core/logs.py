@@ -5,6 +5,9 @@ from contextvars import ContextVar
 from datetime import UTC, datetime
 from typing import Any
 
+# The default, and what the API logs as. The worker passes its own name to
+# `configure_logging` — two processes now write to the same log stream, and a
+# line that does not say which one wrote it is a line you cannot act on.
 SERVICE_NAME = "hr-api"
 
 # Set per request by RequestLoggingMiddleware; every log line written while it is set carries it.
@@ -22,13 +25,17 @@ _SENSITIVE_KEY_PARTS = ("password", "secret", "token", "authorization", "cookie"
 class JsonFormatter(logging.Formatter):
     """One JSON object per line. Values passed as `extra={...}` become top-level fields."""
 
+    def __init__(self, service: str = SERVICE_NAME) -> None:
+        super().__init__()
+        self._service = service
+
     def format(self, record: logging.LogRecord) -> str:
         entry: dict[str, Any] = {
             "ts": datetime.fromtimestamp(record.created, UTC)
             .isoformat(timespec="milliseconds")
             .replace("+00:00", "Z"),
             "level": record.levelname.lower(),
-            "service": SERVICE_NAME,
+            "service": self._service,
             "logger": record.name,
             "msg": record.getMessage(),
         }
@@ -54,12 +61,15 @@ def _redact(key: str, value: object) -> object:
     return value
 
 
-def configure_logging(level: str) -> None:
+def configure_logging(level: str, service: str = SERVICE_NAME) -> None:
+    """`service` names the process in every line. It defaults to the API, which
+    is what the seed, the reset and the tests are."""
     logging.config.dictConfig(
         {
             "version": 1,
             "disable_existing_loggers": False,
-            "formatters": {"json": {"()": JsonFormatter}},
+            # dictConfig passes any other key here to the callable as a keyword.
+            "formatters": {"json": {"()": JsonFormatter, "service": service}},
             "handlers": {
                 "stdout": {
                     "class": "logging.StreamHandler",
