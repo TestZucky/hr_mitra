@@ -35,7 +35,15 @@ function megabytes(bytes: number): string {
   return mb < 0.1 ? '<0.1 MB' : `${mb.toFixed(1)} MB`;
 }
 
-export function CvUploadCard({ jobId, jobStatus }: { jobId: string; jobStatus: JobStatus }) {
+interface CvUploadCardProps {
+  jobId: string;
+  jobStatus: JobStatus;
+  /** Called once a batch has landed, so the list below shows the new rows as
+   * the card says they were added rather than on its next poll. */
+  onUploaded?: () => void;
+}
+
+export function CvUploadCard({ jobId, jobStatus, onUploaded }: CvUploadCardProps) {
   const {
     files,
     pendingCount,
@@ -125,7 +133,13 @@ export function CvUploadCard({ jobId, jobStatus }: { jobId: string; jobStatus: J
               cannot be pressed is a button offering work that is already done. */}
           {pendingCount > 0 && (
             <Button
-              onClick={send}
+              onClick={async () => {
+                await send();
+                // Whatever happened: a batch where one file was a duplicate
+                // still added the rest, and there is no outcome where asking
+                // the list again is wrong.
+                onUploaded?.();
+              }}
               disabled={uploading || batchProblem !== null}
               className="max-sm:justify-center"
             >

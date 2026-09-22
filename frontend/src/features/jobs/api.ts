@@ -1,5 +1,5 @@
 import { request } from '@/lib/api';
-import type { Job, JobRequirements, JobStatus, Requirement } from '@/types';
+import type { ApplicationSummary, Job, JobRequirements, JobStatus, Requirement } from '@/types';
 
 /** One page of openings, and how to ask for the next. */
 export interface JobPage {
@@ -165,4 +165,37 @@ export function uploadCvs(jobId: string, files: File[]): Promise<CvUploadResult>
     method: 'POST',
     formData,
   });
+}
+
+/** One page of an opening's CVs, and how to ask for the next. */
+export interface ApplicationPage {
+  items: ApplicationSummary[];
+  /** `null` on the last page — the only thing a client needs to know to stop. */
+  nextCursor: string | null;
+}
+
+/**
+ * The CVs sent to one opening, newest first.
+ *
+ * Keyset-paginated like `GET /jobs`, and cheap on purpose: a screen polls it
+ * while a batch is being screened, so it carries no CV text and no parsed data.
+ *
+ * Rejects with `ApiError` and a 404 both for somebody else's opening and for
+ * one that never existed — an empty page would be a different and misleading
+ * thing to say.
+ */
+export function fetchApplications(
+  jobId: string,
+  options: { limit?: number; cursor?: string } = {},
+  signal?: AbortSignal,
+): Promise<ApplicationPage> {
+  const params = new URLSearchParams();
+  if (options.limit !== undefined) params.set('limit', String(options.limit));
+  if (options.cursor) params.set('cursor', options.cursor);
+
+  const queryString = params.toString();
+  return request<ApplicationPage>(
+    `/jobs/${encodeURIComponent(jobId)}/applications${queryString ? `?${queryString}` : ''}`,
+    { signal },
+  );
 }

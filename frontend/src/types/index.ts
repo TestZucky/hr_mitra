@@ -36,6 +36,46 @@ export interface JobRequirements {
   status: RequirementsStatus;
   requirements: Requirement[];
 }
+/**
+ * How far one uploaded CV has got (T10.1).
+ *
+ * `UPLOADED` the moment the file is stored, `PROCESSING` while the worker has
+ * it, then `SCREENED` with a decision or `FAILED` with a reason.
+ * `SHORTLISTED` and `REJECTED` are the HR's own verdict afterwards, which is a
+ * different thing from what the engine decided.
+ */
+export type ApplicationStatus =
+  'UPLOADED' | 'PROCESSING' | 'SCREENED' | 'FAILED' | 'SHORTLISTED' | 'REJECTED';
+
+/** What the screening engine concluded. Three and not two: the honest answer to
+ * a thin CV is neither yes nor no (T17). */
+export type ScreeningDecision = 'PASS' | 'REJECT' | 'REVIEW';
+
+/**
+ * One CV sent to an opening, as `GET /jobs/{id}/applications` sends it.
+ *
+ * Every candidate field is nullable because they are read out of the CV by the
+ * worker (T16) — null means not parsed yet, or not found in the file. Until
+ * then `cvFileName` is the only thing that names a row, which is why it is
+ * always there.
+ *
+ * The CV's text and parsed data are deliberately **not** here: this is the list
+ * a screen polls, and the detail page (T19) is where those belong.
+ */
+export interface ApplicationSummary {
+  id: string;
+  /** What the HR called the file. The handle on a row before anything is parsed. */
+  cvFileName: string;
+  status: ApplicationStatus;
+  /** Why it is FAILED, written for the HR to read. Null at every other status. */
+  failureReason: string | null;
+  candidateName: string | null;
+  candidateEmail: string | null;
+  candidatePhoneNumber: string | null;
+  /** The latest screening's verdict, or null when nothing has screened it yet. */
+  decision: ScreeningDecision | null;
+}
+
 export type ScreeningStatus = 'PASS' | 'REJECT' | 'REVIEW' | 'Pending';
 export type CallStatus = 'Scheduled' | 'Completed' | 'In Progress' | 'Cancelled';
 
