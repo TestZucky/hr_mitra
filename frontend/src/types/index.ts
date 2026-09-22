@@ -289,6 +289,41 @@ export interface Call {
   scheduledAt: string;
 }
 
+/**
+ * Which part of the product an audit action belongs to.
+ *
+ * Actions are named `feature.what_happened`, so this is the prefix — and it is
+ * the grouping a person reads by. A filter offering twenty exact action names
+ * is a filter nobody uses (T20a.2).
+ */
+export type AuditCategory = 'auth' | 'job' | 'application';
+
+/**
+ * One line of the caller's own history, as `GET /audit-logs` sends it.
+ *
+ * **Not an oversight record.** There are no administrators (D10), so this is
+ * the HR's own trail and the question it answers is "did I do that, or did
+ * somebody with my password?".
+ *
+ * It holds ids and never anybody else's personal data — no candidate names, no
+ * file names — because the table is built to outlive account and candidate
+ * deletion (T30).
+ */
+export interface AuditEntry {
+  id: number;
+  /** The API's own vocabulary: `application.cv_downloaded`. The screen writes
+   * the sentence; a reworded action here would break every client. */
+  action: string;
+  /** What it was done to, for the actions that were done to something. A
+   * sign-in is not; creating a job is. */
+  entityType: string | null;
+  entityId: string | null;
+  /** The reader's own address, which is how "was that me?" gets answered. */
+  ipAddress: string | null;
+  /** ISO date-time. */
+  createdAt: string;
+}
+
 /** The signed-in HR, as `GET /auth/me` returns them. No role: there are none
  * (D10), and one HR owns everything they can see. */
 export interface User {

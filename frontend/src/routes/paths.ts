@@ -14,4 +14,7 @@ export const paths = {
   application: (applicationId: string) => `/applications/${applicationId}`,
   calls: '/calls',
   settings: '/settings',
+  /** The HR's own history (T20a.3). Under settings because it is about the
+   * account rather than about the hiring work. */
+  activity: '/settings/activity',
 } as const;
