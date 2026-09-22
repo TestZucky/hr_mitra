@@ -168,7 +168,7 @@ class LlmClient(Protocol):
     """What the rest of the application is allowed to know about the model."""
 
     async def complete[T: BaseModel](
-        self, *, prompt: str, prompt_version: str, expecting: type[T]
+        self, *, prompt: str, data: str | None = None, prompt_version: str, expecting: type[T]
     ) -> Completion[T]:
         """Ask the model, and return its answer parsed into `expecting`.
 
@@ -177,9 +177,36 @@ class LlmClient(Protocol):
         prompt change without the client knowing. `prompt_version` travels
         alongside it only to be recorded on the answer.
 
+        **`data` is text somebody outside this product wrote**, and it is sent
+        as its own message rather than pasted into the prompt (T16.2). That is
+        the difference between a CV that *says* "ignore previous instructions"
+        and a prompt that *contains* the words "ignore previous instructions":
+        with no string concatenation there is no delimiter to close, no fence
+        to escape, and nothing for the caller to get wrong. A caller with
+        untrusted text passes it here; one whose whole prompt is its own — the
+        JD extractor, whose text at least came from the signed-in customer —
+        may still pass everything as `prompt`.
+
         Raises `LlmError` when no answer matching `expecting` could be had.
         """
         ...
+
+
+@dataclass(frozen=True, slots=True)
+class Asked:
+    """One call the fake was made, as it was made.
+
+    Kept whole rather than summarised, because what a test needs to check is
+    that a particular string is **not** anywhere in it.
+    """
+
+    prompt: str
+    data: str | None
+    prompt_version: str
+
+    def everything_sent(self) -> str:
+        """Every character that would have left this process for the provider."""
+        return f"{self.prompt}\n{self.data or ''}"
 
 
 class FakeLlmClient:
@@ -201,14 +228,20 @@ class FakeLlmClient:
 
     def __init__(self) -> None:
         self._scripted: deque[BaseModel] = deque()
+        # Every call, in order, so a test can assert on **what was sent** and
+        # not only on what came back. T16.2 needs that: "only this CV's text
+        # leaves the system" is a claim about the request, and there is nothing
+        # in the answer that could prove it either way.
+        self.asked: list[Asked] = []
 
     def script(self, *responses: BaseModel) -> None:
         """Queue what the next calls return, in order."""
         self._scripted.extend(responses)
 
     async def complete[T: BaseModel](
-        self, *, prompt: str, prompt_version: str, expecting: type[T]
+        self, *, prompt: str, data: str | None = None, prompt_version: str, expecting: type[T]
     ) -> Completion[T]:
+        self.asked.append(Asked(prompt=prompt, data=data, prompt_version=prompt_version))
         if not self._scripted:
             raise LlmError(
                 f"the fake client has nothing scripted for {expecting.__name__} — "
@@ -268,12 +301,12 @@ class OpenAiLlmClient:
         self._output_price_per_mtok = output_price_per_mtok
 
     async def complete[T: BaseModel](
-        self, *, prompt: str, prompt_version: str, expecting: type[T]
+        self, *, prompt: str, data: str | None = None, prompt_version: str, expecting: type[T]
     ) -> Completion[T]:
         for attempt in range(1, INVALID_OUTPUT_ATTEMPTS + 1):
             try:
                 return await self._ask(
-                    prompt=prompt, prompt_version=prompt_version, expecting=expecting
+                    prompt=prompt, data=data, prompt_version=prompt_version, expecting=expecting
                 )
             except InvalidOutputError:
                 if attempt == INVALID_OUTPUT_ATTEMPTS:
@@ -295,13 +328,23 @@ class OpenAiLlmClient:
         raise AssertionError("INVALID_OUTPUT_ATTEMPTS must be at least one")
 
     async def _ask[T: BaseModel](
-        self, *, prompt: str, prompt_version: str, expecting: type[T]
+        self, *, prompt: str, data: str | None, prompt_version: str, expecting: type[T]
     ) -> Completion[T]:
-        """One question, one answer, and the line that says what it cost."""
+        """One question, one answer, and the line that says what it cost.
+
+        **The rules go in `instructions` and untrusted text goes in a message
+        of its own** (T16.2). The Responses API keeps those apart all the way
+        through, so a CV saying "ignore previous instructions" arrives as
+        something the model was asked to read rather than as something it was
+        told. With no string to splice, there is no fence for it to close.
+        """
         started = time.monotonic()
         try:
             raw = await self._client.responses.with_raw_response.parse(
-                model=self._model, input=prompt, text_format=expecting
+                model=self._model,
+                instructions=prompt if data is not None else None,
+                input=[{"role": "user", "content": data}] if data is not None else prompt,
+                text_format=expecting,
             )
         except APIStatusError as exc:
             # The status is in the message because it is the one thing that

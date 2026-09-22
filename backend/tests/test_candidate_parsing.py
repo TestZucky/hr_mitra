@@ -22,7 +22,7 @@ from uuid import uuid4
 
 import pytest
 
-from app.core.llm import FakeLlmClient, LlmClient, load_prompt
+from app.core.llm import FakeLlmClient, LlmClient
 from app.core.ownership import Scope
 from app.features.applications import repository as applications
 from app.features.applications.candidates import (
@@ -32,7 +32,6 @@ from app.features.applications.candidates import (
     Detail,
     Experience,
     ParsedCandidate,
-    render,
     usable,
 )
 from app.features.applications.model import Application
@@ -172,24 +171,6 @@ class TestUsable:
 
         assert parsed["current_role"] is not None
         assert len(parsed["current_role"]["value"]) == MAX_VALUE_LENGTH
-
-
-class TestRender:
-    def test_the_prompt_carries_the_cv_and_the_placeholder_is_gone(self) -> None:
-        prompt = load_prompt("extract_candidate", "v1")
-
-        rendered = render(prompt.text, cv_text=A_CV)
-
-        assert A_CV in rendered
-        assert "{{cv_text}}" not in rendered
-
-    def test_a_cv_full_of_braces_is_substituted_rather_than_formatted(self) -> None:
-        """`str.replace`, not `str.format`: a CV can contain braces, and
-        formatting would fail on the content rather than on anybody's mistake."""
-        prompt = load_prompt("extract_candidate", "v1")
-        braces = "Worked on {templating} and f-strings: {0}, {name!r}"
-
-        assert braces in render(prompt.text, cv_text=braces)
 
 
 class TestParseCandidate:

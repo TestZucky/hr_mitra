@@ -307,7 +307,7 @@ class _CorrectingClient:
         self._then_fail = then_fail
 
     async def complete[T: BaseModel](
-        self, *, prompt: str, prompt_version: str, expecting: type[T]
+        self, *, prompt: str, data: str | None = None, prompt_version: str, expecting: type[T]
     ) -> Completion[T]:
         await service.correct_requirements(
             self._db, self._scope, "203.0.113.5", self._job_id, HAND_WRITTEN
