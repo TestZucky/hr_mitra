@@ -309,8 +309,13 @@ endpoint. Each holds the object's **name within the environment's bucket**, not 
 
 The columns retention and deletion (T30) must reach. A candidate is deleted by
 `hr_user_id` plus `candidate_email` or `candidate_phone_number` on
-`applications`; `cv_screenings` and `calls` follow by cascade, and the GCS
-objects are removed with them.
+`applications`; `cv_screenings` and `calls` follow by cascade. **The GCS
+objects do not** — no `DELETE` reaches them, so T30.2 removes them itself or a
+CV outlives the row that named it.
+
+`applications.job_id` is `ON DELETE RESTRICT`, not cascade: deleting an opening
+would otherwise destroy every CV sent to it from one statement. `hr_user_id`
+cascades on every owned table, so closing an account still removes everything.
 
 | Table | Columns | Sensitivity |
 | --- | --- | --- |

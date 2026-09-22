@@ -1737,8 +1737,8 @@ core product and the thing the pilot has to prove. (TDD Phase 2.)
 
 ### T10 · Schema: applications and screenings
 
-**Status:** In review · three sub-tasks raised, `/review-db-change` still
-owed on both migrations · **Needs:** D8, D10
+**Status:** In review · three sub-tasks raised, both migrations reviewed ·
+**Needs:** D8, D10
 
 **What building T10 taught**
 
@@ -1760,6 +1760,16 @@ owed on both migrations · **Needs:** D8, D10
   `(hr_user_id, candidate_email)` is led by a column `Owned` already indexes,
   so it buys a filter on one HR's own rows and is paid for by every CV of every
   bulk upload. Left to T30, which is the story that reads it.
+- **A cascade deletes rows, not files.** `cv_storage_uri` points at a GCS
+  object nothing in the database can reach, so an erasure written as a plain
+  `DELETE` leaves the CV itself in the bucket. Written into T30.2, which is the
+  story that has to get it right.
+- **`ON DELETE RESTRICT` has to be checked against the deletes that must still
+  work.** It is checked immediately rather than at the end of the statement, so
+  it can make a parent row undeletable through an unrelated path — here,
+  closing an account cascades to both the applications and the jobs. It does
+  work, verified against the migrated schema rather than reasoned about, and
+  both directions now have a test.
 - **Autogenerate got both tables right**, including the CHECK constraints it
   silently dropped in T08.1a — it omits one added to an existing table, not one
   declared on a new one. An explicit `name=` on a `UniqueConstraint` does
@@ -1776,9 +1786,9 @@ kept.
 
 **Acceptance criteria**
 
-- Both migrations pass `/review-db-change`. **Not yet run** — the migrations
-  were written against `database-changes.md` directly, which is not the same
-  thing as the review the plan asks for. To do before T10 is called Done.
+- Both migrations pass `/review-db-change`. **Met** — reviewed 2026-09-22,
+  verdict *safe to deploy*, no blocking findings. One suggestion was taken
+  (`job_id` became RESTRICT, below) and one became a note on T30.
 - The ownership isolation test is extended to applications. **Met** (T10.2b).
 - Every personal-data column is flagged with its retention intent. **Met** —
   on the model and in the migration, in both tables.
@@ -1794,7 +1804,12 @@ and the parsed data on one row (D8).
   with.
 - `status` is a checked set: UPLOADED, PROCESSING, SCREENED, FAILED,
   SHORTLISTED, REJECTED, and `failure_reason` says why when it is FAILED.
-- `hr_user_id` is on the table, per D10.
+- `hr_user_id` is on the table, per D10, and cascades — closing an account
+  removes its applications.
+- **`job_id` is RESTRICT, not CASCADE** (from the review). Deleting an opening
+  would otherwise destroy every CV sent to it from one statement. Nothing
+  deletes a job, so refusing costs nothing now and is an error rather than lost
+  candidate data later.
 
 #### T10.2 · Screenings
 
@@ -2849,6 +2864,12 @@ Candidate deletion.
 
 - Deletes by `hr_user_id` plus candidate email or phone on `applications`;
   `cv_screenings` and `calls` follow by cascade.
+- **A cascade removes rows, not files.** `cv_storage_uri` and `recording_uri`
+  point at objects no `DELETE` can reach, so erasure has to remove them itself
+  — and a deletion that half-succeeds must be resumable, or a CV outlives the
+  row that named it (T10).
+- **`applications.job_id` is RESTRICT**, so anything here that deletes a job
+  must delete its applications first (T10.1).
 - Removes database rows, stored files and provider-side copies.
 - Leaves a deletion audit entry with no personal data in it.
 - **Note for T33:** deleting applications changes `count(applications)`, so once
