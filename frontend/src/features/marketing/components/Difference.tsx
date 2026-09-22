@@ -11,7 +11,9 @@ import { Reveal } from './Reveal';
 import { SectionHeading } from './SectionHeading';
 
 /**
- * Two roads carrying the same hundred CVs to the same two hires.
+ * Two roads carrying the same hundred CVs to the same two people worth
+ * interviewing. Both roads stop there, because that is where the product
+ * stops: this is pre-screening, and who gets hired is still the HR's call.
  *
  * The argument is the shape, not the sentences: one road is dashed, stops five
  * times and loses people between the stops; the other is a lit line straight
@@ -131,7 +133,7 @@ export function Difference() {
         <Reveal>
           <SectionHeading
             title={<span className="text-white">What makes us different?</span>}
-            lead="Same hundred CVs. Same two hires. One of these takes your whole week."
+            lead="Same hundred CVs. Same two people worth interviewing. One of these takes your whole week."
             center
             className="mb-14 [&>p]:max-w-[640px] [&>p]:text-white/70"
           />
@@ -149,7 +151,7 @@ export function Difference() {
 
             <div className={ROW}>
               <Node value="100" unit="CVs" />
-              <Node value="2" unit="hires" className={END} />
+              <Node value="2" unit="worth interviewing" className={END} />
 
               <div className={LANE}>
                 <span className="absolute inset-x-0 top-1/2 -translate-y-1/2 border-t border-dashed border-line-dark" />
@@ -212,7 +214,7 @@ export function Difference() {
                   className="absolute -inset-2 animate-arrive rounded-2xl bg-primary/35 blur-xl motion-reduce:hidden"
                 />
                 <div className="relative">
-                  <Node value="2" unit="best hires" bright />
+                  <Node value="2" unit="best interview fits" bright />
                 </div>
               </div>
 
@@ -240,8 +242,8 @@ export function Difference() {
             </div>
 
             <p className={FOOTNOTE}>
-              Every CV screened. Every candidate called.{' '}
-              <span className="text-primary-soft">Nobody slips through.</span>
+              Every CV screened. The shortlist called for you.{' '}
+              <span className="text-primary-soft">Nobody good gets missed.</span>
             </p>
           </div>
         </Reveal>
