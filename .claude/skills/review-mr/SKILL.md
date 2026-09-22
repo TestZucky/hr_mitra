@@ -56,10 +56,9 @@ Skim the file list and size, then order your attention by blast radius:
 5. core business logic
 6. UI, tests, docs
 
-The team's limit is **500 changed lines per merge request** (additions +
-deletions, not counting lockfiles and generated files). Check it with
-`git diff --shortstat`; a request over the limit is a finding in its own right,
-with a proposed split into independently mergeable slices.
+There is no fixed changed-line limit for now (the team's 500-line rule is
+lifted and will come back later), so judge size by whether a reviewer can hold
+the whole change in their head in one sitting.
 
 If the change is too large or mixes unrelated concerns, say so up front and
 recommend how to split it; then review what you can, most-risky parts first.

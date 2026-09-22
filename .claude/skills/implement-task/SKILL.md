@@ -1,6 +1,6 @@
 ---
 name: implement-task
-description: Implement a feature, ticket, user story or change request end to end with the smallest correct change — understand, explore existing patterns, plan (splitting anything over 500 changed lines into sub-tasks), implement on a task branch, verify, self-review, ship (commit, push, open the merge request), report. Use this whenever the user asks to implement, build, add, create, wire up, change or extend functionality ("implement this task", "add an endpoint for…", "build the X page", "pick up ticket ABC-123", "make it do Y"), even if they never say the word "task". Not for pure bug fixes (use fix-bug) or for reviewing someone else's change (use review-mr).
+description: Implement a feature, ticket, user story or change request end to end with the smallest correct change — understand, explore existing patterns, plan (splitting large work into sub-tasks), implement on a task branch, verify, self-review, ship (commit, push, open the merge request), report. Use this whenever the user asks to implement, build, add, create, wire up, change or extend functionality ("implement this task", "add an endpoint for…", "build the X page", "pick up ticket ABC-123", "make it do Y"), even if they never say the word "task". Not for pure bug fixes (use fix-bug) or for reviewing someone else's change (use review-mr).
 argument-hint: "[task description, ticket ID or link]"
 ---
 
@@ -65,19 +65,19 @@ If the plan touches the database, read
 before writing the migration — schema mistakes are the most expensive kind to
 undo.
 
-### Keep every merge request under 500 changed lines
+### Keep every merge request reviewable
 
-A merge request is reviewed by a person in one sitting, so its size is a hard
-limit, not a preference: **at most 500 changed lines (additions + deletions)
-per merge request.** Lockfiles and generated files (`package-lock.json`,
-`uv.lock`, build output, generated clients) do not count; migrations, tests,
-config and docs do.
+A merge request is reviewed by a person in one sitting, so it covers one slice
+of work and nothing else. **There is no fixed changed-line limit for now** (the
+500-line rule is lifted and will come back later) — size is a judgement call,
+and a coherent change that runs long beats one cut in a way that leaves half a
+feature that cannot run.
 
-- **Estimate before writing code.** If the task has sub-tasks in the
+- **Plan the shape before writing code.** If the task has sub-tasks in the
   implementation plan (`T08.1`, `T08.2`, …), implement exactly one sub-task per
-  merge request. If it has none and will not fit in 500 lines, split it into
-  sub-tasks first, add them to the plan under the task, and tell the user the
-  split before starting.
+  merge request. If it has none and covers several independent slices, propose
+  the split, add the sub-tasks to the plan under the task, and tell the user
+  the split before starting.
 - **A good sub-task is a vertical slice that leaves the default branch
   working**: it builds, passes checks and can be merged and deployed on its
   own, even if the feature is not yet complete or visible. Typical cuts:
@@ -85,12 +85,9 @@ config and docs do.
   per request; backend before frontend. Do not split by file type in a way that
   leaves half a change that cannot run, and never split a fix from the test
   that proves it.
-- **Measure before shipping**: `git diff --shortstat <default>...HEAD` (exclude
-  lockfiles and generated files with pathspecs such as
-  `':!**/package-lock.json'`). If the branch is over the limit, do not open an
-  oversized request and do not trim quality to fit (dropping validation, error
-  handling or a needed test is not a way to save lines) — split the branch into
-  two sub-tasks instead.
+- **Never trim quality to make a change smaller**: dropping validation, error
+  handling or a needed test is not a way to save lines. When a branch has grown
+  to hold two unrelated slices, split it into two sub-tasks instead.
 - **Order of sub-tasks**: start the next sub-task from the updated default
   branch once the previous request is merged. If the user asks to continue
   before it is merged, branch off the previous sub-task's branch, open the new
@@ -171,8 +168,6 @@ Read `git diff` as if someone else wrote it:
 Once verification and self-review pass, ship the change without waiting to be
 asked:
 
-0. **Check the size.** Over 500 changed lines (see step 3) means split, not
-   ship.
 1. **Commit** on the task branch. Stage only the files of this change by name
    (no `git add -A`), so stray and ignored files stay out. One focused commit,
    message in the repo's existing style.
@@ -180,9 +175,8 @@ asked:
    never push to the default branch.
 3. **Open a pull/merge request** against the default branch (`gh pr create` /
    `glab mr create`, per `git remote -v`). Title: the task or sub-task ID and
-   name. Description: the report from step 9, including the changed-line count
-   and, for a sub-task, which sub-tasks of the parent are done and which
-   remain.
+   name. Description: the report from step 9 and, for a sub-task, which sub-tasks
+   of the parent are done and which remain.
 
 Stop there. **Do not merge** — review and merge belong to the user. If
 verification failed or something could not be verified, do not ship a change

@@ -18,18 +18,19 @@ The plan is organised the way a Jira board is:
 | ------------ | ------------- | -------------------------------------------------------------------------- |
 | **Epic**     | `E1`          | A phase of the product with one outcome. Epics are done in order.          |
 | **Story**    | `T08`         | One capability inside an epic. Has a description and acceptance criteria.  |
-| **Sub-task** | `T08.1`       | One branch and one pull request, under 500 changed lines.                  |
+| **Sub-task** | `T08.1`       | One branch and one pull request.                                           |
 
 Story IDs are stable: branches, PRs and commits refer to them, so they are never
 renumbered. A story added later gets a letter (`T02a`, `T04a`).
 
 ## How we work
 
-- **One sub-task = one branch = one PR, under 500 changed lines** (additions +
-  deletions; lockfiles and generated files do not count). If a sub-task outgrows
-  that while building it, split it (`T08.1a`, `T08.1b`) and record the split
-  here. Never open an oversized PR, and never drop validation, error handling
-  or a needed test to fit.
+- **One sub-task = one branch = one PR.** There is no fixed changed-line limit
+  for now — the 500-line rule is lifted and will come back later — so keep a PR
+  to one reviewable slice and judge the size yourself. If a sub-task turns out
+  to hold two independent slices, split it (`T08.1a`, `T08.1b`) and record the
+  split here. Never drop validation, error handling or a needed test to make a
+  PR smaller.
 - Start a sub-task with `/implement-task T08.1`. Branch name `t08-1-<slug>`.
   Claude opens the PR; **you review and merge** (or tell Claude to merge that
   PR). Bugs go through `/fix-bug`.
@@ -3057,7 +3058,7 @@ screened, after a free allowance (D10). This is the story that introduces the
 first storage for money: a `payments` table (one HR, many payments — a real
 one-to-many) and a paid-for count that candidate deletion cannot reduce, because
 an invoice must not change when data is removed. Sub-tasks are defined then,
-before any work starts, under the same 500-line rule.
+before any work starts.
 
 **Acceptance criteria**
 
