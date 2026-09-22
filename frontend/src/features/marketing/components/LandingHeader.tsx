@@ -65,7 +65,7 @@ export function LandingHeader() {
           {/* Hidden on the smallest screens, where the hero's own call to
               action is a scroll away and two buttons crowd the bar. */}
           <Link to={paths.signup} className={cn(buttonStyles(), 'hidden sm:inline-flex')}>
-            Try 5 Resumes Free
+            Start Free
           </Link>
         </div>
       </div>

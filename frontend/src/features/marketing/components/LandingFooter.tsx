@@ -25,7 +25,7 @@ export function LandingFooter() {
         ))}
       </nav>
 
-      <p className="text-[12px] text-ink-muted">© 2026 HR Mitra · Built for Indian HR teams</p>
+      <p className="text-[12px] text-ink-muted">© 2026 HR Mitra</p>
     </footer>
   );
 }

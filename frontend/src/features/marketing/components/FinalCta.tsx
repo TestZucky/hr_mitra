@@ -11,7 +11,7 @@ export function FinalCta() {
           Your next shortlist shouldn't take all day.
         </h2>
         <p className="mb-9 text-[17px] leading-[1.65] text-ink-muted">
-          Try your first 5 resumes free. No credit card. No setup. No commitment.
+          Screening is free to use. No credit card. No setup. No commitment.
         </p>
         <Link
           to={paths.signup}
@@ -22,7 +22,7 @@ export function FinalCta() {
         {/* `ink-muted`, not the design's fainter grey: that tone on this
             near-black is about 1.9:1, which is not readable. */}
         <p className="mt-4 text-[13px] text-ink-muted">
-          First 5 resumes free · ₹8/resume after that · Cancel anytime
+          Free to use · ₹20/resume adds AI phone screening · Cancel anytime
         </p>
       </div>
     </section>
