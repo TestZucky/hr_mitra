@@ -3,6 +3,7 @@
 import logging
 from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import Any
 from uuid import UUID
 
 from sqlalchemy.exc import IntegrityError
@@ -11,10 +12,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core import documents
 from app.core.documents import IncomingFile, UnreadableDocument
 from app.core.errors import ConflictError, ForbiddenError, UnprocessableError
+from app.core.llm import LlmClient, LlmError, load_prompt
 from app.core.ownership import Scope
 from app.core.queue import TaskQueue
 from app.core.storage import ObjectNotFound, ObjectStore
-from app.features.applications import repository, screening
+from app.features.applications import candidates, repository, screening
 from app.features.applications.model import Application, ApplicationStatus
 from app.features.applications.screening import application_labels
 from app.features.audit_logs import service as audit_logs
@@ -44,6 +46,18 @@ CV_UNREADABLE = "application.cv_unreadable"
 # purpose: the cost of guessing high is telling an HR their candidate cannot be
 # read when the CV was merely terse.
 MIN_CV_CHARS = 100
+
+# Not audit actions — nobody did these, the worker did.
+CANDIDATE_PARSED = "application.candidate_parsed"
+CANDIDATE_NOT_PARSED = "application.candidate_not_parsed"
+
+# What a phone number keeps once the formatting a CV used is taken off. The
+# column wants E.164 because T22 dials it, and **this does not get all the way
+# there**: a number written without a country code cannot be turned into one
+# without guessing the country, and guessing wrong dials a stranger. So the
+# separators go, a leading `00` becomes `+`, and anything still ambiguous is
+# stored as the CV wrote it — for T22 to finish, with the HR in front of it.
+_PHONE_SEPARATORS = str.maketrans("", "", " -().\u00a0")
 
 # What the HR reads when the CV could not be read. **A REVIEW, not a
 # failure** (T15): the system did not break, it genuinely cannot read this
@@ -456,3 +470,119 @@ async def _mark_unreadable_file(db: AsyncSession, scope: Scope, application: App
     application.status = ApplicationStatus.FAILED
     application.failure_reason = "We lost track of this CV file. Please upload it again."
     await db.flush()
+
+
+async def parse_candidate(
+    db: AsyncSession, scope: Scope, llm: LlmClient, application_id: UUID
+) -> None:
+    """Read the candidate out of a CV's text and onto the row (T16).
+
+    Picks up where `extract_cv_text` left off, in the same task and against the
+    same claimed row: that one leaves `cv_parsed_text` and PROCESSING behind,
+    and this one fills `cv_parsed_data` and the three `candidate_*` columns the
+    candidate table shows (T14.4).
+
+    **A CV with no text never reaches here.** `extract_cv_text` already sent it
+    to a person as a REVIEW, and there is nothing to parse — so this returns
+    rather than asking a model about an empty string.
+
+    **`LlmError` is not re-raised**, for the reason the JD extractor does the
+    same: the SDK has already retried what was worth retrying inside that one
+    call (T12.2), and what is left is a CV the screening can still be attempted
+    on — the rules in T17.1 work off `jobs.requirements` and whatever parsed
+    data there is. A candidate the model could not read is a thinner screening,
+    not a failed one, and thin evidence is exactly what REVIEW is for.
+
+    `PromptNotFoundError` is left to propagate: a prompt missing from the
+    release is not something this application can recover from.
+    """
+    application = await repository.get_by_id(scope, application_id)
+    if application is None or not application.cv_parsed_text:
+        logger.info(
+            "no CV text to read a candidate out of",
+            extra={
+                "event": CANDIDATE_NOT_PARSED,
+                "hrUserId": str(scope.hr_user_id),
+                "applicationId": str(application_id),
+                "cause": "no_text",
+            },
+        )
+        return
+
+    prompt = load_prompt(candidates.PROMPT_NAME, candidates.PROMPT_VERSION)
+    try:
+        completion = await llm.complete(
+            # **Only this CV.** Nothing about the opening, and nothing from any
+            # other application — `render` substitutes one thing.
+            prompt=candidates.render(prompt.text, cv_text=application.cv_parsed_text),
+            prompt_version=prompt.version,
+            expecting=candidates.ParsedCandidate,
+        )
+    except LlmError as exc:
+        # The type and nothing else: the message can quote the CV back, which
+        # is the candidate's own data.
+        logger.warning(
+            "could not read the candidate out of a CV",
+            extra={
+                "event": CANDIDATE_NOT_PARSED,
+                "hrUserId": str(scope.hr_user_id),
+                "applicationId": str(application.id),
+                "cause": type(exc).__name__,
+            },
+        )
+        return
+
+    parsed = candidates.usable(completion.content)
+    application.cv_parsed_data = parsed
+    _fill_contact_details(application, parsed)
+    await db.flush()
+
+    # Which fields were found, never what they said. A parsed name *is* the
+    # candidate, and a log line is not somewhere they belong.
+    logger.info(
+        "read the candidate out of a CV",
+        extra={
+            "event": CANDIDATE_PARSED,
+            "hrUserId": str(scope.hr_user_id),
+            "applicationId": str(application.id),
+            "found": sorted(key for key, value in parsed.items() if value),
+            "skills": len(parsed["skills"]),
+            "model": completion.model_name,
+            "promptVersion": completion.prompt_version,
+        },
+    )
+
+
+def _fill_contact_details(application: Application, parsed: dict[str, Any]) -> None:
+    """Copy the three the product reads as columns out of the parsed data.
+
+    Duplicated on purpose, and the duplication is the point: `cv_parsed_data`
+    is the answer with its evidence attached, and these are what a list query
+    sorts and searches on (T20) and what T22 dials. A JSONB lookup in the
+    middle of every one of those is a different and worse trade.
+
+    Left as they are when a field is missing: null means "not found in the CV",
+    which is what the candidate table already shows as an em dash.
+    """
+    application.candidate_name = _value(parsed["name"])
+    application.candidate_email = _value(parsed["email"])
+    application.candidate_phone_number = _dialable(_value(parsed["phone_number"]))
+
+
+def _value(detail: dict[str, str] | None) -> str | None:
+    return detail["value"] if detail else None
+
+
+def _dialable(number: str | None) -> str | None:
+    """A phone number with the CV's formatting taken off.
+
+    Not full E.164 — see `_PHONE_SEPARATORS`. What this does is remove the
+    spaces, brackets and dashes a person typed, so that two CVs writing the
+    same number differently store the same string.
+    """
+    if number is None:
+        return None
+    stripped = number.translate(_PHONE_SEPARATORS)
+    if stripped.startswith("00"):
+        stripped = f"+{stripped[2:]}"
+    return stripped or None
