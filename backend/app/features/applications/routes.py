@@ -21,6 +21,7 @@ from app.features.applications.resource import (
     ApplicationPage,
     ApplicationSummary,
     CvDownload,
+    HrDecision,
     UploadResult,
 )
 from app.features.cv_screenings import service as cv_screenings
@@ -196,3 +197,36 @@ async def download_cv(
         db, scope, store, client_ip(request), application_id
     )
     return CvDownload(url=url, file_name=file_name)
+
+
+@application_router.put("/{application_id}/decision", responses=problems(401, 404, 409, 422))
+async def decide_about_candidate(
+    db: Session,
+    scope: CallerScope,
+    request: Request,
+    application_id: UUID,
+    body: HrDecision,
+) -> ApplicationDetailResponse:
+    """Move this candidate to interview, or reject them.
+
+    `PUT`, because the body is the whole decision: sending it twice leaves the
+    same candidate in the same place, which is what a button a flaky connection
+    retries needs and what `POST` here would not promise.
+
+    **409 when the row has changed since the caller read it.** The same HR may
+    have this candidate open in two tabs, and the second one being told is the
+    whole reason `expectedUpdatedAt` is in the body — without it that decision
+    would overwrite the first with nothing to show it happened.
+
+    Answers the application as it now stands, history included, so the page
+    that made the decision does not need a second request to show it.
+    """
+    detail = await service.decide(
+        db,
+        scope,
+        client_ip(request),
+        application_id,
+        verdict=body.decision,
+        expected_updated_at=body.expected_updated_at,
+    )
+    return ApplicationDetailResponse.of(detail)

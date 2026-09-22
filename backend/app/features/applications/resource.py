@@ -8,7 +8,7 @@ from pydantic import BaseModel, ConfigDict
 from pydantic.alias_generators import to_camel
 
 from app.features.applications.model import Application
-from app.features.applications.service import Accepted, ApplicationDetail, Rejected
+from app.features.applications.service import Accepted, ApplicationDetail, HrVerdict, Rejected
 from app.features.cv_screenings.model import CvScreening
 
 # A page nobody asked to size. Twenty fills a screen and matches `GET /jobs`;
@@ -300,6 +300,11 @@ class ApplicationDetailResponse(BaseModel):
     status: str
     failure_reason: str | None
 
+    # **The token a decision is made against** (T19.2). The same HR may have
+    # this candidate open in two tabs; sending back what they last saw is what
+    # lets the second one be told rather than silently winning.
+    updated_at: datetime
+
     candidate_name: str | None
     candidate_email: str | None
     candidate_phone_number: str | None
@@ -320,6 +325,7 @@ class ApplicationDetailResponse(BaseModel):
             cv_file_name=application.cv_file_name,
             status=application.status,
             failure_reason=application.failure_reason,
+            updated_at=application.updated_at,
             candidate_name=application.candidate_name,
             candidate_email=application.candidate_email,
             candidate_phone_number=application.candidate_phone_number,
@@ -343,3 +349,18 @@ class CvDownload(BaseModel):
 
     url: str
     file_name: str
+
+
+class HrDecision(BaseModel):
+    """What the HR decided about this candidate, and what they were looking at.
+
+    `expectedUpdatedAt` is the `updatedAt` from the copy they read. Sending it
+    is not ceremony: the same person may have the candidate open in two tabs,
+    and without it the second decision overwrites the first with no sign that
+    anything happened.
+    """
+
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True, extra="forbid")
+
+    decision: HrVerdict
+    expected_updated_at: datetime

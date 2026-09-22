@@ -3,6 +3,8 @@
 import logging
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import datetime
+from enum import StrEnum
 from typing import Any
 from uuid import UUID
 
@@ -33,6 +35,8 @@ logger = logging.getLogger(__name__)
 CV_UPLOADED = "application.cv_uploaded"
 SCREENING_RETRIED = "application.screening_retried"
 CV_DOWNLOADED = "application.cv_downloaded"
+SHORTLISTED = "application.shortlisted"
+REJECTED_BY_HR = "application.rejected"
 
 ENTITY = "application"
 
@@ -825,3 +829,95 @@ async def cv_download_url(
         },
     )
     return url, application.cv_file_name
+
+
+class HrVerdict(StrEnum):
+    """What a person decided about a candidate, as the API names it.
+
+    A narrower thing than `ApplicationStatus`: the two values here are the only
+    ones a person may set, and the other four are the pipeline's to write. The
+    enum is what keeps `PUT /applications/{id}/decision` from being a way to
+    put a row back into PROCESSING.
+    """
+
+    SHORTLISTED = "SHORTLISTED"
+    REJECTED = "REJECTED"
+
+
+# What each verdict is called in the trail. Never reword one in use: a rate of
+# rejections is read by matching on it, and it is the number that says whether
+# this product is throwing people away.
+_DECISION_ACTIONS = {
+    HrVerdict.SHORTLISTED: SHORTLISTED,
+    HrVerdict.REJECTED: REJECTED_BY_HR,
+}
+
+_STALE = (
+    "Someone else already updated this candidate. "
+    "Reload to see where they are now, and decide again."
+)
+
+
+async def decide(
+    db: AsyncSession,
+    scope: Scope,
+    ip: str,
+    application_id: UUID,
+    *,
+    verdict: HrVerdict,
+    expected_updated_at: datetime,
+) -> ApplicationDetail:
+    """Record what a person decided about a candidate (T19.2).
+
+    Raises `NotFoundError` for an application that is not the caller's, and
+    `ConflictError` when the row has changed since the caller last read it.
+
+    **The conflict check is the whole point.** The same HR may have this
+    candidate open in two tabs — or on a laptop and a phone — and without it
+    the second decision overwrites the first with nothing to show it happened.
+    `updated_at` is the token rather than a version column: it already changes
+    on every write to the row, including the worker's, so a caller whose copy
+    predates a screening is stale in the way that matters.
+
+    **The verdict goes in `status`, over whatever the pipeline last wrote.**
+    That column carries both meanings (T10.1), which is why a retry has to
+    refuse once a person has decided (T17.4). It is a real cost and it is not
+    paid here: splitting the two needs a migration and touches the list, the
+    table and the retry, and nothing in this story needs it. **The thing that
+    would force it is wanting to re-screen a shortlisted candidate** — at which
+    point the screening history is still intact and only the pipeline's own
+    state was ever lost.
+
+    Any status may be decided on, including one still being screened. An HR who
+    has read the CV does not have to wait for the machine, and the screening in
+    flight becomes moot rather than wrong: its later steps find a row they
+    cannot claim and do nothing (T17.3).
+    """
+    application = await repository.get_by_id(scope, application_id)
+    if application is None:
+        raise NotFoundError("No such application.")
+
+    if application.updated_at != expected_updated_at:
+        raise ConflictError(_STALE, code="STALE_APPLICATION")
+
+    application.status = ApplicationStatus(verdict.value)
+    await audit_logs.record(
+        db,
+        action=_DECISION_ACTIONS[verdict],
+        hr_user_id=scope.hr_user_id,
+        ip_address=ip,
+        entity_type=ENTITY,
+        entity_id=application.id,
+    )
+    await db.flush()
+
+    logger.info(
+        "an HR decided about a candidate",
+        extra={
+            "event": _DECISION_ACTIONS[verdict],
+            "hrUserId": str(scope.hr_user_id),
+            "applicationId": str(application.id),
+            "decision": verdict,
+        },
+    )
+    return await detail(scope, application_id)
