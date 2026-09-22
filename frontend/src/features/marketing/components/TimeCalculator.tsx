@@ -1,8 +1,5 @@
 import { useId, useState } from 'react';
-import { Link } from 'react-router';
-import { buttonStyles } from '@/components/ui/buttonStyles';
-import { cn } from '@/lib/cn';
-import { paths } from '@/routes/paths';
+import { CtaButton } from './CtaButton';
 import { Reveal } from './Reveal';
 import { SectionHeading } from './SectionHeading';
 
@@ -15,8 +12,8 @@ const MAX_RESUMES = 500;
  * choice, because a calculator that flatters the product is worth nothing to
  * the person reading it.
  *
- * Read at 6 minutes a CV, the middle of the 5–7 the rest of the page claims.
- * One in ten makes the shortlist — 10 calls out of 100 CVs. Screening calls
+ * Read at 6 minutes a CV, the middle of the 5–7 a careful screen takes. One in
+ * ten makes the shortlist — 10 calls out of 100 CVs. Screening calls
  * are costed at 5 minutes each, the worst case for a short screen, and the
  * manual side pays that per call because someone has to dial and sit through
  * every one of them.
@@ -27,9 +24,9 @@ const MAX_RESUMES = 500;
  * with its evidence and the call summary rather than reconstructing an opinion
  * from notes.
  *
- * At 100 CVs this lands on ~11h against ~25m, which is where the ~10–12 hours
- * and ~30 minutes quoted elsewhere on the page come from. Change a number here
- * and those claims have to change with it.
+ * At 100 CVs this lands on ~11h against ~25m, which is where the "10+ hours"
+ * and "30 minutes" on the two roads in [[Difference]] come from. Change a
+ * number here and those claims have to change with it.
  */
 const MINUTES_PER_RESUME = 6;
 const SHORTLIST_SHARE = 0.1;
@@ -49,30 +46,25 @@ export function TimeCalculator() {
 
   const shortlisted = Math.max(1, Math.round(resumes * SHORTLIST_SHARE));
 
-  // The funnel, stage by stage, rather than one lump: the reading is only the
+  // The funnel, stage by stage rather than one lump: the reading is only the
   // part people already know about, and the calls are what actually stretch a
-  // shortlist across a week.
+  // shortlist across a week. It is summed rather than shown — the stage table
+  // that used to sit here buried the one number the reader came for.
   const STAGES = [
     {
       name: 'Read and score every CV',
       manual: resumes * MINUTES_PER_RESUME,
-      manualNote: `${resumes} × ${MINUTES_PER_RESUME} min`,
       mitra: SETUP_MINUTES,
-      mitraNote: 'set the role up, upload in bulk',
     },
     {
       name: 'Phone screen the shortlist',
       manual: shortlisted * MINUTES_PER_CALL,
-      manualNote: `${shortlisted} calls × ${MINUTES_PER_CALL} min`,
       mitra: 0,
-      mitraNote: 'AI calls run without you',
     },
     {
       name: 'Compare and decide',
       manual: shortlisted * MANUAL_DECISION_MINUTES,
-      manualNote: `${shortlisted} candidates, from memory`,
       mitra: shortlisted * REVIEW_MINUTES,
-      mitraNote: `${shortlisted} ranked, with evidence`,
     },
   ];
 
@@ -125,50 +117,6 @@ export function TimeCalculator() {
                 <span>{MIN_RESUMES} resumes</span>
                 <span>{MAX_RESUMES} resumes</span>
               </div>
-              <p className="mt-4 text-[13px] text-ink-muted">
-                About one in ten gets through, so{' '}
-                <strong className="font-semibold text-ink-strong tabular-nums">
-                  {shortlisted}
-                </strong>{' '}
-                {shortlisted === 1 ? 'candidate reaches' : 'candidates reach'} the call stage.
-              </p>
-            </div>
-
-            {/* The breakdown carries the arithmetic in the open. A total nobody
-                can check is a claim; a total they can add up themselves is an
-                argument. */}
-            <div className="mb-6 overflow-hidden rounded-[12px] border border-line">
-              <div className="grid grid-cols-[1fr_auto_auto] gap-x-3 bg-surface-muted px-4 py-2.5 text-[10px] font-bold tracking-[0.6px] text-ink-subtle uppercase md:gap-x-6 md:px-5">
-                <span>Stage</span>
-                <span className="w-[68px] text-right md:w-[86px]">Manual</span>
-                <span className="w-[68px] text-right md:w-[86px]">HR Mitra</span>
-              </div>
-              {STAGES.map((stage) => (
-                <div
-                  key={stage.name}
-                  className="grid grid-cols-[1fr_auto_auto] items-start gap-x-3 border-t border-line-soft px-4 py-3.5 md:gap-x-6 md:px-5"
-                >
-                  <span className="text-[13.5px] leading-[1.45] font-medium text-ink-strong">
-                    {stage.name}
-                  </span>
-                  <span className="w-[68px] text-right md:w-[86px]">
-                    <span className="block text-[14px] leading-none font-semibold text-reject tabular-nums">
-                      {formatMinutes(stage.manual)}
-                    </span>
-                    <span className="mt-1 hidden text-[11px] leading-[1.35] text-ink-subtle md:block">
-                      {stage.manualNote}
-                    </span>
-                  </span>
-                  <span className="w-[68px] text-right md:w-[86px]">
-                    <span className="block text-[14px] leading-none font-semibold text-primary tabular-nums">
-                      {formatMinutes(stage.mitra)}
-                    </span>
-                    <span className="mt-1 hidden text-[11px] leading-[1.35] text-ink-subtle md:block">
-                      {stage.mitraNote}
-                    </span>
-                  </span>
-                </div>
-              ))}
             </div>
 
             <div className="mb-6 grid grid-cols-2 gap-3.5">
@@ -203,12 +151,7 @@ export function TimeCalculator() {
               calling and comparing.
             </p>
 
-            <Link
-              to={paths.signup}
-              className={cn(buttonStyles(), 'w-full justify-center py-3 text-[15px] font-semibold')}
-            >
-              Start Screening Free
-            </Link>
+            <CtaButton className="w-full justify-center" />
           </div>
         </Reveal>
       </div>

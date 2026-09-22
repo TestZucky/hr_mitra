@@ -2,7 +2,8 @@ import type { ReactNode } from 'react';
 import { cn } from '@/lib/cn';
 
 interface SectionHeadingProps {
-  label: string;
+  /** Omitted where the heading is loud enough on its own. */
+  label?: string;
   title: ReactNode;
   lead?: string;
   center?: boolean;
@@ -10,7 +11,7 @@ interface SectionHeadingProps {
 }
 
 /**
- * The three-part opening every landing section shares: an eyebrow, a heading
+ * The opening every landing section shares: an optional eyebrow, a heading
  * and an optional line of lead copy. One component so the rhythm between them
  * is set once rather than re-tuned per section.
  *
@@ -21,9 +22,11 @@ interface SectionHeadingProps {
 export function SectionHeading({ label, title, lead, center, className }: SectionHeadingProps) {
   return (
     <div className={cn(center && 'text-center', className)}>
-      <div className="mb-4 text-[11px] font-semibold tracking-[1px] text-primary uppercase">
-        {label}
-      </div>
+      {label && (
+        <div className="mb-4 text-[11px] font-semibold tracking-[1px] text-primary uppercase">
+          {label}
+        </div>
+      )}
       <h2 className="text-[28px] leading-[1.18] font-bold tracking-[-1.2px] text-ink-strong md:text-[36px]">
         {title}
       </h2>

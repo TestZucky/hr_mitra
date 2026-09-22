@@ -8,7 +8,7 @@ import { paths } from '@/routes/paths';
 const NAV_LINKS = [
   { label: 'How It Works', href: '#how-it-works' },
   { label: 'Pricing', href: '#pricing' },
-  { label: 'For HR Teams', href: '#comparison' },
+  { label: 'Why HR Mitra', href: '#difference' },
 ];
 
 /**

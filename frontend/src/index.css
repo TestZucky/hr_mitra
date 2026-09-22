@@ -138,3 +138,237 @@ body:has(dialog[open]) {
 ::-webkit-scrollbar-thumb:hover {
   background: var(--color-scrollbar-hover);
 }
+
+/*
+ * Landing-page motion.
+ *
+ * Everything below loops on its own rather than waiting for a scroll, so all
+ * of it is decoration: every call site pairs it with a `motion-reduce:`
+ * escape, and nothing the reader has to understand is carried by a frame of
+ * it. The keyframes sit outside `@theme` deliberately — several are driven by
+ * an inline `animationDelay` rather than by the utility that names them, and
+ * at the top level they are always emitted.
+ */
+@theme {
+  --animate-drift: drift 24s ease-in-out infinite alternate;
+  --animate-drift-slow: drift-slow 31s ease-in-out infinite alternate;
+  --animate-float: float 9s ease-in-out infinite;
+  --animate-scan: scan 7s linear infinite;
+  --animate-meter: meter 7s ease-in-out infinite;
+  --animate-verdict: verdict 7s ease-in-out infinite;
+  --animate-sheen: sheen 4.5s ease-in-out infinite;
+  --animate-cue: cue 2.4s ease-in-out infinite;
+  --animate-lane-manual: lane-manual 12s linear infinite;
+  --animate-lane-mitra: lane-mitra 6s cubic-bezier(0.55, 0, 0.1, 1) infinite;
+  --animate-dropoff: dropoff 12s linear infinite;
+  --animate-arrive: arrive 6s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+/* The hero's two light sources, drifting past each other out of step. */
+@keyframes drift {
+  from {
+    transform: translate3d(-5%, -3%, 0) scale(1);
+  }
+  to {
+    transform: translate3d(7%, 5%, 0) scale(1.18);
+  }
+}
+@keyframes drift-slow {
+  from {
+    transform: translate3d(6%, 4%, 0) scale(1.12);
+  }
+  to {
+    transform: translate3d(-7%, -5%, 0) scale(0.92);
+  }
+}
+
+/* The paper drifting behind the hero copy. `--tilt` keeps each sheet's own
+   rotation through a transform that would otherwise overwrite it. */
+@keyframes float {
+  0%,
+  100% {
+    transform: translateY(0) rotate(var(--tilt, 0deg));
+  }
+  50% {
+    transform: translateY(-13px) rotate(var(--tilt, 0deg));
+  }
+}
+
+/* The screening pass sweeping down the candidate list. */
+@keyframes scan {
+  0% {
+    transform: translateY(-40%);
+    opacity: 0;
+  }
+  8%,
+  72% {
+    opacity: 1;
+  }
+  85%,
+  100% {
+    transform: translateY(105%);
+    opacity: 0;
+  }
+}
+
+/* A score filling in, and the verdict that lands once it has. Both are held
+   lit for most of the loop: the point is the result, not the flicker. */
+@keyframes meter {
+  0%,
+  6% {
+    transform: scaleX(0);
+  }
+  30%,
+  88% {
+    transform: scaleX(1);
+  }
+  97%,
+  100% {
+    transform: scaleX(0);
+  }
+}
+@keyframes verdict {
+  0%,
+  16% {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+  32%,
+  88% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  97%,
+  100% {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+}
+
+/* Light crossing the primary button, then a long wait before it comes round
+   again — a highlight, not a loading bar. */
+@keyframes sheen {
+  0% {
+    transform: translateX(-130%) skewX(-18deg);
+  }
+  45%,
+  100% {
+    transform: translateX(320%) skewX(-18deg);
+  }
+}
+
+/* The nudge under the first screen, pointing at the rest of the page. */
+@keyframes cue {
+  0%,
+  100% {
+    transform: translateY(0);
+    opacity: 0.5;
+  }
+  50% {
+    transform: translateY(5px);
+    opacity: 1;
+  }
+}
+
+/*
+ * The two roads.
+ *
+ * Each keyframe moves a rail that spans its lane, so `translateX(100%)` is one
+ * lane's width whatever that turns out to be — fluid without measuring, and
+ * composited because it never touches layout.
+ *
+ * The manual road stalls at each station: the reading and the calling are the
+ * stretches where the work actually sits, so the CV waits there while the
+ * percentages tick past. Ours does not stall.
+ */
+@keyframes lane-manual {
+  0% {
+    transform: translateX(0);
+    opacity: 0;
+  }
+  4% {
+    opacity: 1;
+  }
+  20% {
+    transform: translateX(30%);
+  }
+  42% {
+    transform: translateX(30%);
+  }
+  58% {
+    transform: translateX(64%);
+  }
+  80% {
+    transform: translateX(64%);
+  }
+  96% {
+    transform: translateX(100%);
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(100%);
+    opacity: 0;
+  }
+}
+@keyframes lane-mitra {
+  0% {
+    transform: translateX(0);
+    opacity: 0;
+  }
+  8% {
+    opacity: 1;
+  }
+  44% {
+    transform: translateX(50%);
+    opacity: 1;
+  }
+  52%,
+  100% {
+    transform: translateX(50%);
+    opacity: 0;
+  }
+}
+
+/* The ones the old way loses: they leave the road just after the call stage
+   and are never heard from again. Timed against `lane-manual`, which carries
+   them sideways while this drops them — and they are the same grey as every
+   other CV until the moment they fall, because nothing marked them out on the
+   way in either. */
+@keyframes dropoff {
+  0%,
+  55% {
+    transform: translateY(0);
+    opacity: 1;
+    background-color: color-mix(in oklab, #fff 70%, transparent);
+  }
+  64% {
+    background-color: var(--color-reject);
+  }
+  78%,
+  100% {
+    transform: translateY(20px);
+    opacity: 0;
+    background-color: var(--color-reject);
+  }
+}
+
+/* The glow behind what comes out of our side, timed to the CVs going in. It
+   swells and settles rather than appearing and vanishing: the hires themselves
+   are always on the page, and a number that big blinking out every six seconds
+   would read as a fault. */
+@keyframes arrive {
+  0%,
+  40% {
+    opacity: 0.2;
+    transform: scale(0.94);
+  }
+  56% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+  72%,
+  100% {
+    opacity: 0.4;
+    transform: scale(1);
+  }
+}
