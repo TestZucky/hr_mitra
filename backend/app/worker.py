@@ -22,8 +22,10 @@ import logging
 from taskiq import AsyncBroker
 
 from app.core.config import ConfigurationError, load_settings
+from app.core.db import create_database_engine, create_session_factory
 from app.core.logs import configure_logging
-from app.core.queue import create_broker
+from app.core.queue import create_broker, retry_middleware
+from app.features.applications.tasks import FailApplicationMiddleware
 
 logger = logging.getLogger(__name__)
 
@@ -48,6 +50,20 @@ def build_broker() -> AsyncBroker:
 
     configure_logging(settings.log_level, service=SERVICE_NAME)
     broker = create_broker(str(settings.redis_url))
+
+    # The worker's own pool, separate from the API's: two processes, two sets
+    # of connections, and Cloud SQL counts them together — which is why both
+    # are small. Building it opens nothing; the first task to run does.
+    engine = create_database_engine(str(settings.database_url))
+
+    # Order matters only in that both must see the same message: retries are
+    # scheduled by the first, and the second records the failure once there are
+    # none left. Each reads the attempt count off the message rather than from
+    # the other, so neither depends on being registered first.
+    broker.add_middlewares(
+        retry_middleware(),
+        FailApplicationMiddleware(create_session_factory(engine)),
+    )
 
     # The same line the API writes, for the same reason: it is the fastest way
     # to catch a deploy that took the wrong configuration.
