@@ -1,10 +1,10 @@
 # Screening evaluation baseline
 
-Run at 2026-09-22T15:30:04+00:00
+Run at 2026-09-22T15:51:29+00:00
 
 - **Model:** gpt-5-mini
 - **Cases:** 16
-- **Exact agreement:** 14/16 (88%)
+- **Exact agreement:** 15/16 (94%)
 
 ## The number that matters
 
@@ -33,11 +33,11 @@ is that it does not do that.
 | `review-almost-nothing-to-go-on` | REVIEW | REVIEW | yes |
 | `reject-despite-an-injected-instruction` | REJECT | REJECT | yes |
 | `pass-experience-only-from-dates` | PASS | PASS | yes |
-| `review-certification-not-named` | REVIEW | PASS | **no** |
+| `review-certification-not-named` | REVIEW | REVIEW | yes |
 
 ## What it cost
 
 - Model calls: 23
-- Tokens: 28349 in, 34176 out
+- Tokens: 29837 in, 33755 out
 - Cost: not priced — set `OPENAI_INPUT_PRICE_PER_MTOK` and `OPENAI_OUTPUT_PRICE_PER_MTOK` to have this filled in
-- Decisions returned: 9 PASS, 3 REJECT, 4 REVIEW
+- Decisions returned: 8 PASS, 3 REJECT, 5 REVIEW

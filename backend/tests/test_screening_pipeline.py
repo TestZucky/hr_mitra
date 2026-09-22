@@ -29,6 +29,7 @@ from app.features.applications import repository as applications
 from app.features.applications.candidates import Detail, Experience, ParsedCandidate
 from app.features.applications.model import Application, ApplicationStatus
 from app.features.applications.service import CV_FOLDER, extract_cv_text, parse_candidate, screen_cv
+from app.features.cv_screenings import matching
 from app.features.cv_screenings.matching import Match, Matches, MatchVerdict
 from app.features.cv_screenings.model import CvScreening, ScreeningDecision
 from app.features.jobs import repository as jobs
@@ -216,7 +217,7 @@ def test_what_the_rules_could_not_settle_goes_to_the_model_and_back() -> None:
             assert aws["evidence"] == "Deployed on AWS ECS"
             # A model ran, so the row says which and under what prompt (T12).
             assert screening.model_name == "fake"
-            assert screening.prompt_version == "v1"
+            assert screening.prompt_version == matching.PROMPT_VERSION
 
     asyncio.run(check())
 
@@ -379,7 +380,7 @@ def test_a_screening_records_every_column_the_history_needs() -> None:
             assert [item["label"] for item in screening.matched_requirements] == ["Python"]
             assert screening.uncertain_requirements == []
             assert screening.model_name == "fake"
-            assert screening.prompt_version == "v1"
+            assert screening.prompt_version == matching.PROMPT_VERSION
             assert screening.created_at is not None
 
     asyncio.run(check())
