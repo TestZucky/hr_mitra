@@ -36,6 +36,7 @@ _REFUSED = "Email or password is incorrect."
 # What these events are called in `audit_logs`. Never reword one in use: the
 # trail is read by matching on it.
 SIGNED_IN = "auth.signed_in"
+SIGNED_OUT = "auth.signed_out"
 SIGN_IN_FAILED = "auth.sign_in_failed"
 SIGNED_UP = "auth.signed_up"
 SIGNUP_DUPLICATE = "auth.signup_duplicate"
@@ -103,6 +104,30 @@ async def sign_in(
     # The id, never the address: a log line is not the place for an email.
     logger.info("signed in", extra={"event": SIGNED_IN, "hrUserId": str(credentials.hr_user_id)})
     return token
+
+
+async def sign_out(db: AsyncSession, ip: str, token: str | None, hr_user_id: UUID | None) -> None:
+    """End the session on the server, and say so in the trail (T20a.1).
+
+    **A trail with sign-ins and no sign-outs cannot answer the question it is
+    kept for**: whether a session was still open at the time something
+    happened. It is the cheapest entry in the table and the one that closes the
+    pair.
+
+    Recorded only when a live session was actually ended. A cookie that expired
+    an hour ago, or a second click of sign out, revokes nothing and belongs to
+    nobody — a row for it would name no actor and describe no change. The
+    endpoint still answers the same either way, because saying which it was is
+    a way to ask the API whether a token is real.
+    """
+    if token is None:
+        return
+    await sessions.revoke(db, token)
+    if hr_user_id is None:
+        return
+
+    await audit_logs.record(db, action=SIGNED_OUT, hr_user_id=hr_user_id, ip_address=ip)
+    logger.info("signed out", extra={"event": SIGNED_OUT, "hrUserId": str(hr_user_id)})
 
 
 async def sign_up(
