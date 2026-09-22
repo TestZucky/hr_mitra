@@ -50,16 +50,18 @@ renumbered. A story added later gets a letter (`T02a`, `T04a`).
 
 ## Board
 
-**Next up: T14.2 · Applications list endpoint.** T14.1 is merged, so CVs land:
-a batch is stored, a row is written per file and a screening task is queued —
-but nothing reads those rows back over HTTP, so the upload's own answer is the
-only time a client ever sees them.
+**Next up: T15 · CV text extraction**, the first worker step. T14 is done, so
+the product's main action works end to end as far as it can go: an HR drops a
+folder of CVs on an opening, every file gets an answer, the rows appear in a
+list that watches itself, and a screening result has a shape somebody can
+check.
 
-> **Nothing screens a CV yet.** T14.1 enqueues `screen_application` and **T17
-> registers it**; until then an uploaded CV stays UPLOADED and the worker logs
-> the unregistered task once per file. That is the sequencing T11.1 wrote down,
-> and it is what T14.2's polling and T14.3's progress have to look right
-> against — a row that does not move is the normal case on `main` today.
+> **Nothing screens a CV yet, and that is now the whole gap.** T14.1 enqueues
+> `screen_application`; **T15, T16 and T17 build what answers to it**, and T17.3
+> is what finally registers it. Until then every uploaded CV stays UPLOADED, the
+> worker logs the unregistered task once per file, and the list gives up
+> watching after two minutes. Every screen that reads a decision is built and
+> reads `null`.
 
 > **Before starting E2**, read its stories against `docs/database-schema.md`.
 > They were written before the D10 pivot, and T09a showed what it costs to
@@ -84,7 +86,7 @@ only time a client ever sees them.
 | E2   | T11   | Background worker and queue                   | 4 / 4     | Done        |
 | E2   | T12   | LLM client                                    | 3 / 3     | Done        |
 | E2   | T13   | JD requirements extraction                    | 3 / 3     | Done        |
-| E2   | T14   | Bulk CV upload                                | 1 / 5     | In progress |
+| E2   | T14   | Bulk CV upload                                | 5 / 5     | Done        |
 | E2   | T15   | CV text extraction                            | 0 / 2     | To do       |
 | E2   | T16   | Candidate information extraction              | 0 / 2     | To do       |
 | E2   | T17   | Screening engine: rules + LLM                 | 0 / 4     | To do       |
@@ -193,14 +195,15 @@ closed by the story noted.
 
 | Area             | Frontend today                               | TDD wants                                                                                   | Story    |
 | ---------------- | -------------------------------------------- | ------------------------------------------------------------------------------------------- | -------- |
-| Screening result | Numeric score, "key strengths", "concerns"   | Decision + matched / missing / uncertain requirements + plain reason. No headline score.    | T14      |
-| Data model       | `candidate.jobId`                            | `applications` joins candidate and job                                                      | T10, T14 |
+| Screening result | ~~Numeric score, "key strengths", "concerns"~~ | Decision + matched / missing / uncertain requirements + plain reason. No headline score.    | **Closed** (T14.5) |
+| Screening score, elsewhere | The landing page animates a score bar per candidate; the AI phone screen panel shows `Score: 82` | The landing page advertises a number the product will never produce. The call score is a different measurement on a feature behind the **pilot checkpoint** | Landing: unassigned · Call: E4 |
+| Data model       | ~~`candidate.jobId`~~                        | `applications` joins candidate and job                                                      | **Closed** (T14.4) on the job page; the fixtures survive for the candidate page (T19) and calls (E4) |
 | Call statuses    | Scheduled, Completed, In Progress, Cancelled | REQUESTED, INITIATED, RINGING, ANSWERED, NO_ANSWER, BUSY, FAILED, COMPLETED                 | T24      |
 | Calls page       | Flat list of calls                           | Summary counts + per-candidate table (CV / Call / Status)                                   | T24      |
 | Candidate page   | HR decision PASS / REVIEW / REJECT           | Call answers, AI summary, transcript, **Move to Interview / Reject**                        | T19, T26 |
 | Accounts         | Single mock user                             | One registered HR per account; no roles (D10). The settings screen loses user management    | T06, T09a |
 | Landing pricing  | ₹0 free trial, ₹8/resume, ₹3,999/mo         | Nothing bills yet (T33 is blocked), and "up to 5 HR seats" contradicts D10 — one HR per account, no seats to sell | T33      |
-| Landing features | Advertises bulk CV upload and AI phone screens | Bulk upload is T14; calling is behind the **pilot checkpoint** and may never be built       | T14, E4  |
+| Landing features | Advertises bulk CV upload and AI phone screens | **Bulk upload is now real** (T14); calling is behind the **pilot checkpoint** and may never be built | **Half closed** (T14) · E4 |
 
 ## Decisions
 
@@ -2253,7 +2256,10 @@ Review and edit requirements on the job detail page.
 
 ### T14 · Bulk CV upload
 
-**Status:** In progress — T14.1 merged; T14.2 to T14.5 to do
+**Status:** Done — five sub-tasks, **four of them stacked**: T14.2 to T14.5 each
+needed the one before it running, so they went as PRs on branches rather than
+against `main`. Honest for a vertical feature, and also four requests nobody
+could review against `main` until the bottom one landed.
 
 **Description.** The main action of the product: HR drops many CVs on an opening
 and walks away. The request stores the files, creates the rows, queues one job
@@ -2269,12 +2275,15 @@ removes the numeric score the design came with.
   emulator. Real GCS is a hundred sequential puts over the internet and is
   **unmeasured**; if it ever stops being seconds, the answer is bounded
   concurrency in `_take_one`'s loop, not a bigger instance.
-- Rows move PROCESSING → SCREENED or FAILED without a page reload. **T14.4**,
-  and not observable until **T17** registers the task that moves them.
+- Rows move PROCESSING → SCREENED or FAILED without a page reload. **Met**
+  (T14.4) — proved by deciding a CV directly in the database, the way T17's
+  worker eventually will, and watching the row and the counts move with no
+  reload. **Not observable in the product until T17** registers the task.
 - A duplicate file within a job is reported, not processed again. **Met**
   (T14.1).
 - The screening result shows the decision and its evidence; no headline score.
-  **T14.5.**
+  **Met** (T14.5), against the TDD's three worked examples. The card is still
+  fixture-fed — T19 is what puts a real screening behind it.
 
 #### T14.1 · Upload endpoint
 
@@ -2340,46 +2349,171 @@ removes the numeric score the design came with.
 
 #### T14.2 · Applications list endpoint
 
-**Status:** To do
+**Status:** Done — [PR #128](https://github.com/TestZucky/hr_mitra/pull/128)
 
 `GET /jobs/{job_id}/applications`.
 
-- Returns each application's status and latest decision, paginated. **There is
-  no decision to return yet** — `cv_screenings` is empty until T17 — so the
-  field is shaped now and filled then, rather than added later as a breaking
-  change to a list the frontend is already reading.
+- Returns each application's status and latest decision, paginated. **Nothing
+  writes a decision yet** — `cv_screenings` stays empty until T17 — so every
+  row reports `null`, and the latest-wins rule is proved by inserting two rows
+  by hand.
 - Scoped to the calling HR, and keyset-paginated like `GET /jobs` (T08.2): a
   hundred CVs is five pages, and an upload landing mid-read must not shunt one.
-- **This is what T14.4 polls.** It has to be cheap enough to call every few
-  seconds while a batch is being screened, which is what keeps `cv_parsed_text`
-  out of it.
+- **This is what T14.4 polls.** Three queries whatever the page size — the
+  opening, the page, its decisions — and no `cv_parsed_text` or
+  `cv_parsed_data`, which is what makes a call every few seconds affordable.
+- **404 for an opening that is not the caller's, never an empty page.** An
+  empty page is a different and misleading thing to say.
+
+**What T14.2 settled**
+
+- **"The latest screening wins" now lives in `cv_screenings`' own service**,
+  not in whichever feature is reading. `applications` asks it rather than
+  querying the table, and **T19 and T20 read it the same way** instead of each
+  re-deriving the rule from the table being append-only.
+- **`Scope` grew `newest_per`** — PostgreSQL's `DISTINCT ON`, which the
+  `(application_id, created_at)` index is shaped for. It is on `Scope` because
+  the `ORDER BY` has to lead with the grouping column, and building that beside
+  a hand-written `WHERE` is how an owner filter goes missing. The alternative
+  was loading every screening for the page and folding in Python, which is a
+  query whose size nobody controls once a candidate is re-screened.
+- **The list carries the verdict, not the evidence.** Matched, missing and
+  uncertain stay off it — they are T14.5's to render and T19's to show, and
+  putting them here would undo the cheapness the endpoint exists to have.
 
 #### T14.3 · Upload UI
 
-**Status:** To do
+**Status:** Done — [PR #129](https://github.com/TestZucky/hr_mitra/pull/129)
 
 Real upload on the job detail page.
 
-- Per-file progress, and a reason for each rejected file.
+- Per-file progress, and a reason for each rejected file. **Per-file *state*,
+  not a progress bar** — see below.
 - A failed file can be retried without re-uploading the rest.
+- Drag-and-drop, which the card's dashed border had been promising since T01
+  without being one. A closed opening offers nothing rather than a button the
+  API answers 409 to.
+
+**What T14.3 settled, and what it could not**
+
+- **There is no byte-level progress, and that is a consequence of T14.1's
+  design.** The server checks the allowance once and refuses a batch whole, so
+  the upload is one request — and `fetch` reports no progress on one. Every row
+  flips from `uploading` to its outcome together. Real progress needs
+  `XMLHttpRequest` and a second way to talk to the API beside `src/lib/api`;
+  **revisit only if a hundred CVs over a home connection feels dead**, which
+  nobody has measured.
+- **Two failure states, and they behave differently.** A file the server
+  *judged* is `rejected` and can only be removed — sending it again is the same
+  answer. A file the request never came back about is `failed` and stays
+  pending. That distinction is what makes "retry without re-uploading the rest"
+  mean anything.
+- **A request-level refusal is shown once, above the list**, never copied onto
+  every row: a hundred rows each repeating "17 of your 25 free ones are left"
+  buries the one sentence that matters.
+- **Count and size are checked in the browser; the type is not.** The first two
+  save a fifty-megabyte upload that would be refused anyway. The type is decided
+  by *reading* the file, which only the server can do — a second opinion here
+  would be wrong for a PDF whose name says otherwise. The duplicated limits sit
+  in `features/jobs/constants.ts`, each naming its twin.
 
 #### T14.4 · Candidate list on the API
 
-**Status:** To do
+**Status:** Done — [PR #130](https://github.com/TestZucky/hr_mitra/pull/130)
 
 The candidate table reads applications from the API.
 
-- The `candidate.jobId` fixtures are gone.
-- The list polls while any application is PROCESSING and stops when none is.
+- The `candidate.jobId` fixtures are gone **from the job detail page**, which is
+  what was dead: openings have real UUIDs and the fixtures are keyed `j1`. The
+  fixtures themselves stay for the two screens that still run on them — the
+  candidate detail page (T19) and the calls page (E4).
+- The list polls while any application is UPLOADED or PROCESSING and stops when
+  none is.
+
+**What T14.4 settled**
+
+- **The poll stops twice, not once.** Once when every CV has landed, which is
+  the criterion — and once after two minutes in which nothing changed at all.
+  The second stop is not decoration: a worker that is down, or a task nothing
+  is registered to answer, would otherwise leave a tab asking every four
+  seconds until it is closed. **That is the state `main` is in today**, and it
+  is why the bound exists rather than being left to T27's monitoring.
+- **Every column is something the API sends**: Candidate, Email, Phone,
+  Screening. Experience, location and notice period are not on this endpoint
+  and are not anywhere until T16 parses a CV; the score is what T14.5 removes.
+  A column of em dashes is a promise the product does not keep, so **the score
+  column died here rather than in T14.5** — there was nothing to render.
+- **A row names itself by its file until somebody parses it.** `cvFileName` is
+  the only handle before T16, and once a name arrives the file drops to a
+  subtitle. **T19 inherits this**: an unparsed application still has to be
+  identifiable.
+- **Rows link nowhere yet.** The detail page is fixture-driven and T19 rebuilds
+  it; a link from here lands on a screen that redirects to the jobs list, which
+  reads as a bug rather than as an unbuilt page.
+- **One page of a hundred, with `hasMore` said out loud.** The free allowance
+  is a quarter of that (D10), so a second page is not something V1 produces.
+  **T20** brings filters and real paging.
 
 #### T14.5 · Screening result UI
 
-**Status:** To do
+**Status:** Done — [PR #131](https://github.com/TestZucky/hr_mitra/pull/131)
 
 The screening result rebuilt to the TDD shape.
 
 - Decision badge, matched ✓ list, missing list, uncertain list and the reason.
-- The headline score and the "key strengths / concerns" blocks are removed.
+- The headline score and the "key strengths / concerns" blocks are removed, on
+  the card and beside the candidate's name.
+
+**What T14.5 settled — including a shape T17.3 now has to fill**
+
+- **The frontend got to the screening shape first, which is the wrong way
+  round.** `matched_requirements` and its two siblings are JSONB with nothing
+  written into them, and the card reads `{ label, evidence }` per item with
+  `evidence` null on a missing one. **T17.3 either produces that or the card
+  changes with it** — written down here because a contract settled from the
+  rendering end is one nobody agreed to.
+- **A matched item carries its quote.** Without evidence an item is uncertain,
+  never matched (T17.2), so a tick with nothing behind it is the one thing the
+  card must not show. It is marked as a quote: the candidate's claim, not the
+  product's finding.
+- **Three lists, because missing and uncertain are different answers.** Missing
+  is "the CV does not have this"; uncertain is "the CV does not say enough to
+  tell". Collapsing them lets a thin CV read as a failing one, which is the
+  mistake this product exists not to make.
+- **The reason comes before the lists.** It is the only part always written,
+  and on a REJECT it is often the only part that says anything — the TDD's own
+  rejection example is one sentence with nothing matched.
+- **Two scores survive elsewhere, and both are drift this story did not own.**
+  The landing page still animates a score bar per candidate
+  (`DashboardPreview.tsx`), advertising a number the product will never
+  produce — a decision about the landing page's pitch. And the AI phone screen
+  panel shows `Score: 82`, which is the *call* score on a feature behind the
+  **pilot checkpoint** (E4); the TDD's call example has no score either.
+
+**What building T14 taught**
+
+- **A batch endpoint has two kinds of failure and they are not interchangeable.**
+  Wrong with one file is a line in the body; wrong with the request is a problem
+  document. Getting that split right in T14.1 is what made T14.3's
+  retry-one-file possible at all — and getting it wrong would have been
+  invisible until an HR sent a folder with one screenshot in it.
+- **The constraint, not the read, is what enforces a duplicate.** Deleting the
+  pre-read fails no test, because the savepoint catches the `IntegrityError`.
+  A check-then-insert that looks like the rule is not the rule.
+- **Writing the frontend against a backend that answers nothing found real
+  gaps.** The poll had to be bounded because nothing moves a row; the card had
+  to name rows by filename because nothing parses one. Both are better designs
+  than they would have been against a finished backend, and neither was
+  planned.
+- **Browser verification catches what the suite cannot, and can lie.** A
+  disabled "Upload 0 CVs" and a repeated error message were both found by
+  looking at a screenshot. So was a check of mine that waited for the text
+  `PASS` and matched the *filter tab* — it passed while proving nothing. A
+  browser assertion needs scoping as much as a unit test does.
+- **Five sub-tasks, and the last three could not be merged in isolation.**
+  T14.2 to T14.5 went as a stack because each needed the one before it running.
+  That is honest for a vertical feature and it is also four PRs nobody can
+  review against `main` until the bottom one lands.
 
 ### T15 · CV text extraction
 
@@ -2510,6 +2644,13 @@ The PASS / REJECT / REVIEW policy and the `cv_screenings` row.
 - The policy is code, not a prompt.
 - The row stores matched, missing, uncertain, reason, model name and prompt
   version.
+- **The item shape is already being rendered** (T14.5): `{ label, evidence }`
+  per item, `evidence` null on a missing one, and a matched item must have one
+  because without evidence an item is uncertain (T17.2). Produce that, or
+  change the card with it — but do not leave the two disagreeing.
+- **This is also what registers `screen_application`.** The task has been
+  enqueued since T14.1 and nothing answers to it; until this lands, every
+  uploaded CV stays UPLOADED and the worker logs an unknown task per file.
 - The three TDD worked examples are tests.
 
 #### T17.4 · Retry endpoint
@@ -2588,7 +2729,16 @@ is protected against one silently overwriting the other.
 - **The latest screening is the newest `created_at`**, which orders screenings
   written in separate transactions — a screening per task, a retry per request.
   Two written together share the value and `id` does not break the tie either
-  (T10).
+  (T10). **Read it through `cv_screenings`' service** (T14.2), which is where
+  that rule lives now, rather than deriving it again here.
+- **The page this fills is still fixture-driven, and nothing links to it.**
+  T14.4 left the candidate rows unlinked on purpose: a link would land on a
+  screen that redirects to the jobs list. **T19 is what makes rows clickable
+  again**, and the screening card it renders is already built (T14.5) and
+  already reads the shape T17.3 has to produce.
+- An application whose CV nobody has parsed still has to be identifiable — by
+  `cvFileName`, as the list does (T14.4).
+- Another HR's application answers 404.
 - Another HR's application answers 404.
 
 #### T19.2 · Decision endpoint
@@ -2641,7 +2791,12 @@ Server-side filtering, and a stats endpoint.
 
 - Filter by decision and status; search by name and skill; sort.
 - Keyset pagination, so paging stays correct while new results arrive.
-- A job stats endpoint returns the counts.
+  **`GET /jobs/{id}/applications` already pages this way** (T14.2); this adds
+  the filters to it rather than a second endpoint.
+- A job stats endpoint returns the counts. **Today they are counted in the
+  browser from one page of a hundred** (T14.4), which is true only because the
+  free allowance is a quarter of that — this is the story that makes it true in
+  general.
 
 #### T20.2 · List UI
 
