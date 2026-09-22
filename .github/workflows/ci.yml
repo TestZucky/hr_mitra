@@ -163,17 +163,25 @@ jobs:
       # A high-severity finding blocks the merge. Only fixed ones: a CVE with no
       # patch available is not something a pull request can act on, and a gate
       # nobody can pass is a gate that gets switched off.
+      #
+      # **Secrets are scanned as well as packages**, which is worth the one
+      # false positive it costs here — `.trivyignore.yaml` names that rule, that
+      # path and the reason, rather than switching the rule off.
       - name: Scan the API image
         uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: hr-mitra-api:${{ github.sha }}
+          scanners: vuln,secret
           severity: HIGH,CRITICAL
           ignore-unfixed: true
+          trivyignores: .trivyignore.yaml
           exit-code: '1'
       - name: Scan the web image
         uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: hr-mitra-web:${{ github.sha }}
+          scanners: vuln,secret
           severity: HIGH,CRITICAL
           ignore-unfixed: true
+          trivyignores: .trivyignore.yaml
           exit-code: '1'

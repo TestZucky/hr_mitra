@@ -1,0 +1,17 @@
+# What the image scan (T27.1) is told to stop reporting, and why.
+#
+# Every entry names one rule, one path and the reason it is not what the rule
+# thinks it is. A bare rule id with no path would switch the rule off for the
+# whole image, which is how a scanner stops finding the thing it was added for.
+
+secrets:
+  - id: gcp-service-account
+    paths:
+      - "**/app/core/storage.py"
+    statement: >-
+      There is no key here. The rule matches the shape of a service-account
+      JSON document, and the document this builds is filled in at runtime by
+      `rsa.generate_private_key()` — a throwaway key the emulator does not
+      check, real GCS rejects, and `prod_violations()` refuses to let prod boot
+      with. Prod signs through IAM SignBlob and holds no key material at all
+      (D3).
