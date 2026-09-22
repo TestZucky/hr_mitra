@@ -8,6 +8,9 @@ HR's candidates.
 from collections.abc import Sequence
 from uuid import UUID
 
+from sqlalchemy import ColumnExpressionArgument, Select, column, func, or_, select
+from sqlalchemy.dialects.postgresql import JSONB
+
 from app.core.ownership import Scope
 from app.features.applications.model import Application, ApplicationStatus
 
@@ -80,10 +83,91 @@ async def by_content_hash(scope: Scope, job_id: UUID, content_hash: str) -> Appl
     )
 
 
+# How much of a CV the search looks at. A name and a file name are short; the
+# skills are a parsed list. **The CV's full text is deliberately not searched**
+# — it would match the word "Python" in a covering letter that says the
+# candidate is learning it, and a list that answers a skill search with people
+# who once mentioned a skill is worse than one that answers with nobody.
+def matching_text(search: str) -> ColumnExpressionArgument[bool]:
+    """Rows whose candidate, file name or parsed skills contain this.
+
+    One parameter across three fields rather than three parameters, because an
+    HR looking for "Priya" and one looking for "Kubernetes" type into the same
+    box and do not think of themselves as doing different things.
+
+    The file name is in there because **a CV nobody has parsed is named by its
+    file** (T14.4): leaving it out would make the rows that are hardest to
+    identify the ones that cannot be found.
+
+    `ILIKE` with the term anywhere in the value. Not a full-text index: that is
+    a different query with different behaviour (stemming, ranking), and it is
+    worth adding when there is a corpus to measure it against rather than
+    guessing at one.
+    """
+    pattern = f"%{_escaped(search)}%"
+    # Lateral, so each row's skills are expanded only for that row. A NULL or a
+    # non-array `cv_parsed_data` yields no rows rather than an error, which is
+    # every application until T16 has read it.
+    # The element's type is spelled out: without it the column comes back
+    # untyped and `["value"]` is not an operator SQLAlchemy will build.
+    skills = (
+        func.jsonb_array_elements(Application.cv_parsed_data["skills"])
+        .table_valued(column("value", JSONB))
+        .lateral()
+    )
+    has_skill = (
+        select(1)
+        .select_from(skills)
+        .where(
+            func.jsonb_typeof(Application.cv_parsed_data["skills"]) == "array",
+            skills.c.value["value"].astext.ilike(pattern, escape="\\"),
+        )
+        .exists()
+    )
+    return or_(
+        Application.candidate_name.ilike(pattern, escape="\\"),
+        Application.cv_file_name.ilike(pattern, escape="\\"),
+        has_skill,
+    )
+
+
+def _escaped(search: str) -> str:
+    """`%` and `_` are wildcards to `ILIKE`, and a search box is where somebody
+    types a literal one. Without this, `_` matches any character and a search
+    for `priya_cv` quietly matches more than it says."""
+    return search.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+def of_job(job_id: UUID) -> ColumnExpressionArgument[bool]:
+    """This opening's applications. Here rather than written out at each call
+    site, so the list, the page count and the stats cannot drift apart."""
+    return Application.job_id == job_id
+
+
+def with_status(status: ApplicationStatus) -> ColumnExpressionArgument[bool]:
+    return Application.status == status
+
+
+def last_decided(decided: Select[tuple[UUID]]) -> ColumnExpressionArgument[bool]:
+    """Applications in the set this subquery names — built by `cv_screenings`,
+    because which screening counts is that feature's rule (T20.1)."""
+    return Application.id.in_(decided)
+
+
+def not_in(screened: Select[tuple[UUID]]) -> ColumnExpressionArgument[bool]:
+    """Applications the subquery does **not** name. What "pending" is: no
+    screening at all, whatever the row's status says."""
+    return Application.id.not_in(screened)
+
+
 async def list_page(
-    scope: Scope, job_id: UUID, *, after: UUID | None, limit: int
+    scope: Scope,
+    *criteria: ColumnExpressionArgument[bool],
+    after: UUID | None,
+    limit: int,
+    oldest_first: bool = False,
 ) -> Sequence[Application]:
-    """One page of this opening's applications, newest first.
+    """One page of applications, newest first unless asked otherwise.
 
     Keyset, not offset, for the reason `jobs` is: `id` is a uuid7, so it
     already sorts by the moment the row was made, and paging on it means a CV
@@ -91,14 +175,27 @@ async def list_page(
     see a row twice — or miss one. That matters more here than on jobs, because
     this is the list a screen **polls** while a batch is being uploaded.
 
+    **The sort is over the same column the cursor is**, which is what keeps
+    paging correct: reversing it reverses the comparison too. Sorting by
+    anything else — a name, a decision — needs a cursor of that column *and*
+    the id to break ties, and nothing has asked for one (T20.1).
+
     Returns up to `limit` rows; the caller asks for one more than it needs to
     find out whether another page exists.
     """
-    criteria = [Application.job_id == job_id]
+    page = list(criteria)
     if after is not None:
-        criteria.append(Application.id < after)
+        page.append(Application.id > after if oldest_first else Application.id < after)
 
-    return await scope.all(Application, *criteria, order_by=Application.id.desc(), limit=limit)
+    order = Application.id.asc() if oldest_first else Application.id.desc()
+    return await scope.all(Application, *page, order_by=order, limit=limit)
+
+
+async def count_matching(scope: Scope, *criteria: ColumnExpressionArgument[bool]) -> int:
+    """How many of the caller's applications match — for the stats a screen
+    shows above the list, which until now were counted in the browser from one
+    page of a hundred (T14.4)."""
+    return await scope.count(Application, *criteria)
 
 
 async def count_for_caller(scope: Scope) -> int:

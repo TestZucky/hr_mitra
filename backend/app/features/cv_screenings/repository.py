@@ -9,6 +9,8 @@ from collections.abc import Sequence
 from typing import Any
 from uuid import UUID
 
+from sqlalchemy import Select, select
+
 from app.core.ownership import Scope
 from app.features.cv_screenings.model import CvScreening, ScreeningDecision
 
@@ -26,6 +28,52 @@ async def newest_for(scope: Scope, application_ids: Sequence[UUID]) -> Sequence[
         group=CvScreening.application_id,
         newest=CvScreening.created_at,
     )
+
+
+def last_decided(scope: Scope, decision: ScreeningDecision) -> Select[tuple[UUID]]:
+    """The applications whose **latest** screening says this, as a subquery.
+
+    For filtering a list of applications by what the engine decided (T20.1).
+    The decision lives here rather than on `applications`, and the one that
+    counts is the newest row — so a candidate re-screened after the
+    requirements were corrected is filtered by the verdict that stands, not by
+    one it used to have.
+
+    **A subquery, never a query**: it is handed to the applications repository
+    to nest inside a statement `Scope` has built, so the rows it returns can
+    only ever narrow the caller's own.
+
+    **Its owner filter is still load-bearing, not decoration.** `application_id`
+    is a foreign key to `applications.id` and nothing stops a screening row
+    from carrying one HR's id beside another's `hr_user_id` — the pair is only
+    ever written consistently because `Scope` stamps it. Without the filter,
+    one such row would decide what somebody else's list shows, since
+    `DISTINCT ON` takes whichever is newest. There is a test that writes
+    exactly that row. It is also what lets PostgreSQL start from the
+    `hr_user_id` index rather than reading every screening in the table.
+
+    `DISTINCT ON` rather than a correlated "no later row exists": it is the
+    same shape `newest_per` uses and the same index (T10.2) answers it.
+    """
+    latest = (
+        select(CvScreening.application_id, CvScreening.decision)
+        .where(CvScreening.hr_user_id == scope.hr_user_id)
+        .distinct(CvScreening.application_id)
+        .order_by(CvScreening.application_id, CvScreening.created_at.desc())
+        .subquery()
+    )
+    return select(latest.c.application_id).where(latest.c.decision == decision)
+
+
+def ever_screened(scope: Scope) -> Select[tuple[UUID]]:
+    """The applications that have any screening at all, as a subquery.
+
+    What "pending" is the absence of: a CV nothing has decided about yet, which
+    is one waiting for the worker, one being read, and one that could not be
+    read. The list groups them because the question the filter answers is "what
+    do I still have no answer for", and the rows say which is which (T14.4).
+    """
+    return select(CvScreening.application_id).where(CvScreening.hr_user_id == scope.hr_user_id)
 
 
 async def insert(

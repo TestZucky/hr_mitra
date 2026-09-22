@@ -236,8 +236,92 @@ async def upload_cvs(
     return accepted, rejected
 
 
+class Narrowing(StrEnum):
+    """What a list may be narrowed to on the decision the engine reached.
+
+    Four values where `ScreeningDecision` has three: **PENDING is the absence
+    of one**, and it is the state an HR most wants to single out — it is the
+    pile that still needs the machine, or that the machine could not read. It
+    is not a decision, so it is not in that enum, and it is spelled here rather
+    than as an empty string in the query because a filter nobody can name is a
+    filter nobody uses.
+    """
+
+    # ruff reads a constant named PASS as a password left in the source.
+    PASS = "PASS"  # noqa: S105
+    REVIEW = "REVIEW"
+    REJECT = "REJECT"
+    PENDING = "PENDING"
+
+
+@dataclass(frozen=True, slots=True)
+class Filters:
+    """How a candidate list has been narrowed. Every field optional, and all of
+    them combine with AND — which is what a person means when they tick two
+    boxes."""
+
+    decision: Narrowing | None = None
+    # The pipeline's state, or the HR's own verdict. A different question from
+    # `decision`: "has anybody looked at this yet" against "what did the engine
+    # say", and both are asked (T10.1).
+    status: ApplicationStatus | None = None
+    # One term over the candidate, the file name and the parsed skills.
+    search: str | None = None
+
+    def criteria(self, scope: Scope) -> list[Any]:
+        """As predicates on `applications`.
+
+        The decision ones are built by `cv_screenings` because which screening
+        counts is that feature's rule, and they are subqueries rather than
+        lists of ids so the cost does not grow with how much an HR has
+        uploaded — a page stays one query however many CVs were considered.
+        """
+        found: list[Any] = []
+        if self.decision is Narrowing.PENDING:
+            found.append(repository.not_in(cv_screenings.screened(scope)))
+        elif self.decision is not None:
+            found.append(
+                repository.last_decided(
+                    cv_screenings.decided(scope, ScreeningDecision(self.decision))
+                )
+            )
+        if self.status is not None:
+            found.append(repository.with_status(self.status))
+        if self.search:
+            found.append(repository.matching_text(self.search))
+        return found
+
+
+@dataclass(frozen=True, slots=True)
+class Stats:
+    """The counts above a candidate list, from the database rather than from
+    the page below it.
+
+    **They were counted in the browser** from one page of a hundred (T14.4),
+    which was true only because the free allowance is a quarter of that. The
+    numbers here describe the whole opening, so a list showing twenty rows and
+    a total of four hundred is no longer a contradiction.
+
+    Ignores the filters on purpose: these are what the filters are *chosen*
+    from, and a count that changed as you narrowed would be the size of the
+    page you are already looking at.
+    """
+
+    total: int
+    passed: int
+    review: int
+    rejected: int
+    pending: int
+
+
 async def list_page(
-    scope: Scope, job_id: UUID, *, after: UUID | None, limit: int
+    scope: Scope,
+    job_id: UUID,
+    *,
+    after: UUID | None,
+    limit: int,
+    filters: Filters | None = None,
+    oldest_first: bool = False,
 ) -> tuple[Sequence[Application], dict[UUID, str], UUID | None]:
     """A page of one opening's applications, what each was last decided to be,
     and the cursor for the next page.
@@ -253,7 +337,9 @@ async def list_page(
     The decisions come from `cv_screenings`, through its own service, because
     **the latest screening is the one that stands** and that rule belongs to
     that feature rather than being spelled out again here. One query for the
-    page and one for its decisions, whatever the page size.
+    page and one for its decisions, whatever the page size — **and whatever it
+    is filtered by**: narrowing happens in the database, so a page of twenty is
+    twenty rows however many were considered.
     """
     # The ownership check, before any application is read. The applications
     # themselves are scoped too, so this is not what makes the read safe — it is
@@ -261,11 +347,48 @@ async def list_page(
     # empty page, which is a different and misleading thing to say.
     await jobs.get(scope, job_id)
 
-    found = await repository.list_page(scope, job_id, after=after, limit=limit + 1)
+    narrowed = (filters or Filters()).criteria(scope)
+    found = await repository.list_page(
+        scope,
+        repository.of_job(job_id),
+        *narrowed,
+        after=after,
+        limit=limit + 1,
+        oldest_first=oldest_first,
+    )
     page = found[:limit]
     next_cursor = page[-1].id if len(found) > limit else None
     decisions = await cv_screenings.decisions_of(scope, [application.id for application in page])
     return page, decisions, next_cursor
+
+
+async def stats(scope: Scope, job_id: UUID) -> Stats:
+    """How this opening's CVs are doing, counted in the database.
+
+    Five counts rather than one grouped query. A single statement would need a
+    join `Scope` does not build, and `Scope` building every statement itself is
+    what makes the owner filter impossible to leave off — five scoped counts of
+    an indexed column is a cheap price for not opening that door. They are also
+    five counts an HR reads once per page, not per row.
+
+    Raises `NotFoundError` for an opening that is not the caller's, like the
+    list it sits above.
+    """
+    await jobs.get(scope, job_id)
+    mine = repository.of_job(job_id)
+
+    async def counted(narrowing: Narrowing | None = None) -> int:
+        return await repository.count_matching(
+            scope, mine, *Filters(decision=narrowing).criteria(scope)
+        )
+
+    return Stats(
+        total=await counted(),
+        passed=await counted(Narrowing.PASS),
+        review=await counted(Narrowing.REVIEW),
+        rejected=await counted(Narrowing.REJECT),
+        pending=await counted(Narrowing.PENDING),
+    )
 
 
 async def _take_one(
