@@ -49,10 +49,8 @@ renumbered. A story added later gets a letter (`T02a`, `T04a`).
 
 ## Board
 
-**Next up: T11.2b · Retry backoff**, unblocked by D12 (**confirmed**
-2026-09-22: a `taskiq` scheduler process). It closes T11, after which **T12 ·
-LLM client** is next. T11.1, T11.2a and T11.3 are merged, so the queue and the
-worker exist and carry no task yet, which T14 and T17 change.
+**Next up: T12 · LLM client.** T11 is done: the queue, the worker and the
+scheduler all run, and they carry no task yet — which T14 and T17 change.
 
 > **Before starting E2**, read its stories against `docs/database-schema.md`.
 > They were written before the D10 pivot, and T09a showed what it costs to
@@ -74,7 +72,7 @@ worker exist and carry no task yet, which T14 and T17 change.
 | E1   | T09   | File storage and JD upload                    | 6 / 6     | Done        |
 | E1   | T09a  | Frontend on the real API: auth and jobs       | 8 / 8     | Done        |
 | E2   | T10   | Schema: applications and screenings           | 3 / 3     | Done        |
-| E2   | T11   | Background worker and queue                   | 3 / 4     | In progress |
+| E2   | T11   | Background worker and queue                   | 4 / 4     | Done        |
 | E2   | T12   | LLM client                                    | 0 / 3     | To do       |
 | E2   | T13   | JD requirements extraction                    | 0 / 3     | To do       |
 | E2   | T14   | Bulk CV upload                                | 0 / 5     | To do       |
@@ -1857,8 +1855,8 @@ sensitive data in the product.
 
 ### T11 · Background worker and queue
 
-**Status:** In progress · T11.1, T11.2a and T11.3 merged; T11.2b is next and
-no longer blocked · **Needs:** D2, D12 (both **closed** 2026-09-22)
+**Status:** Done — four sub-tasks merged · **Needs:** D2, D12 (both
+**closed** 2026-09-22)
 
 **What building T11 taught**
 
@@ -1898,6 +1896,13 @@ no longer blocked · **Needs:** D2, D12 (both **closed** 2026-09-22)
   indexes rather than unpacks, which is why it never met this.
 - **Throwing away a subprocess's stderr costs an hour.** The crash test showed
   a timeout and nothing else while the worker was raising on every loop.
+- **Configuration that reads as correct can be doing nothing.** The retry delay
+  was right in `retry_middleware()` for the whole of T11.2a and was discarded
+  at run time, because taskiq applies a delay through a schedule source and
+  there was none. Any test asserting the *number* would have passed against
+  three attempts in eight milliseconds. **Where a setting only matters through
+  its effect, test the effect** — `test_retry_backoff.py` measures the clock
+  against a real worker and a real scheduler, and fails on the old behaviour.
 - **The pattern across all of these:** every one was found by *running* the
   thing, never by reading it, and the unit tests were green throughout. For
   anything whose promise is about processes dying, the test has to kill a real
@@ -1940,8 +1945,8 @@ The library chosen in D2, an enqueue helper and the worker entrypoint.
 
 #### T11.2 · Reliability
 
-**Status:** **Split in two** — backoff turned out to need a process that did
-not exist, which was a decision (D12, settled 2026-09-22) rather than a few
+**Status:** Done, **split in two** — backoff turned out to need a process that
+did not exist, which was a decision (D12, settled 2026-09-22) rather than a few
 lines. Criteria are recorded here and are met across both:
 
 - Retries are bounded and backed off. **Bounded: T11.2a. Backed off: T11.2b.**
@@ -1967,7 +1972,7 @@ lines. Criteria are recorded here and are met across both:
 
 ##### T11.2b · Retry backoff
 
-**Status:** To do · **Needs:** D12 (**closed** 2026-09-22)
+**Status:** Done — [PR #109](https://github.com/TestZucky/hr_mitra/pull/109)
 
 The one criterion T11.2a does not meet. `retry_middleware()` already sets a
 growing delay and jitter, and **the delay is discarded**: taskiq applies it
@@ -1982,9 +1987,15 @@ when waiting would have screened it fine.
   Asserting the delay is *computed* would have been the misleading test — that
   number is thrown away, so such a test would pass forever while the behaviour
   stayed broken.
-- D12 is settled: a `taskiq` scheduler process, which is what polls the
-  schedule source this sub-task adds. It ships here, because T11.2b is the
-  first thing to need it — T30.1 then has it already.
+- The scheduler process shipped here (D12), because T11.2b was the first
+  thing to need it — T30.1 finds it already running. It polls every five
+  seconds rather than at taskiq's default of once a minute: the source files a
+  timed schedule under the *minute* it is due, so a default scheduler would
+  make a five-second retry up to a minute late.
+- `retry_middleware()` takes the schedule source as a **required** argument.
+  taskiq's own signature defaults it to `None`, which is exactly how the delay
+  went missing, so forgetting it is now a type error rather than a silent
+  return to the old behaviour.
 
 #### T11.3 · Traceability and recovery
 
