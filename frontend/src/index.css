@@ -277,31 +277,50 @@ body:has(dialog[open]) {
  * lane's width whatever that turns out to be — fluid without measuring, and
  * composited because it never touches layout.
  *
- * The manual road stalls at each station: the reading and the calling are the
- * stretches where the work actually sits, so the CV waits there while the
- * percentages tick past. Ours does not stall.
+ * The manual road stalls at every one of its five stations — reading,
+ * understanding, shortlisting, calling, deciding — because those stretches are
+ * where the work actually sits, and the CV waits at each of them while the
+ * percentages tick past. Ours has one stop and does not stall at it.
  */
 @keyframes lane-manual {
   0% {
     transform: translateX(0);
     opacity: 0;
   }
-  4% {
+  3% {
     opacity: 1;
   }
-  20% {
+  8% {
+    transform: translateX(10%);
+  }
+  16% {
+    transform: translateX(10%);
+  }
+  26% {
     transform: translateX(30%);
   }
-  42% {
+  34% {
     transform: translateX(30%);
   }
-  58% {
-    transform: translateX(64%);
+  44% {
+    transform: translateX(50%);
+  }
+  52% {
+    transform: translateX(50%);
+  }
+  62% {
+    transform: translateX(70%);
+  }
+  70% {
+    transform: translateX(70%);
   }
   80% {
-    transform: translateX(64%);
+    transform: translateX(90%);
   }
-  96% {
+  88% {
+    transform: translateX(90%);
+  }
+  97% {
     transform: translateX(100%);
     opacity: 1;
   }
@@ -329,22 +348,22 @@ body:has(dialog[open]) {
   }
 }
 
-/* The ones the old way loses: they leave the road just after the call stage
-   and are never heard from again. Timed against `lane-manual`, which carries
+/* The ones the old way loses: they leave the road between the call and the
+   decision and are never heard from again. Timed against `lane-manual`, which carries
    them sideways while this drops them — and they are the same grey as every
    other CV until the moment they fall, because nothing marked them out on the
    way in either. */
 @keyframes dropoff {
   0%,
-  55% {
+  70% {
     transform: translateY(0);
     opacity: 1;
     background-color: color-mix(in oklab, #fff 70%, transparent);
   }
-  64% {
+  76% {
     background-color: var(--color-reject);
   }
-  78%,
+  90%,
   100% {
     transform: translateY(20px);
     opacity: 0;

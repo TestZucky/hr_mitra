@@ -12,8 +12,11 @@ const NAV_LINKS = [
 ];
 
 /**
- * Sticky, and flat until the page moves — the border and shadow appear on
- * scroll so the header separates from the content it is now covering.
+ * Sticky, and invisible until the page moves. The hero is pulled up behind it
+ * and paints its own backdrop there, so an unscrolled header with a surface of
+ * its own would draw a white bar across the top of a tinted screen. Once the
+ * page has moved it is covering content, and the surface, border and shadow
+ * arrive together to say so.
  *
  * The section links appear at `lg`, not `md`. At tablet width they fit only by
  * wrapping onto a second line, which breaks the bar — and they are reachable by
@@ -35,7 +38,7 @@ export function LandingHeader() {
         'sticky top-0 z-50 transition-[background-color,border-color,box-shadow] duration-200',
         scrolled
           ? 'border-b border-line bg-surface/95 shadow-[0_1px_12px_rgba(0,0,0,0.06)] backdrop-blur-md'
-          : 'border-b border-transparent bg-surface',
+          : 'border-b border-transparent bg-transparent',
       )}
     >
       <div className="mx-auto flex h-15 max-w-[1100px] items-center gap-2 px-5 md:px-8">

@@ -1,76 +1,81 @@
-import { Check, ChevronDown, Sparkles } from 'lucide-react';
+import { Check, ChevronDown } from 'lucide-react';
 import { buttonStyles } from '@/components/ui/buttonStyles';
 import { cn } from '@/lib/cn';
 import { CtaButton } from './CtaButton';
+import { DashboardPreview } from './DashboardPreview';
 import { HeroBackdrop } from './HeroBackdrop';
 
 const REASSURANCES = ['Free to use', 'No credit card required', 'Start in minutes'];
 
 /**
- * The first screen, and nothing but the first screen: one sentence, big enough
- * that there is no question what this is for.
+ * The first screen: the sentence, and the screen it is promising.
  *
- * `100dvh` minus the header's own `h-15` means the hero ends exactly where the
- * viewport does — `dvh` rather than `vh` so a mobile browser's collapsing
- * address bar cannot push the call to action under the fold.
+ * `-mt-15` and the matching `pt-15` pull the hero up behind the sticky header
+ * and push its content back down. The header is transparent until the page
+ * moves, so what sits behind it is this section's own backdrop rather than a
+ * white bar sitting on top of a tinted one.
+ *
+ * `100dvh` rather than `vh` so a mobile browser's collapsing address bar
+ * cannot push the call to action under the fold. It is a minimum, not a fixed
+ * height: below `lg` the product shot stacks under the copy and the hero grows
+ * past one screen, which is the only honest thing to do with a 16:10 drawing
+ * of a desktop app on a phone.
  */
 export function Hero() {
   return (
-    <section className="relative isolate flex min-h-[calc(100dvh-3.75rem)] flex-col items-center justify-center overflow-hidden px-5 py-20 text-center md:px-8">
+    <section className="relative isolate -mt-15 flex min-h-dvh items-center overflow-hidden px-5 pt-22 pb-16 md:px-8">
       <HeroBackdrop />
 
-      <span className="mb-7 inline-flex items-center gap-2 rounded-full border border-primary-line bg-surface/75 py-1.5 pr-4 pl-3 text-[12px] font-medium text-primary shadow-[0_6px_18px_-12px_rgba(10,10,8,0.5)] backdrop-blur-sm">
-        <Sparkles size={13} strokeWidth={2} aria-hidden />
-        AI pre-screening for HR teams
-      </span>
+      <div className="mx-auto grid w-full max-w-[1180px] items-center gap-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.08fr)] lg:gap-14">
+        <div className="text-center lg:text-left">
+          <h1 className="text-[36px] leading-[1.06] font-bold tracking-[-1.6px] text-balance text-ink-strong sm:text-[44px] md:text-[50px] md:tracking-[-2.4px]">
+            Your HR team has better things to do than{' '}
+            <span className="text-primary">read 200 resumes.</span>
+          </h1>
 
-      {/* One sentence per line, which is what the break is for — left to
-          balance itself the second sentence splits after "meeting" and the
-          promise lands on a line of its own. Below `sm` there is no room for
-          either sentence in one line and both simply wrap. */}
-      <h1 className="max-w-[22ch] text-[40px] leading-[1.03] font-bold tracking-[-2px] text-ink-strong sm:text-[52px] md:text-[64px] md:tracking-[-3.2px] lg:text-[72px]">
-        Stop reading resumes.
-        <br />
-        <span className="text-primary">Start meeting candidates.</span>
-      </h1>
+          <p className="mx-auto mt-6 max-w-[52ch] text-[16px] leading-[1.7] text-pretty text-ink-muted lg:mx-0 lg:text-[17px]">
+            HR Mitra talks to candidates, asks the right screening questions, and gives you a
+            shortlist of people worth interviewing.
+          </p>
 
-      <p className="mt-7 max-w-[24ch] text-[19px] leading-[1.35] font-medium text-balance text-ink-body md:text-[23px]">
-        Your HR team has better things to do than read 200 resumes.
-      </p>
+          <div className="mt-8 flex flex-wrap items-center justify-center gap-3 lg:justify-start">
+            <CtaButton />
+            <a
+              href="#how-it-works"
+              className={cn(
+                buttonStyles({ variant: 'ghost' }),
+                'bg-surface/70 px-5 py-3 text-[14px] font-medium text-ink-strong backdrop-blur-sm',
+              )}
+            >
+              See how it works
+            </a>
+          </div>
 
-      <p className="mt-5 max-w-[58ch] text-[15px] leading-[1.7] text-pretty text-ink-muted md:text-[16px]">
-        HR Mitra talks to candidates, asks the right screening questions, and gives you a shortlist
-        of people worth interviewing.
-      </p>
+          <ul className="mt-7 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 lg:justify-start">
+            {REASSURANCES.map((reassurance) => (
+              <li
+                key={reassurance}
+                className="flex items-center gap-[5px] text-[12px] text-ink-subtle"
+              >
+                <Check size={12} strokeWidth={2.5} className="shrink-0 text-primary" aria-hidden />
+                {reassurance}
+              </li>
+            ))}
+          </ul>
+        </div>
 
-      <div className="mt-9 flex flex-wrap items-center justify-center gap-3">
-        <CtaButton />
-        <a
-          href="#how-it-works"
-          className={cn(
-            buttonStyles({ variant: 'ghost' }),
-            'bg-surface/70 px-5 py-3 text-[14px] font-medium text-ink-strong backdrop-blur-sm',
-          )}
-        >
-          See how it works
-        </a>
+        {/* Below `lg` this lands under the copy, which is the order the design
+            asks for — and, being a grid item rather than a second copy of the
+            component, it is rendered once at every width. */}
+        <DashboardPreview />
       </div>
 
-      <ul className="mt-7 flex flex-wrap items-center justify-center gap-x-5 gap-y-2">
-        {REASSURANCES.map((reassurance) => (
-          <li key={reassurance} className="flex items-center gap-[5px] text-[12px] text-ink-subtle">
-            <Check size={12} strokeWidth={2.5} className="shrink-0 text-primary" aria-hidden />
-            {reassurance}
-          </li>
-        ))}
-      </ul>
-
-      {/* The only thing below the fold is the rest of the page, so the hero
-          says so. Absolute, so the block above stays optically centred. */}
+      {/* Only pointed at where the hero really is one screen: stacked, the
+          bottom of this section is a long way below the first one. */}
       <a
-        href="#demo"
-        aria-label="See the product"
-        className="absolute bottom-7 hidden text-ink-subtle transition-colors hover:text-primary md:block"
+        href="#difference"
+        aria-label="See what makes us different"
+        className="absolute bottom-7 left-1/2 hidden -translate-x-1/2 text-ink-subtle transition-colors hover:text-primary lg:block"
       >
         <ChevronDown
           size={22}

@@ -5,7 +5,6 @@ import { HowItWorks } from './components/HowItWorks';
 import { LandingFooter } from './components/LandingFooter';
 import { LandingHeader } from './components/LandingHeader';
 import { Pricing } from './components/Pricing';
-import { ProductDemo } from './components/ProductDemo';
 import { TimeCalculator } from './components/TimeCalculator';
 
 /**
@@ -20,7 +19,6 @@ export function LandingPage() {
       <LandingHeader />
       <main>
         <Hero />
-        <ProductDemo />
         <Difference />
         <HowItWorks />
         <TimeCalculator />

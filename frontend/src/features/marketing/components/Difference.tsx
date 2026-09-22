@@ -1,26 +1,51 @@
-import { FileSearch, PhoneCall, Sparkles } from 'lucide-react';
+import {
+  Brain,
+  FileSearch,
+  Gavel,
+  ListFilter,
+  PhoneCall,
+  Sparkles,
+  type LucideIcon,
+} from 'lucide-react';
 import { Reveal } from './Reveal';
 import { SectionHeading } from './SectionHeading';
 
 /**
  * Two roads carrying the same hundred CVs to the same two hires.
  *
- * The argument is the shape, not the sentences: one road is dashed, stops
- * twice and loses people between the stops; the other is a lit line straight
+ * The argument is the shape, not the sentences: one road is dashed, stops five
+ * times and loses people between the stops; the other is a lit line straight
  * through one machine. So the copy stays out of the way — an eyebrow, a
  * number, and one short line under each road.
  *
  * Every traveller is a rail spanning its lane with a dot pinned to the rail's
  * left edge. Moving the rail by a percentage moves the dot by that share of
  * the lane, which keeps the journey fluid at any width and on the compositor,
- * with nothing measured in JavaScript.
+ * with nothing measured in JavaScript. The station positions below are the
+ * same percentages the keyframes stop at; change one and the other has to
+ * change with it.
  *
  * On this near-black the greys from the product palette land around 3.7:1, so
  * every piece of text here is white at an opacity instead.
  */
+interface Station {
+  label: string;
+  icon: LucideIcon;
+  /** Where it sits along the lane, matching a stop in `lane-manual`. */
+  at: string;
+}
+
+const MANUAL_STATIONS: Station[] = [
+  { label: 'Read', icon: FileSearch, at: '10%' },
+  { label: 'Understand', icon: Brain, at: '30%' },
+  { label: 'Shortlist', icon: ListFilter, at: '50%' },
+  { label: 'Call', icon: PhoneCall, at: '70%' },
+  { label: 'Decide', icon: Gavel, at: '90%' },
+];
+
 interface Traveller {
   delay: string;
-  /** Leaves the road after the call stage and is never heard from again. */
+  /** Leaves the road between the call and the decision. */
   lost?: boolean;
 }
 
@@ -45,13 +70,21 @@ const MITRA_TRAVELLERS: Traveller[] = [
   { delay: '2.45s' },
 ];
 
-const LANE = 'relative h-16 min-w-0 flex-1 md:h-20';
+/*
+ * Five stations will not fit on a phone between two counts, so below `md` the
+ * road takes the full width of the card and the counts sit above it as their
+ * own row. One set of markup does both: the lane is `basis-full` and ordered
+ * last until there is room, where it becomes the middle of a single line.
+ */
+const ROW = 'flex flex-wrap items-center gap-x-3 gap-y-3 md:flex-nowrap md:gap-5';
+const LANE = 'relative order-3 h-16 min-w-0 basis-full md:order-2 md:h-20 md:flex-1';
+const END = 'order-2 ml-auto md:order-3 md:ml-0';
 const STATION =
   'absolute top-1/2 z-10 flex size-8 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full md:size-9';
 /* Under the station rather than on it, and only where there is room: at phone
-   width two words on a 140px road collide. The road still reads without them. */
+   width five words on one road collide. The icons still read without them. */
 const STATION_LABEL =
-  'absolute top-[calc(50%+24px)] md:top-[calc(50%+26px)] hidden -translate-x-1/2 text-[9px] font-bold tracking-[0.8px] whitespace-nowrap uppercase sm:block';
+  'absolute top-[calc(50%+22px)] hidden -translate-x-1/2 text-[9px] font-bold tracking-[0.6px] whitespace-nowrap text-white/50 uppercase sm:block md:top-[calc(50%+26px)]';
 const EYEBROW = 'text-[10.5px] font-bold tracking-[1.2px] uppercase';
 const TRAVELLER =
   'absolute top-1/2 left-0 size-[7px] -translate-x-1/2 -translate-y-1/2 rounded-full';
@@ -61,17 +94,18 @@ interface NodeProps {
   value: string;
   unit: string;
   bright?: boolean;
+  className?: string;
 }
 
 /** The count at either end of a road: the number loud, the noun quiet. */
-function Node({ value, unit, bright }: NodeProps) {
+function Node({ value, unit, bright, className }: NodeProps) {
   return (
     <div
       className={`shrink-0 rounded-xl border px-2.5 py-2 text-center md:px-5 md:py-3.5 ${
         bright
           ? 'border-primary bg-primary/15 shadow-[0_0_40px_-8px_rgba(26,107,74,0.85)]'
           : 'border-line-dark bg-white/[0.04]'
-      }`}
+      } ${className ?? ''}`}
     >
       <div
         className={`text-[22px] leading-none font-bold tracking-[-1.2px] tabular-nums md:text-[38px] md:tracking-[-1.4px] ${
@@ -113,21 +147,26 @@ export function Difference() {
               </span>
             </div>
 
-            <div className="flex items-center gap-2 md:gap-5">
+            <div className={ROW}>
               <Node value="100" unit="CVs" />
+              <Node value="2" unit="hires" className={END} />
 
               <div className={LANE}>
                 <span className="absolute inset-x-0 top-1/2 -translate-y-1/2 border-t border-dashed border-line-dark" />
 
-                <span className={`${STATION} left-[30%] border border-line-dark bg-surface-dark`}>
-                  <FileSearch size={15} strokeWidth={1.75} className="text-white/60" aria-hidden />
-                </span>
-                <span className={`${STATION_LABEL} left-[30%] text-white/50`}>Reading</span>
-
-                <span className={`${STATION} left-[64%] border border-line-dark bg-surface-dark`}>
-                  <PhoneCall size={15} strokeWidth={1.75} className="text-white/60" aria-hidden />
-                </span>
-                <span className={`${STATION_LABEL} left-[64%] text-white/50`}>Calling</span>
+                {MANUAL_STATIONS.map(({ label, icon: Icon, at }) => (
+                  <span key={label}>
+                    <span
+                      style={{ left: at }}
+                      className={`${STATION} border border-line-dark bg-surface-dark`}
+                    >
+                      <Icon size={14} strokeWidth={1.75} className="text-white/60" aria-hidden />
+                    </span>
+                    <span style={{ left: at }} className={STATION_LABEL}>
+                      {label}
+                    </span>
+                  </span>
+                ))}
 
                 {MANUAL_TRAVELLERS.map(({ delay, lost }) => (
                   <span
@@ -143,12 +182,10 @@ export function Difference() {
                   </span>
                 ))}
               </div>
-
-              <Node value="2" unit="hires" />
             </div>
 
             <p className={FOOTNOTE}>
-              Read everything. Call a few.{' '}
+              Read everything. Think it over. Call a few.{' '}
               <span className="text-reject-line">Lose the rest on the way.</span>
             </p>
           </div>
@@ -164,8 +201,20 @@ export function Difference() {
               </span>
             </div>
 
-            <div className="flex items-center gap-2 md:gap-5">
+            <div className={ROW}>
               <Node value="100" unit="CVs" />
+
+              {/* Lit as the CVs land in the machine rather than on a clock of
+                  its own: `arrive` and `lane-mitra` share the same six seconds. */}
+              <div className={`relative shrink-0 ${END}`}>
+                <span
+                  aria-hidden
+                  className="absolute -inset-2 animate-arrive rounded-2xl bg-primary/35 blur-xl motion-reduce:hidden"
+                />
+                <div className="relative">
+                  <Node value="2" unit="best hires" bright />
+                </div>
+              </div>
 
               <div className={LANE}>
                 <span className="absolute inset-x-0 top-1/2 h-[3px] -translate-y-1/2 rounded-full bg-gradient-to-r from-primary/25 via-primary to-primary-soft" />
@@ -187,18 +236,6 @@ export function Difference() {
                     <span className={`${TRAVELLER} bg-primary-soft`} />
                   </span>
                 ))}
-              </div>
-
-              {/* Lit as the CVs land in the machine rather than on a clock of
-                  its own: `arrive` and `lane-mitra` share the same six seconds. */}
-              <div className="relative shrink-0">
-                <span
-                  aria-hidden
-                  className="absolute -inset-2 animate-arrive rounded-2xl bg-primary/35 blur-xl motion-reduce:hidden"
-                />
-                <div className="relative">
-                  <Node value="2" unit="best hires" bright />
-                </div>
               </div>
             </div>
 
