@@ -3,25 +3,15 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import (
-    APIRouter,
-    BackgroundTasks,
-    Depends,
-    File,
-    Query,
-    Request,
-    Response,
-    UploadFile,
-    status,
-)
+from fastapi import APIRouter, Depends, File, Query, Request, Response, UploadFile, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db import db_session
 from app.core.http import client_ip
 from app.core.openapi import problems
 from app.core.ownership import CallerScope
-from app.core.queue import TaskQueue
-from app.core.storage import ObjectStore
+from app.core.queue import Queue
+from app.core.storage import Store
 from app.features.jobs import service
 from app.features.jobs.model import JobStatus
 from app.features.jobs.resource import (
@@ -40,34 +30,6 @@ from app.features.jobs.resource import (
 router = APIRouter(prefix="/jobs", tags=["jobs"])
 
 Session = Annotated[AsyncSession, Depends(db_session)]
-
-
-async def store_of(request: Request) -> ObjectStore:
-    """The instance's object store, chosen at startup.
-
-    Here rather than in `app/core/storage.py` for the same reason `mailer_of`
-    lives in `auth`: the accessor belongs to the feature that needs one. It moves
-    down when T14 needs it too.
-    """
-    store: ObjectStore = request.app.state.object_store
-    return store
-
-
-Store = Annotated[ObjectStore, Depends(store_of)]
-
-
-async def queue_of(request: Request, background: BackgroundTasks) -> TaskQueue:
-    """This request's way of putting work on the queue.
-
-    Built per request rather than at startup, because it publishes through the
-    response's background tasks — which is what puts the send after the
-    session commits. Here for the same reason `store_of` is: the accessor
-    belongs to the feature that needs one, and it moves down when T14 does.
-    """
-    return TaskQueue(request.app.state.broker, background)
-
-
-Queue = Annotated[TaskQueue, Depends(queue_of)]
 
 
 @router.post("", status_code=status.HTTP_201_CREATED, responses=problems(401, 403, 422))

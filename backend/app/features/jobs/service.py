@@ -8,6 +8,7 @@ from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core import documents
 from app.core.errors import ConflictError, ForbiddenError, NotFoundError, UnprocessableError
 from app.core.llm import LlmClient, LlmError, load_prompt
 from app.core.ownership import Scope
@@ -15,7 +16,7 @@ from app.core.queue import TaskQueue
 from app.core.storage import ObjectStore
 from app.features.audit_logs import service as audit_logs
 from app.features.hr_users import service as hr_users
-from app.features.jobs import documents, repository, requirements
+from app.features.jobs import repository, requirements
 from app.features.jobs.model import Job, JobStatus, RequirementsStatus
 
 logger = logging.getLogger(__name__)

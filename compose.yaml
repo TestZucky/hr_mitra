@@ -59,6 +59,10 @@ services:
       # above, this one is a real credential when it is set at all. Empty
       # unless somebody has put a key there, and nothing reads it until T12.
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      # How many CVs an HR may upload before paying (D10). The same number dev
+      # and prod use — it is the product's offer, not a local convenience — and
+      # here so a pilot can be given a different one without a release.
+      FREE_CV_ALLOWANCE: ${FREE_CV_ALLOWANCE:-25}
       # Generous on purpose: every request from the host arrives here from the
       # Docker bridge, so one developer testing the signup form would otherwise
       # spend the whole machine's allowance. Prod uses five.

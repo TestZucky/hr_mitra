@@ -231,9 +231,9 @@ These columns are provisional until the T21 telephony spike names a provider.
 no quota. Pricing is per resume and not built yet.
 
 **`candidates` + `resumes` → into `applications`.** Nothing in V1 uses a
-candidate across jobs: there is no `/candidates` endpoint, and the API is
-`POST /applications/{id}/resume` — singular. One uploaded file is one candidate
-is one application. Keeping them apart would have forced identity-matching and
+candidate across jobs: there is no `/candidates` endpoint, and the API takes
+CVs at `POST /jobs/{job_id}/applications` (T14.1) — a batch of files, each of
+which becomes one row. One uploaded file is one candidate is one application. Keeping them apart would have forced identity-matching and
 merge logic with no feature behind it (the upload creates a *placeholder*
 candidate before the email is even known). Collapsed, an upload is one `INSERT`,
 and the contact details are honestly what they are — what *this CV* said. The

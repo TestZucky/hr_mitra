@@ -6,9 +6,8 @@ rule is that a job which keeps failing ends in a visible failed state, never
 silently dropped — so this middleware turns the last failure into
 `status = FAILED` and a reason on the row the HR is looking at.
 
-The task carries the two labels this needs. `hr_user_id` is one of them on
-purpose: the write goes through a `Scope` like every other owned write, so a
-task cannot be crafted to mark another HR's application failed.
+The task carries the two labels this needs, which `screening.py` writes and
+this module reads back.
 """
 
 import logging
@@ -20,27 +19,13 @@ from taskiq import TaskiqMessage, TaskiqMiddleware, TaskiqResult
 from app.core.ownership import Scope
 from app.core.queue import MAX_ATTEMPTS
 from app.features.applications import repository as applications
+from app.features.applications.screening import APPLICATION_ID_LABEL, HR_USER_ID_LABEL
 
 logger = logging.getLogger(__name__)
-
-APPLICATION_ID_LABEL = "application_id"
-HR_USER_ID_LABEL = "hr_user_id"
 
 # What the HR is shown. Deliberately about them and not about us: they cannot
 # act on a stack trace, and the one thing they can do is send the file again.
 EXHAUSTED_REASON = "We could not read this CV after several attempts. Try uploading it again."
-
-
-def application_labels(*, application_id: UUID, hr_user_id: UUID) -> dict[str, str]:
-    """The labels every task about an application is sent with.
-
-    Strings, because labels travel through Redis as part of the message and
-    come back as strings whatever they went in as.
-    """
-    return {
-        APPLICATION_ID_LABEL: str(application_id),
-        HR_USER_ID_LABEL: str(hr_user_id),
-    }
 
 
 class FailApplicationMiddleware(TaskiqMiddleware):

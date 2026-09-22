@@ -14,7 +14,7 @@ import zipfile
 
 import pytest
 
-from app.features.jobs.documents import (
+from app.core.documents import (
     DOCX_TYPE,
     MAX_FILE_NAME_LENGTH,
     PDF_TYPE,

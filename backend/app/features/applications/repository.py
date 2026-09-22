@@ -63,3 +63,50 @@ async def mark_failed(scope: Scope, application_id: UUID, reason: str) -> Applic
     application.status = ApplicationStatus.FAILED
     application.failure_reason = reason
     return application
+
+
+async def by_content_hash(scope: Scope, job_id: UUID, content_hash: str) -> Application | None:
+    """The application this job already has for these exact bytes, if any.
+
+    What T14.1 reports a duplicate from. The unique constraint on
+    `(job_id, cv_content_hash)` is what actually enforces it — this read is how
+    the upload answers "you already sent this one" instead of letting the
+    insert fail. Scoped like everything else, so it cannot be used to ask
+    whether another HR has seen a file.
+    """
+    return await scope.first(
+        Application, Application.job_id == job_id, Application.cv_content_hash == content_hash
+    )
+
+
+async def count_for_caller(scope: Scope) -> int:
+    """How many CVs this HR has uploaded, across every opening.
+
+    The free allowance is counted rather than stored (D10): a column would be a
+    second source of truth for a number these rows already answer, and it would
+    have to be kept in step with every insert and every deletion.
+    """
+    return await scope.count(Application)
+
+
+async def insert(
+    scope: Scope,
+    *,
+    job_id: UUID,
+    cv_file_name: str,
+    cv_storage_uri: str,
+    cv_content_hash: str,
+) -> Application:
+    """One uploaded CV, before the worker has looked at it.
+
+    `status` is left to the column's own default of UPLOADED — the row is a
+    file and nothing more until a task claims it.
+    """
+    return await scope.insert(
+        Application(
+            job_id=job_id,
+            cv_file_name=cv_file_name,
+            cv_storage_uri=cv_storage_uri,
+            cv_content_hash=cv_content_hash,
+        )
+    )
