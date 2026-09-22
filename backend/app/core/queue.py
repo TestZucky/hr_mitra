@@ -16,16 +16,21 @@ look at it. If Redis is lost, no decision is lost with it — the rows are still
 there to be re-queued.
 """
 
+import logging
 from collections.abc import AsyncGenerator
 from typing import Any
 from uuid import uuid4
 
+from fastapi import BackgroundTasks
 from redis.asyncio import Redis
 from taskiq import AckableMessage, AsyncBroker, ScheduleSource, TaskiqMessage, TaskiqMiddleware
+from taskiq.kicker import AsyncKicker
 from taskiq.middlewares import SmartRetryMiddleware
 from taskiq_redis import ListRedisScheduleSource, RedisStreamBroker
 
 from app.core.logs import trace_id_var
+
+logger = logging.getLogger(__name__)
 
 # Named for this product rather than left as taskiq's default, because the
 # queue shares a Redis database with the rate-limit counters (T06.3) and
@@ -245,3 +250,58 @@ def create_broker(redis_url: str, *, reclaim_after_ms: int = RECLAIM_AFTER_MS) -
         # ten minutes to prove a crash is survived is not a test anybody runs.
         idle_timeout=reclaim_after_ms,
     )
+
+
+class TaskQueue:
+    """The publishing half of the queue: what a request puts work on.
+
+    **Published after the response, not during the request.** A request's
+    session commits in `db_session`'s finalizer, *after* the handler has
+    returned, so a task sent from inside the handler can be picked up by a
+    worker before the row it is about exists — a race measured in the
+    milliseconds it takes Redis to hand the message over, which is less than
+    the commit takes. Handing the publish to the response's background tasks
+    puts it after that commit, and also means a request that fails never
+    queues work about a row that was rolled back.
+
+    So `enqueue` does not block and cannot be awaited: it records what to send.
+    One of these is built per request, because the background tasks it defers
+    to belong to that response.
+    """
+
+    def __init__(self, broker: AsyncBroker, after_response: BackgroundTasks) -> None:
+        self._broker = broker
+        self._after_response = after_response
+
+    def enqueue(self, task_name: str, **arguments: Any) -> None:
+        """Send `task_name` once this request's response is on its way.
+
+        The trace is read here rather than in the publish, because by then the
+        request's context is gone and every task would carry a fresh id
+        belonging to nothing.
+        """
+        self._after_response.add_task(self._publish, task_name, trace_labels(), arguments)
+
+    async def _publish(
+        self, task_name: str, labels: dict[str, str], arguments: dict[str, Any]
+    ) -> None:
+        """Put the message on the stream, or say why it could not be.
+
+        **Failing here does not fail anything the caller did** — the row is
+        written and committed, and this is the nudge that says to look at it.
+        There is no request left to return an error to either: this runs after
+        the response, where an exception would reach the server as an unhandled
+        one and tell the HR nothing.
+
+        What it costs is that the work does not happen, so the row is left in
+        whatever state says "not done yet" and the line below is the only place
+        that says why. Broad, because every client failure — a broken
+        connection, a refused one, a timeout — has the same answer here.
+        """
+        try:
+            await AsyncKicker(task_name, self._broker, labels).kiq(**arguments)
+        except Exception:
+            logger.exception(
+                "could not queue a task",
+                extra={"event": "task.enqueue_failed", "queueTask": task_name},
+            )

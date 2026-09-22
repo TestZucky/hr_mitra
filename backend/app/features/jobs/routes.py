@@ -3,13 +3,24 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, Query, Request, Response, UploadFile, status
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    File,
+    Query,
+    Request,
+    Response,
+    UploadFile,
+    status,
+)
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db import db_session
 from app.core.http import client_ip
 from app.core.openapi import problems
 from app.core.ownership import CallerScope
+from app.core.queue import TaskQueue
 from app.core.storage import ObjectStore
 from app.features.jobs import service
 from app.features.jobs.model import JobStatus
@@ -43,9 +54,28 @@ async def store_of(request: Request) -> ObjectStore:
 Store = Annotated[ObjectStore, Depends(store_of)]
 
 
+async def queue_of(request: Request, background: BackgroundTasks) -> TaskQueue:
+    """This request's way of putting work on the queue.
+
+    Built per request rather than at startup, because it publishes through the
+    response's background tasks — which is what puts the send after the
+    session commits. Here for the same reason `store_of` is: the accessor
+    belongs to the feature that needs one, and it moves down when T14 does.
+    """
+    return TaskQueue(request.app.state.broker, background)
+
+
+Queue = Annotated[TaskQueue, Depends(queue_of)]
+
+
 @router.post("", status_code=status.HTTP_201_CREATED, responses=problems(401, 403, 422))
 async def create_job(
-    db: Session, scope: CallerScope, request: Request, response: Response, body: NewJob
+    db: Session,
+    scope: CallerScope,
+    queue: Queue,
+    request: Request,
+    response: Response,
+    body: NewJob,
 ) -> JobResponse:
     """Open a job, as a draft.
 
@@ -56,6 +86,7 @@ async def create_job(
     job = await service.create(
         db,
         scope,
+        queue,
         client_ip(request),
         title=body.title,
         description=body.description,
@@ -149,7 +180,12 @@ async def download_jd(
 
 @router.patch("/{job_id}", responses=problems(401, 404, 409, 422))
 async def update_job(
-    db: Session, scope: CallerScope, request: Request, job_id: UUID, body: JobChanges
+    db: Session,
+    scope: CallerScope,
+    queue: Queue,
+    request: Request,
+    job_id: UUID,
+    body: JobChanges,
 ) -> JobResponse:
     """Edit an opening, and move it through its life.
 
@@ -157,5 +193,5 @@ async def update_job(
     `status` moves the job — forwards only, and 409 when it cannot go where it
     was asked to.
     """
-    job = await service.update(db, scope, client_ip(request), job_id, body.changes())
+    job = await service.update(db, scope, queue, client_ip(request), job_id, body.changes())
     return JobResponse.of(job)

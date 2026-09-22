@@ -5,16 +5,13 @@ build, one set of dependencies and one place a bug can be. What differs is
 what the process does with its time: the API answers requests, the worker
 takes tasks off the queue in `app/core/queue.py`.
 
-**No task is registered yet.** T14 is the first thing to enqueue one and T17
-writes the screening it runs; until then this process starts, connects and
-waits, which is what makes it something the rest of E2 can be built on rather
-than a change that lands with the whole epic at once.
-
 A task is registered here rather than declared in its feature, so that a
-feature never has to import the broker to define its work:
+feature never has to import the broker to define its work — and so that what a
+task needs to run (a session factory, the model client) is built by the process
+that runs it rather than by whichever process imported the module.
 
-    from app.features.cv_screenings.tasks import screen_cv
-    broker.register_task(screen_cv, task_name="screen_cv")
+Reading a job's requirements is the first of them (T13.1). T14 adds the CV
+upload that queues a screening, and T17 writes the screening itself.
 """
 
 import logging
@@ -23,6 +20,7 @@ from taskiq import AsyncBroker
 
 from app.core.config import ConfigurationError, load_settings
 from app.core.db import create_database_engine, create_session_factory
+from app.core.llm import create_llm_client
 from app.core.logs import configure_logging
 from app.core.queue import (
     TraceMiddleware,
@@ -31,6 +29,8 @@ from app.core.queue import (
     retry_middleware,
 )
 from app.features.applications.tasks import FailApplicationMiddleware
+from app.features.jobs.requirements import EXTRACTION_TASK
+from app.features.jobs.tasks import extract_requirements_task
 
 logger = logging.getLogger(__name__)
 
@@ -50,6 +50,10 @@ def build_broker() -> AsyncBroker:
     """
     try:
         settings = load_settings()
+        # Built here, not on the first CV: an API key that is missing or a
+        # model that was never named should stop this process at startup, where
+        # somebody is watching a deploy — not hours later, inside a task.
+        llm = create_llm_client(settings)
     except ConfigurationError as exc:
         raise SystemExit(str(exc)) from None
 
@@ -61,6 +65,7 @@ def build_broker() -> AsyncBroker:
     # of connections, and Cloud SQL counts them together — which is why both
     # are small. Building it opens nothing; the first task to run does.
     engine = create_database_engine(str(settings.database_url))
+    session_factory = create_session_factory(engine)
 
     # Order matters only in that both must see the same message: retries are
     # scheduled by the first, and the second records the failure once there are
@@ -75,8 +80,10 @@ def build_broker() -> AsyncBroker:
         # the wait is up. **A worker running without that process retries
         # nothing** — the schedules pile up in Redis unread.
         retry_middleware(create_schedule_source(redis_url)),
-        FailApplicationMiddleware(create_session_factory(engine)),
+        FailApplicationMiddleware(session_factory),
     )
+
+    broker.register_task(extract_requirements_task(session_factory, llm), task_name=EXTRACTION_TASK)
 
     # The same line the API writes, for the same reason: it is the fastest way
     # to catch a deploy that took the wrong configuration.
