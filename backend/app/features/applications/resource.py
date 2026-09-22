@@ -1,6 +1,7 @@
 """The HTTP contract for applications: what comes back from a bulk CV upload."""
 
 from datetime import datetime
+from enum import StrEnum
 from typing import Any
 from uuid import UUID
 
@@ -8,7 +9,13 @@ from pydantic import BaseModel, ConfigDict
 from pydantic.alias_generators import to_camel
 
 from app.features.applications.model import Application
-from app.features.applications.service import Accepted, ApplicationDetail, HrVerdict, Rejected
+from app.features.applications.service import (
+    Accepted,
+    ApplicationDetail,
+    HrVerdict,
+    Rejected,
+    Stats,
+)
 from app.features.cv_screenings.model import CvScreening
 
 # A page nobody asked to size. Twenty fills a screen and matches `GET /jobs`;
@@ -17,6 +24,25 @@ from app.features.cv_screenings.model import CvScreening
 # that has just sent a batch can ask for it in one page.
 DEFAULT_PAGE_SIZE = 20
 MAX_PAGE_SIZE = 100
+
+# Long enough for a full name or a compound skill, short enough that the term
+# is not itself a payload. `ILIKE` on a thousand-character pattern is work
+# somebody can ask for over and over.
+MAX_SEARCH_LENGTH = 80
+
+
+class SortOrder(StrEnum):
+    """Which end of the list to start from.
+
+    Two, and both are the upload order: `id` is a uuid7, so it already sorts by
+    the moment the row was made and the cursor pages on the same column.
+    **Sorting by a name or a decision is deliberately not here** — it needs a
+    cursor of that column *and* the id to break ties, and nothing has asked for
+    one (T20.1). Adding it later is a wider cursor, not a different endpoint.
+    """
+
+    NEWEST = "newest"
+    OLDEST = "oldest"
 
 
 class AcceptedCv(BaseModel):
@@ -160,6 +186,38 @@ class ApplicationPage(BaseModel):
 
     items: list[ApplicationSummary]
     next_cursor: UUID | None
+
+
+class ApplicationStats(BaseModel):
+    """How one opening's CVs are doing, over the whole opening.
+
+    **Not over the page.** These were counted in the browser from one page of a
+    hundred (T14.4), which held only because the free allowance is a quarter of
+    that — a screen showing twenty rows and a total of four hundred was a
+    contradiction waiting for the first HR with a real pipeline.
+
+    `pending` is every CV without a decision — waiting, being read, or one that
+    could not be read. One number because the question it answers is "how many
+    do I still have no answer for", and the rows below say which is which.
+    """
+
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+
+    total: int
+    passed: int
+    review: int
+    rejected: int
+    pending: int
+
+    @classmethod
+    def of(cls, stats: Stats) -> "ApplicationStats":
+        return cls(
+            total=stats.total,
+            passed=stats.passed,
+            review=stats.review,
+            rejected=stats.rejected,
+            pending=stats.pending,
+        )
 
 
 class ScreenedRequirement(BaseModel):

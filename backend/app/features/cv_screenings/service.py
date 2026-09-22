@@ -17,6 +17,8 @@ from collections.abc import Sequence
 from typing import Any
 from uuid import UUID
 
+from sqlalchemy import Select
+
 from app.core.llm import LlmClient
 from app.core.ownership import Scope
 from app.features.cv_screenings import matching, policy, repository, rules
@@ -27,6 +29,28 @@ logger = logging.getLogger(__name__)
 
 # What this event is called in the log. Never reword one in use.
 SCREENING_RECORDED = "screening.recorded"
+
+
+def decided(scope: Scope, decision: ScreeningDecision) -> Select[tuple[UUID]]:
+    """Which applications the engine last decided this about (T20.1).
+
+    A subquery for `applications` to filter its own list with, rather than a
+    list of ids read out and passed back in: the ids are only ever wanted
+    *inside* another query, and reading a few thousand of them into Python to
+    put them straight back into an `IN` is a page whose cost grows with how
+    much an HR has uploaded.
+
+    The rule it carries is this module's: **the latest screening wins**, so a
+    candidate re-screened after the requirements were corrected is filtered by
+    the verdict that stands rather than one it used to have.
+    """
+    return repository.last_decided(scope, decision)
+
+
+def screened(scope: Scope) -> Select[tuple[UUID]]:
+    """Which applications have been screened at all — what "pending" is the
+    absence of."""
+    return repository.ever_screened(scope)
 
 
 async def decisions_of(scope: Scope, application_ids: Sequence[UUID]) -> dict[UUID, str]:

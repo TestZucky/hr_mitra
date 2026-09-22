@@ -14,16 +14,21 @@ from app.core.ownership import CallerScope
 from app.core.queue import Queue
 from app.core.storage import Store
 from app.features.applications import service
+from app.features.applications.model import ApplicationStatus
 from app.features.applications.resource import (
     DEFAULT_PAGE_SIZE,
     MAX_PAGE_SIZE,
+    MAX_SEARCH_LENGTH,
     ApplicationDetailResponse,
     ApplicationPage,
+    ApplicationStats,
     ApplicationSummary,
     CvDownload,
     HrDecision,
+    SortOrder,
     UploadResult,
 )
+from app.features.applications.service import Filters, Narrowing
 from app.features.cv_screenings import service as cv_screenings
 
 # A sub-resource of the opening, which is what the repo's convention for a file
@@ -93,17 +98,49 @@ async def upload_cvs(
     return UploadResult.of(accepted, rejected)
 
 
+@router.get("/stats", responses=problems(401, 404, 422))
+async def application_stats(scope: CallerScope, job_id: UUID) -> ApplicationStats:
+    """How this opening's CVs are doing, over the whole opening.
+
+    Its own endpoint rather than a field on the list, because the two answer
+    different questions and are asked at different times: the list is a page
+    that a filter narrows, and these are the numbers the filter is *chosen*
+    from. Putting them on the list would also mean recounting the opening on
+    every poll of it (T14.4).
+
+    Not audited, like the list it sits above: an HR looking at their own
+    dashboard is not an action a trail is kept for.
+    """
+    return ApplicationStats.of(await service.stats(scope, job_id))
+
+
 @router.get("", responses=problems(401, 404, 422))
 async def list_applications(
     scope: CallerScope,
     job_id: UUID,
     cursor: UUID | None = None,
     limit: Annotated[int, Query(ge=1, le=MAX_PAGE_SIZE)] = DEFAULT_PAGE_SIZE,
+    decision: Narrowing | None = None,
+    application_status: Annotated[ApplicationStatus | None, Query(alias="status")] = None,
+    search: Annotated[str | None, Query(max_length=MAX_SEARCH_LENGTH)] = None,
+    sort: SortOrder = SortOrder.NEWEST,
 ) -> ApplicationPage:
     """The CVs sent to one of the caller's openings, newest first.
 
     `cursor` is the `nextCursor` of the page before. Paginated from the first
     day it exists, because one upload is a hundred rows.
+
+    **Narrowing happens here, not in the browser** (T20.1). `decision` is what
+    the engine concluded — including `PENDING`, which is the absence of one —
+    and `status` is how far the CV has got or what the HR decided about it;
+    they are different questions and both get asked. `search` matches the
+    candidate, the file name or a parsed skill. Every filter combines with AND,
+    which is what a person means when they tick two boxes.
+
+    **The filters travel with the cursor.** A cursor is a position in *this*
+    query, so a page fetched with different filters is a different sequence —
+    a client that changes one must start again from no cursor, which is what
+    the UI does when a filter changes (T20.2).
 
     **This is what a screen polls** while a batch is being screened (T14.4), so
     it is deliberately cheap: three queries whatever the page size — the
@@ -114,7 +151,14 @@ async def list_applications(
     dashboard, the same as listing jobs. Opening a *file* is the action worth
     accounting for, and that is a different endpoint.
     """
-    page, decisions, next_cursor = await service.list_page(scope, job_id, after=cursor, limit=limit)
+    page, decisions, next_cursor = await service.list_page(
+        scope,
+        job_id,
+        after=cursor,
+        limit=limit,
+        filters=Filters(decision=decision, status=application_status, search=search),
+        oldest_first=sort is SortOrder.OLDEST,
+    )
     return ApplicationPage(
         items=[
             ApplicationSummary.of(application, decisions.get(application.id))
