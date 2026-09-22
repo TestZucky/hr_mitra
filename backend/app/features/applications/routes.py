@@ -21,12 +21,20 @@ from app.features.applications.resource import (
     ApplicationSummary,
     UploadResult,
 )
+from app.features.cv_screenings import service as cv_screenings
 
 # A sub-resource of the opening, which is what the repo's convention for a file
 # is (T09.2) and what `docs/database-schema.md` describes. Its own router rather
 # than a handful of paths on the jobs one, because the feature owns its own
 # folder — `main.py` is where the two are mounted side by side.
 router = APIRouter(prefix="/jobs/{job_id}/applications", tags=["applications"])
+
+# A second router, because an application has two addresses and only one of
+# them is a sub-resource of the opening. Uploading and listing are things you
+# do *to a job*; everything about one application already has its own id and
+# does not need the job's to be found — which is what `docs/database-schema.md`
+# describes and what T19.1's `GET /applications/{id}` will use.
+application_router = APIRouter(prefix="/applications", tags=["applications"])
 
 Session = Annotated[AsyncSession, Depends(db_session)]
 AppSettings = Annotated[Settings, Depends(app_settings)]
@@ -111,3 +119,37 @@ async def list_applications(
         ],
         next_cursor=next_cursor,
     )
+
+
+@application_router.post(
+    "/{application_id}/screening/retry",
+    status_code=status.HTTP_202_ACCEPTED,
+    responses=problems(401, 403, 404, 409, 422),
+)
+async def retry_screening(
+    db: Session,
+    scope: CallerScope,
+    queue: Queue,
+    request: Request,
+    application_id: UUID,
+) -> ApplicationSummary:
+    """Screen this CV again, from the beginning.
+
+    **202, like the upload**: the request puts the CV back in the queue and
+    answers, and the worker does the work. The row comes back as it now stands
+    so a screen can show it moving without waiting for its next poll.
+
+    The previous screening is kept — `cv_screenings` is append-only — so the
+    old decision stays readable beside the new one.
+
+    409 for a CV already being screened, and for one the HR has already
+    shortlisted or rejected: `status` carries both the pipeline's state and the
+    person's verdict, and starting again would erase the second.
+    """
+    application = await service.retry_screening(
+        db, scope, queue, client_ip(request), application_id
+    )
+    # The decision on it is still the *previous* one until the worker writes a
+    # new row, which is the truth and is what the list would show anyway.
+    decisions = await cv_screenings.decisions_of(scope, [application.id])
+    return ApplicationSummary.of(application, decisions.get(application.id))

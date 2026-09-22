@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import documents
 from app.core.documents import IncomingFile, UnreadableDocument
-from app.core.errors import ConflictError, ForbiddenError, UnprocessableError
+from app.core.errors import ConflictError, ForbiddenError, NotFoundError, UnprocessableError
 from app.core.llm import LlmClient, LlmError, load_prompt
 from app.core.ownership import Scope
 from app.core.queue import TaskQueue
@@ -31,6 +31,7 @@ logger = logging.getLogger(__name__)
 # What this event is called in `audit_logs`. Never reword one in use: the trail
 # is read by matching on it.
 CV_UPLOADED = "application.cv_uploaded"
+SCREENING_RETRIED = "application.screening_retried"
 
 ENTITY = "application"
 
@@ -88,6 +89,7 @@ MAX_CV_FILES = 100
 MAX_CV_BYTES = 5 * 1024 * 1024
 
 _UNVERIFIED = "Confirm your email address before uploading CVs."
+_UNVERIFIED_RETRY = "Confirm your email address before screening CVs."
 _NO_FILES = "Attach at least one CV."
 _TOO_MANY_FILES = f"Send at most {MAX_CV_FILES} CVs at a time."
 
@@ -665,3 +667,83 @@ async def screen_cv(db: AsyncSession, scope: Scope, llm: LlmClient, application_
             "decision": screening.decision,
         },
     )
+
+
+# The statuses a screening may be asked for again. SCREENED is the ordinary
+# case — the requirements changed, or the HR disagrees with the answer — and
+# FAILED is the one the HR is most likely to press: a CV that fell over on a
+# blip deserves another go.
+RETRYABLE = (ApplicationStatus.SCREENED, ApplicationStatus.FAILED)
+
+_ALREADY_SCREENING = "This CV is already being screened."
+_ALREADY_DECIDED = (
+    "You have already decided about this candidate. Screening it again would undo that."
+)
+
+
+async def retry_screening(
+    db: AsyncSession, scope: Scope, queue: TaskQueue, ip: str, application_id: UUID
+) -> Application:
+    """Screen one CV again, from the beginning (T17.4).
+
+    Raises `NotFoundError` for an application that is not the caller's — the
+    same answer as for one that never existed, for the reason every read here
+    gives it — `ForbiddenError` for an unconfirmed address, and `ConflictError`
+    for a CV that is already in flight or that the HR has already judged.
+
+    **The previous screening is kept.** `cv_screenings` is append-only, so a
+    retry adds a row and the old decision stays readable beside it — which is
+    what makes "the model used to say REJECT and now says REVIEW" a thing
+    somebody can see rather than a thing that silently happened.
+
+    The status goes back to UPLOADED because that is what the task's claim
+    expects (T11.2a): a SCREENED row is not claimable, so a retry that left it
+    alone would queue work the worker correctly refused to do. The parsed text
+    and data are left where they are — the run overwrites them, and until it
+    does, the old ones are better than a blank row on the HR's screen.
+
+    **A candidate the HR has already shortlisted or rejected is refused.**
+    `status` carries both the pipeline's state and the person's verdict, so
+    resetting it would erase a decision somebody made. T19.2 owns that verdict;
+    if re-screening after one is ever wanted, that is the story to decide how.
+    """
+    if not await hr_users.has_verified_email(db, scope.hr_user_id):
+        # Redundant today — uploading the CV needed a confirmed address and
+        # verification is never taken away — but this spends a model call, and
+        # every other thing that spends is fenced the same way (D4).
+        raise ForbiddenError(_UNVERIFIED_RETRY, code="EMAIL_NOT_VERIFIED")
+
+    application = await repository.get_by_id(scope, application_id)
+    if application is None:
+        raise NotFoundError("No such application.")
+
+    if application.status in (ApplicationStatus.UPLOADED, ApplicationStatus.PROCESSING):
+        raise ConflictError(_ALREADY_SCREENING, code="ALREADY_SCREENING")
+    if application.status not in RETRYABLE:
+        raise ConflictError(_ALREADY_DECIDED, code="ALREADY_DECIDED")
+
+    application.status = ApplicationStatus.UPLOADED
+    # A reason left by the failure this is retrying would otherwise sit on a
+    # row that is no longer failed.
+    application.failure_reason = None
+
+    await audit_logs.record(
+        db,
+        action=SCREENING_RETRIED,
+        hr_user_id=scope.hr_user_id,
+        ip_address=ip,
+        entity_type=ENTITY,
+        entity_id=application.id,
+    )
+    _queue_screening(queue, scope, application)
+    await db.flush()
+
+    logger.info(
+        "a screening was asked for again",
+        extra={
+            "event": SCREENING_RETRIED,
+            "hrUserId": str(scope.hr_user_id),
+            "applicationId": str(application.id),
+        },
+    )
+    return application
