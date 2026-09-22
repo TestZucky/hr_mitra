@@ -144,7 +144,7 @@ export function JobDetailPage() {
       {/* Above the upload on purpose: this list is what every CV is screened
           against, so it is the thing to check before sending any (T13.3). */}
       <RequirementsCard jobId={job.id} jobStatus={job.status} />
-      <CvUploadCard />
+      <CvUploadCard jobId={job.id} jobStatus={job.status} />
 
       <div className="mb-3">
         <FilterTabs

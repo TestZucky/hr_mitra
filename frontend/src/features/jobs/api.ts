@@ -118,3 +118,51 @@ export function saveRequirements(
     body: { requirements },
   });
 }
+
+/** One CV the server took, as `POST /jobs/{id}/applications` reports it. */
+export interface AcceptedCv {
+  /** Where the file was in the request — how a client matches this back to the
+   * file it sent. Two files dragged from two folders can share a name. */
+  index: number;
+  fileName: string;
+  applicationId: string;
+  status: string;
+}
+
+/** One CV the server would not take, and why. `code` is what a client branches
+ * on; `message` is written to be shown to a person as it is. */
+export interface RejectedCv {
+  index: number;
+  fileName: string;
+  code: string;
+  message: string;
+}
+
+/** What became of every file in one batch. */
+export interface CvUploadResult {
+  accepted: AcceptedCv[];
+  rejected: RejectedCv[];
+}
+
+/**
+ * Send a batch of CVs to an opening.
+ *
+ * **202, and a per-file report.** The rows exist but nothing has screened them
+ * yet, and one bad file in a hundred is a line in `rejected` rather than a
+ * failed request — so a resolved promise does not mean every file was taken.
+ *
+ * Rejects with `ApiError` only for what is wrong with the *request*: 403
+ * `EMAIL_NOT_VERIFIED` or `FREE_ALLOWANCE_EXHAUSTED`, 404 for an opening that
+ * is not the caller's, 409 `JOB_CLOSED`, 422 for no files or too many, and 413
+ * when the batch is larger than the server accepts.
+ */
+export function uploadCvs(jobId: string, files: File[]): Promise<CvUploadResult> {
+  const formData = new FormData();
+  // Repeated under one name, which is what the server reads as a list — and the
+  // order they are appended in is the order its `index` counts.
+  for (const file of files) formData.append('files', file);
+  return request<CvUploadResult>(`/jobs/${encodeURIComponent(jobId)}/applications`, {
+    method: 'POST',
+    formData,
+  });
+}
