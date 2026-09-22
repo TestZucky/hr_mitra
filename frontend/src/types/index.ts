@@ -76,6 +76,43 @@ export interface ApplicationSummary {
   decision: ScreeningDecision | null;
 }
 
+/**
+ * One requirement the engine looked at, and what it found (T17).
+ *
+ * `evidence` is the quote from the CV that settled it. A matched item **must**
+ * have one — without evidence an item is uncertain, never matched — and that
+ * rule is the whole reason the field is here rather than a bare list of
+ * labels: a screen that shows "✓ Python" with nothing behind it is asking the
+ * HR to take the model's word for it.
+ */
+export interface ScreenedRequirement {
+  /** The requirement as the opening asks for it: `Python`, `4 years`, `Pune`. */
+  label: string;
+  /** The words from the CV behind this. `null` for something that is simply
+   * not there, which is what a missing item is. */
+  evidence: string | null;
+}
+
+/**
+ * One run of the screening engine over one CV, as `cv_screenings` stores it.
+ *
+ * **No headline score.** The TDD is explicit that "87%" is not useful: what an
+ * HR can act on is which requirements were met, which were not, which could
+ * not be settled, and a sentence saying why. A number is a summary of a
+ * judgement nobody can check.
+ */
+export interface Screening {
+  decision: ScreeningDecision;
+  matchedRequirements: ScreenedRequirement[];
+  missingRequirements: ScreenedRequirement[];
+  /** Neither met nor missing — the CV did not say enough either way. This is
+   * what keeps the engine from rejecting someone on thin evidence (T17). */
+  uncertainRequirements: ScreenedRequirement[];
+  /** The plain-language explanation the HR actually reads. Always written: a
+   * decision somebody cannot understand is not one they can act on. */
+  reason: string;
+}
+
 export type ScreeningStatus = 'PASS' | 'REJECT' | 'REVIEW' | 'Pending';
 export type CallStatus = 'Scheduled' | 'Completed' | 'In Progress' | 'Cancelled';
 
@@ -117,14 +154,14 @@ export interface Candidate {
   currentRole: string;
   currentCompany: string;
   location: string;
+  /** The HR's own verdict, which is not the engine's — they can disagree, and
+   * the whole point of REVIEW is that the person decides. */
   screeningStatus: ScreeningStatus;
-  score: number | null;
   noticePeriod: string;
   currentCTC: string;
   expectedCTC: string;
-  screeningEvidence: string;
-  keyStrengths: string[];
-  concerns: string[];
+  /** What the engine decided and why. `null` until a CV has been screened. */
+  screening: Screening | null;
   callId?: string;
 }
 

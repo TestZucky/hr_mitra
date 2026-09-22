@@ -75,7 +75,7 @@ function CandidateDetail({ candidate, job }: { candidate: Candidate; job: Job })
           <PhoneScreenPanel call={call} />
           <RoleSummaryCard job={job} />
         </div>
-        <ScreeningSummaryCard candidate={candidate} />
+        <ScreeningSummaryCard screening={candidate.screening} />
         <ResumeCard candidateName={candidate.name} />
       </div>
     </div>

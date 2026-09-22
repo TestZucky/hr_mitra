@@ -1,5 +1,20 @@
 import type { Candidate } from '@/types';
 
+/**
+ * Candidates for the screens that still run on fixtures — the candidate detail
+ * page (T19 rebuilds it on applications) and the calls page (E4).
+ *
+ * **The job detail page no longer reads these** (T14.4): it asks the API, and
+ * the `jobId` below is only what keeps the two fixture-driven screens hanging
+ * together until their own stories arrive.
+ *
+ * The screenings are written in the shape `cv_screenings` stores and T17 will
+ * produce — a decision, what matched with the words it matched on, what is
+ * missing, what could not be told, and a plain reason. **No score**, which is
+ * the point of T14.5. The first three are the TDD's own worked examples: a PASS
+ * with AWS missing, a REJECT on experience, and a REVIEW where the CV does not
+ * say enough.
+ */
 export const candidates: Candidate[] = [
   {
     id: 'c1',
@@ -12,19 +27,27 @@ export const candidates: Candidate[] = [
     currentCompany: 'Flipkart',
     location: 'Pune',
     screeningStatus: 'PASS',
-    score: 87,
     noticePeriod: '60 days',
     currentCTC: '16 LPA',
     expectedCTC: '22 LPA',
-    screeningEvidence:
-      'Rahul has 6 years of backend experience with Go and Python, including 3 years working on high-scale services at Flipkart handling 50k+ RPS. His resume demonstrates strong expertise in PostgreSQL, Redis, and Kafka. He has led a team of 4 engineers and shipped multiple major features independently.',
-    keyStrengths: [
-      'Distributed systems experience at Flipkart scale',
-      'Go + PostgreSQL — exact stack match',
-      'Led small engineering teams',
-      'Notice period matches requirement',
-    ],
-    concerns: ['Expected CTC slightly above budget midpoint'],
+    screening: {
+      decision: 'PASS',
+      matchedRequirements: [
+        {
+          label: '4 years experience',
+          evidence: 'Backend Engineer at Flipkart since 2019, previously at Browserstack',
+        },
+        { label: 'Python', evidence: 'Python, Go, PostgreSQL, Redis, Kafka' },
+        { label: 'REST APIs', evidence: 'Designed and owned the partner-facing REST API' },
+        { label: 'FastAPI', evidence: 'Rewrote the catalogue service in FastAPI' },
+        { label: 'SQL', evidence: 'PostgreSQL schema design and query tuning' },
+        { label: 'Pune', evidence: 'Pune, Maharashtra' },
+      ],
+      missingRequirements: [{ label: 'AWS', evidence: null }],
+      uncertainRequirements: [],
+      reason:
+        'Candidate meets the minimum experience and required backend skills. AWS is preferred, not mandatory.',
+    },
     callId: 'call1',
   },
   {
@@ -38,21 +61,27 @@ export const candidates: Candidate[] = [
     currentCompany: 'Swiggy',
     location: 'Bengaluru',
     screeningStatus: 'REVIEW',
-    score: 71,
     noticePeriod: '30 days',
     currentCTC: '14 LPA',
     expectedCTC: '20 LPA',
-    screeningEvidence:
-      'Neha has solid backend experience with Python and Java, but limited exposure to Go specifically. Her work at Swiggy involves microservices and AWS, which is relevant. However, the resume lacks evidence of significant scale or system design ownership. The shorter notice period is a positive.',
-    keyStrengths: [
-      'Microservices + AWS experience',
-      'Short notice period — 30 days',
-      'Good CS fundamentals from IIT Roorkee',
-    ],
-    concerns: [
-      'No Go experience — would need ramp-up',
-      'Limited system design ownership mentioned',
-    ],
+    screening: {
+      decision: 'REVIEW',
+      matchedRequirements: [
+        { label: 'Python', evidence: 'Python and Java across order and payments services' },
+        { label: 'REST APIs', evidence: 'Built internal REST services on the orders platform' },
+        { label: 'AWS', evidence: 'Services deployed on AWS ECS' },
+      ],
+      missingRequirements: [],
+      uncertainRequirements: [
+        {
+          label: '4 years experience',
+          evidence: 'Software Engineer II, Swiggy — no dates given for earlier roles',
+        },
+        { label: 'FastAPI', evidence: 'Mentions "Python web frameworks" without naming one' },
+      ],
+      reason:
+        'CV mentions Python development but does not clearly establish the candidate’s total professional experience.',
+    },
   },
   {
     id: 'c3',
@@ -65,19 +94,24 @@ export const candidates: Candidate[] = [
     currentCompany: 'Infosys',
     location: 'Mumbai',
     screeningStatus: 'REJECT',
-    score: 34,
     noticePeriod: '90 days',
     currentCTC: '8 LPA',
     expectedCTC: '18 LPA',
-    screeningEvidence:
-      'Amit has 3 years of experience but primarily in Java enterprise development with no exposure to Go, distributed systems, or high-scale environments. The resume indicates mostly CRUD applications. Notice period is 90 days, which exceeds the requirement. Expectations are above current level.',
-    keyStrengths: ['Java fundamentals are decent'],
-    concerns: [
-      'No Go or distributed systems experience',
-      '90-day notice period exceeds requirement',
-      'Experience level below requirement (4–7 years)',
-      'Salary expectations large jump from current CTC',
-    ],
+    screening: {
+      decision: 'REJECT',
+      matchedRequirements: [
+        { label: 'SQL', evidence: 'Oracle and PL/SQL across two enterprise projects' },
+      ],
+      missingRequirements: [
+        { label: 'Python', evidence: null },
+        { label: 'FastAPI', evidence: null },
+        { label: 'AWS', evidence: null },
+      ],
+      uncertainRequirements: [],
+      // The TDD's rejection example: one hard requirement, stated plainly, and
+      // nothing about the candidate as a person.
+      reason: 'Candidate has 2.1 years of experience. The job requires a minimum of 4 years.',
+    },
   },
   {
     id: 'c4',
@@ -90,18 +124,23 @@ export const candidates: Candidate[] = [
     currentCompany: 'Razorpay',
     location: 'Bengaluru',
     screeningStatus: 'PASS',
-    score: 91,
     noticePeriod: '60 days',
     currentCTC: '28 LPA',
     expectedCTC: '32 LPA',
-    screeningEvidence:
-      'Karan is an exceptionally strong candidate with 7 years of backend engineering at Razorpay, building payment infrastructure at massive scale. Deep Go expertise, PostgreSQL, and Redis. However, his expected CTC significantly exceeds our budget range of ₹18–24 LPA.',
-    keyStrengths: [
-      '7 years backend at payment-scale company',
-      'Deep Go + PostgreSQL expertise',
-      'Fintech domain knowledge',
-    ],
-    concerns: ['Expected CTC ₹32 LPA is well above budget ceiling ₹24 LPA'],
+    screening: {
+      decision: 'PASS',
+      matchedRequirements: [
+        { label: '4 years experience', evidence: '7 years building payment infrastructure' },
+        { label: 'Python', evidence: 'Go and Python services at Razorpay' },
+        { label: 'REST APIs', evidence: 'Owned the merchant payouts API' },
+        { label: 'SQL', evidence: 'PostgreSQL, including partitioning and replication' },
+        { label: 'AWS', evidence: 'AWS across compute, queues and storage' },
+      ],
+      missingRequirements: [{ label: 'FastAPI', evidence: null }],
+      uncertainRequirements: [{ label: 'Pune', evidence: 'Bengaluru — no relocation stated' }],
+      reason:
+        'Every required skill is evidenced and the experience is well above the minimum. FastAPI is preferred and not shown, and the CV does not say whether relocation to Pune is possible.',
+    },
   },
   {
     id: 'c5',
@@ -114,13 +153,12 @@ export const candidates: Candidate[] = [
     currentCompany: 'Freshworks',
     location: 'Pune',
     screeningStatus: 'Pending',
-    score: null,
     noticePeriod: '45 days',
     currentCTC: '15 LPA',
     expectedCTC: '21 LPA',
-    screeningEvidence: '',
-    keyStrengths: [],
-    concerns: [],
+    // Nothing has screened this CV yet, which is a real state and not an empty
+    // result: the card says so rather than showing a decision nobody made.
+    screening: null,
   },
   {
     id: 'c6',
@@ -133,19 +171,24 @@ export const candidates: Candidate[] = [
     currentCompany: 'Zomato',
     location: 'Mumbai',
     screeningStatus: 'PASS',
-    score: 85,
     noticePeriod: '30 days',
     currentCTC: '25 LPA',
     expectedCTC: '29 LPA',
-    screeningEvidence:
-      'Vikram has 8 years of PM experience with the last 3 at Zomato where he owned the restaurant partner product. Strong track record of 0→1 product builds and cross-functional leadership. His approach to metrics and user research is well-articulated in the resume.',
-    keyStrengths: [
-      '8 years PM experience',
-      'SaaS + consumer product background',
-      '30-day notice period',
-      'Strong metrics orientation',
-    ],
-    concerns: ['Consumer background; limited B2B SaaS exposure'],
+    screening: {
+      decision: 'PASS',
+      matchedRequirements: [
+        { label: '5 years experience', evidence: '8 years in product, last 3 at Zomato' },
+        {
+          label: 'Consumer product',
+          evidence: 'Owned the restaurant partner product end to end',
+        },
+        { label: 'Mumbai', evidence: 'Mumbai, Maharashtra' },
+      ],
+      missingRequirements: [{ label: 'B2B SaaS', evidence: null }],
+      uncertainRequirements: [],
+      reason:
+        'Meets the experience and product-ownership requirements. B2B SaaS is preferred and the background is consumer, which is a note rather than a refusal.',
+    },
     callId: 'call2',
   },
   {
@@ -159,17 +202,19 @@ export const candidates: Candidate[] = [
     currentCompany: 'Chargebee',
     location: 'Chennai',
     screeningStatus: 'PASS',
-    score: 89,
     noticePeriod: '60 days',
     currentCTC: '22 LPA',
     expectedCTC: '27 LPA',
-    screeningEvidence:
-      'Divya is a strong match with 6 years of B2B SaaS PM experience at Chargebee, a direct comparator in the SaaS billing space. She has deep familiarity with SMB customers, pricing, and integrations. Her design sensibility and ability to write detailed PRDs are noted strengths.',
-    keyStrengths: [
-      'B2B SaaS PM at Chargebee — strong domain match',
-      'Excellent PRD and documentation skills',
-      'Chennai → Mumbai relocation possible',
-    ],
-    concerns: ['60-day notice period is on the higher end'],
+    screening: {
+      decision: 'PASS',
+      matchedRequirements: [
+        { label: '5 years experience', evidence: '6 years of product management' },
+        { label: 'B2B SaaS', evidence: 'Product Manager at Chargebee, SaaS billing' },
+      ],
+      missingRequirements: [],
+      uncertainRequirements: [{ label: 'Mumbai', evidence: 'Chennai — relocation not stated' }],
+      reason:
+        'Experience and domain are both evidenced and match the opening closely. The CV does not say whether relocation to Mumbai is possible.',
+    },
   },
 ];
