@@ -49,11 +49,8 @@ renumbered. A story added later gets a letter (`T02a`, `T04a`).
 
 ## Board
 
-**Next up: T11 · Background worker and queue.** T10 is in review as three
-stacked PRs ([#100](https://github.com/TestZucky/hr_mitra/pull/100),
-[#101](https://github.com/TestZucky/hr_mitra/pull/101),
-[#102](https://github.com/TestZucky/hr_mitra/pull/102)); merge them down the
-stack before branching off `main` again.
+**Next up: T11 · Background worker and queue.** T10 is merged, so E2 has its
+schema and the worker is what the rest of the epic hangs off.
 
 > **Before starting E2**, read its stories against `docs/database-schema.md`.
 > They were written before the D10 pivot, and T09a showed what it costs to
@@ -74,7 +71,7 @@ stack before branching off `main` again.
 | E1   | T08   | Jobs API                                      | 6 / 6     | Done        |
 | E1   | T09   | File storage and JD upload                    | 6 / 6     | Done        |
 | E1   | T09a  | Frontend on the real API: auth and jobs       | 8 / 8     | Done        |
-| E2   | T10   | Schema: applications and screenings           | 3 / 3     | In review   |
+| E2   | T10   | Schema: applications and screenings           | 3 / 3     | Done        |
 | E2   | T11   | Background worker and queue                   | 0 / 3     | To do       |
 | E2   | T12   | LLM client                                    | 0 / 3     | To do       |
 | E2   | T13   | JD requirements extraction                    | 0 / 3     | To do       |
@@ -1737,7 +1734,7 @@ core product and the thing the pilot has to prove. (TDD Phase 2.)
 
 ### T10 · Schema: applications and screenings
 
-**Status:** In review · three sub-tasks raised, both migrations reviewed ·
+**Status:** Done — three sub-tasks merged, both migrations reviewed ·
 **Needs:** D8, D10
 
 **What building T10 taught**
@@ -1795,7 +1792,7 @@ kept.
 
 #### T10.1 · Applications
 
-**Status:** In review — [PR #100](https://github.com/TestZucky/hr_mitra/pull/100)
+**Status:** Done — [PR #100](https://github.com/TestZucky/hr_mitra/pull/100)
 
 Migration and model for `applications` — the candidate's details, the CV file
 and the parsed data on one row (D8).
@@ -1813,7 +1810,7 @@ and the parsed data on one row (D8).
 
 #### T10.2 · Screenings
 
-**Status:** In review, **split in two** — the branch came to 533 changed lines.
+**Status:** Done, **split in two** — the branch came to 533 changed lines.
 T10.2b needs T10.2a's model to import, so they went as a stack (#102 on #101 on
 #100) rather than two PRs against `main`. Acceptance criteria are recorded here
 and were met across both:
@@ -1825,7 +1822,7 @@ and were met across both:
 
 ##### T10.2a · Screenings
 
-**Status:** In review — [PR #101](https://github.com/TestZucky/hr_mitra/pull/101)
+**Status:** Done — [PR #101](https://github.com/TestZucky/hr_mitra/pull/101)
 
 Migration and model for `cv_screenings` — named for the CV screening, since the
 AI call is the product's other screening.
@@ -1842,7 +1839,7 @@ AI call is the product's other screening.
 
 ##### T10.2b · Ownership isolation for applications and screenings
 
-**Status:** In review — [PR #102](https://github.com/TestZucky/hr_mitra/pull/102)
+**Status:** Done — [PR #102](https://github.com/TestZucky/hr_mitra/pull/102)
 
 The story's second acceptance criterion, on the tables holding the most
 sensitive data in the product.
