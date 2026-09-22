@@ -107,7 +107,7 @@ whole loop, end to end, on real data.
 | E4   | T24   | Start call, status webhooks, calls UI         | 0 / 5     | To do       |
 | E4   | T25   | Conversation script                           | 0 / 2     | To do       |
 | E4   | T26   | Post-call processing                          | 0 / 4     | To do       |
-| E5   | T27   | CI/CD                                         | 0 / 3     | To do       |
+| E5   | T27   | CI/CD                                         | 1 / 3     | In progress |
 | E5   | T28   | Observability                                 | 0 / 3     | To do       |
 | E5   | T29   | Security hardening                            | 0 / 4     | To do       |
 | E5   | T30   | Data retention and deletion                   | 0 / 3     | To do       |
@@ -3639,7 +3639,7 @@ format, lint, typecheck and test commands a developer runs locally.
 
 #### T27.1 · CI pipeline
 
-**Status:** To do
+**Status:** Done
 
 Lint → typecheck → test → build → scan → push, for backend and frontend.
 
@@ -3649,15 +3649,33 @@ Lint → typecheck → test → build → scan → push, for backend and fronten
 - **`make test` runs with PostgreSQL up.** The ownership tests (T05.2) skip
   without it, so a green pipeline that never started the database would be
   reporting that the isolation guarantee holds without having checked it.
-- **One test is timing-based and will flake on a loaded runner.**
+- ~~**One test is timing-based and will flake on a loaded runner.**~~
+  **Answered, and it was neither a retry nor an acceptance: the floor was
+  measured wrongly.**
   `test_an_unknown_address_costs_the_same_work_as_a_wrong_password` (T06.2a)
-  measures one Argon2 verify, then a login, and asserts the login took at least
-  half as long. Observed failing once in roughly a dozen runs on a machine also
-  running Docker and a browser — and passing 8/8 and 6/6 when the machine was
-  quiet. It is not a regression and the rule it guards is real; what it needs
-  is a floor that does not depend on the runner's mood. **Decide here whether
-  to retry it, re-base it on a fixed cost, or accept the flake**, rather than
-  discovering it as a red build nobody can reproduce.
+  timed `verify_password(hash_password(...))` as its reference — **a hash *and*
+  a verify**, 82 ms where one verify is 31 ms — and then asserted the login took
+  at least half of it. So the floor sat at 41 ms while the login only does 31 ms
+  of hashing: it passed on the request's own overhead making up the difference,
+  and failed whenever that overhead dipped. The hash now happens before the
+  clock starts, which leaves the assertion roughly 2× of headroom. 8/8 runs.
+- **What CI does not do: push.** The images are built and scanned so a merge
+  cannot introduce one that will not build or that ships a known fixed
+  high-severity flaw. A registry and the credentials to push to it arrive with
+  T27.2, and the SHA tag is already what that step will promote.
+- **Both images had findings the day the gate was switched on**, which is the
+  gate doing its job:
+  - The API image shipped the base image's `pip`, whose *vendored* copies of
+    `msgpack` and `setuptools` were the only two findings. The app runs out of
+    `/app/.venv` and never uses the interpreter's own installer, so pip and
+    setuptools are removed from the runtime stage — which also means an attacker
+    who reaches that container cannot install anything with it.
+  - The web image carried **36** fixed high-severity findings from Alpine
+    packages, and the pinned digest *is* the current `1.29-alpine` tag: the base
+    has not been rebuilt since the patches were published, so there was no newer
+    digest to move to. `apk upgrade` at build time is what keeps the gate
+    meaningful. Both images now scan clean, and the stack was rebuilt and
+    re-verified end to end on them.
 
 #### T27.2 · Dev deploy
 
