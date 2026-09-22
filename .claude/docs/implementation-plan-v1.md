@@ -49,9 +49,12 @@ renumbered. A story added later gets a letter (`T02a`, `T04a`).
 
 ## Board
 
-**Next up: T11.2 · Reliability.** T11.1 is in review
-([#104](https://github.com/TestZucky/hr_mitra/pull/104)) — the queue and the
-worker process exist and carry no task yet.
+**Next up: T11.2b · Retry backoff**, once D12 is settled — or T12, which does
+not depend on it. T11.1, T11.2a and T11.3 are in review
+([#104](https://github.com/TestZucky/hr_mitra/pull/104),
+[#106](https://github.com/TestZucky/hr_mitra/pull/106),
+[#107](https://github.com/TestZucky/hr_mitra/pull/107)); the queue and the
+worker exist and carry no task yet, which T14 and T17 change.
 
 > **Before starting E2**, read its stories against `docs/database-schema.md`.
 > They were written before the D10 pivot, and T09a showed what it costs to
@@ -73,7 +76,7 @@ worker process exist and carry no task yet.
 | E1   | T09   | File storage and JD upload                    | 6 / 6     | Done        |
 | E1   | T09a  | Frontend on the real API: auth and jobs       | 8 / 8     | Done        |
 | E2   | T10   | Schema: applications and screenings           | 3 / 3     | Done        |
-| E2   | T11   | Background worker and queue                   | 0 / 3     | In review   |
+| E2   | T11   | Background worker and queue                   | 0 / 4     | In review   |
 | E2   | T12   | LLM client                                    | 0 / 3     | To do       |
 | E2   | T13   | JD requirements extraction                    | 0 / 3     | To do       |
 | E2   | T14   | Bulk CV upload                                | 0 / 5     | To do       |
@@ -212,6 +215,7 @@ outcome here.
 | D9 | Environments             | Exactly two: **dev** and **prod**, no staging. Dev has its own database, bucket, Redis and secrets, uses synthetic data and provider sandboxes, and can be wiped. Prod holds real data only; the pilot runs on prod | T04a | Agreed |
 | D10 | Account model           | **An HR registers independently.** No company account, no admin/HR/recruiter roles, no quota. The HR's own row is the tenant: `hr_user_id` is on every owned table, and the only permission check is "is this row yours?". Pricing is **per resume**, not a seat or a plan; payment is bypassed at first, with the first few CVs free and no column to store it (`count(applications)` against `FREE_CV_ALLOWANCE`). **Accepted trade-off:** if teams are ever wanted, tenancy must be re-keyed to a shared account id — mechanical, because every table uses the same column name, but it touches every table and query | T04.2 | **Confirmed** 2026-09-21 |
 | D11 | Frontend/API origins    | **Open.** Locally the two are `localhost:13000` and `localhost:8000` — different *origins*, so CORS is needed, but the same *site*, so the `SameSite=Lax` session cookie is still sent. In prod they are separate Cloud Run services on different domains, which is cross-*site*, and **Lax is not sent on a cross-site `fetch` at all**: auth would work in dev and fail in prod. Either put both behind one domain (path routing at a load balancer) or move the cookie to `SameSite=None; Secure` and rely on the CORS allow-list against CSRF. **Decide in T27**, before the first deploy | T27 | **Open** 2026-09-21 |
+| D12 | Work that happens later  | **Open.** Nothing in the stack can run something *after a delay* or *on a schedule*. Two stories want it: T11.2b needs a schedule source for retry backoff, and T30.1 needs a periodic purge. The options are a **scheduler process** (`taskiq scheduler`, a third always-on container beside the API and the worker — the library's own answer, and it serves both) or **Cloud Scheduler** hitting an authenticated endpoint (nothing always-on, but no local emulator, so dev stops matching prod). Decide once, for both | T11.2b, T30.1 | Open          |
 
 ---
 
@@ -1853,7 +1857,8 @@ sensitive data in the product.
 
 ### T11 · Background worker and queue
 
-**Status:** In review · T11.1 raised · **Needs:** D2 (**closed** 2026-09-22)
+**Status:** In review · T11.1, T11.2a and T11.3 raised; T11.2b waits on D12 ·
+**Needs:** D2 (**closed** 2026-09-22)
 
 **What building T11 taught**
 
@@ -1875,19 +1880,45 @@ sensitive data in the product.
 - **An image with one healthcheck cannot serve two processes.** The worker runs
   the API's image, inherited its `/health/live` probe, listened on no port and
   came up `unhealthy` — failing `make up` while running perfectly.
+- **The queue did not recover a crashed worker's CV at all.** taskiq-redis
+  reclaims abandoned messages only *after* a batch of new ones arrives: its
+  loop `continue`s past the `XAUTOCLAIM` on an empty read. On a quiet queue —
+  which is exactly what one looks like after the last CV of a batch crashed
+  its worker — that CV stayed PROCESSING until somebody happened to upload
+  again. `ReclaimingStreamBroker` (T11.3) reimplements the loop with the
+  reclaim on every pass. It **overrides a library internal**, so the crash test
+  is what keeps drift loud rather than silent.
+- **Killing a worker process is not killing the worker.** taskiq's CLI forks a
+  child and the task runs in *that*, so the first crash test killed the parent,
+  left an orphan that finished the work, and "passed" without anything having
+  crashed. Kill the process group, the way a dying container does.
+- **A reply's shape depends on the server version.** `XAUTOCLAIM` answers with
+  two elements on Redis 6 and three on Redis 7, so unpacking it raises — inside
+  the listen loop, where it stops the worker consuming anything. The library
+  indexes rather than unpacks, which is why it never met this.
+- **Throwing away a subprocess's stderr costs an hour.** The crash test showed
+  a timeout and nothing else while the worker was raising on every loop.
+- **The pattern across all of these:** every one was found by *running* the
+  thing, never by reading it, and the unit tests were green throughout. For
+  anything whose promise is about processes dying, the test has to kill a real
+  process.
 
 **Description.** Screening a CV takes seconds to minutes and calls an external
 model, so it cannot happen inside the upload request. Add a worker process — the
 same image with a different command — fed by a Redis queue. The hard part is
 reliability: a job must not be lost when a worker dies, and must not run twice.
 
-**Acceptance criteria**
+**Acceptance criteria** — all three met; the **backoff** in T11.2's own list is
+what remains, as T11.2b.
 
 - A worker killed mid-job leaves that job retried once and completed, not
-  duplicated.
+  duplicated. **Met** (T11.3), and it was **not true** until that sub-task: the
+  queue only reclaimed abandoned work when new work arrived. A real worker
+  process group is killed to prove it.
 - A job that keeps failing ends in a visible failed state, never silently
-  dropped.
+  dropped. **Met** (T11.2a).
 - The trace ID of the request that enqueued a job appears in the job's logs.
+  **Met** (T11.3).
 
 #### T11.1 · Queue and worker process
 
@@ -1909,23 +1940,65 @@ The library chosen in D2, an enqueue helper and the worker entrypoint.
 
 #### T11.2 · Reliability
 
-**Status:** To do
+**Status:** **Split in two** — backoff turned out to need a process that does
+not exist, which is a decision (D12) rather than a few lines. Criteria are
+recorded here and are met across both:
 
-Retries, idempotency and failure state.
-
-- Retries are bounded and backed off.
+- Retries are bounded and backed off. **Bounded: T11.2a. Backed off: T11.2b.**
 - Tasks are idempotent, keyed by application ID — running one twice changes
-  nothing.
-- A job out of retries marks its application FAILED with a reason.
+  nothing. **T11.2a.**
+- A job out of retries marks its application FAILED with a reason. **T11.2a.**
+
+##### T11.2a · The claim and the failure state
+
+**Status:** In review — [PR #106](https://github.com/TestZucky/hr_mitra/pull/106)
+
+- **The idempotency key is the row's own status**, not a lock in Redis — which
+  would be lost exactly when the worker holding it dies. SCREENED, SHORTLISTED
+  and REJECTED are not claimable, so a late task changes nothing and the HR's
+  own verdict is never undone. **PROCESSING is claimable**, deliberately: it is
+  what a dead worker leaves behind, and refusing it would strand the CV.
+- A task out of retries marks its application FAILED with a reason written for
+  the HR. taskiq's own answer at that point is a line in the log.
+- The task carries `hr_user_id` as well as `application_id`, so the write goes
+  through a `Scope` and a crafted message cannot fail another HR's application.
+- Retries are bounded at three and **every task retries by default**: taskiq's
+  default is the opposite, so a forgotten label would be a CV dropped silently.
+
+##### T11.2b · Retry backoff
+
+**Status:** To do · **Needs:** D12
+
+The one criterion T11.2a does not meet. `retry_middleware()` already sets a
+growing delay and jitter, and **the delay is discarded**: taskiq applies it
+through a schedule source, there is none, and the broker ignores the label it
+falls back to. Measured — three attempts inside ten milliseconds, so a model
+that is briefly down burns all of them and the CV reaches the HR as FAILED
+when waiting would have screened it fine.
+
+- The settings stay in place: T11.2b turns them on rather than adds them.
+- **`test_the_configured_retry_delay_is_not_applied_yet` is written to be
+  deleted by this sub-task**, and replaced by one that measures the wait.
+  Asserting the delay is *computed* would have been the misleading test — that
+  number is thrown away, so such a test would pass forever while the behaviour
+  stayed broken.
+- Settle D12 first: a schedule source needs a scheduler process to poll it.
 
 #### T11.3 · Traceability and recovery
 
-**Status:** To do
+**Status:** In review — [PR #107](https://github.com/TestZucky/hr_mitra/pull/107)
 
-Trace IDs through the queue, and a test that a crash is survived.
-
-- The trace ID travels in the job payload and is on every worker log line.
-- A test kills a worker mid-job and shows one retry and no duplicate result.
+- The trace ID travels as a task label and is bound on the worker, so every
+  line a task writes carries the trace of the request that queued it. Nothing
+  resets it: each message runs in its own asyncio task, which took a copy of
+  the context, so the value dies with the task.
+- A test kills a real worker **process group** mid-task and shows started
+  twice, finished once.
+- **`idle_timeout` is named rather than defaulted, because it is the recovery
+  window.** It cannot be short: a message is reclaimed on idleness, which a
+  worker that is merely slow looks exactly like, so a value below the longest
+  honest screening would let a second worker start on a CV the first is still
+  working through — and the HR pays for two model calls.
 
 ### T12 · LLM client
 
@@ -2876,6 +2949,8 @@ and voice providers.
 
 Configurable retention and a purge job.
 
+- **Needs D12**: there is nothing in the stack that runs anything periodically,
+  and T11.2b wants the same mechanism. Decide it once for both.
 - Covers CVs, parsed data, transcripts and recordings.
 - The purge job reports what it removed, by count.
 - **And `sessions`.** Since T06.1b it grows by one row per login and nothing
