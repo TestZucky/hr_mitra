@@ -3,7 +3,7 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, Request, UploadFile, status
+from fastapi import APIRouter, Depends, File, Query, Request, UploadFile, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings, app_settings
@@ -14,7 +14,13 @@ from app.core.ownership import CallerScope
 from app.core.queue import Queue
 from app.core.storage import Store
 from app.features.applications import service
-from app.features.applications.resource import UploadResult
+from app.features.applications.resource import (
+    DEFAULT_PAGE_SIZE,
+    MAX_PAGE_SIZE,
+    ApplicationPage,
+    ApplicationSummary,
+    UploadResult,
+)
 
 # A sub-resource of the opening, which is what the repo's convention for a file
 # is (T09.2) and what `docs/database-schema.md` describes. Its own router rather
@@ -74,3 +80,34 @@ async def upload_cvs(
         free_cv_allowance=settings.free_cv_allowance,
     )
     return UploadResult.of(accepted, rejected)
+
+
+@router.get("", responses=problems(401, 404, 422))
+async def list_applications(
+    scope: CallerScope,
+    job_id: UUID,
+    cursor: UUID | None = None,
+    limit: Annotated[int, Query(ge=1, le=MAX_PAGE_SIZE)] = DEFAULT_PAGE_SIZE,
+) -> ApplicationPage:
+    """The CVs sent to one of the caller's openings, newest first.
+
+    `cursor` is the `nextCursor` of the page before. Paginated from the first
+    day it exists, because one upload is a hundred rows.
+
+    **This is what a screen polls** while a batch is being screened (T14.4), so
+    it is deliberately cheap: three queries whatever the page size — the
+    opening, the page, its decisions — and none of the CV text or parsed data,
+    which are the detail page's (T19).
+
+    Not recorded in the audit trail: this is the HR looking at their own
+    dashboard, the same as listing jobs. Opening a *file* is the action worth
+    accounting for, and that is a different endpoint.
+    """
+    page, decisions, next_cursor = await service.list_page(scope, job_id, after=cursor, limit=limit)
+    return ApplicationPage(
+        items=[
+            ApplicationSummary.of(application, decisions.get(application.id))
+            for application in page
+        ],
+        next_cursor=next_cursor,
+    )

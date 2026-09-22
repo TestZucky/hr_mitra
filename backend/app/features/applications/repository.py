@@ -5,6 +5,7 @@ applied by it, so a worker cannot be handed a task that reaches into another
 HR's candidates.
 """
 
+from collections.abc import Sequence
 from uuid import UUID
 
 from app.core.ownership import Scope
@@ -77,6 +78,27 @@ async def by_content_hash(scope: Scope, job_id: UUID, content_hash: str) -> Appl
     return await scope.first(
         Application, Application.job_id == job_id, Application.cv_content_hash == content_hash
     )
+
+
+async def list_page(
+    scope: Scope, job_id: UUID, *, after: UUID | None, limit: int
+) -> Sequence[Application]:
+    """One page of this opening's applications, newest first.
+
+    Keyset, not offset, for the reason `jobs` is: `id` is a uuid7, so it
+    already sorts by the moment the row was made, and paging on it means a CV
+    uploaded while somebody is reading cannot shunt the next page and make them
+    see a row twice — or miss one. That matters more here than on jobs, because
+    this is the list a screen **polls** while a batch is being uploaded.
+
+    Returns up to `limit` rows; the caller asks for one more than it needs to
+    find out whether another page exists.
+    """
+    criteria = [Application.job_id == job_id]
+    if after is not None:
+        criteria.append(Application.id < after)
+
+    return await scope.all(Application, *criteria, order_by=Application.id.desc(), limit=limit)
 
 
 async def count_for_caller(scope: Scope) -> int:

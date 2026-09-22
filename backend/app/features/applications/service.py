@@ -1,6 +1,7 @@
 """The rules about CVs sent to an opening, with no idea that HTTP exists."""
 
 import logging
+from collections.abc import Sequence
 from dataclasses import dataclass
 from uuid import UUID
 
@@ -17,6 +18,7 @@ from app.features.applications import repository, screening
 from app.features.applications.model import Application
 from app.features.applications.screening import application_labels
 from app.features.audit_logs import service as audit_logs
+from app.features.cv_screenings import service as cv_screenings
 from app.features.hr_users import service as hr_users
 from app.features.jobs import service as jobs
 from app.features.jobs.model import JobStatus
@@ -170,6 +172,38 @@ async def upload_cvs(
         },
     )
     return accepted, rejected
+
+
+async def list_page(
+    scope: Scope, job_id: UUID, *, after: UUID | None, limit: int
+) -> tuple[Sequence[Application], dict[UUID, str], UUID | None]:
+    """A page of one opening's applications, what each was last decided to be,
+    and the cursor for the next page.
+
+    Raises `NotFoundError` for a job that is not the caller's — the same answer
+    uploading to it gives, and for the same reason: a 403 would confirm the id
+    is real.
+
+    Asks the repository for one more row than the page holds. That extra row is
+    never returned — it is only how the answer to "is there more?" is obtained
+    without counting the whole table to find out.
+
+    The decisions come from `cv_screenings`, through its own service, because
+    **the latest screening is the one that stands** and that rule belongs to
+    that feature rather than being spelled out again here. One query for the
+    page and one for its decisions, whatever the page size.
+    """
+    # The ownership check, before any application is read. The applications
+    # themselves are scoped too, so this is not what makes the read safe — it is
+    # what makes an opening that is not the caller's answer 404 rather than an
+    # empty page, which is a different and misleading thing to say.
+    await jobs.get(scope, job_id)
+
+    found = await repository.list_page(scope, job_id, after=after, limit=limit + 1)
+    page = found[:limit]
+    next_cursor = page[-1].id if len(found) > limit else None
+    decisions = await cv_screenings.decisions_of(scope, [application.id for application in page])
+    return page, decisions, next_cursor
 
 
 async def _take_one(

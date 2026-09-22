@@ -15,6 +15,7 @@ from uuid import UUID
 from fastapi import Depends, Request
 from sqlalchemy import ColumnExpressionArgument, Select, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import InstrumentedAttribute
 
 from app.core.db import Owned, db_session
 from app.core.errors import UnauthenticatedError
@@ -78,6 +79,32 @@ class Scope:
             statement = statement.order_by(order_by)
         if limit is not None:
             statement = statement.limit(limit)
+        rows = await self._session.scalars(statement)
+        return rows.all()
+
+    async def newest_per(
+        self,
+        model: type[OwnedT],
+        *criteria: ColumnExpressionArgument[bool],
+        group: InstrumentedAttribute[Any],
+        newest: InstrumentedAttribute[Any],
+    ) -> Sequence[OwnedT]:
+        """One row per distinct `group` — the one with the highest `newest`.
+
+        `cv_screenings` is append-only and the latest row for an application is
+        the decision that stands, so a list of applications needs the newest of
+        each. Doing that by loading every screening and folding in Python is a
+        query whose size nobody controls: a candidate re-screened a dozen times
+        costs a dozen rows to answer a question about one.
+
+        `DISTINCT ON` is PostgreSQL's own answer and is what the
+        `(application_id, created_at)` index is shaped for. It is here rather
+        than in a repository because the `ORDER BY` it needs has to lead with
+        the grouping column — build that by hand next to a `WHERE` somebody
+        wrote themselves and the owner filter is one edit away from being
+        forgotten, which is the whole reason `Scope` builds its own statements.
+        """
+        statement = self._statement(model, criteria).distinct(group).order_by(group, newest.desc())
         rows = await self._session.scalars(statement)
         return rows.all()
 
