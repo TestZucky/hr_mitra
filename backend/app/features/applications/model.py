@@ -64,15 +64,18 @@ class Application(Owned, TimestampMixin, Base):
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid7)
 
-    # CASCADE, like every owned row: closing an account or deleting an opening
-    # takes its applications with it. `hr_user_id` is on the row as well, and
-    # is what `Scope` filters on — deliberate redundancy, so one forgotten join
-    # cannot show an HR another HR's candidates.
+    # RESTRICT, not CASCADE: deleting an opening would otherwise destroy every
+    # CV sent to it, silently, from one statement. Nothing deletes a job today
+    # — status runs forwards only, DRAFT to OPEN to CLOSED — so this costs
+    # nothing now and turns the day someone adds a delete into an error rather
+    # than into lost candidate data. Closing an account still removes these
+    # rows: that runs through `hr_user_id` below, which does cascade.
     #
     # Not separately indexed: the unique constraint above is a btree led by
     # `job_id`, so it already answers "this job's applications" and indexing
-    # the column again would only slow every insert down.
-    job_id: Mapped[UUID] = mapped_column(ForeignKey("jobs.id", ondelete="CASCADE"))
+    # the column again would only slow every insert down. RESTRICT needs that
+    # index too — without one, deleting a job would scan this whole table.
+    job_id: Mapped[UUID] = mapped_column(ForeignKey("jobs.id", ondelete="RESTRICT"))
 
     status: Mapped[str] = mapped_column(server_default=ApplicationStatus.UPLOADED)
     # What the HR is shown when `status` is FAILED — "the PDF has no text in
