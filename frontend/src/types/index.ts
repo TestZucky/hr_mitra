@@ -2,8 +2,40 @@
  * closed, forwards only, and nothing in the backend can produce anything else. */
 export type JobStatus = 'DRAFT' | 'OPEN' | 'CLOSED';
 
-/** Whether T13 has extracted the requirements from the description yet. */
+/** Whether T13 has extracted the requirements from the description yet.
+ * `READY` also means "the HR wrote these themselves" — a list somebody checked
+ * is the strongest state these can be in (T13.2). */
 export type RequirementsStatus = 'PENDING' | 'READY' | 'FAILED';
+
+/** Which of the screening engine's checks decides a requirement (T17.1). */
+export type RequirementKind = 'SKILL' | 'EXPERIENCE' | 'LOCATION' | 'CERTIFICATION';
+
+/** A `PREFERRED` item never rejects anybody — it only ever shows up as missing. */
+export type Necessity = 'REQUIRED' | 'PREFERRED';
+
+/** One thing an opening asks for, as `GET /jobs/{id}/requirements` sends it. */
+export interface Requirement {
+  kind: RequirementKind;
+  /** What the HR reads: `Python`, `Pune`, `FastAPI, Flask or Django`. */
+  label: string;
+  necessity: Necessity;
+  /** Any one of these satisfies it. Empty for an ordinary requirement. */
+  alternatives: string[];
+  /** Years asked for. Null for every kind but `EXPERIENCE`. */
+  minimumYears: number | null;
+}
+
+/**
+ * What an opening asks of a candidate, and whether anybody has read it yet.
+ *
+ * The two travel together because neither is much use alone: an empty list
+ * under `READY` is an opening that asks for nothing in particular, under
+ * `PENDING` one nobody has read yet, and under `FAILED` one nobody could.
+ */
+export interface JobRequirements {
+  status: RequirementsStatus;
+  requirements: Requirement[];
+}
 export type ScreeningStatus = 'PASS' | 'REJECT' | 'REVIEW' | 'Pending';
 export type CallStatus = 'Scheduled' | 'Completed' | 'In Progress' | 'Cancelled';
 
