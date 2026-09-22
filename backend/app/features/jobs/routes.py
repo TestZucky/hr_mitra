@@ -33,6 +33,8 @@ from app.features.jobs.resource import (
     JobPage,
     JobResponse,
     NewJob,
+    RequirementsCorrection,
+    RequirementsResponse,
 )
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
@@ -176,6 +178,40 @@ async def download_jd(
     """
     url, file_name = await service.jd_download_url(db, scope, store, client_ip(request), job_id)
     return JdDownload(url=url, file_name=file_name)
+
+
+@router.get("/{job_id}/requirements", responses=problems(401, 404, 422))
+async def read_requirements(scope: CallerScope, job_id: UUID) -> RequirementsResponse:
+    """What this opening asks of a candidate, and whether it has been read yet.
+
+    Its own endpoint rather than a field on the job: the list is long enough to
+    weigh down `GET /jobs`, which returns twenty of them, and the screen that
+    edits it (T13.3) is not the screen that lists openings.
+
+    Not recorded in the audit trail — this is the HR looking at their own
+    dashboard. The correction below is what changes something, and that is
+    recorded.
+    """
+    return RequirementsResponse.of(await service.get(scope, job_id))
+
+
+@router.put("/{job_id}/requirements", responses=problems(401, 404, 409, 422))
+async def replace_requirements(
+    db: Session, scope: CallerScope, request: Request, job_id: UUID, body: RequirementsCorrection
+) -> RequirementsResponse:
+    """Replace what this opening asks for with the HR's own list.
+
+    `PUT`, because the body is the whole list: sending it twice leaves the same
+    job, which is what a screen with a save button needs and what `PATCH` here
+    would not promise. An empty list is a valid answer and is not the same as
+    never having looked — the status says which.
+
+    409 for a closed job, the same as editing one.
+    """
+    job = await service.correct_requirements(
+        db, scope, client_ip(request), job_id, body.extracted()
+    )
+    return RequirementsResponse.of(job)
 
 
 @router.patch("/{job_id}", responses=problems(401, 404, 409, 422))

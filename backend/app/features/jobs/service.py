@@ -28,12 +28,17 @@ JOB_PUBLISHED = "job.published"
 JOB_CLOSED = "job.closed"
 JD_UPLOADED = "job.jd_uploaded"
 JD_DOWNLOADED = "job.jd_downloaded"
+REQUIREMENTS_CORRECTED = "job.requirements_corrected"
 
 # Not audit actions — nobody did these, the worker did (T13.1). They are log
 # events only, which is why they are not written to the trail: an audit row
 # answers "who changed this", and the answer here is "the extractor".
 REQUIREMENTS_EXTRACTED = "job.requirements_extracted"
 REQUIREMENTS_FAILED = "job.requirements_failed"
+# The extraction that came back to find the HR had already answered (T13.2).
+# Its own event rather than one of the two above, because it is neither: a rate
+# of these is people not waiting, which is worth knowing and is not a failure.
+REQUIREMENTS_SUPERSEDED = "job.requirements_superseded"
 
 # Where a job can go from where it is. Forwards only: applications accumulate
 # against an opening, so reopening one makes "which round was this"
@@ -315,7 +320,9 @@ async def jd_download_url(
     return url, job.jd_file_name
 
 
-async def extract_requirements(scope: Scope, llm: LlmClient, job_id: UUID) -> None:
+async def extract_requirements(
+    db: AsyncSession, scope: Scope, llm: LlmClient, job_id: UUID
+) -> None:
     """Read the requirements out of this job's description and store them.
 
     Called on the worker, never in a request: it waits on a model. Nothing is
@@ -334,6 +341,11 @@ async def extract_requirements(scope: Scope, llm: LlmClient, job_id: UUID) -> No
     is flagged FAILED, which is the state the HR is meant to find; on a
     re-extraction it means a correction they made by hand (T13.2) survives a
     model that was briefly unavailable.
+
+    **And a correction made while this was waiting wins**, which is what
+    `_still_waiting` is for: the call takes seconds, and the HR may spend them
+    writing the requirements themselves rather than watching. Theirs is the
+    answer somebody checked.
 
     `LlmError` is not re-raised, so the queue does not retry: the SDK has
     already retried the failures worth retrying inside that one call
@@ -362,18 +374,22 @@ async def extract_requirements(scope: Scope, llm: LlmClient, job_id: UUID) -> No
             expecting=requirements.ExtractedRequirements,
         )
     except LlmError as exc:
-        job.requirements_status = RequirementsStatus.FAILED
-        # The type and nothing else: the message can quote the description
-        # back, which is the customer's own business (see `_log_usage`).
-        logger.warning(
-            "could not read requirements from the description",
-            extra={
-                "event": REQUIREMENTS_FAILED,
-                "hrUserId": str(scope.hr_user_id),
-                "jobId": str(job.id),
-                "cause": type(exc).__name__,
-            },
-        )
+        if await _still_waiting(db, scope, job):
+            job.requirements_status = RequirementsStatus.FAILED
+            # The type and nothing else: the message can quote the description
+            # back, which is the customer's own business (see `_log_usage`).
+            logger.warning(
+                "could not read requirements from the description",
+                extra={
+                    "event": REQUIREMENTS_FAILED,
+                    "hrUserId": str(scope.hr_user_id),
+                    "jobId": str(job.id),
+                    "cause": type(exc).__name__,
+                },
+            )
+        return
+
+    if not await _still_waiting(db, scope, job):
         return
 
     job.requirements = requirements.usable(completion.content)
@@ -390,6 +406,66 @@ async def extract_requirements(scope: Scope, llm: LlmClient, job_id: UUID) -> No
             "promptVersion": completion.prompt_version,
         },
     )
+
+
+async def correct_requirements(
+    db: AsyncSession,
+    scope: Scope,
+    ip: str,
+    job_id: UUID,
+    corrected: requirements.ExtractedRequirements,
+) -> Job:
+    """Replace what a job asks for with what the HR says it asks for.
+
+    Raises `NotFoundError` for a job that is not the caller's and
+    `ConflictError` for one that is closed — the same two answers editing a job
+    gives, for the same reasons.
+
+    The list goes through `usable()`, the funnel a model's answer goes through,
+    so the column holds one shape whoever wrote it. READY afterwards whatever
+    it was before: a list somebody checked is the strongest state these can be
+    in, and it is what stops an extraction still in flight from overwriting it.
+    """
+    job = await get(scope, job_id)
+    if job.status == JobStatus.CLOSED:
+        # A closed opening is a record of what happened, not a draft to revise.
+        raise ConflictError("This job is closed.", code="JOB_CLOSED")
+
+    job.requirements = requirements.usable(corrected)
+    job.requirements_status = RequirementsStatus.READY
+    await _record(db, scope, ip, job, REQUIREMENTS_CORRECTED)
+    await db.flush()
+    return job
+
+
+async def _still_waiting(db: AsyncSession, scope: Scope, job: Job) -> bool:
+    """Is this job still waiting for requirements, now that the model has answered?
+
+    The row is read again because the answer took seconds, and the copy loaded
+    before the call cannot know what happened during it. PENDING means nobody
+    has settled these, so the extraction may write; anything else means the HR
+    did (T13.2), and their list is not something to overwrite with one nobody
+    has read.
+
+    A window of microseconds remains between this read and the write that
+    follows, and it is left there: closing it needs a conditional UPDATE, which
+    `Scope` deliberately has no way to express, and what fits in it is a
+    correction saved in the same instant the model answered.
+    """
+    await db.refresh(job)
+    if job.requirements_status == RequirementsStatus.PENDING:
+        return True
+
+    logger.info(
+        "requirements were settled while the model was answering",
+        extra={
+            "event": REQUIREMENTS_SUPERSEDED,
+            "hrUserId": str(scope.hr_user_id),
+            "jobId": str(job.id),
+            "requirementsStatus": job.requirements_status,
+        },
+    )
+    return False
 
 
 def _queue_extraction(queue: TaskQueue, scope: Scope, job: Job) -> None:
