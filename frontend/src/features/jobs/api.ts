@@ -1,5 +1,15 @@
 import { request } from '@/lib/api';
-import type { ApplicationSummary, Job, JobRequirements, JobStatus, Requirement } from '@/types';
+import type {
+  ApplicationSort,
+  ApplicationStats,
+  ApplicationStatus,
+  ApplicationSummary,
+  Job,
+  JobRequirements,
+  JobStatus,
+  Requirement,
+  ScreeningNarrowing,
+} from '@/types';
 
 /** One page of openings, and how to ask for the next. */
 export interface JobPage {
@@ -175,6 +185,24 @@ export interface ApplicationPage {
 }
 
 /**
+ * How a candidate list has been narrowed (T20.1).
+ *
+ * `decision` is what the engine concluded and `status` is how far the CV has
+ * got — different questions, both asked, and they combine with AND. `search` is
+ * one term over the candidate, the file name and the parsed skills.
+ */
+export interface ApplicationQuery {
+  limit?: number;
+  /** `nextCursor` from the page before. **A cursor belongs to the filters it
+   * was issued under**: change one and paging must start again from none. */
+  cursor?: string;
+  decision?: ScreeningNarrowing;
+  status?: ApplicationStatus;
+  search?: string;
+  sort?: ApplicationSort;
+}
+
+/**
  * The CVs sent to one opening, newest first.
  *
  * Keyset-paginated like `GET /jobs`, and cheap on purpose: a screen polls it
@@ -186,16 +214,39 @@ export interface ApplicationPage {
  */
 export function fetchApplications(
   jobId: string,
-  options: { limit?: number; cursor?: string } = {},
+  options: ApplicationQuery = {},
   signal?: AbortSignal,
 ): Promise<ApplicationPage> {
   const params = new URLSearchParams();
   if (options.limit !== undefined) params.set('limit', String(options.limit));
   if (options.cursor) params.set('cursor', options.cursor);
+  if (options.decision) params.set('decision', options.decision);
+  if (options.status) params.set('status', options.status);
+  // Only when there is something to search for: an empty term is not the same
+  // request as no term, and the API validates what it is given.
+  if (options.search) params.set('search', options.search);
+  if (options.sort) params.set('sort', options.sort);
 
   const queryString = params.toString();
   return request<ApplicationPage>(
     `/jobs/${encodeURIComponent(jobId)}/applications${queryString ? `?${queryString}` : ''}`,
     { signal },
   );
+}
+
+/**
+ * The counts above the candidate list.
+ *
+ * Its own request rather than a field on the page, because the two answer
+ * different questions: the list is what a filter narrows, and these are what
+ * the filter gets chosen from. Unfiltered on purpose — a count that shrank as
+ * you narrowed would be the size of the page already on screen.
+ */
+export function fetchApplicationStats(
+  jobId: string,
+  signal?: AbortSignal,
+): Promise<ApplicationStats> {
+  return request<ApplicationStats>(`/jobs/${encodeURIComponent(jobId)}/applications/stats`, {
+    signal,
+  });
 }

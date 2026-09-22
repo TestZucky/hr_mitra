@@ -19,6 +19,8 @@ import { useApplications } from './useApplications';
 const { fetchApplications } = vi.hoisted(() => ({ fetchApplications: vi.fn() }));
 vi.mock('./api', () => ({ fetchApplications }));
 
+const SEARCH_DEBOUNCE_MS = 300;
+
 const POLL_MS = 4000;
 const MAX_STILL_POLLS = 30;
 
@@ -180,5 +182,110 @@ describe('useApplications', () => {
     const { result } = renderHook(() => useApplications('job-1'));
 
     await waitFor(() => expect(result.current.hasMore).toBe(true));
+  });
+});
+
+describe('useApplications, narrowed by the server', () => {
+  it('sends the filters rather than sifting the page it was given', async () => {
+    answering([application()]);
+
+    const { result } = renderHook(() =>
+      useApplications('job-1', { decision: 'PASS', status: 'SHORTLISTED', sort: 'oldest' }),
+    );
+
+    await waitFor(() => expect(result.current.status).toBe('ready'));
+    // Filtering what is already on screen would be a filter that lies about
+    // everything past the first page — and the counts above would disagree.
+    expect(fetchApplications).toHaveBeenCalledWith(
+      'job-1',
+      { decision: 'PASS', status: 'SHORTLISTED', search: undefined, sort: 'oldest', limit: 100 },
+      expect.any(AbortSignal),
+    );
+  });
+
+  it('keeps nothing when a filter changes', async () => {
+    answering([application({ id: 'app-1', cvFileName: 'priya.pdf' })]);
+    const { result, rerender } = renderHook(
+      ({ decision }: { decision: 'PASS' | 'REJECT' }) => useApplications('job-1', { decision }),
+      { initialProps: { decision: 'PASS' as 'PASS' | 'REJECT' } },
+    );
+    await waitFor(() => expect(result.current.applications).toHaveLength(1));
+
+    answering([application({ id: 'app-2', cvFileName: 'rahul.pdf' })]);
+    rerender({ decision: 'REJECT' });
+
+    // Old rows under a new filter are results that do not match it, and an old
+    // cursor pages through the wrong list.
+    expect(result.current.status).toBe('loading');
+    expect(result.current.applications).toEqual([]);
+    await waitFor(() => expect(result.current.applications[0].cvFileName).toBe('rahul.pdf'));
+  });
+
+  it('waits for typing to stop before asking', async () => {
+    vi.useFakeTimers();
+    answering([application()]);
+    const { rerender } = renderHook(
+      ({ search }: { search: string }) => useApplications('job-1', { search }),
+      { initialProps: { search: 'p' } },
+    );
+
+    await act(async () => void (await vi.advanceTimersByTimeAsync(0)));
+    const before = fetchApplications.mock.calls.length;
+    rerender({ search: 'pr' });
+    rerender({ search: 'pri' });
+    await act(async () => void (await vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS - 50)));
+    expect(fetchApplications.mock.calls.length).toBe(before);
+
+    // Otherwise every keystroke is a request, and they come back in whatever
+    // order the network feels like.
+    await act(async () => void (await vi.advanceTimersByTimeAsync(100)));
+    expect(fetchApplications).toHaveBeenLastCalledWith(
+      'job-1',
+      expect.objectContaining({ search: 'pri' }),
+      expect.any(AbortSignal),
+    );
+  });
+
+  it('adds a further page to the rows already on screen', async () => {
+    answering([application({ id: 'app-1' })], 'cursor-1');
+    const { result } = renderHook(() => useApplications('job-1'));
+    await waitFor(() => expect(result.current.hasMore).toBe(true));
+
+    answering([application({ id: 'app-2', cvFileName: 'rahul.pdf' })]);
+    await act(async () => {
+      result.current.loadMore();
+    });
+
+    await waitFor(() => expect(result.current.applications).toHaveLength(2));
+    expect(result.current.hasMore).toBe(false);
+    // Paged with the cursor the server issued, under the same filters: a cursor
+    // belongs to the question it was issued for.
+    expect(fetchApplications).toHaveBeenLastCalledWith(
+      'job-1',
+      expect.objectContaining({ cursor: 'cursor-1', limit: 100 }),
+    );
+  });
+
+  it('stops watching once a further page is held, rather than throwing it away', async () => {
+    vi.useFakeTimers();
+    // In flight, so the poll is running — and there is more than one page.
+    answering([application({ id: 'app-1', status: 'PROCESSING', decision: null })], 'cursor-1');
+    const { result } = renderHook(() => useApplications('job-1'));
+    await act(async () => void (await vi.advanceTimersByTimeAsync(0)));
+    expect(result.current.watching).toBe(true);
+
+    answering([application({ id: 'app-2', cvFileName: 'rahul.pdf' })]);
+    await act(async () => {
+      result.current.loadMore();
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(result.current.applications).toHaveLength(2);
+
+    // The poll's next answer is the *first page only*. Applying it would take
+    // away what the HR just paged to.
+    await tick();
+    await tick();
+    expect(result.current.applications).toHaveLength(2);
+    expect(result.current.watching).toBe(false);
   });
 });
