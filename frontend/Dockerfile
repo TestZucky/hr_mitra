@@ -34,6 +34,12 @@ COPY . .
 # shows no DEV badge, rather than showing one on the real product.
 ARG VITE_API_BASE_URL=""
 ARG VITE_APP_ENV="prod"
+# Compiled into the bundle, like everything else here, and both are public by
+# design: a DSN identifies a project to write reports to, not an account to
+# read them from, and a commit hash is on the image's label anyway (T28.2).
+# Empty means the SDK is never even downloaded.
+ARG VITE_SENTRY_DSN=""
+ARG VITE_GIT_SHA="unknown"
 ENV VITE_API_BASE_URL=${VITE_API_BASE_URL} \
     VITE_APP_ENV=${VITE_APP_ENV}
 
