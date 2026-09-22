@@ -1,13 +1,12 @@
 import { cn } from '@/lib/cn';
-import type { CallStatus, HrVerdict, JobStatus, ScreeningStatus } from '@/types';
+import type { HrVerdict, JobStatus, ScreeningStatus } from '@/types';
 
-type BadgeStatus = JobStatus | ScreeningStatus | CallStatus | HrVerdict;
+type BadgeStatus = JobStatus | ScreeningStatus | HrVerdict;
 
 const TONES = {
   positive: 'bg-pass-tint text-pass',
   warning: 'bg-review-tint text-review',
   negative: 'bg-reject-tint text-reject',
-  info: 'bg-info-tint text-info',
   neutral: 'bg-neutral-tint text-ink-muted',
 } as const;
 
@@ -19,10 +18,6 @@ const STATUS_TONE: Record<BadgeStatus, keyof typeof TONES> = {
   DRAFT: 'neutral',
   OPEN: 'positive',
   CLOSED: 'negative',
-  Completed: 'positive',
-  Scheduled: 'info',
-  'In Progress': 'warning',
-  Cancelled: 'negative',
   // The HR's verdict, which is not the engine's — `PASS` and `SHORTLISTED`
   // share a tone because they mean the same thing to whoever is reading, and
   // differ in who decided it.

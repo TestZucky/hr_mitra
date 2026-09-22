@@ -219,8 +219,10 @@ export interface ApplicationDetail {
   history: ScreeningRun[];
 }
 
+/** The four tabs above the candidate list, as they are written on screen. Not
+ * the API's vocabulary: `Pending` is the absence of a decision, which is a
+ * label rather than something the engine ever concludes. */
 export type ScreeningStatus = 'PASS' | 'REJECT' | 'REVIEW' | 'Pending';
-export type CallStatus = 'Scheduled' | 'Completed' | 'In Progress' | 'Cancelled';
 
 /**
  * An opening, exactly as `GET /jobs` sends it.
@@ -248,45 +250,6 @@ export interface Job {
   jdFileName: string | null;
   status: JobStatus;
   requirementsStatus: RequirementsStatus;
-}
-
-export interface Candidate {
-  id: string;
-  jobId: string;
-  name: string;
-  email: string;
-  phone: string;
-  experienceYears: number;
-  currentRole: string;
-  currentCompany: string;
-  location: string;
-  /** The HR's own verdict, which is not the engine's — they can disagree, and
-   * the whole point of REVIEW is that the person decides. */
-  screeningStatus: ScreeningStatus;
-  noticePeriod: string;
-  currentCTC: string;
-  expectedCTC: string;
-  /** What the engine decided and why. `null` until a CV has been screened. */
-  screening: Screening | null;
-  callId?: string;
-}
-
-export interface TranscriptEntry {
-  speaker: 'AI' | 'Candidate';
-  text: string;
-}
-
-export interface Call {
-  id: string;
-  candidateId: string;
-  jobId: string;
-  status: CallStatus;
-  durationSeconds: number | null;
-  score: number | null;
-  summary: string;
-  transcript: TranscriptEntry[];
-  /** ISO date-time. */
-  scheduledAt: string;
 }
 
 /**

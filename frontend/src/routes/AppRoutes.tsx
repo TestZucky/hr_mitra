@@ -3,7 +3,6 @@ import { LoginPage } from '@/features/auth/LoginPage';
 import { RequireAuth } from '@/features/auth/RequireAuth';
 import { SignupPage } from '@/features/auth/SignupPage';
 import { VerifyPage } from '@/features/auth/VerifyPage';
-import { CallsPage } from '@/features/calls/CallsPage';
 import { CandidateDetailPage } from '@/features/candidates/CandidateDetailPage';
 import { CreateJobPage } from '@/features/jobs/CreateJobPage';
 import { JobDetailPage } from '@/features/jobs/JobDetailPage';
@@ -29,7 +28,6 @@ export function AppRoutes() {
           <Route path={paths.createJob} element={<CreateJobPage />} />
           <Route path={paths.jobDetail(':jobId')} element={<JobDetailPage />} />
           <Route path={paths.application(':applicationId')} element={<CandidateDetailPage />} />
-          <Route path={paths.calls} element={<CallsPage />} />
           <Route path={paths.settings} element={<SettingsPage />} />
           <Route path={paths.activity} element={<ActivityPage />} />
         </Route>
