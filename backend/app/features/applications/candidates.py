@@ -37,7 +37,7 @@ from app.core.llm import LlmClient, load_prompt
 # stored on every screening that used it, so changing the prompt means a new
 # file beside this one and a new version here — never an edit in place.
 PROMPT_NAME = "extract_candidate"
-PROMPT_VERSION = "v1"
+PROMPT_VERSION = "v2"
 
 # More skills than any CV genuinely lists. A model that keeps going has stopped
 # answering the question, and the column is read whole by everything downstream.
