@@ -50,6 +50,14 @@ export interface ApplicationState {
    * anything finished. The page offers a refresh rather than going quiet. */
   gaveUp: boolean;
   refresh: () => void;
+  /**
+   * Install a candidate the server has just sent back.
+   *
+   * A decision answers with the whole application as it now stands, so the page
+   * that made one needs no second request — and asking again would leave a
+   * moment where the screen still shows the verdict the HR has just replaced.
+   */
+  apply: (application: ApplicationDetail) => void;
 }
 
 interface Answer {
@@ -68,6 +76,12 @@ export function useApplication(applicationId: string): ApplicationState {
     setGaveUp(false);
     setAttempt((previous) => previous + 1);
   }, []);
+  // Under the current question, so it counts as the current answer and the
+  // page does not flash back to "loading" after a decision.
+  const apply = useCallback(
+    (application: ApplicationDetail) => setAnswer({ question, application, error: null }),
+    [question],
+  );
 
   useEffect(() => {
     const controller = new AbortController();
@@ -120,13 +134,19 @@ export function useApplication(applicationId: string): ApplicationState {
   const isCurrent = answer !== null && answer.question === question;
   if (!isCurrent) {
     return {
-      application: null,
+      // **The candidate stays on screen while the page asks again.** A refresh
+      // is not a fresh page: blanking it would drop whatever the HR was told
+      // to reload *for* — the conflict message that asked them to. Only a
+      // different candidate starts from nothing, since showing the last one
+      // under a new id would be showing the wrong person.
+      application: answer?.question.applicationId === applicationId ? answer.application : null,
       status: 'loading',
       error: null,
       isMissing: false,
       watching: false,
       gaveUp: false,
       refresh,
+      apply,
     };
   }
   return {
@@ -144,6 +164,7 @@ export function useApplication(applicationId: string): ApplicationState {
       inFlight(answer.application),
     gaveUp,
     refresh,
+    apply,
   };
 }
 

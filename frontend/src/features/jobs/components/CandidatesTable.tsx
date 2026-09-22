@@ -98,6 +98,20 @@ function Unknown() {
 }
 
 function Screening({ application }: { application: ApplicationSummary }) {
+  // **The HR's verdict wins over the engine's** (T19.4). Once a person has
+  // decided, that is what the row is about — but the engine's answer stays
+  // beside it in small type, because "shortlisted despite a REJECT" is exactly
+  // the row somebody scanning this list wants to notice.
+  if (application.status === 'SHORTLISTED' || application.status === 'REJECTED') {
+    return (
+      <span className="flex flex-wrap items-center gap-1.5">
+        <Badge status={application.status} />
+        {application.decision !== null && (
+          <span className="text-[12px] text-ink-muted">screened {application.decision}</span>
+        )}
+      </span>
+    );
+  }
   if (application.decision !== null) return <Badge status={application.decision} />;
 
   const processing = application.status === 'PROCESSING';
