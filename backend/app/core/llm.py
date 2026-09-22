@@ -453,7 +453,14 @@ def create_llm_client(settings: Settings) -> LlmClient:
     # Both are checked here rather than trusted, because the failure otherwise
     # arrives on the first CV somebody paid to have screened, hours after the
     # deploy that caused it.
-    if settings.openai_api_key is None:
+    #
+    # **Empty counts as unset.** An environment variable that is declared and
+    # blank is the ordinary way a value goes missing — `OPENAI_API_KEY=` in a
+    # file, or a compose default for a variable nobody set — and it arrives here
+    # as `SecretStr('')` rather than as `None`. Treating that as a key builds a
+    # client that cannot work and moves the failure to the first CV, which is
+    # the thing this check exists to prevent.
+    if settings.openai_api_key is None or not settings.openai_api_key.get_secret_value():
         raise ConfigurationError("LLM_PROVIDER is openai but OPENAI_API_KEY is not set")
     if not settings.openai_model:
         raise ConfigurationError("LLM_PROVIDER is openai but OPENAI_MODEL is not set")
