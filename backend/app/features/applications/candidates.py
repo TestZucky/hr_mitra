@@ -26,9 +26,12 @@ for a caller to get wrong. The prompt file has no placeholder in it, which is
 what makes that impossible rather than merely intended.
 """
 
+from dataclasses import dataclass
 from typing import Any
 
 from pydantic import BaseModel, Field
+
+from app.core.llm import LlmClient, load_prompt
 
 # What the worker's side of this is called, by name and version. The version is
 # stored on every screening that used it, so changing the prompt means a new
@@ -138,3 +141,39 @@ def _kept_experience(experience: Experience | None) -> dict[str, Any] | None:
     if not evidence or not 0 <= experience.years <= MAX_EXPERIENCE_YEARS:
         return None
     return {"years": experience.years, "evidence": evidence}
+
+
+@dataclass(frozen=True, slots=True)
+class ReadCandidate:
+    """One CV, read — and which model and prompt read it."""
+
+    parsed: dict[str, Any]
+    model_name: str
+    prompt_version: str
+
+
+async def read(llm: LlmClient, cv_text: str) -> ReadCandidate:
+    """Ask the model what this CV says, and keep only what survives `usable`.
+
+    **Takes the text, not an application**, so the same reading the worker does
+    can be done without a database row — which is what T18's evaluation runner
+    needs, and what keeps it measuring the product rather than a copy of it.
+
+    Raises `LlmError`. Swallowing it here would leave every caller guessing
+    whether an empty answer meant "the CV says nothing" or "nobody asked": the
+    worker logs it against an application id (T16.1) and the runner counts it,
+    and neither could tell the difference from a `None`.
+    """
+    prompt = load_prompt(PROMPT_NAME, PROMPT_VERSION)
+    completion = await llm.complete(
+        prompt=prompt.text,
+        # The CV as its own message, never spliced into the prompt (T16.2).
+        data=cv_text,
+        prompt_version=prompt.version,
+        expecting=ParsedCandidate,
+    )
+    return ReadCandidate(
+        parsed=usable(completion.content),
+        model_name=completion.model_name,
+        prompt_version=completion.prompt_version,
+    )

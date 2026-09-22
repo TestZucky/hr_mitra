@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core import documents
 from app.core.documents import IncomingFile, UnreadableDocument
 from app.core.errors import ConflictError, ForbiddenError, NotFoundError, UnprocessableError
-from app.core.llm import LlmClient, LlmError, load_prompt
+from app.core.llm import LlmClient, LlmError
 from app.core.ownership import Scope
 from app.core.queue import TaskQueue
 from app.core.storage import ObjectNotFound, ObjectStore
@@ -529,18 +529,11 @@ async def parse_candidate(
         )
         return
 
-    prompt = load_prompt(candidates.PROMPT_NAME, candidates.PROMPT_VERSION)
     try:
-        completion = await llm.complete(
-            prompt=prompt.text,
-            # **The CV goes as data, in a message of its own** (T16.2) — never
-            # spliced into the prompt above. And it is *this* application's
-            # text and nothing else: not the opening, not the requirements, and
-            # not another candidate's CV.
-            data=application.cv_parsed_text,
-            prompt_version=prompt.version,
-            expecting=candidates.ParsedCandidate,
-        )
+        # **This application's text and nothing else** goes to the provider:
+        # not the opening, not the requirements, and not another candidate's CV
+        # (T16.2).
+        read = await candidates.read(llm, application.cv_parsed_text)
     except LlmError as exc:
         # The type and nothing else: the message can quote the CV back, which
         # is the candidate's own data.
@@ -555,7 +548,7 @@ async def parse_candidate(
         )
         return
 
-    parsed = candidates.usable(completion.content)
+    parsed = read.parsed
     application.cv_parsed_data = parsed
     _fill_contact_details(application, parsed)
     await db.flush()
@@ -570,8 +563,8 @@ async def parse_candidate(
             "applicationId": str(application.id),
             "found": sorted(key for key, value in parsed.items() if value),
             "skills": len(parsed["skills"]),
-            "model": completion.model_name,
-            "promptVersion": completion.prompt_version,
+            "model": read.model_name,
+            "promptVersion": read.prompt_version,
         },
     )
 

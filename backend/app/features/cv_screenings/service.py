@@ -103,6 +103,36 @@ async def record(
     return screening
 
 
+async def decide_about(
+    llm: LlmClient,
+    *,
+    requirements: list[dict[str, Any]],
+    parsed_data: dict[str, Any] | None,
+    cv_text: str,
+) -> tuple[policy.Decision, str | None, str | None]:
+    """The three layers, and nothing written down.
+
+    Rules first (T17.1), the model only for what they could not settle (T17.2),
+    then the policy that turns both into PASS, REJECT or REVIEW (T17.3).
+    Answers the decision and the model and prompt that contributed to it.
+
+    **Separate from writing it so that T18 can measure the engine rather than a
+    copy of it.** An evaluation runner that reassembled these three calls itself
+    would drift from the product the first time the order changed, and would
+    report a score for something nobody ships.
+
+    The model name and prompt version are `None` when no model ran — the
+    ordinary case for an opening whose requirements the rules settled outright.
+    """
+    checked = rules.check_all(requirements, parsed_data)
+    unresolved = [item.requirement for item in checked if item.verdict == Verdict.UNKNOWN]
+    resolved, model_name, prompt_version = await matching.resolve(
+        llm, requirements=unresolved, cv_text=cv_text
+    )
+    decided = policy.decide(policy.combine(checked, resolved), parsed_data)
+    return decided, model_name, prompt_version
+
+
 async def screen(
     scope: Scope,
     llm: LlmClient,
@@ -114,22 +144,13 @@ async def screen(
 ) -> CvScreening:
     """Decide one CV against one opening, and write the decision down.
 
-    The three layers in order, and **this is the only way in**: rules first
-    (T17.1), the model only for what they could not settle (T17.2), then the
-    policy that turns both into PASS, REJECT or REVIEW (T17.3). A caller cannot
-    reach past any of them — `applications` asks this, and gets a row back.
-
-    The model name and prompt version are stored when a model ran and left null
-    when none did, which is the ordinary case for an opening whose requirements
-    the rules settled outright.
+    **The only way in for the product**: `applications` asks this and gets a
+    row back, and cannot reach past any of the three layers. The deciding
+    itself is `decide_about` above, which T18 runs without writing anything.
     """
-    checked = rules.check_all(requirements, parsed_data)
-    unresolved = [item.requirement for item in checked if item.verdict == Verdict.UNKNOWN]
-    resolved, model_name, prompt_version = await matching.resolve(
-        llm, requirements=unresolved, cv_text=cv_text
+    decided, model_name, prompt_version = await decide_about(
+        llm, requirements=requirements, parsed_data=parsed_data, cv_text=cv_text
     )
-
-    decided = policy.decide(policy.combine(checked, resolved), parsed_data)
     return await record(
         scope,
         application_id=application_id,
