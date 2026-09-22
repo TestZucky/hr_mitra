@@ -1,5 +1,5 @@
 import { request } from '@/lib/api';
-import type { Job, JobStatus } from '@/types';
+import type { Job, JobRequirements, JobStatus, Requirement } from '@/types';
 
 /** One page of openings, and how to ask for the next. */
 export interface JobPage {
@@ -86,4 +86,35 @@ export function uploadJd(jobId: string, file: File): Promise<Job> {
   const formData = new FormData();
   formData.append('file', file);
   return request<Job>(`/jobs/${encodeURIComponent(jobId)}/jd`, { method: 'PUT', formData });
+}
+
+/**
+ * What this opening asks of a candidate, and whether it has been read yet.
+ *
+ * Its own request rather than a field on the job: the list would weigh down
+ * `GET /jobs`, which answers with twenty of them (T13.2).
+ */
+export function fetchRequirements(jobId: string, signal?: AbortSignal): Promise<JobRequirements> {
+  return request<JobRequirements>(`/jobs/${encodeURIComponent(jobId)}/requirements`, { signal });
+}
+
+/**
+ * Replace the requirements with the HR's own list.
+ *
+ * `PUT` and the whole list, so a save button that a flaky connection retries
+ * leaves the same opening rather than two copies of a requirement. The answer
+ * comes back `READY`, which is also what stops an extraction still running
+ * from landing on top of the edit (T13.2).
+ *
+ * Rejects with `ApiError`: 409 `JOB_CLOSED` for an opening that is closed, and
+ * 422 whose field names are indexed — `requirements.0.label`.
+ */
+export function saveRequirements(
+  jobId: string,
+  requirements: Requirement[],
+): Promise<JobRequirements> {
+  return request<JobRequirements>(`/jobs/${encodeURIComponent(jobId)}/requirements`, {
+    method: 'PUT',
+    body: { requirements },
+  });
 }

@@ -22,6 +22,7 @@ import { paths } from '@/routes/paths';
 import { CandidatesTable } from './components/CandidatesTable';
 import { CvUploadCard } from './components/CvUploadCard';
 import { JobStats } from './components/JobStats';
+import { RequirementsCard } from './components/RequirementsCard';
 import { SCREENING_STATUS_FILTERS } from './constants';
 import { useJob } from './useJob';
 
@@ -140,6 +141,9 @@ export function JobDetailPage() {
       </header>
 
       <JobStats candidates={candidates} />
+      {/* Above the upload on purpose: this list is what every CV is screened
+          against, so it is the thing to check before sending any (T13.3). */}
+      <RequirementsCard jobId={job.id} jobStatus={job.status} />
       <CvUploadCard />
 
       <div className="mb-3">
