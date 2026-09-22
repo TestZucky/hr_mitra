@@ -50,13 +50,16 @@ renumbered. A story added later gets a letter (`T02a`, `T04a`).
 
 ## Board
 
-**Next up: T14 · Bulk CV upload**, the main action of the product and the
-first story to write an `applications` row. T13 is done, so an opening now
-carries the requirements a CV can be screened against, and the HR can see and
-fix them before sending any.
+**Next up: T14.2 · Applications list endpoint.** T14.1 is merged, so CVs land:
+a batch is stored, a row is written per file and a screening task is queued —
+but nothing reads those rows back over HTTP, so the upload's own answer is the
+only time a client ever sees them.
 
-> **T14 is the first E2 story to touch `applications`** — not T13, which works
-> on `jobs` alone. The warning below is not a formality for it.
+> **Nothing screens a CV yet.** T14.1 enqueues `screen_application` and **T17
+> registers it**; until then an uploaded CV stays UPLOADED and the worker logs
+> the unregistered task once per file. That is the sequencing T11.1 wrote down,
+> and it is what T14.2's polling and T14.3's progress have to look right
+> against — a row that does not move is the normal case on `main` today.
 
 > **Before starting E2**, read its stories against `docs/database-schema.md`.
 > They were written before the D10 pivot, and T09a showed what it costs to
@@ -81,7 +84,7 @@ fix them before sending any.
 | E2   | T11   | Background worker and queue                   | 4 / 4     | Done        |
 | E2   | T12   | LLM client                                    | 3 / 3     | Done        |
 | E2   | T13   | JD requirements extraction                    | 3 / 3     | Done        |
-| E2   | T14   | Bulk CV upload                                | 0 / 5     | To do       |
+| E2   | T14   | Bulk CV upload                                | 1 / 5     | In progress |
 | E2   | T15   | CV text extraction                            | 0 / 2     | To do       |
 | E2   | T16   | Candidate information extraction              | 0 / 2     | To do       |
 | E2   | T17   | Screening engine: rules + LLM                 | 0 / 4     | To do       |
@@ -798,9 +801,9 @@ endpoint to write one for until T08.
   timing; so are a free and a taken address at signup.
 - Every signup, verification and sign-in attempt is in `audit_logs`.
 
-**Not met here, by design:** *"an unverified account can log in but cannot
-create a job or upload a CV"* — the first half holds, the second has nothing to
-fence yet. **T08.1 and T14.1 own it**, and both now say so.
+**Met across three stories:** *"an unverified account can log in but cannot
+create a job or upload a CV"* — the first half here, creating a job in T08.1,
+and uploading a CV in **T14.1**, which was the last of them.
 
 **Prod cannot boot until a mail provider exists.** `EMAIL_PROVIDER=log` is the
 only value there is and `prod_violations()` refuses it, deliberately: an
@@ -1024,7 +1027,7 @@ then the remaining half still came to 515. Acceptance criteria for the story:
 
 - Tokens are signed and stateless — no table — and expire.
 - An unverified account can log in but cannot create a job or upload a CV.
-  *(The second half belongs to T08.1 and T14.1; see the story above.)*
+  *(The second half was T08.1's and T14.1's; both are merged.)*
 - Signup is rate-limited per IP, and a taken email is not revealed.
 - Dev prints the link to the log instead of sending mail.
 
@@ -1405,7 +1408,10 @@ application reads a byte of it.
 - One cap for every endpoint (`MAX_REQUEST_BYTES`), not a per-route one. JSON
   requests are nowhere near it, and `security.md` asks for a request body cap
   regardless of uploads.
-- T14.1 needs this far more than JD upload does: 100 CVs in one request.
+- T14.1 needs this far more than JD upload does: 100 CVs in one request — and
+  **raised the cap to 50 MB** to hold one, which is a hundred CVs averaging half
+  a megabyte. The per-file count and size live in `applications`, where the
+  refusal can name the file; this one can only say the request was too big.
 
 ##### T09.2b · The JD columns, and what a document is
 
@@ -1760,8 +1766,11 @@ core product and the thing the pilot has to prove. (TDD Phase 2.)
   stamps the owner without looking at what the row points to. Verified against
   PostgreSQL: nothing leaks — the job's owner cannot see the row and the
   planter cannot read the job — so it is an integrity hole, not a disclosure.
-  **T14 must check the job is the caller's**, or a composite foreign key
-  `(hr_user_id, job_id) → jobs (hr_user_id, id)` closes it for every writer.
+  **Closed by T14.1**, which reads the job through the jobs service before it
+  writes anything — the endpoint that has a caller. A composite foreign key
+  `(hr_user_id, job_id) → jobs (hr_user_id, id)` would close it for *every*
+  writer and is still the stronger answer; it is worth revisiting the day a
+  second thing writes `applications`.
 - **An index the schema doc asks for can still be the wrong one.**
   `(hr_user_id, candidate_email)` is led by a column `Owned` already indexes,
   so it buys a filter on one HR's own rows and is paid for by every CV of every
@@ -1937,8 +1946,10 @@ what remains, as T11.2b.
 
 The library chosen in D2, an enqueue helper and the worker entrypoint.
 
-- **No task is registered yet.** The worker starts, connects and waits: T14
-  enqueues the first one and T17 writes the screening it runs. A feature
+- **No task is registered yet.** The worker starts, connects and waits: T13.1
+  registered the first one (`extract_job_requirements`), and T14.1 enqueues a
+  second (`screen_application`) that **T17 still has to register** — so that one
+  is currently logged as unknown and acknowledged, once per uploaded CV. A feature
   defines a plain async function and `app/worker.py` registers it, so no
   feature imports the broker to declare its work.
 - `--ack-type` is left at taskiq's `WHEN_SAVED`, so a crash before the result
@@ -2242,7 +2253,7 @@ Review and edit requirements on the job detail page.
 
 ### T14 · Bulk CV upload
 
-**Status:** To do
+**Status:** In progress — T14.1 merged; T14.2 to T14.5 to do
 
 **Description.** The main action of the product: HR drops many CVs on an opening
 and walks away. The request stores the files, creates the rows, queues one job
@@ -2254,21 +2265,30 @@ removes the numeric score the design came with.
 **Acceptance criteria**
 
 - 100 mixed files upload in one action and the request returns in seconds.
-- Rows move PROCESSING → SCREENED or FAILED without a page reload.
-- A duplicate file within a job is reported, not processed again.
+  **Met** (T14.1) — measured at 0.5 s for a hundred CVs, against the GCS
+  emulator. Real GCS is a hundred sequential puts over the internet and is
+  **unmeasured**; if it ever stops being seconds, the answer is bounded
+  concurrency in `_take_one`'s loop, not a bigger instance.
+- Rows move PROCESSING → SCREENED or FAILED without a page reload. **T14.4**,
+  and not observable until **T17** registers the task that moves them.
+- A duplicate file within a job is reported, not processed again. **Met**
+  (T14.1).
 - The screening result shows the decision and its evidence; no headline score.
+  **T14.5.**
 
 #### T14.1 · Upload endpoint
 
-**Status:** To do
+**Status:** Done — [PR #126](https://github.com/TestZucky/hr_mitra/pull/126)
 
 `POST /jobs/{job_id}/applications` accepting many PDF and DOCX files.
 
 - **An unverified account is refused here too** (T06.4) — uploading CVs is the
-  other half of what an unproven address must not be able to spend.
-
+  other half of what an unproven address must not be able to spend. **T06's
+  last open criterion is now met.**
 - Each file is type-sniffed and size-limited; there is a maximum file count
-  per request.
+  per request. **A hundred files, five megabytes each**, and
+  `MAX_REQUEST_BYTES` went 10 MB → 50 MB to hold a real batch — the outer
+  bound, with the per-file caps inside it where the answer can name the file.
 - **The job must be checked to be the caller's** before any row is created.
   The foreign key only checks that it exists, so without this an application
   can be attached to another HR's opening (T10). A 404 for someone else's job,
@@ -2276,13 +2296,47 @@ removes the numeric score the design came with.
 - Store the file → create one `applications` row per file → enqueue one task per
   row → answer with a per-file accepted / rejected result.
 - **Enqueue through `TaskQueue`** (T13.1), which sends after the response so a
-  worker cannot reach a row the request has not committed yet. `queue_of` lives
-  in `features/jobs/routes.py` today and moves down to `core` here, the way
-  `store_of` was always meant to.
+  worker cannot reach a row the request has not committed yet. `queue_of` and
+  `store_of` came down to `core` here, and `documents.py` with them.
 - A duplicate is detected by content hash within the job, which
   `(job_id, cv_content_hash)` enforces (T10.1).
 - The free-CV allowance is checked here: `count(applications)` for the HR
   against `FREE_CV_ALLOWANCE` (D10), with its own error code.
+
+**What building T14.1 settled, for T14.2 to T14.5 and T17**
+
+- **The contract is 202 with a per-file report**, not 201 and not one status
+  per outcome: `accepted` and `rejected`, each entry carrying the file's
+  `index` in the request. Two files dragged from two folders can share a name,
+  so the index is what **T14.3** matches a refusal back to the file the HR
+  picked. The refusal codes are `EMPTY_FILE`, `FILE_TOO_LARGE`,
+  `UNSUPPORTED_FILE_TYPE` and `DUPLICATE_FILE`, each with a `message` written
+  for a person.
+- **Wrong with one file ≠ wrong with the request.** A bad file is a line in the
+  body; only no files, too many, an opening that is not the caller's or is
+  closed, and an exhausted allowance are problem documents. That split is what
+  **T14.3's** retry-one-file works against — there is nothing to re-upload the
+  whole batch for.
+- **The allowance refuses a batch whole.** Part-screening sixty of a hundred is
+  a decision the HR did not make, so the number left goes in the message
+  instead. **T14.3** should show the remaining count before the upload rather
+  than after the 403.
+- **`screen_application` is the task name, and nothing answers to it yet.**
+  **T17** registers it, and the labels are already on the message —
+  `application_id` and `hr_user_id`, which is how `FailApplicationMiddleware`
+  marks a CV failed without running the task. Until then every upload leaves a
+  worker warning per file and a row that stays UPLOADED.
+- **The unique constraint, not the read, is what enforces a duplicate.**
+  Removing the pre-read fails no test: the insert takes a savepoint and the
+  `IntegrityError` is reported as a duplicate, so the race two simultaneous
+  uploads leave costs one file rather than the other ninety-nine. Worth knowing
+  before another writer of `applications` is added.
+- **One audit row per CV**, `application.cv_uploaded` against the application —
+  not one per request against the job. **T30's** erasure is read by matching on
+  it, and "which candidate's file did this HR upload" has to be answerable.
+- **`app/core/documents.py` is where an uploaded file's rules live now**, for
+  both features that take one. **T15** extends it rather than starting a second
+  copy: the type sniffing and `content_hash` are already there.
 
 #### T14.2 · Applications list endpoint
 
@@ -2290,8 +2344,15 @@ removes the numeric score the design came with.
 
 `GET /jobs/{job_id}/applications`.
 
-- Returns each application's status and latest decision, paginated.
-- Scoped to the calling HR.
+- Returns each application's status and latest decision, paginated. **There is
+  no decision to return yet** — `cv_screenings` is empty until T17 — so the
+  field is shaped now and filled then, rather than added later as a breaking
+  change to a list the frontend is already reading.
+- Scoped to the calling HR, and keyset-paginated like `GET /jobs` (T08.2): a
+  hundred CVs is five pages, and an upload landing mid-read must not shunt one.
+- **This is what T14.4 polls.** It has to be cheap enough to call every few
+  seconds while a batch is being screened, which is what keeps `cv_parsed_text`
+  out of it.
 
 #### T14.3 · Upload UI
 
@@ -2343,6 +2404,9 @@ PDF and DOCX to text.
 
 - Page and size caps, and a timeout on extraction.
 - Multi-column and table layouts produce text in a readable order.
+- **Extends `app/core/documents.py`** (T14.1) rather than starting a second
+  copy: what a file is allowed to be, and the content hash, are already there
+  for both features that take one.
 
 #### T15.2 · Unreadable CVs
 
