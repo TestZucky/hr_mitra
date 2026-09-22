@@ -79,9 +79,9 @@ Same rules as the `implement-task` skill: the fix lives on its own branch off
 the default branch (`fix-<short-slug>`, created before the first edit), and
 once it is verified you commit only this fix's files, push the branch and open
 a pull/merge request with the report below as its description — without
-waiting to be asked. The same 500-changed-line limit per merge request
-applies; a fix that large is usually a sign the cause was patched in too many
-places, or that a refactor is riding along — split it. Never force-push, never
+waiting to be asked. Keep the fix focused: a sprawling fix is usually a sign
+the cause was patched in too many places, or that a refactor is riding along —
+split it. Never force-push, never
 push to the default branch, and **do not merge**. If the cause is unconfirmed
 or the fix could not be verified, open it as a draft and say so at the top. If
 the bug was found while working on a task branch and the fix belongs to that
