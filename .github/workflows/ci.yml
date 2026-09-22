@@ -164,14 +164,14 @@ jobs:
       # patch available is not something a pull request can act on, and a gate
       # nobody can pass is a gate that gets switched off.
       - name: Scan the API image
-        uses: aquasecurity/trivy-action@0.33.1
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: hr-mitra-api:${{ github.sha }}
           severity: HIGH,CRITICAL
           ignore-unfixed: true
           exit-code: '1'
       - name: Scan the web image
-        uses: aquasecurity/trivy-action@0.33.1
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: hr-mitra-web:${{ github.sha }}
           severity: HIGH,CRITICAL
