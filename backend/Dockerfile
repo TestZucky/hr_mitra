@@ -55,6 +55,21 @@ COPY app ./app
 COPY alembic.ini ./
 COPY alembic ./alembic
 
+# **The base image's pip and setuptools are removed.** The application runs out
+# of `/app/.venv`, which `uv` builds without either of them, so nothing here
+# uses the interpreter's own installer — and leaving it in ships the copies of
+# `msgpack` and `setuptools` that pip vendors, which is where the only
+# high-severity findings in this image came from (T27.1). An image with no
+# package installer is also one an attacker who reaches it cannot install
+# anything with.
+RUN python -m pip uninstall --yes --quiet pip setuptools 2>/dev/null || true; \
+    rm -rf /usr/local/lib/python3.13/site-packages/pip \
+           /usr/local/lib/python3.13/site-packages/pip-* \
+           /usr/local/lib/python3.13/site-packages/setuptools \
+           /usr/local/lib/python3.13/site-packages/setuptools-* \
+           /usr/local/lib/python3.13/site-packages/pkg_resources \
+           /usr/local/bin/pip /usr/local/bin/pip3 /usr/local/bin/pip3.13
+
 # A fixed UID/GID so file ownership means the same thing on every host.
 RUN groupadd --gid 10001 app \
     && useradd --uid 10001 --gid 10001 --no-create-home app

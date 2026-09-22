@@ -52,6 +52,19 @@ LABEL org.opencontainers.image.title="hr-mitra-frontend" \
       org.opencontainers.image.source="https://github.com/TestZucky/hr_mitra" \
       org.opencontainers.image.revision="${GIT_SHA}"
 
+# **Alpine's own packages, brought up to date at build time.** The pinned digest
+# above is the current `1.29-alpine` tag, and it still carries 36 fixed
+# high-severity findings in openssl, curl, libxml2 and friends — the base image
+# has not been rebuilt since Alpine published the patches, so there is no newer
+# digest to move to (T27.1). Upgrading here is what keeps the scan gate
+# meaningful; the pin still fixes *which* image this starts from, and the
+# upgrade only ever moves packages forward within it.
+#
+# Before `USER` below, because the unprivileged image drops to 101 and apk
+# needs root.
+USER root
+RUN apk upgrade --no-cache
+
 # The entrypoint expands ${PORT} in the template below. The filter is a grep
 # pattern over the environment: without it envsubst would also eat nginx's own
 # $host and $request_uri if a variable of that name happened to be set.

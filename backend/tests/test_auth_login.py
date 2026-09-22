@@ -126,14 +126,22 @@ def test_an_unknown_address_costs_the_same_work_as_a_wrong_password() -> None:
     the two requests to each other: the difference this is looking for is
     ~100ms against ~1ms, and a floor says "the hashing happened" without
     turning scheduler noise into a failing build.
+
+    **The hash is made before the clock starts.** Timing it as well measured
+    roughly two and a half verifies and then halved that, so the floor sat
+    *above* the work a login actually does — the test passed on the request's
+    own overhead making up the difference, and failed whenever that overhead
+    dipped. That is the flake T27.1 went looking for, and it was in the
+    measurement rather than in the rule.
     """
 
     async def check() -> None:
         async with api() as (client, db):
             await register_hr(db, EMAIL, PHRASE)
 
+            stored = hash_password(PHRASE)
             reference = time.perf_counter()
-            verify_password(hash_password(PHRASE), "not the password")
+            verify_password(stored, "not the password")
             one_verify = time.perf_counter() - reference
 
             started = time.perf_counter()

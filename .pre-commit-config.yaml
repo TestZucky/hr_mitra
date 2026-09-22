@@ -1,6 +1,6 @@
 # Cheap checks that run on every commit, on staged files only. Slow checks
-# (mypy, tests) deliberately stay out so committing stays fast — `make check`
-# and CI run those.
+# (mypy, tests) deliberately stay out so committing stays fast — `make test` and
+# CI run those (`.github/workflows/ci.yml`, T27.1).
 #
 # Installed by `make install`; run against the whole repo with
 # `uv run --project backend pre-commit run --all-files`.

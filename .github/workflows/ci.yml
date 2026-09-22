@@ -1,0 +1,187 @@
+# Every check a developer runs locally, run again on every pull request and on
+# main (T27.1).
+#
+# **The commands are the same ones**, not CI-only variants: `make test` is the
+# suite, the hooks are the hooks, and the images are built from the same
+# Dockerfiles `docker compose` uses. A pipeline with its own spelling of a check
+# is a pipeline that can pass while the thing a developer runs fails.
+#
+# Nothing is pushed anywhere. The image is built and scanned so a merge cannot
+# introduce one that will not build or that ships a known high-severity flaw —
+# a registry and the credentials to push to it come with the deploy (T27.2).
+
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# A second push to the same branch makes the first one's answer worthless, so it
+# is cancelled rather than left to finish. `main` is never cancelled: its result
+# is what says whether the default branch is releasable.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Backend
+    runs-on: ubuntu-latest
+    # The real database, because the ownership tests (T05.2) skip without one —
+    # and a green pipeline that never started PostgreSQL would be reporting that
+    # the isolation guarantee holds without having checked it. Redis for the
+    # same reason: the queue tests are the ones that prove a task is delivered
+    # once.
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: hr_mitra
+          POSTGRES_PASSWORD: local-dev-only
+          POSTGRES_DB: hr_mitra_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U hr_mitra -d hr_mitra_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      # The suite reads both from the environment and falls back to the compose
+      # stack's published ports; here the services answer on the standard ones.
+      TEST_DATABASE_URL: postgresql+asyncpg://hr_mitra:local-dev-only@127.0.0.1:5432/hr_mitra_test
+      TEST_REDIS_URL: redis://127.0.0.1:6379/1
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - name: Install
+        run: uv sync --frozen
+        working-directory: backend
+      # Formatting first: it is the cheapest thing to be wrong about, and the
+      # message it gives is the most actionable.
+      - name: Format
+        run: uv run ruff format --check .
+        working-directory: backend
+      - name: Lint
+        run: uv run ruff check .
+        working-directory: backend
+      - name: Typecheck
+        run: uv run mypy app --strict
+        working-directory: backend
+      # Through the Makefile rather than `pytest` directly, so the one command
+      # people run is the one that is proved to work.
+      - name: Test
+        run: make test
+
+  frontend:
+    name: Frontend
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install
+        run: npm ci
+      - name: Format
+        run: npm run format:check
+      - name: Lint
+        run: npm run lint
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Test
+        run: npm test
+      # Last, because it is the slowest and the least likely to be the thing
+      # that is wrong — but it runs, because a change that typechecks and still
+      # will not build is a change that cannot be deployed.
+      - name: Build
+        run: npm run build
+
+  hooks:
+    name: Commit hooks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # gitleaks reads history, and a shallow clone would hand it one
+          # commit and report that no secret was ever committed.
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      # The repo-wide hooks: secrets, private keys, huge files, unparseable
+      # YAML/JSON/TOML, a committed `.env`. The four language-specific ones are
+      # skipped because the jobs above already run those tools against the whole
+      # repo — running them twice would double the cost to say the same thing.
+      - name: Run the hooks
+        run: uv run --project backend pre-commit run --all-files --show-diff-on-failure
+        env:
+          SKIP: ruff-format,ruff-check,prettier,eslint,no-commit-to-branch
+
+  images:
+    name: Images
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: docker/setup-buildx-action@v3
+      # Tagged with the commit, which is what T27.2 will promote: the artefact
+      # that reaches prod is the one that was verified in dev, and a SHA is the
+      # only tag that cannot come to mean something else later.
+      - name: Build the API image
+        uses: docker/build-push-action@v6
+        with:
+          context: backend
+          load: true
+          tags: hr-mitra-api:${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Build the web image
+        uses: docker/build-push-action@v6
+        with:
+          context: frontend
+          load: true
+          tags: hr-mitra-web:${{ github.sha }}
+          build-args: GIT_SHA=${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      # A high-severity finding blocks the merge. Only fixed ones: a CVE with no
+      # patch available is not something a pull request can act on, and a gate
+      # nobody can pass is a gate that gets switched off.
+      #
+      # **Secrets are scanned as well as packages**, which is worth the one
+      # false positive it costs here — `.trivyignore.yaml` names that rule, that
+      # path and the reason, rather than switching the rule off.
+      - name: Scan the API image
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: hr-mitra-api:${{ github.sha }}
+          scanners: vuln,secret
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          trivyignores: .trivyignore.yaml
+          exit-code: '1'
+      - name: Scan the web image
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: hr-mitra-web:${{ github.sha }}
+          scanners: vuln,secret
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          trivyignores: .trivyignore.yaml
+          exit-code: '1'
