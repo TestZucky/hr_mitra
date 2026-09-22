@@ -86,6 +86,72 @@ services:
     # that the server is still finishing. `docker stop` alone allows only 10 s.
     stop_grace_period: 30s
 
+  # The same image as the api service with a different command (T11.1): one
+  # build, one set of dependencies, one place a bug can be. It publishes
+  # nothing and serves nothing — it takes tasks off the Redis stream — so it
+  # has no ports and no healthcheck endpoint to poll.
+  worker:
+    build:
+      context: ./backend
+      args:
+        GIT_SHA: ${GIT_SHA:-unknown}
+    environment:
+      # The same values the api service is given, for the same reasons. Spelled
+      # out rather than shared through an anchor so that the day the worker
+      # needs a value the API does not, nothing has to be untangled first.
+      APP_ENV: dev
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      REDIS_URL: redis://redis:6379/0
+      SECRET_KEY: ${SECRET_KEY:-local-dev-only-not-a-real-secret-key}
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:13000}
+      EMAIL_PROVIDER: log
+      STORAGE_BUCKET: ${STORAGE_BUCKET:-hr-mitra-dev}
+      STORAGE_API_ENDPOINT: http://gcs:4443
+      STORAGE_PUBLIC_ENDPOINT: http://localhost:${GCS_PORT:-14443}
+      STORAGE_SIGNER: dev-key
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+    # The image's HEALTHCHECK polls /health/live, which only the API serves.
+    # Disabled rather than pointed somewhere else: this process listens on no
+    # port, and a check that cannot pass makes `make up` fail on a worker that
+    # is in fact running perfectly well.
+    healthcheck:
+      disable: true
+    command:
+      - taskiq
+      - worker
+      - app.worker:build_broker
+      # Our JSON logging is configured by `build_broker`; without this the CLI
+      # installs its own plain-text handlers over the top and every worker line
+      # stops being parseable.
+      - --no-configure-logging
+      # One worker process per container, against taskiq's default of two.
+      # The container is the unit that scales — on Cloud Run you add instances,
+      # not child processes — and one process per container is what makes the
+      # concurrency below the whole story rather than half of it.
+      - --workers=1
+      # taskiq's default is 100 simultaneous tasks per process. The database
+      # pool is ten connections and screening calls an external model, so a
+      # hundred at once would exhaust the pool and the model's rate limit both.
+      # Four, against ten connections, leaves room — and is raised when a
+      # measured workload asks for it, exactly like the pool itself.
+      - --max-async-tasks=4
+      # On SIGTERM, finish what is in hand before exiting. Bounded, so a task
+      # that hangs cannot stop the container from stopping — the message goes
+      # unacknowledged and another worker claims it, which is the behaviour the
+      # stream was chosen for.
+      - --wait-tasks-timeout=25
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      gcs-init:
+        condition: service_completed_successfully
+    # Longer than the 25 s above, so `make down` cannot SIGKILL a task the
+    # worker is still finishing. Same bargain as the api service.
+    stop_grace_period: 30s
+
   web:
     build:
       context: ./frontend
