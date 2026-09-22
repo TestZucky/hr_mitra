@@ -58,11 +58,15 @@ def only(requirements: list[dict[str, Any]], data: dict[str, Any] | None) -> Che
 class TestExperience:
     """The one rule that may reject, and every way it must not."""
 
-    def test_enough_years_is_met_with_the_words_behind_it(self) -> None:
+    def test_enough_years_overall_is_unknown_and_not_met(self) -> None:
+        """**The total is an upper bound, not a measurement of the right
+        thing** (T18a.3). Having worked five years says nothing about having
+        worked four at what the requirement names — a career changer's eight
+        years, seven of them mechanical, would otherwise satisfy "four years of
+        software engineering". The model reads the wording instead."""
         checked = only([requirement("EXPERIENCE", "4 years", minimum_years=4)], parsed())
 
-        assert checked.verdict == Verdict.MET
-        assert checked.evidence == "Flipkart, 2019 to 2024"
+        assert checked.verdict == Verdict.UNKNOWN
 
     def test_too_few_years_is_the_one_honest_rejection(self) -> None:
         """The TDD's own REJECT example: 2.1 years against a minimum of 4. No
@@ -75,11 +79,13 @@ class TestExperience:
         assert checked.verdict == Verdict.NOT_MET
         assert checked.evidence == "Infosys, 2022 to 2024"
 
-    def test_exactly_the_minimum_is_met(self) -> None:
+    def test_exactly_the_minimum_is_not_a_rejection(self) -> None:
+        """The boundary still matters even though it no longer confirms: one
+        day short is a rejection and exactly on it must not be."""
         data = parsed(total_experience={"years": 4.0, "evidence": "four years"})
 
         assert only([requirement("EXPERIENCE", "4 years", minimum_years=4)], data).verdict == (
-            Verdict.MET
+            Verdict.UNKNOWN
         )
 
     def test_a_cv_that_did_not_say_is_unknown_and_not_a_zero(self) -> None:
@@ -207,7 +213,9 @@ class TestCheckAll:
         assert [item.label for item in checked] == ["Python", "4 years", "AWS"]
         assert [item.verdict for item in checked] == [
             Verdict.MET,
-            Verdict.MET,
+            # Enough years overall, which is not the same as enough of the
+            # right kind — the model settles it (T18a.3).
+            Verdict.UNKNOWN,
             Verdict.UNKNOWN,
         ]
 
@@ -238,9 +246,13 @@ class TestCheckAll:
 
 
 def test_the_tdd_worked_example_leaves_only_aws_unsettled() -> None:
-    """The TDD's PASS case, as far as rules can take it: 5.2 years, Python,
-    REST APIs, FastAPI and SQL all met, AWS unresolved — which is what T17.2
-    is asked about and what T17.3 turns into a decision.
+    """The TDD's PASS case, as far as rules can take it: Python, REST APIs,
+    FastAPI and SQL all met; the experience and AWS unresolved — which is what
+    T17.2 is asked about and what T17.3 turns into a decision.
+
+    The experience is `UNKNOWN` rather than `MET` since T18a.3: 5.2 years
+    overall clears a four-year minimum, and says nothing about four years of
+    the kind this opening names.
 
     It is a `PASS` in the TDD because AWS is preferred. **Nothing here knows
     that**: the rules report per requirement and the policy reads `necessity`.
@@ -265,7 +277,7 @@ def test_the_tdd_worked_example_leaves_only_aws_unsettled() -> None:
     checked = check_all(asked, data)
 
     assert [(item.label, item.verdict) for item in checked] == [
-        ("4 years", Verdict.MET),
+        ("4 years", Verdict.UNKNOWN),
         ("Python", Verdict.MET),
         ("REST APIs", Verdict.MET),
         ("FastAPI, Flask or Django", Verdict.MET),

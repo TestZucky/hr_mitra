@@ -21,6 +21,12 @@ relocation" three lines further down. That asymmetry is deliberate and it is
 what the whole product's promise rests on: **never reject confidently on thin
 evidence.**
 
+**And experience can *only* say NOT_MET** (T18a.3). The total on the row is an
+upper bound rather than a measurement of the right thing: below the minimum is
+sound, because nobody with two years in total has four years of anything, but
+at or above it says nothing about having worked that long at the kind of thing
+the requirement names. That question goes to the model.
+
 Matching is strict on purpose. A near miss becomes `UNKNOWN` and costs one
 model call; a loose match becomes a `MET` nobody checked. So "Java" does not
 match "JavaScript", and "REST API" does not match "REST APIs" — the second is
@@ -97,7 +103,21 @@ def _check(requirement: dict[str, Any], parsed: dict[str, Any]) -> Checked:
 
 
 def _check_experience(requirement: dict[str, Any], parsed: dict[str, Any]) -> Checked:
-    """The one rule that may say NOT_MET, and only with both numbers in hand.
+    """The one rule that may say NOT_MET — and it can only ever say that.
+
+    **The total is an upper bound, not a measurement of the right thing**
+    (T18a.3). `total_experience` is one undifferentiated figure (T16.1) and a
+    requirement qualifies the kind it wants: "four years of software
+    engineering" is not answered by a career changer's eight years, seven of
+    which were mechanical. So:
+
+    - Below the minimum is `NOT_MET`, and soundly. Nobody with two years in
+      total has four years of anything, whatever kind is being asked for. This
+      is the one honest rejection this product makes and it is untouched.
+    - At or above the minimum is **`UNKNOWN`, not `MET`**. Having worked long
+      enough overall says nothing about having worked long enough at *this*,
+      and the model reads the requirement's own wording against the CV (T17.2)
+      — which is the only place that judgement can be made.
 
     **A missing figure is `UNKNOWN`, never a zero.** The CV may not have said,
     or T16.1 may have dropped an answer it judged impossible — a graduation
@@ -105,8 +125,7 @@ def _check_experience(requirement: dict[str, Any], parsed: dict[str, Any]) -> Ch
     "no experience" would reject a candidate for how their CV was typeset.
 
     A requirement with no `minimum_years` is `UNKNOWN` too: "solid backend
-    experience" is a real thing to ask for and not a thing to measure, so it
-    goes to the model with the CV.
+    experience" is a real thing to ask for and not a thing to measure.
     """
     minimum = requirement.get("minimum_years")
     experience = parsed.get("total_experience")
@@ -115,14 +134,11 @@ def _check_experience(requirement: dict[str, Any], parsed: dict[str, Any]) -> Ch
     if not isinstance(experience, dict) or not isinstance(experience.get("years"), int | float):
         return Checked(requirement, Verdict.UNKNOWN)
 
-    years = float(experience["years"])
+    if float(experience["years"]) >= float(minimum):
+        return Checked(requirement, Verdict.UNKNOWN)
+
     evidence = experience.get("evidence")
-    met = years >= float(minimum)
-    return Checked(
-        requirement,
-        Verdict.MET if met else Verdict.NOT_MET,
-        evidence if isinstance(evidence, str) else None,
-    )
+    return Checked(requirement, Verdict.NOT_MET, evidence if isinstance(evidence, str) else None)
 
 
 def _check_location(requirement: dict[str, Any], parsed: dict[str, Any]) -> Checked:

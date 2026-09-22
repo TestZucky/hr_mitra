@@ -97,7 +97,7 @@ measured how well.
 | E2   | T16   | Candidate information extraction              | 2 / 2     | Done        |
 | E2   | T17   | Screening engine: rules + LLM                 | 4 / 4     | Done        |
 | E2   | T18   | Screening evaluation set                      | 2 / 2     | Done        |
-| E2   | T18a  | Hardening from the first baseline             | 2 / 3     | In progress |
+| E2   | T18a  | Hardening from the first baseline             | 3 / 3     | Done        |
 | E3   | T19   | Application detail and candidate page         | 0 / 4     | To do       |
 | E3   | T20   | Candidate list: filters and search            | 0 / 2     | To do       |
 | E3   | T20a  | Audit log                                     | 0 / 3     | To do       |
@@ -3058,15 +3058,33 @@ evidence of having done it for four years.
 
 #### T18a.3 · Experience that knows what kind it is
 
-**Status:** To do · **the expensive one**
+**Status:** Done — **15/16 → 16/16, and no other case moved.** It turned out
+not to be the expensive one.
 
 `cv_parsed_data.total_experience` is a single figure and requirements qualify
-the kind they want. This needs a schema change (T16.1) and a rule change
-(T17.1), and it is the one finding a prompt cannot fix.
+the kind they want. Expected to need a schema change (T16.1) and a rule change
+(T17.1); **needed neither.**
 
-- **Decide the shape before writing it.** Total plus a breakdown by field is
-  one answer; a per-requirement "how long in *this*" asked of the matcher is
-  another and needs no schema change at all.
+**The shape that was chosen, and why it beat both options written here.** The
+total is an *upper bound* rather than a measurement of the right thing, so the
+rule layer now uses it only in the direction where that is sound:
+
+- Below the minimum is `NOT_MET`, unchanged. Nobody with two years in total has
+  four years of anything, whatever kind is asked for — **the one honest
+  rejection this product makes is untouched.**
+- At or above the minimum is `UNKNOWN` rather than `MET`. Working long enough
+  overall says nothing about working long enough at *this*, and the model reads
+  the requirement's own wording (T17.2).
+
+A breakdown by field would have needed a prompt, a schema, a migration of
+meaning and a fuzzy match from "software engineering" to a field name. This
+needed six lines and moved one case.
+
+**The cost is real.** Every experience requirement now reaches the matcher: a
+run went from 23 model calls to 28, and 23k to 35k input tokens. That is the
+price of a schema that does not know what kind of experience it holds, paid per
+screening — **and it is the thing to revisit if screening cost ever matters
+more than this accuracy.**
 
 ---
 
