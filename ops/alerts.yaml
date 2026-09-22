@@ -1,0 +1,112 @@
+# When to wake somebody up, and what they should read first (T28.3).
+#
+# **Every alert here is a symptom a user feels.** Nothing fires on CPU, memory
+# or a restart: those are causes, they are usually transient, and an alert that
+# goes off when nothing is wrong is an alert somebody learns to ignore — which
+# is how the one that mattered gets missed. The test in
+# `backend/tests/test_alerts.py` checks that every metric named below is one the
+# product actually publishes, so a rename breaks the build rather than the pager.
+#
+# Prometheus alerting rules, because that is the format Google Managed
+# Prometheus reads and because it is not a vendor's own. Applying them is
+# T27.2's job — this file is what it applies. **Nothing here has been fired in
+# anger**: there is no monitoring backend yet (D7), so these are reviewed
+# expressions over metrics that exist, not rules anyone has watched behave.
+#
+# `runbook` on every alert is a path under `ops/runbooks/`. An alert without one
+# is a page that starts with "what is this?" at three in the morning.
+
+groups:
+  - name: hr-mitra
+    interval: 30s
+    rules:
+      # ── The product is answering badly ──────────────────────────────────
+      - alert: HighErrorRate
+        # Server errors only. A 4xx is a client being told no, which is the API
+        # working; a 5xx is this product failing at something it accepted.
+        expr: |
+          sum(rate(http_requests_total{status=~"5.."}[5m]))
+            /
+          sum(rate(http_requests_total[5m])) > 0.05
+        for: 10m
+        labels:
+          severity: page
+        annotations:
+          summary: More than 5% of requests are failing
+          runbook: ops/runbooks/high-error-rate.md
+
+      # ── The pipeline has stopped, which looks like nothing at all ───────
+      - alert: ScreeningBacklogStale
+        # **The age, not the count.** A hundred CVs in the queue is a busy
+        # afternoon; one CV that has waited ten minutes is a worker that is not
+        # running, and nothing else in this product reports that.
+        expr: max(screening_backlog_oldest_seconds{state="UPLOADED"}) > 600
+        for: 5m
+        labels:
+          severity: page
+        annotations:
+          summary: CVs have been waiting to be screened for over ten minutes
+          runbook: ops/runbooks/screening-backlog-stale.md
+
+      - alert: ApplicationsStuckProcessing
+        # A CV claimed by a worker that then died. The stream redelivers it, so
+        # half an hour in PROCESSING means the redelivery is not happening
+        # either — the row will sit there until somebody looks.
+        expr: max(screening_backlog_oldest_seconds{state="PROCESSING"}) > 1800
+        for: 5m
+        labels:
+          severity: page
+        annotations:
+          summary: A CV has been mid-screening for over half an hour
+          runbook: ops/runbooks/applications-stuck-processing.md
+
+      # ── The work is being attempted and failing ────────────────────────
+      - alert: WorkerTasksFailing
+        expr: |
+          sum(rate(worker_tasks_total{outcome="failed"}[10m]))
+            /
+          sum(rate(worker_tasks_total[10m])) > 0.1
+        for: 10m
+        labels:
+          severity: page
+        annotations:
+          summary: More than one queued task in ten is failing
+          runbook: ops/runbooks/worker-tasks-failing.md
+
+      - alert: ModelCallsFailing
+        # The engine degrades rather than breaks when the model is unreachable:
+        # every CV comes back REVIEW, which is safe and useless. Nothing else
+        # would tell anybody.
+        expr: |
+          sum(rate(llm_calls_total{outcome!="answered"}[10m]))
+            /
+          sum(rate(llm_calls_total[10m])) > 0.2
+        for: 10m
+        labels:
+          severity: page
+        annotations:
+          summary: More than a fifth of model calls are failing
+          runbook: ops/runbooks/model-calls-failing.md
+
+      # ── Somebody is paying for something nobody asked for ──────────────
+      - alert: ModelSpendUnusual
+        # Not a failure: a cost. Ten times the tokens of a normal hour is either
+        # a customer with a real pipeline or a loop screening the same CV, and
+        # the two are worth telling apart before the invoice.
+        expr: |
+          sum(rate(llm_tokens_total[1h]))
+            >
+          10 * sum(rate(llm_tokens_total[1h] offset 1d))
+        for: 30m
+        labels:
+          severity: ticket
+        annotations:
+          summary: Ten times yesterday's model spend at this hour
+          runbook: ops/runbooks/model-spend-unusual.md
+
+# ── Not here yet ──────────────────────────────────────────────────────────
+#
+# **Webhook failures**, which T28.3 asks for, belong to telephony (T24) and
+# there are no webhooks to fail. The alert is written when the thing it watches
+# exists, and not before: a rule over a metric nobody publishes is a rule that
+# is green because nothing is happening, which is the worst kind.

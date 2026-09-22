@@ -1,0 +1,69 @@
+# Is the product working right now?
+
+One screen, six panels, in the order somebody actually asks the question
+(T28.3). Each panel names the query behind it, so this is buildable against any
+Prometheus-compatible backend and checkable against the metrics the product
+publishes — `backend/tests/test_alerts.py` asserts every metric named here
+exists.
+
+**Not a vendor's JSON.** There is no monitoring backend yet (D7), so a dashboard
+export would be a file nobody has opened in the tool it is for. The queries are
+the part that carries the thinking; building the panels is T27.2's, once there
+is somewhere to build them.
+
+## 1. Are requests being answered?
+
+```promql
+sum by (status) (rate(http_requests_total[5m]))
+```
+
+Stacked by status. The shape to recognise: 5xx appearing at all, and 2xx falling
+while 5xx does not rise — the second means requests are not arriving, which is a
+different problem from requests failing.
+
+## 2. How slow is it?
+
+```promql
+histogram_quantile(0.95, sum by (le, route) (rate(http_request_duration_seconds_bucket[5m])))
+```
+
+p95 by route. An average hides the request that took four seconds behind ninety
+that took twenty milliseconds, and it is the four-second one somebody noticed.
+
+## 3. Is the pipeline moving?
+
+```promql
+screening_backlog
+screening_backlog_oldest_seconds
+```
+
+Both, side by side. **The count alone cannot tell a busy afternoon from a dead
+worker** — the age is what does, and it is the only number here that reports
+work that is *not* happening.
+
+## 4. Is the screening work succeeding?
+
+```promql
+sum by (outcome) (rate(worker_tasks_total[10m]))
+histogram_quantile(0.95, sum by (le) (rate(worker_task_duration_seconds_bucket[10m])))
+```
+
+## 5. Is the model answering?
+
+```promql
+sum by (outcome) (rate(llm_calls_total[10m]))
+histogram_quantile(0.95, sum by (le) (rate(llm_call_duration_seconds_bucket[10m])))
+```
+
+The engine **degrades rather than breaks** when the model is unreachable: every
+CV comes back REVIEW, which is safe and useless. This panel is the only place
+that shows it.
+
+## 6. What is it costing?
+
+```promql
+sum by (direction) (rate(llm_tokens_total[1h])) * 3600
+```
+
+Tokens an hour, in and out. This is the number a per-resume price is set from
+(D10), and the one that makes a runaway loop visible before the invoice does.

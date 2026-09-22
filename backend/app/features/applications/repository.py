@@ -6,10 +6,12 @@ HR's candidates.
 """
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 from uuid import UUID
 
 from sqlalchemy import ColumnExpressionArgument, Select, column, func, or_, select
 from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.ownership import Scope
 from app.features.applications.model import Application, ApplicationStatus
@@ -18,6 +20,10 @@ from app.features.applications.model import Application, ApplicationStatus
 # PROCESSING is a task that was already claimed and whose worker then died,
 # which the stream redelivers and which must be allowed to run again.
 CLAIMABLE = (ApplicationStatus.UPLOADED, ApplicationStatus.PROCESSING)
+
+# The states a CV can be stuck in. The same two, and not by coincidence: these
+# are the rows the pipeline still owes an answer for (T28.3).
+UNFINISHED = (ApplicationStatus.UPLOADED, ApplicationStatus.PROCESSING)
 
 
 async def get_by_id(scope: Scope, application_id: UUID) -> Application | None:
@@ -229,3 +235,49 @@ async def insert(
             cv_content_hash=cv_content_hash,
         )
     )
+
+
+@dataclass(frozen=True, slots=True)
+class Stuck:
+    """How many CVs are in one pipeline state, and how long the oldest has been."""
+
+    state: ApplicationStatus
+    waiting: int
+    oldest_seconds: float
+
+
+async def backlog(db: AsyncSession) -> list[Stuck]:
+    """What the pipeline has not finished with, across the whole system (T28.3).
+
+    **Deliberately not scoped, and the only read here that is not.** This
+    answers a question about the *service* — is the worker running? — and an
+    alert cannot be per-HR: nobody is watching one customer's queue. What makes
+    that safe is what it returns: two numbers per state and no rows, so there is
+    nothing here that belongs to anybody.
+
+    Both numbers, because neither alone is worth waking somebody for. A hundred
+    CVs in the queue is a busy afternoon; **one CV that has waited an hour is a
+    worker that is not running**, and the age is what tells the two apart.
+
+    Ages come from the database's own clock, not the app's: three containers
+    with three slightly wrong clocks would otherwise report three different
+    backlogs for the same row.
+    """
+    oldest = func.min(Application.updated_at)
+    rows = await db.execute(
+        select(
+            Application.status,
+            func.count().label("waiting"),
+            func.extract("epoch", func.now() - oldest).label("oldest_seconds"),
+        )
+        .where(Application.status.in_(UNFINISHED))
+        .group_by(Application.status)
+    )
+    found = {
+        str(status): (int(waiting), float(oldest_seconds or 0.0))
+        for status, waiting, oldest_seconds in rows.all()
+    }
+    # Every state, every time — including the ones with nothing in them. A gauge
+    # that simply stops being reported keeps its last value in most systems,
+    # which is how a backlog that cleared goes on paging somebody.
+    return [Stuck(state, *found.get(state, (0, 0.0))) for state in UNFINISHED]

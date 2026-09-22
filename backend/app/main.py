@@ -23,6 +23,7 @@ from app.core.redis import create_redis_client, redis_readiness_check
 from app.core.request_limits import RequestSizeLimitMiddleware
 from app.core.request_logging import RequestLoggingMiddleware
 from app.core.storage import ObjectStore, create_object_store
+from app.features.applications.monitoring import watching
 from app.features.applications.routes import application_router
 from app.features.applications.routes import router as applications_router
 from app.features.audit_logs.routes import router as audit_router
@@ -43,7 +44,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         "service started",
         extra={"event": "service.started", "environment": app.state.app_env},
     )
-    yield
+    # Watching the pipeline from outside it (T28.3). In the API rather than the
+    # worker, because the worker is the thing being watched — a monitor that
+    # dies with its subject reports nothing at the moment it matters most.
+    async with watching(app.state.db_session_factory):
+        yield
     # Runs after in-flight requests have drained, so no session is cut short
     # and nothing is still trying to enqueue.
     #

@@ -8,6 +8,7 @@ HR Mitra — AI-assisted hiring: job openings, CV screening and AI phone screens
 | ----------- | ------------------------------------------------------------------------- |
 | `frontend/` | React + TypeScript web app. See [frontend/README.md](frontend/README.md). |
 | `backend/`  | Python + FastAPI API. See [backend/README.md](backend/README.md).         |
+| `ops/`      | Alert rules, the dashboard's queries and one runbook per alert (T28.3).  |
 | `docs/`     | [Environments](docs/environments.md), [database schema](docs/database-schema.md). |
 
 ## Getting started
