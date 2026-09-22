@@ -12,8 +12,10 @@ retries misconfigured. The transport is the layer where the policy is visible.
 """
 
 import asyncio
+import contextlib
 import json
 from collections.abc import Callable
+from typing import Any
 
 import httpx2
 import pytest
@@ -22,16 +24,28 @@ from pydantic import BaseModel, SecretStr
 
 from app.core.config import AppEnv, ConfigurationError, Settings
 from app.core.llm import (
+    INVALID_OUTPUT_ATTEMPTS,
     MAX_HTTP_RETRIES,
     REQUEST_TIMEOUT_SECONDS,
     FakeLlmClient,
+    InvalidOutputError,
     LlmError,
     OpenAiLlmClient,
     create_llm_client,
 )
+from app.core.logs import configure_logging
+from tests.conftest import capture_logs, log_lines
 from tests.database import TEST_DATABASE_URL, TEST_REDIS_URL
 
 MODEL = "gpt-test-1"
+
+# Round numbers, so an assertion on the cost is arithmetic a reader can check:
+# 1000 * 2.0 + 500 * 8.0, over a million, is 0.006.
+INPUT_TOKENS = 1000
+OUTPUT_TOKENS = 500
+INPUT_PRICE = 2.0
+OUTPUT_PRICE = 8.0
+EXPECTED_COST_USD = 0.006
 
 
 class Requirements(BaseModel):
@@ -153,6 +167,8 @@ def test_every_call_has_a_timeout() -> None:
 
 def _client(
     respond: Callable[[httpx2.Request], httpx2.Response],
+    *,
+    priced: bool = False,
 ) -> tuple[OpenAiLlmClient, Callable[[], int]]:
     """A real SDK client over a transport that answers in-process.
 
@@ -177,7 +193,13 @@ def _client(
     # The SDK sleeps between retries; the tests assert on how many attempts
     # were made, not on how long they took.
     sdk._calculate_retry_timeout = lambda *args, **kwargs: 0.0  # type: ignore[method-assign]
-    return OpenAiLlmClient(sdk, model=MODEL), lambda: calls
+    client = OpenAiLlmClient(
+        sdk,
+        model=MODEL,
+        input_price_per_mtok=INPUT_PRICE if priced else None,
+        output_price_per_mtok=OUTPUT_PRICE if priced else None,
+    )
+    return client, lambda: calls
 
 
 def _answer(payload: object, *, model: str = MODEL) -> httpx2.Response:
@@ -189,6 +211,11 @@ def _answer_text(text: str, *, model: str = MODEL) -> httpx2.Response:
     return httpx2.Response(
         200,
         json={
+            "usage": {
+                "input_tokens": INPUT_TOKENS,
+                "output_tokens": OUTPUT_TOKENS,
+                "total_tokens": INPUT_TOKENS + OUTPUT_TOKENS,
+            },
             "id": "resp_1",
             "object": "response",
             "created_at": 0,
@@ -279,3 +306,129 @@ def _settings(**overrides: object) -> Settings:
         app_env=AppEnv.TEST, database_url=TEST_DATABASE_URL, redis_url=TEST_REDIS_URL
     )
     return settings.model_copy(update=overrides)
+
+
+def test_every_call_logs_what_it_cost() -> None:
+    """Tokens, how long it took, and the money — the three numbers a per-resume
+    price (D10) has to be set from."""
+    client, _ = _client(lambda _: _answer({"must_have": ["Python"]}), priced=True)
+
+    line = _usage_line(client)
+
+    assert line["input_tokens"] == INPUT_TOKENS
+    assert line["output_tokens"] == OUTPUT_TOKENS
+    assert line["cost_usd"] == EXPECTED_COST_USD
+    assert line["duration_ms"] >= 0
+    assert line["prompt_version"] == "v1"
+
+
+def test_the_cost_line_carries_nothing_from_the_prompt_or_the_answer() -> None:
+    """The prompt holds a CV and the answer describes one. This line is numbers
+    and the two identifiers already stored on the screening row — nothing that
+    would put a candidate into a log aggregator."""
+    client, _ = _client(lambda _: _answer({"must_have": ["Kubernetes at Acme"]}), priced=True)
+
+    line = _usage_line(client, prompt="Screen Priya Sharma, priya@example.com, +91 555 0100.")
+
+    rendered = json.dumps(line)
+    for secret in ("Priya", "priya@example.com", "555 0100", "Kubernetes at Acme"):
+        assert secret not in rendered
+
+
+def test_the_cost_is_null_rather_than_guessed_when_nobody_has_priced_the_model() -> None:
+    """A stale price table would keep reporting a number that quietly is not
+    the cost. Null is a question with an answer; a wrong figure is not."""
+    client, _ = _client(lambda _: _answer({"must_have": ["Python"]}))
+
+    line = _usage_line(client)
+
+    assert line["cost_usd"] is None
+    # Still logged: the tokens are what the price is applied to later.
+    assert line["input_tokens"] == INPUT_TOKENS
+
+
+def test_a_response_without_usage_costs_a_log_field_not_the_screening() -> None:
+    """`usage` is a response, not a contract. A provider that stops sending it
+    must not take the answer down with it."""
+    body = json.loads(_answer({"must_have": ["Python"]}).content)
+    del body["usage"]
+    client, _ = _client(lambda _: httpx2.Response(200, json=body), priced=True)
+
+    answer = asyncio.run(client.complete(prompt="ask", prompt_version="v1", expecting=Requirements))
+
+    assert answer.content.must_have == ["Python"]
+
+
+def test_an_unusable_answer_is_asked_again_before_it_is_given_up_on() -> None:
+    """Models are inconsistent rather than incapable, so the second ask usually
+    lands. This is the retry the criterion asks for — it is here rather than in
+    the queue because re-running the whole task would re-read the CV and pay
+    for the extraction again."""
+    answers = [_answer_text("I'd be happy to help!"), _answer({"must_have": ["Python"]})]
+    client, attempts = _client(lambda _: answers.pop(0))
+
+    answer = asyncio.run(client.complete(prompt="ask", prompt_version="v1", expecting=Requirements))
+
+    assert answer.content.must_have == ["Python"]
+    assert attempts() == 2
+
+
+def test_an_answer_that_stays_unusable_is_flagged_rather_than_treated_as_broken() -> None:
+    """`InvalidOutputError` is its own type because it means something the
+    caller acts on differently: T17.3 sends the screening to REVIEW, where a
+    person looks at it, rather than FAILED, which tells the HR something broke
+    and offers them nothing to do."""
+    client, attempts = _client(lambda _: _answer_text("still not json"))
+
+    with pytest.raises(InvalidOutputError):
+        asyncio.run(client.complete(prompt="ask", prompt_version="v1", expecting=Requirements))
+
+    assert attempts() == INVALID_OUTPUT_ATTEMPTS
+
+
+def test_a_call_that_never_reached_the_model_is_not_flagged_for_review() -> None:
+    """The distinction the REVIEW flag depends on. A 401 is a deploy to fix and
+    the CV is still perfectly screenable, so it must not reach the HR as a
+    candidate a person has to judge by hand."""
+    client, _ = _client(lambda _: httpx2.Response(401, json={"error": "bad key"}))
+
+    with pytest.raises(LlmError) as excinfo:
+        asyncio.run(client.complete(prompt="ask", prompt_version="v1", expecting=Requirements))
+
+    assert not isinstance(excinfo.value, InvalidOutputError)
+
+
+def test_both_asks_are_paid_for_and_both_are_logged() -> None:
+    """The reason usage is read before the answer is parsed. An unusable answer
+    is asked again, so these calls cost double — and that is exactly the spend
+    that would be invisible if the line were written only on success."""
+    answers = [_answer_text("not json"), _answer({"must_have": ["Python"]})]
+    client, _ = _client(lambda _: answers.pop(0), priced=True)
+
+    lines = _usage_lines(client)
+
+    assert len(lines) == 2
+    assert sum(line["cost_usd"] for line in lines) == pytest.approx(EXPECTED_COST_USD * 2)
+
+
+def _usage_line(client: OpenAiLlmClient, *, prompt: str = "ask") -> dict[str, Any]:
+    lines = _usage_lines(client, prompt=prompt)
+    assert len(lines) == 1
+    return lines[0]
+
+
+def _usage_lines(client: OpenAiLlmClient, *, prompt: str = "ask") -> list[dict[str, Any]]:
+    """Drive one completion and return the `llm.call` lines it wrote.
+
+    Through the real JSON formatter rather than `caplog`, because what matters
+    is what lands in the log — a field that the formatter drops, or one holding
+    something unserialisable, would pass an assertion on the record object and
+    fail in production.
+    """
+    configure_logging("INFO", service="test")
+    buffer = capture_logs()
+
+    with contextlib.suppress(LlmError):
+        asyncio.run(client.complete(prompt=prompt, prompt_version="v1", expecting=Requirements))
+
+    return [line for line in log_lines(buffer) if line.get("event") == "llm.call"]

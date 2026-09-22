@@ -29,7 +29,9 @@ as though there were two. It exists so that `prod_violations()` can refuse it,
 and T12.2 adds both the second provider and the factory that chooses.
 """
 
+import logging
 import re
+import time
 from collections import deque
 from dataclasses import dataclass
 from pathlib import Path
@@ -43,6 +45,8 @@ from app.core.config import ConfigurationError, Settings
 # Names and versions are filename parts, so anything that is not a plain
 # identifier is refused rather than joined onto a path.
 _IDENTIFIER = re.compile(r"[A-Za-z0-9_]+")
+
+logger = logging.getLogger(__name__)
 
 # Where the prompt files live, beside the code that loads them, named
 # `<name>.<version>.md`. A prompt is source: reviewed and shipped with the
@@ -66,6 +70,12 @@ REQUEST_TIMEOUT_SECONDS = 60.0
 # screening — and no more, because the queue retries the whole task on top
 # (T11.2) and the two multiply into what an outage actually costs.
 MAX_HTTP_RETRIES = 2
+
+# How many times one question is put to the model when the answer comes back
+# unusable. Two: models are inconsistent rather than incapable, so a second
+# ask usually lands — and a third mostly spends money to reach the same place
+# a human review would have reached sooner.
+INVALID_OUTPUT_ATTEMPTS = 2
 
 
 class LlmError(Exception):
@@ -132,6 +142,17 @@ def load_prompt(name: str, version: str, *, directory: Path = PROMPT_DIRECTORY) 
         raise PromptNotFoundError(f"the prompt {name!r} at version {version!r} is empty")
 
     return Prompt(text=text, version=version)
+
+
+class InvalidOutputError(LlmError):
+    """The model answered, but not in the shape that was asked for.
+
+    Its own type because it means something different to the caller than a
+    timeout does. A model that cannot produce the schema for this CV will not
+    produce it on the next queue attempt either, so T17.3 sends the screening
+    to **REVIEW** — a person looks at it — rather than FAILED, which reads to
+    the HR as "something broke" and offers them nothing to do.
+    """
 
 
 @dataclass(frozen=True, slots=True)
@@ -233,15 +254,53 @@ class OpenAiLlmClient:
     and named.
     """
 
-    def __init__(self, client: AsyncOpenAI, *, model: str) -> None:
+    def __init__(
+        self,
+        client: AsyncOpenAI,
+        *,
+        model: str,
+        input_price_per_mtok: float | None = None,
+        output_price_per_mtok: float | None = None,
+    ) -> None:
         self._client = client
         self._model = model
+        self._input_price_per_mtok = input_price_per_mtok
+        self._output_price_per_mtok = output_price_per_mtok
 
     async def complete[T: BaseModel](
         self, *, prompt: str, prompt_version: str, expecting: type[T]
     ) -> Completion[T]:
+        for attempt in range(1, INVALID_OUTPUT_ATTEMPTS + 1):
+            try:
+                return await self._ask(
+                    prompt=prompt, prompt_version=prompt_version, expecting=expecting
+                )
+            except InvalidOutputError:
+                if attempt == INVALID_OUTPUT_ATTEMPTS:
+                    raise
+                # At warning, because it is not free: the question is asked
+                # again and the first answer was paid for. A rate of these
+                # worth acting on shows up as a rate of this line.
+                logger.warning(
+                    "the model's answer did not match the schema — asking again",
+                    extra={
+                        "event": "llm.invalid_output",
+                        "attempt": attempt,
+                        "schema": expecting.__name__,
+                        "prompt_version": prompt_version,
+                    },
+                )
+        # `range` above is never empty, so this is only here to say so to a
+        # reader and to the type checker.
+        raise AssertionError("INVALID_OUTPUT_ATTEMPTS must be at least one")
+
+    async def _ask[T: BaseModel](
+        self, *, prompt: str, prompt_version: str, expecting: type[T]
+    ) -> Completion[T]:
+        """One question, one answer, and the line that says what it cost."""
+        started = time.monotonic()
         try:
-            response = await self._client.responses.parse(
+            raw = await self._client.responses.with_raw_response.parse(
                 model=self._model, input=prompt, text_format=expecting
             )
         except APIStatusError as exc:
@@ -252,14 +311,23 @@ class OpenAiLlmClient:
         except OpenAIError as exc:
             # Timeouts and connection failures land here, already retried.
             raise LlmError(f"the model could not be reached: {type(exc).__name__}") from exc
+
+        # **Read before parsing, on purpose.** The tokens were spent whether or
+        # not the answer turns out to be usable, and an unusable one is asked
+        # again — so leaving this until after a successful parse would hide
+        # exactly the calls that cost the most per screening.
+        self._log_usage(raw.http_response.json(), prompt_version, time.monotonic() - started)
+
+        try:
+            response = raw.parse()
         except ValidationError as exc:
             # The SDK parses inside `parse()`, so an answer that is not the
-            # shape asked for arrives as a pydantic error rather than an
-            # `OpenAIError`. Two reasons it cannot be left to propagate:
-            # callers are promised `LlmError`, and **the message quotes the
-            # offending value** — which is model output generated from a CV,
-            # on its way to a worker log. Only the count survives.
-            raise LlmError(
+            # shape asked for arrives as a pydantic error. Two reasons it
+            # cannot be left to propagate: callers are promised `LlmError`,
+            # and **the message quotes the offending value** — which is model
+            # output generated from a CV, on its way to a worker log. Only the
+            # count survives.
+            raise InvalidOutputError(
                 f"the model's answer is not a {expecting.__name__}: {exc.error_count()} problems"
             ) from None
 
@@ -268,7 +336,7 @@ class OpenAiLlmClient:
             # A refusal, a content filter, or an answer cut off by the token
             # limit. None of them carry an answer, and the text that came back
             # instead is model output, so it is not logged or passed on.
-            raise LlmError(
+            raise InvalidOutputError(
                 f"the model returned no answer matching {expecting.__name__} "
                 f"(status {response.status})"
             )
@@ -279,6 +347,55 @@ class OpenAiLlmClient:
         return Completion(
             content=parsed, model_name=response.model or self._model, prompt_version=prompt_version
         )
+
+    def _log_usage(self, body: object, prompt_version: str, seconds: float) -> None:
+        """What the call cost, and nothing about what was in it.
+
+        **No prompt, no answer, no field of either.** The prompt holds a CV and
+        the answer describes one, so this line carries only numbers and the two
+        identifiers already stored on the screening row.
+
+        The body is read defensively because it is a response, not a contract:
+        a provider that stops sending `usage`, or sends it differently, must
+        cost a log field rather than the screening it was reporting on.
+        """
+        usage = body.get("usage") if isinstance(body, dict) else None
+        input_tokens = usage.get("input_tokens") if isinstance(usage, dict) else None
+        output_tokens = usage.get("output_tokens") if isinstance(usage, dict) else None
+
+        logger.info(
+            "model call",
+            extra={
+                "event": "llm.call",
+                "model": self._model,
+                "prompt_version": prompt_version,
+                "input_tokens": input_tokens,
+                "output_tokens": output_tokens,
+                "duration_ms": round(seconds * 1000),
+                "cost_usd": self._cost_usd(input_tokens, output_tokens),
+            },
+        )
+
+    def _cost_usd(self, input_tokens: object, output_tokens: object) -> float | None:
+        """What those tokens cost, or `None` when nobody has said.
+
+        **Prices are configuration, not a table in here.** A table would go
+        stale silently and keep reporting a number, and the number is what a
+        per-resume price is set from (D10) — so a wrong one is worse than an
+        absent one. `None` says "nobody priced this model", which is a question
+        with an answer, rather than a figure that quietly is not.
+        """
+        if self._input_price_per_mtok is None or self._output_price_per_mtok is None:
+            return None
+        if not isinstance(input_tokens, int) or not isinstance(output_tokens, int):
+            return None
+
+        per_token = (
+            input_tokens * self._input_price_per_mtok + output_tokens * self._output_price_per_mtok
+        )
+        # Six places: a screening costs a fraction of a cent, and rounding to
+        # four would report most of them as zero.
+        return round(per_token / 1_000_000, 6)
 
 
 def create_llm_client(settings: Settings) -> LlmClient:
@@ -305,4 +422,6 @@ def create_llm_client(settings: Settings) -> LlmClient:
             max_retries=MAX_HTTP_RETRIES,
         ),
         model=settings.openai_model,
+        input_price_per_mtok=settings.openai_input_price_per_mtok,
+        output_price_per_mtok=settings.openai_output_price_per_mtok,
     )
