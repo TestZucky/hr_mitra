@@ -82,12 +82,17 @@ migrate-down: ## Roll back the last migration (alembic downgrade -1)
 
 # Both refuse to run unless APP_ENV is dev: they write and destroy wholesale,
 # and a confirmation prompt is answered by reflex. dev-reset is one command
-# rather than a chain of the three above, so the guard runs before the drop
+# rather than a chain of the steps above, so the guard runs before the drop
 # does — not after the tables are already gone.
+#
+# **dev-reset leaves nothing behind**: the schema and no rows. Sign up through
+# the product afterwards. `make seed` is the opt-in for demo data, and it is
+# deliberately not part of a reset — seed data is a convenience that quietly
+# becomes the thing you end up testing against.
 seed: ## Add the demo HRs and jobs to the dev database (idempotent)
 	cd $(BACKEND) && uv run python -m app.seed
 
-dev-reset: ## Rebuild the dev database from nothing: drop, migrate, seed
+dev-reset: ## Rebuild the dev database from nothing: drop and migrate, no data
 	cd $(BACKEND) && uv run python -m app.dev_reset
 
 # T takes anything pytest takes, so one file, one case or a name filter:

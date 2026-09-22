@@ -1,9 +1,16 @@
 const CANDIDATES = [
-  { name: 'Karan Mehta', experience: '7 yrs', company: 'Razorpay', status: 'PASS', score: 91 },
-  { name: 'Rahul Sharma', experience: '6 yrs', company: 'Flipkart', status: 'PASS', score: 87 },
-  { name: 'Neha Joshi', experience: '5 yrs', company: 'Swiggy', status: 'REVIEW', score: 71 },
-  { name: 'Divya Reddy', experience: '4 yrs', company: 'Chargebee', status: 'REVIEW', score: 64 },
-  { name: 'Amit Patel', experience: '3 yrs', company: 'Infosys', status: 'REJECT', score: 34 },
+  { name: 'Karan Mehta', experience: '7 yrs', company: 'Razorpay', status: 'PASS', met: 5, of: 5 },
+  { name: 'Rahul Sharma', experience: '6 yrs', company: 'Flipkart', status: 'PASS', met: 4, of: 5 },
+  { name: 'Neha Joshi', experience: '5 yrs', company: 'Swiggy', status: 'REVIEW', met: 3, of: 5 },
+  {
+    name: 'Divya Reddy',
+    experience: '4 yrs',
+    company: 'Chargebee',
+    status: 'REVIEW',
+    met: 2,
+    of: 5,
+  },
+  { name: 'Amit Patel', experience: '3 yrs', company: 'Infosys', status: 'REJECT', met: 1, of: 5 },
 ] as const;
 
 const STATUS_STYLES: Record<string, string> = {
@@ -26,7 +33,7 @@ const WINDOW_BUTTONS = ['#ff5f57', '#ffbd2e', '#27c93f'];
  * image request. Decorative: `aria-hidden`, because everything it says is
  * already in the copy next to it.
  *
- * It runs rather than sits. A pass sweeps down the list, and each row scores
+ * It runs rather than sits. A pass sweeps down the list, and each row resolves
  * and gets its verdict a beat after the row above it, which is the one thing a
  * still picture of a shortlist cannot show: that the list arrives ranked
  * without anyone reading it. Every row shares one 7s cycle and is offset by
@@ -146,11 +153,18 @@ export function DashboardPreview() {
                     </div>
                   </div>
 
-                  {/* The track is the full score; the fill is this candidate's
-                      share of it, and the animation only draws that share. */}
+                  {/* **Requirements met, not a score.** The track is what the
+                      opening asks for and the fill is how much of it this CV
+                      answered — which is the thing the product actually
+                      produces. A percentage here would be advertising the
+                      number T14.5 removed for being a summary of a judgement
+                      nobody can check. */}
                   <span className="hidden h-1 w-14 shrink-0 overflow-hidden rounded-full bg-line-soft sm:block">
                     <span
-                      style={{ width: `${candidate.score}%`, animationDelay: delay }}
+                      style={{
+                        width: `${(candidate.met / candidate.of) * 100}%`,
+                        animationDelay: delay,
+                      }}
                       className={`block h-full origin-left animate-meter rounded-full motion-reduce:animate-none ${
                         METER_STYLES[candidate.status]
                       }`}
@@ -159,9 +173,9 @@ export function DashboardPreview() {
 
                   <span
                     style={{ animationDelay: delay }}
-                    className="w-4 shrink-0 animate-verdict text-right text-[10px] font-bold text-ink-body tabular-nums motion-reduce:animate-none"
+                    className="shrink-0 animate-verdict text-right text-[9.5px] font-medium whitespace-nowrap text-ink-muted tabular-nums motion-reduce:animate-none"
                   >
-                    {candidate.score}
+                    {candidate.met}/{candidate.of}
                   </span>
                   <span
                     style={{ animationDelay: delay }}

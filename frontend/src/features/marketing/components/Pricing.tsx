@@ -1,4 +1,4 @@
-import { Check } from 'lucide-react';
+import { Check, Clock } from 'lucide-react';
 import { Link } from 'react-router';
 import { buttonStyles } from '@/components/ui/buttonStyles';
 import { cn } from '@/lib/cn';
@@ -11,7 +11,8 @@ interface Plan {
   price: string;
   per?: string;
   note: string;
-  /** The one capability that is not on both plans. */
+  /** The one capability that is not on both plans — and which **nobody can buy
+   * yet**: it is built after the first release, and only if the pilot says to. */
   phoneScreening: boolean;
   action: string;
   featured?: boolean;
@@ -33,7 +34,12 @@ const CAPABILITIES = [
   'Email support',
 ];
 
+// **Not yet built, and the page says so.** Calling is the one thing this
+// product advertises that it cannot do: it comes after the first release and
+// only if the pilot says to. A price beside a capability that does not exist is
+// the kind of claim somebody pays for and then writes in about.
 const PHONE_SCREENING = 'AI phone screening calls';
+const COMING_SOON = 'Coming soon';
 
 const PLANS: Plan[] = [
   {
@@ -47,7 +53,7 @@ const PLANS: Plan[] = [
     name: 'Pay As You Go',
     price: '₹20',
     per: '/resume',
-    note: 'Adds AI phone screening, no commitment',
+    note: 'AI phone screening, coming soon. No commitment.',
     phoneScreening: true,
     action: 'Get Started',
     featured: true,
@@ -56,8 +62,10 @@ const PLANS: Plan[] = [
 
 function featuresOf(plan: Plan) {
   return [
-    ...CAPABILITIES.map((label) => ({ label, included: true })),
-    { label: PHONE_SCREENING, included: plan.phoneScreening },
+    ...CAPABILITIES.map((label) => ({ label, included: true, soon: false })),
+    // On the paid plan it is marked as coming, not as included: a tick beside
+    // it would be this page saying the product does something it does not.
+    { label: PHONE_SCREENING, included: plan.phoneScreening, soon: plan.phoneScreening },
   ];
 }
 
@@ -109,7 +117,13 @@ function PlanCard({ plan }: { plan: Plan }) {
               index > 0 && (dark ? 'border-t border-line-dark' : 'border-t border-line-soft'),
             )}
           >
-            {feature.included ? (
+            {feature.soon ? (
+              <Clock
+                size={13}
+                strokeWidth={2}
+                className={cn('shrink-0', dark ? 'text-ink-body' : 'text-ink-subtle')}
+              />
+            ) : feature.included ? (
               <Check
                 size={13}
                 strokeWidth={2.5}
@@ -137,6 +151,16 @@ function PlanCard({ plan }: { plan: Plan }) {
               )}
             >
               {feature.label}
+              {feature.soon && (
+                <span
+                  className={cn(
+                    'ml-1.5 rounded-full px-1.5 py-[1px] text-[10px] font-semibold tracking-[0.3px] whitespace-nowrap',
+                    dark ? 'bg-white/10 text-ink-faint' : 'bg-neutral-tint text-ink-muted',
+                  )}
+                >
+                  {COMING_SOON}
+                </span>
+              )}
             </span>
           </li>
         ))}
@@ -172,7 +196,7 @@ export function Pricing() {
                 shouldn't be expensive.
               </>
             }
-            lead="Everything is free to use. Pay only when you want AI phone screening on top."
+            lead="Everything is free to use today. AI phone screening is coming soon, and is the only thing you will ever pay for."
             center
             className="mb-13"
           />

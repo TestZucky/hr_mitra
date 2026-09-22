@@ -47,19 +47,25 @@ export function TimeCalculator() {
   const shortlisted = Math.max(1, Math.round(resumes * SHORTLIST_SHARE));
 
   // The funnel, stage by stage rather than one lump: the reading is only the
-  // part people already know about, and the calls are what actually stretch a
-  // shortlist across a week. It is summed rather than shown — the stage table
-  // that used to sit here buried the one number the reader came for.
+  // part people already know about. It is summed rather than shown — the stage
+  // table that used to sit here buried the one number the reader came for.
+  //
+  // **Only the stages the product actually changes count as saved.** Calling
+  // is still the HR's own time until phone screening ships.
   const STAGES = [
     {
-      name: 'Read and score every CV',
+      name: 'Read every CV against the opening',
       manual: resumes * MINUTES_PER_RESUME,
       mitra: SETUP_MINUTES,
     },
     {
+      // **Costed as unchanged, because the product does not do it yet.**
+      // Phone screening is coming soon, and counting its hours as saved would
+      // make this number a promise rather than a measurement — the one figure
+      // the reader came for is the one least worth overstating.
       name: 'Phone screen the shortlist',
       manual: shortlisted * MINUTES_PER_CALL,
-      mitra: 0,
+      mitra: shortlisted * MINUTES_PER_CALL,
     },
     {
       name: 'Compare and decide',

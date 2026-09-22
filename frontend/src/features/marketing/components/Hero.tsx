@@ -34,8 +34,8 @@ export function Hero() {
           </h1>
 
           <p className="mx-auto mt-6 max-w-[52ch] text-[16px] leading-[1.7] text-pretty text-ink-muted lg:mx-0 lg:text-[17px]">
-            HR Mitra talks to candidates, asks the right screening questions, and gives you a
-            shortlist of people worth interviewing.
+            HR Mitra reads every CV against what your opening actually asks for, and gives you a
+            shortlist with the evidence behind each decision. Phone screening is coming soon.
           </p>
 
           <div className="mt-8 flex flex-wrap items-center justify-center gap-3 lg:justify-start">

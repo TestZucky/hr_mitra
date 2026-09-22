@@ -1,9 +1,17 @@
 """Rebuild dev from nothing: `python -m app.dev_reset`, or `make dev-reset`
 from the repo root.
 
-Drops, migrates and seeds — **one command, guarded once, at the start**. The
-obvious alternative, chaining the three steps in the Makefile, would drop the
-schema before anything had checked which database it was talking to.
+Drops and migrates — **one command, guarded once, at the start**. The obvious
+alternative, chaining the steps in the Makefile, would drop the schema before
+anything had checked which database it was talking to.
+
+**It leaves the database empty.** No demo HR, no demo openings, nothing. What
+comes back is the schema and not one row, so the first thing anybody does
+afterwards is sign up through the product — which is the only way to know the
+product works. Seed data is a convenience that quietly becomes the thing you
+test against: a job nobody created through the API, an account nobody signed up
+for. `make seed` is still there and still idempotent for when that convenience
+is wanted; it is no longer what "reset" means.
 
 Dropping the schema rather than downgrading to base is deliberate: it removes
 whatever a half-finished branch left behind as well, so what comes back is
@@ -27,7 +35,6 @@ from google.cloud.storage import Client
 from sqlalchemy import text
 
 from alembic import command
-from app import seed
 from app.core.config import ConfigurationError, Settings, load_settings, require_dev
 from app.core.db import create_database_engine
 from app.core.logs import configure_logging
@@ -123,15 +130,9 @@ def main() -> None:
     asyncio.run(empty_redis(settings))
     removed = empty_bucket(settings)
 
-    created = asyncio.run(seed.seed_with(settings))
     logger.info(
-        "dev reset finished",
-        extra={
-            "event": "dev_reset.finished",
-            "hrUsersCreated": created.hr_users,
-            "jobsCreated": created.jobs,
-            "objectsRemoved": removed,
-        },
+        "dev reset finished — the database is empty, sign up to start",
+        extra={"event": "dev_reset.finished", "objectsRemoved": removed},
     )
 
 

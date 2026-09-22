@@ -65,3 +65,21 @@ def test_there_are_two_demo_hrs_each_with_jobs() -> None:
     which is the reason the seed exists in this shape at all."""
     assert len(seed.DEMO_HRS) == 2
     assert all(demo.jobs for demo in seed.DEMO_HRS)
+
+
+def test_a_reset_seeds_nothing() -> None:
+    """**"Rebuild from nothing" has to mean nothing.**
+
+    A reset that left a demo HR and four demo openings behind leaves the thing
+    everybody then tests against: an account nobody signed up for and jobs
+    nobody created through the API. `make seed` is still there for when that
+    convenience is wanted — it is just no longer what a reset means.
+
+    Asserted against the module rather than by running it, because running it
+    drops a database. The import is the coupling: `dev_reset` cannot seed
+    without reaching for `seed`.
+    """
+    source = Path(dev_reset.__file__).read_text()
+
+    assert "seed_with" not in source
+    assert "from app import seed" not in source
