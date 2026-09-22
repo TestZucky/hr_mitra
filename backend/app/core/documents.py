@@ -1,20 +1,48 @@
-"""What an uploaded document is allowed to be, and what it is called.
+"""What an uploaded document is allowed to be, what it is called, and what it says.
 
 Two features take files and both take the same two types: a job description
 (T09.2) and a CV (T14.1). It started in `jobs`, which was the only one that did,
 and moved here the moment the second arrived — which is the rule `app/core/` is
 for.
 
-The rules are security rather than bookkeeping. The type is decided by reading
-the file, because the extension and the client's `Content-Type` are typed by
-whoever is uploading. The name is reduced to something safe to store and to put
-in a header, because it is the one piece of the upload that a person chose.
+The rules at the top are security rather than bookkeeping. The type is decided
+by reading the file, because the extension and the client's `Content-Type` are
+typed by whoever is uploading. The name is reduced to something safe to store
+and to put in a header, because it is the one piece of the upload that a person
+chose.
+
+**Reading the text out (T15.1) happens on the worker, not at the boundary**, and
+everything it touches came from outside. A CV is a file a stranger made: it can
+be malformed, encrypted, a zip that expands to a terabyte, or shaped to make a
+parser work forever. So the extractors below are bounded on every axis that can
+grow — pages, expanded bytes, characters kept, and wall-clock time — and a
+document that cannot be read raises rather than returning something that looks
+like an empty CV.
+
+**Libraries chosen for their licence as much as their output.** PyMuPDF is the
+fastest and best at layout, and it is AGPL — which is not a licence this product
+can take on. `pdfminer.six` (MIT) and `python-docx` (MIT) are pure Python, carry
+no native binaries beyond what is already here, and their layout analysis is
+what puts a two-column CV in a readable order.
 """
 
+import asyncio
 import hashlib
+import logging
 import zipfile
 from io import BytesIO
+from struct import error as StructError
 from typing import Protocol
+
+from docx import Document
+from docx.table import Table
+from docx.text.paragraph import Paragraph
+from pdfminer.high_level import extract_text as pdf_text
+from pdfminer.layout import LAParams
+from pdfminer.pdfdocument import PDFEncryptionError
+from pdfminer.psparser import PSException
+
+logger = logging.getLogger(__name__)
 
 PDF_MAGIC = b"%PDF-"
 ZIP_MAGIC = b"PK\x03\x04"
@@ -28,6 +56,204 @@ DOCX_MARKER = "word/document.xml"
 # Longer than any name a person types, and the limit most filesystems have had
 # for decades. Bounded because it is stored and shown, like every other string.
 MAX_FILE_NAME_LENGTH = 255
+
+
+# How many pages of a PDF are read. A CV is one to three; ten is a portfolio.
+# Past this it is not a CV, and reading it is work with no ceiling — which is
+# the shape of every parser denial-of-service there has ever been.
+MAX_PDF_PAGES = 30
+
+# The most a DOCX may expand to once unzipped. A zip is a compression ratio
+# somebody else chose: a few kilobytes can declare a gigabyte of XML, and
+# `python-docx` would dutifully build a tree out of all of it. The declared
+# size is read from the archive's index, so nothing is decompressed to find out.
+MAX_DOCX_EXPANDED_BYTES = 40 * 1024 * 1024
+
+# The most text kept from one document. Far more than a CV holds, and a bound
+# on what goes into a database column and later into a model's context.
+MAX_TEXT_CHARS = 200_000
+
+# How long one extraction may run before it is given up on. Generous: a
+# thirty-page PDF through a pure-Python parser is seconds, not milliseconds.
+EXTRACTION_TIMEOUT_SECONDS = 30.0
+
+# Why an extraction was abandoned. For the log, never for the HR — what they
+# read is written by the story that shows it (T15.2).
+MALFORMED = "malformed"
+ENCRYPTED = "encrypted"
+TOO_LARGE_EXPANDED = "too_large_expanded"
+TIMED_OUT = "timed_out"
+UNSUPPORTED = "unsupported_type"
+
+
+class UnreadableDocument(Exception):
+    """The document could not be read at all — which is not the same as a
+    document with no text in it.
+
+    A scanned CV parses perfectly and yields nothing; a corrupt one yields
+    nothing because it is corrupt. **T15.2 sends both to a human**, but only
+    one of them is worth an alert, so the two are kept apart here.
+    """
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(reason)
+        self.reason = reason
+
+
+async def extract_text(data: bytes, content_type: str) -> str:
+    """The text of one uploaded document. May be empty; never `None`.
+
+    **Empty is a real answer.** A scanned CV is a picture of a CV: it parses,
+    it has pages, and there is not one character in it. OCR is out of scope for
+    V1 (T15), so the honest output is nothing at all and the caller decides
+    what that means.
+
+    Raises `UnreadableDocument` when the file could not be parsed, was
+    encrypted, declared more expanded bytes than it may, or ran out of time.
+
+    Runs the parser in a thread, because it is synchronous and CPU-bound and
+    the worker is an event loop — a two-second parse on the loop is two seconds
+    in which nothing else on this process moves.
+
+    **The timeout bounds the task, not the thread.** Python cannot interrupt
+    running C or byte code, so a thread that will not finish keeps its CPU
+    until it does; killing it would need a subprocess per CV, which is a spawn
+    paid on every CV to defend against something nobody has observed. The real
+    defence is above: with the page cap and the request's own size limit, the
+    work is bounded before the clock is. This is the backstop, and if it ever
+    fires in production that judgement is the thing to revisit.
+    """
+    # Branched rather than looked up in a table of functions: a dict built at
+    # import time holds the functions as they were *then*, which is a subtle
+    # thing to debug the day one of them is wrapped or patched.
+    if content_type == PDF_TYPE:
+        read = pdf_to_text
+    elif content_type == DOCX_TYPE:
+        read = docx_to_text
+    else:
+        # Only the two types `document_type` admits ever get this far, so this
+        # is a programming error rather than a bad upload.
+        raise UnreadableDocument(UNSUPPORTED)
+
+    try:
+        text = await asyncio.wait_for(asyncio.to_thread(read, data), EXTRACTION_TIMEOUT_SECONDS)
+    except TimeoutError:
+        raise UnreadableDocument(TIMED_OUT) from None
+
+    return text[:MAX_TEXT_CHARS]
+
+
+def pdf_to_text(data: bytes) -> str:
+    """A PDF's text, in the order a person would read it.
+
+    `LAParams` is what makes that true of a two-column CV: pdfminer groups
+    characters into lines and lines into boxes, then orders the boxes by how
+    the text *flows* rather than by where they sit on the page. Turning that
+    off (`boxes_flow=None`) sorts strictly by position and reads a two-column
+    CV one line at a time straight across the gutter — measured, and it turns
+    "EXPERIENCE / Backend Engineer" and "SKILLS / Python" into "EXPERIENCE,
+    SKILLS, Backend Engineer, Python". Two jobs shuffled together.
+
+    **Passed explicitly although `None` means the same thing.** pdfminer
+    substitutes `LAParams()` for a missing one, so this changes no behaviour —
+    it says out loud that the product depends on the flow algorithm, which is
+    otherwise a default somebody could tune away without knowing what it held
+    up. The defaults inside it are kept for the same reason: they are tuned
+    against a large corpus, and a number picked here to make one sample CV look
+    right is a number that makes the next one worse.
+    """
+    try:
+        return pdf_text(BytesIO(data), maxpages=MAX_PDF_PAGES, laparams=LAParams())
+    except PDFEncryptionError:
+        # By type rather than by reading the message: a candidate sending a
+        # password-protected CV is a thing that happens, and it is worth being
+        # able to count separately from a file that is simply broken. Caught
+        # first because pdfminer raises it from the same base as the rest.
+        raise UnreadableDocument(ENCRYPTED) from None
+    except PSException:
+        raise UnreadableDocument(MALFORMED) from None
+    except (ValueError, TypeError, AssertionError, StructError) as exc:
+        # pdfminer is not exhaustive about what a malformed file raises — it
+        # parses untrusted binary and lets the odd `ValueError` or a failed
+        # assertion through. Left broad on purpose: **a CV that breaks the
+        # parser must reach the HR as unreadable, not as a stack trace**, and
+        # narrowing this to the exceptions seen so far is how the next one
+        # becomes a 500 nobody expected.
+        logger.info(
+            "a PDF could not be parsed",
+            extra={"event": "documents.pdf_unreadable", "cause": type(exc).__name__},
+        )
+        raise UnreadableDocument(MALFORMED) from None
+
+
+def docx_to_text(data: bytes) -> str:
+    """A Word document's text, paragraphs and tables in document order.
+
+    **Not `doc.paragraphs` then `doc.tables`.** Those are two separate lists,
+    so reading them in turn moves every table to the end — and a CV whose whole
+    employment history is a table becomes a header followed by everything else.
+    The body's own children are walked instead, which is the order the document
+    was written in.
+    """
+    _refuse_a_zip_bomb(data)
+    try:
+        document = Document(BytesIO(data))
+    except (KeyError, ValueError, zipfile.BadZipFile, OSError) as exc:
+        # A DOCX is a zip of XML and both halves can be broken. `KeyError` is
+        # what a zip missing `word/document.xml` raises from inside the library.
+        logger.info(
+            "a DOCX could not be parsed",
+            extra={"event": "documents.docx_unreadable", "cause": type(exc).__name__},
+        )
+        raise UnreadableDocument(MALFORMED) from None
+
+    body = document.element.body
+    blocks: list[str] = []
+    for child in body.iterchildren():
+        if child.tag.endswith("}p"):
+            blocks.append(Paragraph(child, document).text)
+        elif child.tag.endswith("}tbl"):
+            blocks.append(_table_to_text(Table(child, document)))
+    return "\n".join(block for block in blocks if block.strip())
+
+
+def _table_to_text(table: Table) -> str:
+    """One table, a row per line and cells tab-separated.
+
+    Tabs rather than a grid: what reads this next is a language model and a
+    `<td>` border tells it nothing. What matters is that the cells of one row
+    stay on one line, so "Backend Engineer | Flipkart | 2019-2024" is one fact
+    rather than three.
+    """
+    rows = []
+    for row in table.rows:
+        cells = [cell.text.strip().replace("\n", " ") for cell in row.cells]
+        if any(cells):
+            rows.append("\t".join(cells))
+    return "\n".join(rows)
+
+
+def _refuse_a_zip_bomb(data: bytes) -> None:
+    """Refuse an archive that declares more expanded bytes than it may.
+
+    From the central directory, so **nothing is decompressed to find out** — the
+    whole point of the check is not to do the work it is protecting against.
+    A declared size can lie, and a zip whose header understates its contents
+    fails later in the parser as a malformed document, which is the same answer
+    by a longer road.
+    """
+    try:
+        with zipfile.ZipFile(BytesIO(data)) as archive:
+            expanded = sum(entry.file_size for entry in archive.infolist())
+    except (zipfile.BadZipFile, OSError):
+        raise UnreadableDocument(MALFORMED) from None
+
+    if expanded > MAX_DOCX_EXPANDED_BYTES:
+        logger.warning(
+            "a DOCX declared more expanded bytes than it may",
+            extra={"event": "documents.docx_too_large", "expandedBytes": expanded},
+        )
+        raise UnreadableDocument(TOO_LARGE_EXPANDED)
 
 
 class IncomingFile(Protocol):
