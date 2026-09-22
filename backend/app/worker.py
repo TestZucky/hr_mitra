@@ -24,7 +24,7 @@ from taskiq import AsyncBroker
 from app.core.config import ConfigurationError, load_settings
 from app.core.db import create_database_engine, create_session_factory
 from app.core.logs import configure_logging
-from app.core.queue import create_broker, retry_middleware
+from app.core.queue import TraceMiddleware, create_broker, retry_middleware
 from app.features.applications.tasks import FailApplicationMiddleware
 
 logger = logging.getLogger(__name__)
@@ -61,6 +61,9 @@ def build_broker() -> AsyncBroker:
     # none left. Each reads the attempt count off the message rather than from
     # the other, so neither depends on being registered first.
     broker.add_middlewares(
+        # First, so the two below log under the trace of the request that
+        # queued the work rather than under none.
+        TraceMiddleware(),
         retry_middleware(),
         FailApplicationMiddleware(create_session_factory(engine)),
     )
