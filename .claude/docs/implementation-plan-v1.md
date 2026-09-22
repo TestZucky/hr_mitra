@@ -49,8 +49,13 @@ renumbered. A story added later gets a letter (`T02a`, `T04a`).
 
 ## Board
 
-**Next up: T12 · LLM client.** T11 is done: the queue, the worker and the
-scheduler all run, and they carry no task yet — which T14 and T17 change.
+**Next up: T13 · JD requirements extraction**, which ships the first prompt
+into the directory T12.1 left empty. T11 and T12 are done: the queue, the
+worker and the scheduler run and carry no task yet, and there is a model client
+nothing calls — which T13, T14 and T17 change.
+
+> **T13 is the first E2 story to touch `applications`.** The warning above is
+> not a formality for it.
 
 > **Before starting E2**, read its stories against `docs/database-schema.md`.
 > They were written before the D10 pivot, and T09a showed what it costs to
@@ -73,7 +78,7 @@ scheduler all run, and they carry no task yet — which T14 and T17 change.
 | E1   | T09a  | Frontend on the real API: auth and jobs       | 8 / 8     | Done        |
 | E2   | T10   | Schema: applications and screenings           | 3 / 3     | Done        |
 | E2   | T11   | Background worker and queue                   | 4 / 4     | Done        |
-| E2   | T12   | LLM client                                    | 0 / 3     | To do       |
+| E2   | T12   | LLM client                                    | 3 / 3     | Done        |
 | E2   | T13   | JD requirements extraction                    | 0 / 3     | To do       |
 | E2   | T14   | Bulk CV upload                                | 0 / 5     | To do       |
 | E2   | T15   | CV text extraction                            | 0 / 2     | To do       |
@@ -2015,7 +2020,8 @@ when waiting would have screened it fine.
 
 ### T12 · LLM client
 
-**Status:** To do · **Needs:** D5
+**Status:** Done — three sub-tasks merged · **Needs:** D5 (**confirmed**;
+the model itself is still open, and T18 is where it is chosen)
 
 **Description.** A thin internal interface to one LLM provider, so the rest of
 the code never talks to a vendor SDK directly. It owns timeouts, retries,
@@ -2030,7 +2036,7 @@ does not match the schema it is rejected, never passed downstream.
 
 #### T12.1 · Interface and fake
 
-**Status:** To do
+**Status:** Done — [PR #112](https://github.com/TestZucky/hr_mitra/pull/112)
 
 The internal interface, a fake implementation and versioned prompt files.
 
@@ -2040,7 +2046,7 @@ The internal interface, a fake implementation and versioned prompt files.
 
 #### T12.2 · Provider implementation
 
-**Status:** To do
+**Status:** Done — [PR #113](https://github.com/TestZucky/hr_mitra/pull/113)
 
 The real client for the provider chosen in D5.
 
@@ -2050,7 +2056,7 @@ The real client for the provider chosen in D5.
 
 #### T12.3 · Usage and failure handling
 
-**Status:** To do
+**Status:** Done — [PR #114](https://github.com/TestZucky/hr_mitra/pull/114)
 
 Cost logging and the invalid-output path.
 
@@ -2058,6 +2064,35 @@ Cost logging and the invalid-output path.
 - Invalid output is retried, then flagged for REVIEW.
 - The model name and prompt version are returned to the caller, to be stored
   with each screening.
+
+**What building T12 taught**
+
+- **`OPENAI_MODEL` has no default, and `OPENAI_*_PRICE_PER_MTOK` none either.**
+  A default model is a guess every environment inherits, where the failure is
+  not an error but a cheaper model quietly screening CVs. A price table in code
+  goes stale silently and keeps reporting a number — and that number is what a
+  per-resume price gets set from (D10), so a wrong one is worse than none.
+- **`model_name` is what the API answered with, not what was asked for.** An
+  alias resolves to a dated snapshot (`gpt-5-mini` → `gpt-5-mini-2025-08-07`),
+  and the snapshot is what T18 can compare two runs against.
+- **Usage is read before the answer is parsed.** An unusable answer is asked
+  again, so those calls cost double; a cost line written only on success would
+  hide exactly the spend worth seeing.
+- **A bad answer is not a broken system.** `InvalidOutputError` is its own type
+  so T17.3 can send a screening to REVIEW, where a person looks at it, rather
+  than FAILED, which tells the HR something broke and offers them nothing to
+  do. A 401 is the opposite: the CV is fine and a deploy is the fix.
+- **Retries were left in the vendor SDK.** It already backs off with jitter on
+  timeouts, 429 and 5xx and already refuses to retry a 400 or 401. The tests
+  count HTTP attempts through a mock transport, because that policy lives in
+  how the SDK was configured and cannot be read off the code — patching the
+  SDK method would have passed just as happily with retries broken.
+- **A new dependency brings its own logging.** `httpx2`, under the OpenAI SDK,
+  writes an INFO line per request and broke three unrelated tests; it would
+  have put a line in prod for every model call. And the redaction net matched
+  `input_tokens` on `token`, so **a shared security control had to be given a
+  narrow, by-exact-name exception** — the kind of change worth a second pair of
+  eyes rather than a quiet edit.
 
 ### T13 · JD requirements extraction
 
