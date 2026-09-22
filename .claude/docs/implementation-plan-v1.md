@@ -50,11 +50,10 @@ renumbered. A story added later gets a letter (`T02a`, `T04a`).
 
 ## Board
 
-**Next up: T13.3 · Requirements UI**, which is the last of T13 and the first
-screen to show what the model read out of a JD. The API under it is done:
-T13.1 fills `jobs.requirements` from the worker, T13.2 reads it back and lets
-the HR replace it — and until that screen exists, a correction can only be made
-with `curl`.
+**Next up: T14 · Bulk CV upload**, the main action of the product and the
+first story to write an `applications` row. T13 is done, so an opening now
+carries the requirements a CV can be screened against, and the HR can see and
+fix them before sending any.
 
 > **T14 is the first E2 story to touch `applications`** — not T13, which works
 > on `jobs` alone. The warning below is not a formality for it.
@@ -81,7 +80,7 @@ with `curl`.
 | E2   | T10   | Schema: applications and screenings           | 3 / 3     | Done        |
 | E2   | T11   | Background worker and queue                   | 4 / 4     | Done        |
 | E2   | T12   | LLM client                                    | 3 / 3     | Done        |
-| E2   | T13   | JD requirements extraction                    | 2 / 3     | In progress |
+| E2   | T13   | JD requirements extraction                    | 3 / 3     | Done        |
 | E2   | T14   | Bulk CV upload                                | 0 / 5     | To do       |
 | E2   | T15   | CV text extraction                            | 0 / 2     | To do       |
 | E2   | T16   | Candidate information extraction              | 0 / 2     | To do       |
@@ -2098,7 +2097,7 @@ Cost logging and the invalid-output path.
 
 ### T13 · JD requirements extraction
 
-**Status:** In progress — T13.1 and T13.2 merged; T13.3 to do
+**Status:** Done — three sub-tasks merged
 
 **Description.** Turn a free-text job description into structured requirements:
 minimum years, location, required skills, preferred skills and mandatory
@@ -2121,9 +2120,8 @@ HR must be able to see and correct them before any CV is screened.
   real one reads the JD that way is **T18's** to show, and no test standing in
   front of a fake can.
 - HR can correct the extracted requirements, and the correction is audit-logged.
-  **Met on the API** (T13.2) — `job.requirements_corrected`, with the list held
-  to the extractor's own schema. **T13.3** is what puts it on a screen; until
-  then the only way to correct anything is by hand against the endpoint.
+  **Met** — `job.requirements_corrected` on the API (T13.2), and the screen that
+  writes it on the job detail page (T13.3), above the CV upload.
 
 #### T13.1 · Extraction service
 
@@ -2183,7 +2181,7 @@ Read and correct requirements.
 
 #### T13.3 · Requirements UI
 
-**Status:** To do
+**Status:** Done — [PR #123](https://github.com/TestZucky/hr_mitra/pull/123)
 
 Review and edit requirements on the job detail page.
 
@@ -2195,6 +2193,52 @@ Review and edit requirements on the job detail page.
 - Reads `GET /jobs/{id}/requirements` and saves the whole list with `PUT`
   (T13.2). Saving takes the job to READY, which is also what stops an
   extraction still in flight from overwriting the edit.
+- **Above the CV upload**, not under it: the order on the page is the order of
+  the work, and this is the list every CV will be screened against.
+- **No polling while PENDING** — the copy says to reload, and offers writing
+  the requirements instead. **T14.4 is where polling is settled** (it has to
+  be, for applications); this should follow that pattern rather than invent a
+  second one.
+- A closed opening offers no editing at all, rather than a button that can only
+  earn a 409.
+
+**What building T13 taught**
+
+- **A fake model proves the pipeline and nothing about the extraction.** The
+  sample-JD criterion reads like a test of whether a JD is understood, and with
+  a scripted client it is a test of storage and plumbing. That is worth having
+  — it caught the JSONB round trip — but **the green test is not evidence the
+  product works**, and T18 is the only place that evidence can come from. Every
+  story from here with a model in it has the same shape.
+- **The first enqueue brought the publishing side with it, and the bug was
+  where nobody was looking.** A request's session commits in `db_session`'s
+  finalizer, *after* the handler returns, so a task sent from inside the
+  handler can reach a worker before the row it is about exists. `TaskQueue`
+  sends through the response's background tasks instead. T14 queues one task
+  per CV and inherits this.
+- **A status column becomes a concurrency token the moment there are two
+  writers.** T13.2 made the HR a second writer of `jobs.requirements`, and the
+  extractor could land on a correction somebody had checked. PENDING now means
+  "nobody has settled these" and the extractor writes only while it holds —
+  the same trick as `claim_for_processing`, reached the same way: by noticing
+  that both paths write the same row.
+- **The task name could not live with the task.** The service enqueues by name
+  and `tasks.py` imports the service to run it, so a constant in `tasks.py`
+  makes the two import each other. It lives in `requirements.py`, the leaf both
+  can reach — worth knowing before T14 writes its second one.
+- **A prompt is a release artefact, not configuration.** A missing file is a
+  deploy that cannot do its job and no retry helps, which is why
+  `PromptNotFoundError` is deliberately not an `LlmError` and why a test
+  asserts the file ships at the version the code asks for.
+- **`session.expire()` then reading an attribute is IO in a place that cannot
+  await.** Under asyncio it raises `MissingGreenlet` rather than reloading.
+  `expunge_all()` — or `await session.refresh()` — is how a test proves what
+  PostgreSQL actually gave back, and two of these were written before the
+  failure explained itself.
+- **Three states in the column meant three on the screen.** An empty list under
+  READY, PENDING and FAILED are different answers, and a UI showing all three
+  as "no requirements" would be lying about two of them. Storing the status
+  beside the list is what made that distinction available to make.
 
 ### T14 · Bulk CV upload
 
