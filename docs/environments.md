@@ -28,8 +28,8 @@ both environments follow; where something is not built yet, it says so.
 | Purpose | Development, manual testing, demos, trying prompts and providers | Real HRs and real candidates |
 | Data | Seeded demo HRs, jobs and synthetic CVs. Wiped and rebuilt with one command | Real data only. No seed data, no test accounts, no reset command |
 | Database | Its own: `hr_mitra` in the local stack, later its own Cloud SQL instance | Separate instance and credentials, least-privilege user |
-| Redis | Its own. **Not wired to the app yet** — T11 | Its own Memorystore instance |
-| Object storage | Its own. Today a `fake-gcs-server` container, **not wired to the app yet** — T09 | Its own private GCS bucket |
+| Redis | Its own. Rate-limit counters (T06.3) and the task queue (T11.1) | Its own Memorystore instance |
+| Object storage | Its own. A `fake-gcs-server` container, holding the uploaded JDs (T09) | Its own private GCS bucket |
 | LLM | Fake client by default; a real key with a low spend cap when prompt work needs it — T12 | Real provider |
 | Telephony | Provider sandbox; calls only to an allow-list of team numbers — T22 | Verified HR numbers, real candidates |
 | Secrets | Local values in `.env`, safe to read | Secret Manager. Nothing real is ever in a file |

@@ -49,8 +49,9 @@ renumbered. A story added later gets a letter (`T02a`, `T04a`).
 
 ## Board
 
-**Next up: T11 · Background worker and queue.** T10 is merged, so E2 has its
-schema and the worker is what the rest of the epic hangs off.
+**Next up: T11.2 · Reliability.** T11.1 is in review
+([#104](https://github.com/TestZucky/hr_mitra/pull/104)) — the queue and the
+worker process exist and carry no task yet.
 
 > **Before starting E2**, read its stories against `docs/database-schema.md`.
 > They were written before the D10 pivot, and T09a showed what it costs to
@@ -72,7 +73,7 @@ schema and the worker is what the rest of the epic hangs off.
 | E1   | T09   | File storage and JD upload                    | 6 / 6     | Done        |
 | E1   | T09a  | Frontend on the real API: auth and jobs       | 8 / 8     | Done        |
 | E2   | T10   | Schema: applications and screenings           | 3 / 3     | Done        |
-| E2   | T11   | Background worker and queue                   | 0 / 3     | To do       |
+| E2   | T11   | Background worker and queue                   | 0 / 3     | In review   |
 | E2   | T12   | LLM client                                    | 0 / 3     | To do       |
 | E2   | T13   | JD requirements extraction                    | 0 / 3     | To do       |
 | E2   | T14   | Bulk CV upload                                | 0 / 5     | To do       |
@@ -201,7 +202,7 @@ outcome here.
 | #  | Decision                 | Position                                                                                                                                                                       | Needed by | Status        |
 | -- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------- | ------------- |
 | D1 | Backend stack            | Python + FastAPI, SQLAlchemy 2 + Alembic, Pydantic v2, PostgreSQL 16. Chosen in T02.1: Python 3.13, uv, ruff, strict mypy, pytest                                                | T02       | **Confirmed** 2026-09-21 |
-| D2 | Queue / worker library   | A Redis-backed Python task queue (arq, RQ, Dramatiq or Celery) — the simplest that gives retries and visibility. **GCP reopens this**: Cloud Tasks or Pub/Sub are alternatives. Redis stays in the stack regardless — T06.3 rate limiting needs it | T11       | Open          |
+| D2 | Queue / worker library   | **taskiq over Redis Streams**, chosen in T11.1. Asyncio-native, so no sync bridge to asyncpg; a stream with a consumer group, so a message stays pending until acknowledged and a dead worker loses nothing. **arq was decided first and dropped**: it caps `redis<6` from 0.26 on, and this project runs redis 8 for rate limiting, so the only installable arq here is 0.25.0 with no upgrade path. `taskiq-redis` requires `redis>=8,<9`. Cloud Tasks stays the alternative if an always-on Cloud Run worker costs more than it is worth | T11       | **Confirmed** 2026-09-22 |
 | D3 | File storage             | **Google Cloud Storage via the native `google-cloud-storage` SDK**; `fake-gcs-server` locally. Keyless Workload Identity in prod (no HMAC keys to rotate) and native lifecycle rules for T30. Chosen over S3-compat/MinIO, which would have needed long-lived HMAC keys | T03.2     | **Confirmed** 2026-09-21 |
 | D4 | Auth mechanism           | Email + password; short-lived session in an `HttpOnly` `Secure` cookie; server-side revocation. **Google SSO is coming**: `hr_users.password_hash` is nullable from day one, so SSO later adds one nullable column — a metadata-only change in PostgreSQL, no live-data migration. Open signup means email verification is part of T06 | T06       | **Confirmed** 2026-09-21 (reworded for D10) |
 | D5 | LLM provider             | **OpenAI**, behind a thin internal interface; model name and prompt version stored per screening. The exact model is config-driven and picked at T12 against the T18 evaluation set, not from reputation. Volume is low, so accuracy outranks cost | T12       | **Confirmed** 2026-09-21 (model open) |
@@ -1852,7 +1853,28 @@ sensitive data in the product.
 
 ### T11 · Background worker and queue
 
-**Status:** To do · **Needs:** D2
+**Status:** In review · T11.1 raised · **Needs:** D2 (**closed** 2026-09-22)
+
+**What building T11 taught**
+
+- **"Maintained" is not "compatible".** arq was chosen for T11 on the strength
+  of being asyncio-native and actively released, and only wiring it up showed
+  that every release since 0.26 caps `redis<6` while this project runs redis 8.
+  `uv add` resolved silently to the last release without the cap rather than
+  failing, so nothing announced it. **Check a new dependency against the
+  versions already in the lockfile, not only against its own release date.**
+- **Not every `startup()` is a connect.** The broker's declares the consumer
+  group and dials Redis to do it, so calling it from the API's lifespan made an
+  instance that cannot boot while Redis is down — the opposite of the lazy
+  engine and lazy client either side of it. Two existing tests caught it.
+  Declaring the group belongs to the consumer; publishing connects on first use.
+- **A library's defaults are written for a different deployment.** taskiq ships
+  100 simultaneous tasks per process and two child processes per container.
+  Against a ten-connection pool the first exhausts it, and the second is why
+  the worker logged every line twice on its first run.
+- **An image with one healthcheck cannot serve two processes.** The worker runs
+  the API's image, inherited its `/health/live` probe, listened on no port and
+  came up `unhealthy` — failing `make up` while running perfectly.
 
 **Description.** Screening a CV takes seconds to minutes and calls an external
 model, so it cannot happen inside the upload request. Add a worker process — the
@@ -1869,9 +1891,17 @@ reliability: a job must not be lost when a worker dies, and must not run twice.
 
 #### T11.1 · Queue and worker process
 
-**Status:** To do
+**Status:** In review — [PR #104](https://github.com/TestZucky/hr_mitra/pull/104)
 
 The library chosen in D2, an enqueue helper and the worker entrypoint.
+
+- **No task is registered yet.** The worker starts, connects and waits: T14
+  enqueues the first one and T17 writes the screening it runs. A feature
+  defines a plain async function and `app/worker.py` registers it, so no
+  feature imports the broker to declare its work.
+- `--ack-type` is left at taskiq's `WHEN_SAVED`, so a crash before the result
+  is saved leaves the message unacknowledged for another worker to claim.
+  **That is what T11.3's kill-a-worker test exercises.**
 
 - The worker runs from the same image with a different command.
 - A `worker` service is added to compose.
