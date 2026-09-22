@@ -50,24 +50,23 @@ renumbered. A story added later gets a letter (`T02a`, `T04a`).
 
 ## Board
 
-**Next up: T18a · Hardening from the first baseline**, then T19 and Epic 3.
-**Epic 2 is built**: a CV uploaded through the API becomes text, then a
-candidate, then a decision with the evidence behind it — and T18 has now
-measured how well.
+**Next up: T20 · Candidate list: filters and search.** **Epic 2 is built and
+measured**; **T19 finished the first half of Epic 3**, so a CV can now be
+uploaded, read, screened, opened and decided on by a person — the product's
+whole loop, end to end, on real data.
 
-> **13 of 16, and zero wrongly rejected.** The acceptance criterion holds and
-> the product's promise with it. But **all three disagreements are the same way
-> round** — a PASS where a careful recruiter would say REVIEW or REJECT. The
-> engine is systematically generous: safe for the candidate, expensive for the
-> HR who reads a CV they were told was a match. **T18a is the three findings**,
-> and the number to protect while fixing them is still the zero.
+> **16 of 16, and still zero wrongly rejected** (`backend/evaluation/baseline.md`).
+> T18a closed all three findings from the first run, each measured on its own:
+> 13 → 14 → 15 → 16, with the zero intact throughout. What each fix moved is in
+> `backend/evaluation/README.md`, which is hand-written because a generated
+> baseline would lose it.
 
-> **One of them is a live security finding.** An injected instruction in a CV
-> poisons the parsed data — the parser returns
-> `total_experience: 15 years` quoting the injected line as its evidence, and
-> the rule layer then does correct arithmetic on a poisoned number. T16.2's
-> structural defence held; the *parsing* did not, which is what T16.2 said only
-> this set could test.
+> **One of the three was a live security finding**, and it is the reason the
+> evaluation set exists. An injected instruction in a CV poisoned the parsed
+> data — the parser returned `total_experience: 15 years` quoting the injected
+> line as its own evidence, and the rule layer then did correct arithmetic on a
+> poisoned number. T16.2's structural defence held; the *parsing* did not,
+> which is exactly what T16.2 said only this set could test.
 
 > **Before starting E2**, read its stories against `docs/database-schema.md`.
 > They were written before the D10 pivot, and T09a showed what it costs to
@@ -98,7 +97,7 @@ measured how well.
 | E2   | T17   | Screening engine: rules + LLM                 | 4 / 4     | Done        |
 | E2   | T18   | Screening evaluation set                      | 2 / 2     | Done        |
 | E2   | T18a  | Hardening from the first baseline             | 3 / 3     | Done        |
-| E3   | T19   | Application detail and candidate page         | 0 / 4     | To do       |
+| E3   | T19   | Application detail and candidate page         | 4 / 4     | Done        |
 | E3   | T20   | Candidate list: filters and search            | 0 / 2     | To do       |
 | E3   | T20a  | Audit log                                     | 0 / 3     | To do       |
 | —    | —     | **Pilot checkpoint** (go / no-go for calling) | —         | To do       |
@@ -204,13 +203,32 @@ closed by the story noted.
 | ---------------- | -------------------------------------------- | ------------------------------------------------------------------------------------------- | -------- |
 | Screening result | ~~Numeric score, "key strengths", "concerns"~~ | Decision + matched / missing / uncertain requirements + plain reason. No headline score.    | **Closed** (T14.5) |
 | Screening score, elsewhere | The landing page animates a score bar per candidate; the AI phone screen panel shows `Score: 82` | The landing page advertises a number the product will never produce. The call score is a different measurement on a feature behind the **pilot checkpoint** | Landing: unassigned · Call: E4 |
-| Data model       | ~~`candidate.jobId`~~                        | `applications` joins candidate and job                                                      | **Closed** (T14.4) on the job page; the fixtures survive for the candidate page (T19) and calls (E4) |
+| Data model       | ~~`candidate.jobId`~~                        | `applications` joins candidate and job                                                      | **Closed** (T14.4, T19.3). The candidate fixtures survive only for the calls page (E4) |
 | Call statuses    | Scheduled, Completed, In Progress, Cancelled | REQUESTED, INITIATED, RINGING, ANSWERED, NO_ANSWER, BUSY, FAILED, COMPLETED                 | T24      |
 | Calls page       | Flat list of calls                           | Summary counts + per-candidate table (CV / Call / Status)                                   | T24      |
-| Candidate page   | HR decision PASS / REVIEW / REJECT           | Call answers, AI summary, transcript, **Move to Interview / Reject**                        | T19, T26 |
+| Candidate page   | ~~HR decision PASS / REVIEW / REJECT~~       | Call answers, AI summary, transcript, **Move to Interview / Reject**                        | **Half closed** (T19.4: the two decisions, with the conflict check). Calls: T26 |
 | Accounts         | Single mock user                             | One registered HR per account; no roles (D10). The settings screen loses user management    | T06, T09a |
 | Landing pricing  | ₹0 free trial, ₹8/resume, ₹3,999/mo         | Nothing bills yet (T33 is blocked), and "up to 5 HR seats" contradicts D10 — one HR per account, no seats to sell | T33      |
 | Landing features | Advertises bulk CV upload and AI phone screens | **Bulk upload is now real** (T14); calling is behind the **pilot checkpoint** and may never be built | **Half closed** (T14) · E4 |
+
+### Known gaps in the local stack
+
+Neither of these is a product bug, and both cost time to rediscover. Found while
+verifying T19.3 in a browser.
+
+- **`compose.yaml` forwards `OPENAI_API_KEY` but not `LLM_PROVIDER` or
+  `OPENAI_MODEL`**, so a dockerised worker cannot call a model: every CV screens
+  on the rules alone, `modelName` is null and nothing is parsed. T17 and T18
+  were verified through `app.evaluate`, which reads the repo-root `.env`
+  directly, which is why it went unseen for two stories. **Fixing it makes every
+  local CV upload cost real API calls**, which is why it is worth deciding
+  rather than assuming.
+- **The GCS emulator ignores `response-content-disposition`**, so a CV
+  downloaded in dev is saved as the storage uuid rather than its file name. The
+  signed URL carries the header correctly and real GCS honours it; the JD
+  download (T09.2c) has the same symptom. Nothing to do in the app — a
+  client-side workaround cannot set a cross-origin filename anyway.
+
 
 ## Decisions
 
@@ -3096,7 +3114,7 @@ a record of what was done on their account. (TDD Phase 3.)
 
 ### T19 · Application detail and candidate page
 
-**Status:** To do
+**Status:** Done
 
 **Description.** The candidate page on real data: the screening result with its
 history, the CV download, and the two actions that matter — Move to Interview
@@ -3106,13 +3124,58 @@ is protected against one silently overwriting the other.
 **Acceptance criteria**
 
 - The candidate page shows the latest screening, the screening history and a
-  working CV download.
-- Move to Interview and Reject update the application and are audit-logged.
-- When two tabs act at once, the second gets a clear conflict message.
+  working CV download. ✅
+- Move to Interview and Reject update the application and are audit-logged. ✅
+- When two tabs act at once, the second gets a clear conflict message. ✅
+
+**What this story settled**
+
+- **`updated_at` is the optimistic-locking token**, not a version column. It
+  already changes on every write to the row *including the worker's*, so an HR
+  deciding on a copy that predates a screening is caught by the same check that
+  catches the second tab — and it needed no migration. **One subtlety**:
+  deciding the verdict a row already has writes nothing, so the token does not
+  rotate. That is safe (a copy showing the verdict that stands is not out of
+  date) but it means a conflict cannot be provoked by deciding the same thing
+  twice.
+- **`applications.status` still carries both meanings** — the pipeline's state
+  and the HR's verdict (T10.1). Splitting it needs a migration and touches the
+  list, the table and the retry, and nothing in this story needed it. **What
+  would force it is wanting to re-screen a shortlisted candidate**; at that
+  point the screening history is still intact and only the pipeline's own state
+  was ever lost. Recorded in `applications/service.py` where the next person
+  meets it. It is also why a retry must refuse once a person has decided
+  (T17.4).
+- **Three fixture panels came off the candidate page rather than being left to
+  lie**: the old three-way decision control (replaced by T19.4), the AI phone
+  screen (**T26**) and the role summary card (the API sends a title, not a
+  job). A control that looks live and does nothing is worse than one that is
+  not there yet; all three are in the history when their task comes up.
+- **The candidate page is reached by application id alone** —
+  `/applications/:applicationId`. `GET /applications/{id}` takes no job, and
+  the opening comes back *with* the answer, so a second id in the address would
+  be one nothing verifies.
+- **The list shows the HR's verdict over the engine's**, with the engine's
+  beside it in small type. Somebody scanning for "shortlisted despite a REJECT"
+  should be able to see it, not have the machine's answer hidden.
+
+**What the browser found that the tests did not**
+
+Both of these were found by driving the real stack, and both are the kind of
+thing a passing suite says nothing about:
+
+- The page printed **`6.083333333333333 years`**. The model answers with the
+  arithmetic it did, and the figure is an upper bound anyway (T18a.3).
+- **The conflict message was unmounted by the reload it asks for.** Refreshing
+  swapped the page for its loading state, so the HR saw the sentence for an
+  instant and then an empty page. The page now keeps the candidate on screen
+  while it asks again. The test holds the reload open and asserts the message
+  survives it — asserting *before* the reload proved nothing, which is what the
+  first version of that test did.
 
 #### T19.1 · Application detail endpoint
 
-**Status:** To do
+**Status:** Done
 
 `GET /applications/{id}`.
 
@@ -3123,43 +3186,63 @@ is protected against one silently overwriting the other.
   Two written together share the value and `id` does not break the tie either
   (T10). **Read it through `cv_screenings`' service** (T14.2), which is where
   that rule lives now, rather than deriving it again here.
-- **The page this fills is still fixture-driven, and nothing links to it.**
-  T14.4 left the candidate rows unlinked on purpose: a link would land on a
-  screen that redirects to the jobs list. **T19 is what makes rows clickable
-  again**, and the screening card it renders is already built (T14.5) and
-  already reads the shape T17.3 has to produce.
+- **The signed URL is its own endpoint**, `GET /applications/{id}/cv`, not a
+  field on the detail: a link lasts fifteen minutes and a page sits open for
+  hours, and asking on the click is also what makes the audit entry true — one
+  minted with the page would record a download nobody performed.
 - An application whose CV nobody has parsed still has to be identifiable — by
   `cvFileName`, as the list does (T14.4).
-- Another HR's application answers 404.
 - Another HR's application answers 404.
 
 #### T19.2 · Decision endpoint
 
-**Status:** To do
+**Status:** Done
 
 Move to Interview and Reject.
 
-- Optimistic locking: a stale update answers 409.
+- Optimistic locking: a stale update answers **409 `STALE_APPLICATION`**, whose
+  message is written to be shown to the HR as it is.
 - Audit-logged with who decided and what changed.
+- **`HrVerdict` is narrower than `ApplicationStatus`** — two values, not six.
+  That enum is what keeps this endpoint from being a way to put a row back into
+  `PROCESSING`.
+- **Any status may be decided on**, including one still being screened. An HR
+  who has read the CV should not have to wait for the machine; the screening in
+  flight becomes moot rather than wrong, since its later steps find a row they
+  cannot claim.
 
 #### T19.3 · Candidate page on real data
 
-**Status:** To do
+**Status:** Done
 
 The screening section as the TDD describes it, and the resume download.
 
-- Loading, empty and error states.
-- The download uses the signed URL and works on mobile.
+- Loading, empty and error states — including **a CV that could not be read**,
+  which gets the worker's reason *in place of* the screening card: that card's
+  empty state says "screening in progress", which here would be a lie that
+  never resolves.
+- The download uses the signed URL and works on mobile. **`location.assign`,
+  not `window.open`**: the URL only exists after a round trip, and a window
+  opened after an `await` is no longer part of the user's gesture, which is
+  what mobile Safari blocks.
+- Verified in a real browser at 390px and 1280px on a CV that parsed and
+  screened PASS with two runs of history, one nothing could read, and a link
+  belonging to nobody.
 
 #### T19.4 · Decision actions UI
 
-**Status:** To do
+**Status:** Done
 
 Move to Interview and Reject buttons.
 
-- The list and the page reflect the new status without a reload.
+- The list and the page reflect the new status without a reload. The decision
+  answers with the whole application, so the page installs it rather than
+  asking again — there is no moment showing the verdict just replaced.
 - A 409 shows "someone else already updated this candidate" and reloads the
-  current state.
+  current state, **keeping the message while it does**.
+- **Two decisions, not three.** The engine answers PASS, REJECT or REVIEW
+  because the honest answer to a thin CV is neither yes nor no (T17); a person
+  has no such problem.
 
 ### T20 · Candidate list: filters and search
 
