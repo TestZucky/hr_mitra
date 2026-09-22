@@ -112,11 +112,21 @@ services:
       STORAGE_SIGNER: dev-key
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
     # The image's HEALTHCHECK polls /health/live, which only the API serves.
-    # Disabled rather than pointed somewhere else: this process listens on no
-    # port, and a check that cannot pass makes `make up` fail on a worker that
-    # is in fact running perfectly well.
+    # Overridden rather than disabled: `disable: true` compiles to
+    # `test: ["NONE"]`, and `docker compose up --wait` then holds the service to
+    # `service_healthy` — a condition a container with no health state can never
+    # meet — so `make up` fails on a worker that is running perfectly well.
+    # (A service with no healthcheck key at all is waited on as "running"; one
+    # that has the key and disables it is not, which is the trap here.)
+    #
+    # taskiq is PID 1: if it stops, the container exits and compose says so. So
+    # "the container is running" is the whole of this process's liveness, and a
+    # check that always passes states that and claims nothing more.
     healthcheck:
-      disable: true
+      test: ['CMD', 'true']
+      interval: 5s
+      timeout: 3s
+      retries: 3
     command:
       - taskiq
       - worker
@@ -177,9 +187,13 @@ services:
       STORAGE_PUBLIC_ENDPOINT: http://localhost:${GCS_PORT:-14443}
       STORAGE_SIGNER: dev-key
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
-    # Listens on no port, like the worker.
+    # Listens on no port, like the worker, and healthy on the same terms — see
+    # the note there for why this is a check that passes and not `disable: true`.
     healthcheck:
-      disable: true
+      test: ['CMD', 'true']
+      interval: 5s
+      timeout: 3s
+      retries: 3
     command:
       - taskiq
       - scheduler
