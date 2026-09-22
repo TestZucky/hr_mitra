@@ -216,13 +216,14 @@ closed by the story noted.
 Neither of these is a product bug, and both cost time to rediscover. Found while
 verifying T19.3 in a browser.
 
-- **`compose.yaml` forwards `OPENAI_API_KEY` but not `LLM_PROVIDER` or
-  `OPENAI_MODEL`**, so a dockerised worker cannot call a model: every CV screens
-  on the rules alone, `modelName` is null and nothing is parsed. T17 and T18
-  were verified through `app.evaluate`, which reads the repo-root `.env`
-  directly, which is why it went unseen for two stories. **Fixing it makes every
-  local CV upload cost real API calls**, which is why it is worth deciding
-  rather than assuming.
+- ~~**`compose.yaml` forwards `OPENAI_API_KEY` but not `LLM_PROVIDER` or
+  `OPENAI_MODEL`**~~ — **fixed.** For two stories a dockerised worker could not
+  call a model at all: every CV screened on the rules alone, `modelName` null
+  and nothing parsed. T17 and T18 were verified through `app.evaluate`, which
+  reads the repo-root `.env` directly, which is why it went unseen. `fake` is
+  still the default, so **a local upload only costs real money once somebody
+  puts `LLM_PROVIDER=openai` in `.env`**. The prices stay out: they are numbers,
+  and a variable declared and blank would stop the service from starting.
 - **The GCS emulator ignores `response-content-disposition`**, so a CV
   downloaded in dev is saved as the storage uuid rather than its file name. The
   signed URL carries the header correctly and real GCS honours it; the JD

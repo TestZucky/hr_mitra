@@ -269,6 +269,11 @@ def test_the_fake_is_what_an_unconfigured_environment_gets() -> None:
         # environment supplies a key, so leaving it unsaid would test nothing.
         ("OPENAI_API_KEY", {"openai_api_key": None, "openai_model": "gpt-test-1"}),
         ("OPENAI_MODEL", {"openai_api_key": SecretStr("sk-test"), "openai_model": None}),
+        # Declared and blank, which is how a value actually goes missing: a
+        # variable left empty in a file, or a compose default for one nobody
+        # set. It arrives as an empty `SecretStr`, not as `None`.
+        ("OPENAI_API_KEY", {"openai_api_key": SecretStr(""), "openai_model": "gpt-test-1"}),
+        ("OPENAI_MODEL", {"openai_api_key": SecretStr("sk-test"), "openai_model": ""}),
     ],
 )
 def test_the_real_client_refuses_to_be_built_half_configured(
