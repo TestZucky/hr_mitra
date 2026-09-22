@@ -107,7 +107,16 @@ nowhere to live.
 This is a schema limitation rather than a prompt one, and it is the expensive
 one to fix.
 
-### 3. A certification is inferred from doing the work
+### 3. A certification is inferred from doing the work — **fixed, T18a.2**
+
+**Fixed by `match_requirements` v2.** The matcher is now told each
+requirement's *kind*, and judges a CERTIFICATION as something held rather than
+something demonstrated. 14/16 → 15/16, and **no other case moved** — the risk
+was that the same sentence which causes this is what makes
+`pass-different-wording` work, and it did not.
+
+What follows is what v1 did.
+
 
 `review-certification-not-named` comes back **PASS** on a CV that says "No
 formal certifications". The matcher matched `AWS Solutions Architect` from six

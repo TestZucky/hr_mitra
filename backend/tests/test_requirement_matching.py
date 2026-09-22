@@ -158,7 +158,7 @@ class TestWhatIsEnforcedInCode:
         )
 
         assert model == "fake"
-        assert version == "v1"
+        assert version == "v2"
 
 
 class TestWhatLeavesTheProcess:
@@ -185,15 +185,22 @@ class TestWhatLeavesTheProcess:
         assert fake.asked == []
         assert (model, version) == (None, None)
 
-    def test_the_model_is_not_told_which_requirements_are_mandatory(self) -> None:
-        """Whether missing something rejects anybody is the policy's business
-        (T17.3). Telling the model which items matter is an invitation to try
-        harder on those — a thumb on the scale, not better matching."""
+    def test_the_model_is_told_the_kind_but_not_the_necessity(self) -> None:
+        """**The distinction, and it is the whole of T18a.2.** `kind` says what
+        is being asked — a certificate somebody holds is not a skill they can
+        demonstrate — and the model cannot judge the two differently without
+        it. `necessity` says how much the answer *matters*, and telling the
+        model which items are the important ones is an invitation to try harder
+        on those: a thumb on the scale rather than better matching."""
         fake = answering(Match(index=0, verdict=MatchVerdict.MISSING, evidence=""))
 
-        asked(fake, [requirement("AWS", necessity="PREFERRED")])
+        asked(
+            fake,
+            [requirement("AWS Solutions Architect", kind="CERTIFICATION", necessity="PREFERRED")],
+        )
 
         (call,) = fake.asked
+        assert "[CERTIFICATION] AWS Solutions Architect" in call.prompt
         assert "PREFERRED" not in call.everything_sent()
         assert "REQUIRED" not in call.everything_sent()
 
@@ -212,7 +219,7 @@ class TestWhatLeavesTheProcess:
             if line.strip().startswith(("0.", "1.", "2."))
         ]
         # Nothing the rules already settled, and nothing from another opening.
-        assert numbered == ["0. Elasticsearch"]
+        assert numbered == ["0. [SKILL] Elasticsearch"]
 
 
 class TestRender:
@@ -221,8 +228,8 @@ class TestRender:
 
         rendered = render(prompt.text, [requirement("AWS"), requirement("Kubernetes")])
 
-        assert "0. AWS" in rendered
-        assert "1. Kubernetes" in rendered
+        assert "0. [SKILL] AWS" in rendered
+        assert "1. [SKILL] Kubernetes" in rendered
         assert "{{requirements}}" not in rendered
 
     def test_alternatives_are_spelled_out_as_any_one_of(self) -> None:
@@ -234,7 +241,7 @@ class TestRender:
             [requirement("A web framework", alternatives=["FastAPI", "Flask", "Django"])],
         )
 
-        assert "0. A web framework (any one of: FastAPI, Flask, Django)" in rendered
+        assert "0. [SKILL] A web framework (any one of: FastAPI, Flask, Django)" in rendered
 
     def test_the_prompt_has_no_placeholder_for_a_cv(self) -> None:
         """A shape guard, like T16.2's. The day somebody adds one and splices

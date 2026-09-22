@@ -97,7 +97,7 @@ measured how well.
 | E2   | T16   | Candidate information extraction              | 2 / 2     | Done        |
 | E2   | T17   | Screening engine: rules + LLM                 | 4 / 4     | Done        |
 | E2   | T18   | Screening evaluation set                      | 2 / 2     | Done        |
-| E2   | T18a  | Hardening from the first baseline             | 1 / 3     | In progress |
+| E2   | T18a  | Hardening from the first baseline             | 2 / 3     | In progress |
 | E3   | T19   | Application detail and candidate page         | 0 / 4     | To do       |
 | E3   | T20   | Candidate list: filters and search            | 0 / 2     | To do       |
 | E3   | T20a  | Audit log                                     | 0 / 3     | To do       |
@@ -3039,14 +3039,22 @@ the result to aim for** — anything wider is a change nobody can attribute.
 
 #### T18a.2 · A certification is held, not demonstrated
 
-**Status:** To do
+**Status:** Done — **14/16 → 15/16, and no other case moved.**
 
 A **v2 of `match_requirements`**, distinguishing the two kinds of requirement
 it is given.
 
 - Describing the work counts for a SKILL and not for a CERTIFICATION.
 - Watch the skill cases while changing it: the same sentence is what makes
-  `pass-different-wording` work.
+  `pass-different-wording` work. **It held** — the risk was real and did not
+  materialise.
+
+**What it settled:** the matcher is now told each requirement's `kind` and
+still not its `necessity`, and the line between them is the useful one.
+`kind` says *what is being asked*, which the model cannot judge without;
+`necessity` says *how much the answer matters*, which is a thumb on the scale.
+EXPERIENCE got the same treatment in the same pass — doing the thing is not
+evidence of having done it for four years.
 
 #### T18a.3 · Experience that knows what kind it is
 

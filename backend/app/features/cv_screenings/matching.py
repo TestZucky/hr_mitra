@@ -36,7 +36,7 @@ from app.core.llm import LlmClient, LlmError, load_prompt
 logger = logging.getLogger(__name__)
 
 PROMPT_NAME = "match_requirements"
-PROMPT_VERSION = "v1"
+PROMPT_VERSION = "v2"
 
 # What the rendered prompt puts the numbered requirements in place of. **The CV
 # is not in the prompt at all** — it goes as `data` (T16.2).
@@ -109,16 +109,19 @@ def render(prompt_text: str, requirements: list[dict[str, Any]]) -> str:
 def _describe(requirement: dict[str, Any]) -> str:
     """One requirement as a line the model reads.
 
-    `necessity` is deliberately **not** included. Whether missing this rejects
-    anybody is the policy's business (T17.3), and telling the model which items
-    are the important ones is an invitation to try harder on those — which is
-    a thumb on the scale, not better matching.
+    **`kind` is included and `necessity` is not**, and the difference is the
+    point. `kind` says what is being asked — a certificate somebody holds is
+    not a skill they can demonstrate, and T18a.2 exists because the model was
+    reading six years of AWS work as an AWS certification on a CV that said
+    "no formal certifications". `necessity` says how much the answer matters,
+    and telling the model which items are the important ones is an invitation
+    to try harder on those: a thumb on the scale rather than better matching.
     """
+    kind = str(requirement.get("kind", "")).strip()
     label = str(requirement.get("label", "")).strip()
     alternatives = [str(one) for one in requirement.get("alternatives") or [] if str(one).strip()]
-    if alternatives:
-        return f"{label} (any one of: {', '.join(alternatives)})"
-    return label
+    described = f"{label} (any one of: {', '.join(alternatives)})" if alternatives else label
+    return f"[{kind}] {described}" if kind else described
 
 
 async def resolve(
