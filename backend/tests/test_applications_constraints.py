@@ -15,9 +15,10 @@ from sqlalchemy.exc import IntegrityError
 
 from app.core.ownership import Scope
 from app.features.applications.model import Application, ApplicationStatus
+from app.features.hr_users.model import HrUser
 from app.features.jobs import repository as jobs
-from app.features.jobs.model import JobStatus
-from tests.database import prepare_test_database, two_hrs
+from app.features.jobs.model import Job, JobStatus
+from tests.database import prepare_test_database, register_hr, transaction, two_hrs
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -88,6 +89,52 @@ def test_an_upload_knows_nothing_about_the_candidate_yet() -> None:
             assert application.candidate_email is None
             assert application.cv_parsed_data is None
             assert application.failure_reason is None
+
+    asyncio.run(check())
+
+
+def test_an_opening_holding_cvs_cannot_be_deleted() -> None:
+    """`job_id` is RESTRICT, not CASCADE. Deleting an opening would otherwise
+    destroy every CV sent to it from one statement, with no warning — so the
+    database refuses instead, and whoever wants the opening gone has to say
+    what should happen to the candidates."""
+
+    async def check() -> None:
+        # The session itself: `Scope` has no delete, because nothing in the
+        # product deletes a job — status runs forwards only.
+        async with transaction() as db:
+            mine = Scope(db, await register_hr(db, "mine@northwind.test"))
+            job_id = await _an_opening(mine)
+            await _an_upload(mine, job_id)
+
+            job = await db.get(Job, job_id)
+            assert job is not None
+            await db.delete(job)
+
+            with pytest.raises(IntegrityError, match="fk_applications_job_id_jobs"):
+                await db.flush()
+
+    asyncio.run(check())
+
+
+def test_closing_the_account_still_removes_its_applications() -> None:
+    """The other half of that choice: RESTRICT on the opening must not make an
+    account undeletable. Deleting the HR cascades to their applications and
+    their jobs, and the two orders do not fight — which is worth a test,
+    because it is the part of RESTRICT that could have gone wrong."""
+
+    async def check() -> None:
+        async with transaction() as db:
+            hr_user_id = await register_hr(db, "mine@northwind.test")
+            mine = Scope(db, hr_user_id)
+            await _an_upload(mine, await _an_opening(mine))
+
+            hr_user = await db.get(HrUser, hr_user_id)
+            assert hr_user is not None
+            await db.delete(hr_user)
+            await db.flush()
+
+            assert await mine.all(Application) == []
 
     asyncio.run(check())
 

@@ -89,8 +89,13 @@ def upgrade() -> None:
             name=op.f("fk_applications_hr_user_id_hr_users"),
             ondelete="CASCADE",
         ),
+        # RESTRICT on the opening, CASCADE on the owner. Deleting a job would
+        # otherwise destroy every CV sent to it from one statement, with no
+        # warning; nothing deletes a job today, so refusing is free now and is
+        # an error rather than lost candidate data later. Closing an account
+        # still removes these rows, through `hr_user_id` above.
         sa.ForeignKeyConstraint(
-            ["job_id"], ["jobs.id"], name=op.f("fk_applications_job_id_jobs"), ondelete="CASCADE"
+            ["job_id"], ["jobs.id"], name=op.f("fk_applications_job_id_jobs"), ondelete="RESTRICT"
         ),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_applications")),
         # The same file uploaded to the same opening twice is one application —
