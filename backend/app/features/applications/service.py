@@ -512,9 +512,12 @@ async def parse_candidate(
     prompt = load_prompt(candidates.PROMPT_NAME, candidates.PROMPT_VERSION)
     try:
         completion = await llm.complete(
-            # **Only this CV.** Nothing about the opening, and nothing from any
-            # other application — `render` substitutes one thing.
-            prompt=candidates.render(prompt.text, cv_text=application.cv_parsed_text),
+            prompt=prompt.text,
+            # **The CV goes as data, in a message of its own** (T16.2) — never
+            # spliced into the prompt above. And it is *this* application's
+            # text and nothing else: not the opening, not the requirements, and
+            # not another candidate's CV.
+            data=application.cv_parsed_text,
             prompt_version=prompt.version,
             expecting=candidates.ParsedCandidate,
         )
