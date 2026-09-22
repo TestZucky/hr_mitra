@@ -3676,6 +3676,18 @@ Lint → typecheck → test → build → scan → push, for backend and fronten
     digest to move to. `apk upgrade` at build time is what keeps the gate
     meaningful. Both images now scan clean, and the stack was rebuilt and
     re-verified end to end on them.
+  - **One false positive, kept rather than switched off.** The secret scanner
+    reports a CRITICAL `gcp-service-account` in `app/core/storage.py`, matching
+    the *shape* of a service-account document that is filled in at runtime by
+    `rsa.generate_private_key()` — there is no key in the source, which is the
+    whole point of the dev signer (D3). `.trivyignore.yaml` names the rule, the
+    path and the reason; a bare rule id with no path is how a scanner stops
+    finding the thing it was added for.
+- **The pipeline found something the local checks could not, on day one.** That
+  secret finding was missed here because a local scan was run with
+  `--scanners vuln` while the action defaults to both. Three red runs before
+  green — an unresolvable action tag, then the false positive — each of which
+  would otherwise have been discovered by somebody else, later.
 
 #### T27.2 · Dev deploy
 
