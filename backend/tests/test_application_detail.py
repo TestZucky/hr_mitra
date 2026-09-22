@@ -1,0 +1,405 @@
+"""`GET /applications/{id}` and its CV download (T19.1).
+
+The page this fills is the one an HR actually decides on, so what is worth
+protecting is that it shows the decision **that stands** and the ones before
+it. Screenings are append-only and a retry leaves the old row where it is
+(T17.4) — "the model used to say REJECT and now says REVIEW" is only visible if
+both are shown, and only correct if the newest is picked by `created_at` rather
+than by insertion order or by id.
+
+The file is deliberately **not** in the detail response, and the test for that
+is the one that would otherwise be discovered by a download button that stopped
+working twenty minutes after the page loaded.
+"""
+
+import asyncio
+from datetime import UTC, datetime, timedelta
+from http import HTTPStatus
+from typing import Any
+from uuid import UUID, uuid4
+
+import pytest
+from httpx import AsyncClient, Response
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.documents import PDF_TYPE
+from app.core.storage import InMemoryObjectStore
+from app.features.applications.model import Application, ApplicationStatus
+from app.features.applications.service import CV_DOWNLOADED
+from app.features.audit_logs.model import AuditLog
+from app.features.cv_screenings.model import CvScreening, ScreeningDecision
+from app.features.hr_users.model import HrUser
+from tests.database import committing_api, prepare_test_database, register_hr
+
+EMAIL = "asha@northwind.test"
+OTHER_EMAIL = "raj@bluepeak.test"
+# Not named for what it is: ruff reads that as a credential left in the source.
+PHRASE = "correct horse battery staple"
+
+A_JOB: dict[str, Any] = {
+    "title": "Senior Backend Engineer",
+    "description": "Python and PostgreSQL, five years or more.",
+    "department": "Engineering",
+    "location": "Pune",
+    "salaryMinLpa": "18.00",
+    "salaryMaxLpa": "24.00",
+}
+
+PARSED: dict[str, Any] = {
+    "name": {"value": "Priya Sharma", "evidence": "Priya Sharma"},
+    "email": {"value": "priya@example.test", "evidence": "priya@example.test"},
+    "phone_number": None,
+    "current_role": {"value": "Backend Engineer", "evidence": "Backend Engineer at Flipkart"},
+    "location": {"value": "Pune", "evidence": "Pune, Maharashtra"},
+    "total_experience": {"years": 5.2, "evidence": "Flipkart, 2019 to 2024"},
+    "skills": [
+        {"value": "Python", "evidence": "Python, Go"},
+        {"value": "PostgreSQL", "evidence": "PostgreSQL schema design"},
+    ],
+}
+
+
+@pytest.fixture(scope="module", autouse=True)
+def database() -> None:
+    """Skips this module, with a reason, when the stack is not up."""
+    prepare_test_database()
+
+
+async def _sign_in(client: AsyncClient, db: AsyncSession, *, email: str = EMAIL) -> UUID:
+    hr_user_id = await register_hr(db, email, PHRASE)
+    hr_user = await db.get(HrUser, hr_user_id)
+    assert hr_user is not None
+    hr_user.email_verified_at = datetime.now(UTC)
+    await db.commit()
+
+    signed_in = await client.post("/auth/login", json={"email": email, "password": PHRASE})
+    assert signed_in.status_code == HTTPStatus.NO_CONTENT
+    return hr_user_id
+
+
+def screening(
+    hr_user_id: UUID,
+    application_id: UUID,
+    decision: ScreeningDecision,
+    *,
+    at: datetime,
+    reason: str = "because",
+    matched: list[dict[str, Any]] | None = None,
+) -> CvScreening:
+    return CvScreening(
+        hr_user_id=hr_user_id,
+        application_id=application_id,
+        decision=decision,
+        reason=reason,
+        matched_requirements=matched or [],
+        model_name="fake",
+        prompt_version="v1",
+        created_at=at,
+    )
+
+
+async def _an_application(
+    client: AsyncClient, db: AsyncSession, *, parsed: dict[str, Any] | None = PARSED
+) -> UUID:
+    """An opening with one CV on it, parsed but not yet screened.
+
+    Returns the **id**, not the row: these tests expire the session to read
+    what a request wrote, and an expired ORM object refreshes itself on the
+    next attribute read — which in async SQLAlchemy has no greenlet to run in.
+    """
+    created = await client.post("/jobs", json=A_JOB)
+    assert created.status_code == HTTPStatus.CREATED
+
+    uploaded = await client.post(
+        f"/jobs/{created.json()['id']}/applications",
+        files=[("files", ("priya.pdf", b"%PDF-1.7 a CV\n%%EOF", PDF_TYPE))],
+    )
+    assert uploaded.status_code == HTTPStatus.ACCEPTED
+    application_id = UUID(uploaded.json()["accepted"][0]["applicationId"])
+
+    db.expire_all()
+    application = await db.get(Application, application_id)
+    assert application is not None
+    application.cv_parsed_data = parsed
+    application.candidate_name = "Priya Sharma"
+    application.candidate_email = "priya@example.test"
+    application.status = ApplicationStatus.SCREENED
+    await db.commit()
+    return application_id
+
+
+async def _detail(client: AsyncClient, application_id: UUID | str) -> Response:
+    return await client.get(f"/applications/{application_id}")
+
+
+class TestTheDetail:
+    def test_it_carries_the_candidate_and_the_opening_they_applied_to(self) -> None:
+        """The opening travels with it because this address has no job in it:
+        without that a page reached here could not link back, and would need a
+        second request to find out what the CV was even sent to."""
+
+        async def check() -> None:
+            async with committing_api() as (client, db):
+                await _sign_in(client, db)
+                application_id = await _an_application(client, db)
+
+                body = (await _detail(client, application_id)).json()
+
+                assert body["candidateName"] == "Priya Sharma"
+                assert body["cvFileName"] == "priya.pdf"
+                assert body["job"]["title"] == "Senior Backend Engineer"
+                assert body["candidate"]["currentRole"] == "Backend Engineer"
+                assert body["candidate"]["totalExperienceYears"] == 5.2
+                assert body["candidate"]["skills"] == ["Python", "PostgreSQL"]
+
+        asyncio.run(check())
+
+    def test_the_latest_screening_is_the_one_that_stands(self) -> None:
+        """**By `created_at`, not by insertion order and not by id.** Rows are
+        append-only, and a uuid7 sorts by the millisecond it was made — two in
+        one millisecond sort at random (T10.2)."""
+
+        async def check() -> None:
+            async with committing_api() as (client, db):
+                hr_user_id = await _sign_in(client, db)
+                application_id = await _an_application(client, db)
+                now = datetime.now(UTC)
+                # Written oldest-last on purpose, so insertion order is wrong.
+                db.add(
+                    screening(
+                        hr_user_id, application_id, ScreeningDecision.PASS, at=now, reason="second"
+                    )
+                )
+                db.add(
+                    screening(
+                        hr_user_id,
+                        application_id,
+                        ScreeningDecision.REJECT,
+                        at=now - timedelta(minutes=5),
+                        reason="first",
+                    )
+                )
+                await db.commit()
+
+                body = (await _detail(client, application_id)).json()
+
+                assert body["screening"]["decision"] == ScreeningDecision.PASS
+                assert body["screening"]["reason"] == "second"
+
+        asyncio.run(check())
+
+    def test_the_history_is_every_screening_newest_first(self) -> None:
+        """A retry keeps the old decision (T17.4), and a changed answer is only
+        visible if both are shown. The latest is in the history too, so a
+        client rendering a timeline does not splice two fields together."""
+
+        async def check() -> None:
+            async with committing_api() as (client, db):
+                hr_user_id = await _sign_in(client, db)
+                application_id = await _an_application(client, db)
+                now = datetime.now(UTC)
+                for offset, decision in (
+                    (10, ScreeningDecision.REJECT),
+                    (0, ScreeningDecision.PASS),
+                ):
+                    db.add(
+                        screening(
+                            hr_user_id,
+                            application_id,
+                            decision,
+                            at=now - timedelta(minutes=offset),
+                        )
+                    )
+                await db.commit()
+
+                body = (await _detail(client, application_id)).json()
+
+                assert [item["decision"] for item in body["history"]] == ["PASS", "REJECT"]
+                assert body["history"][0]["id"] == body["screening"]["id"]
+
+        asyncio.run(check())
+
+    def test_a_screening_carries_its_evidence_and_its_provenance(self) -> None:
+        """The card renders `{label, evidence}` (T14.5), and a decision nobody
+        can attribute to a prompt is one nobody can improve on (T12)."""
+
+        async def check() -> None:
+            async with committing_api() as (client, db):
+                hr_user_id = await _sign_in(client, db)
+                application_id = await _an_application(client, db)
+                db.add(
+                    screening(
+                        hr_user_id,
+                        application_id,
+                        ScreeningDecision.PASS,
+                        at=datetime.now(UTC),
+                        matched=[{"label": "Python", "evidence": "Python, Go"}],
+                    )
+                )
+                await db.commit()
+
+                found = (await _detail(client, application_id)).json()["screening"]
+
+                assert found["matchedRequirements"] == [
+                    {"label": "Python", "evidence": "Python, Go"}
+                ]
+                assert found["modelName"] == "fake"
+                assert found["promptVersion"] == "v1"
+                assert found["createdAt"]
+
+        asyncio.run(check())
+
+    def test_an_unscreened_cv_is_a_real_state_and_not_an_error(self) -> None:
+        async def check() -> None:
+            async with committing_api() as (client, db):
+                await _sign_in(client, db)
+                application_id = await _an_application(client, db)
+
+                body = (await _detail(client, application_id)).json()
+
+                assert body["screening"] is None
+                assert body["history"] == []
+
+        asyncio.run(check())
+
+    def test_a_cv_nobody_parsed_is_still_identifiable(self) -> None:
+        """By its filename, as the list does (T14.4). A page that could only
+        name a candidate after T16 had run would be blank for every row an HR
+        looks at in the first minute after uploading."""
+
+        async def check() -> None:
+            async with committing_api() as (client, db):
+                await _sign_in(client, db)
+                application_id = await _an_application(client, db, parsed=None)
+                db.expire_all()
+                row = await db.get(Application, application_id)
+                assert row is not None
+                row.candidate_name = None
+                await db.commit()
+
+                body = (await _detail(client, application_id)).json()
+
+                assert body["cvFileName"] == "priya.pdf"
+                assert body["candidateName"] is None
+                assert body["candidate"]["skills"] == []
+                assert body["candidate"]["totalExperienceYears"] is None
+
+        asyncio.run(check())
+
+    def test_the_file_itself_is_not_in_the_response(self) -> None:
+        """**A signed URL lasts fifteen minutes and a page can sit open far
+        longer.** One minted here would be a download button that quietly stops
+        working, and it would record a download nobody performed."""
+
+        async def check() -> None:
+            async with committing_api() as (client, db):
+                await _sign_in(client, db)
+                application_id = await _an_application(client, db)
+
+                body = (await _detail(client, application_id)).json()
+
+                assert not [
+                    key
+                    for key in body
+                    if "url" in key.lower() or "storage" in key.lower() or "uri" in key.lower()
+                ]
+
+        asyncio.run(check())
+
+    def test_another_hrs_application_is_not_found(self) -> None:
+        async def check() -> None:
+            async with committing_api() as (client, db):
+                await _sign_in(client, db)
+                application_id = await _an_application(client, db)
+                await client.post("/auth/logout")
+                await _sign_in(client, db, email=OTHER_EMAIL)
+
+                assert (await _detail(client, application_id)).status_code == (HTTPStatus.NOT_FOUND)
+
+        asyncio.run(check())
+
+    def test_one_that_never_existed_is_not_found_either(self) -> None:
+        async def check() -> None:
+            async with committing_api() as (client, db):
+                await _sign_in(client, db)
+
+                assert (await _detail(client, uuid4())).status_code == HTTPStatus.NOT_FOUND
+
+        asyncio.run(check())
+
+    def test_a_signed_out_caller_gets_nowhere(self) -> None:
+        async def check() -> None:
+            async with committing_api() as (client, db):
+                await _sign_in(client, db)
+                application_id = await _an_application(client, db)
+                await client.post("/auth/logout")
+
+                assert (await _detail(client, application_id)).status_code == (
+                    HTTPStatus.UNAUTHORIZED
+                )
+
+        asyncio.run(check())
+
+
+class TestTheCvDownload:
+    def test_it_hands_back_a_link_and_a_name_to_save_it_as(self) -> None:
+        store = InMemoryObjectStore()
+
+        async def check() -> None:
+            async with committing_api(object_store=store) as (client, db):
+                await _sign_in(client, db)
+                application_id = await _an_application(client, db)
+
+                body = (await client.get(f"/applications/{application_id}/cv")).json()
+
+                assert body["url"]
+                assert body["fileName"] == "priya.pdf"
+
+        asyncio.run(check())
+
+    def test_it_is_recorded_and_the_detail_read_is_not(self) -> None:
+        """**The line this endpoint exists to draw.** Looking at a dashboard is
+        not an event; opening somebody's CV is, because the link outlives the
+        request and the file is the personal data (D9, T30)."""
+
+        async def check() -> None:
+            async with committing_api() as (client, db):
+                await _sign_in(client, db)
+                application_id = await _an_application(client, db)
+
+                await _detail(client, application_id)
+                db.expire_all()
+                assert (
+                    await db.scalars(select(AuditLog).where(AuditLog.action == CV_DOWNLOADED))
+                ).all() == []
+
+                await client.get(f"/applications/{application_id}/cv")
+
+                db.expire_all()
+                entry = (
+                    await db.scalars(select(AuditLog).where(AuditLog.action == CV_DOWNLOADED))
+                ).one()
+                assert entry.entity_id == application_id
+                assert entry.entity_type == "application"
+                assert entry.ip_address
+
+        asyncio.run(check())
+
+    def test_another_hrs_cv_cannot_be_downloaded(self) -> None:
+        async def check() -> None:
+            async with committing_api() as (client, db):
+                await _sign_in(client, db)
+                application_id = await _an_application(client, db)
+                await client.post("/auth/logout")
+                await _sign_in(client, db, email=OTHER_EMAIL)
+
+                response = await client.get(f"/applications/{application_id}/cv")
+
+                assert response.status_code == HTTPStatus.NOT_FOUND
+                db.expire_all()
+                assert (
+                    await db.scalars(select(AuditLog).where(AuditLog.action == CV_DOWNLOADED))
+                ).all() == []
+
+        asyncio.run(check())

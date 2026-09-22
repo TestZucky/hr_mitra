@@ -21,10 +21,10 @@ from app.features.applications.model import Application, ApplicationStatus
 from app.features.applications.screening import application_labels
 from app.features.audit_logs import service as audit_logs
 from app.features.cv_screenings import service as cv_screenings
-from app.features.cv_screenings.model import ScreeningDecision
+from app.features.cv_screenings.model import CvScreening, ScreeningDecision
 from app.features.hr_users import service as hr_users
 from app.features.jobs import service as jobs
-from app.features.jobs.model import JobStatus
+from app.features.jobs.model import Job, JobStatus
 
 logger = logging.getLogger(__name__)
 
@@ -32,6 +32,7 @@ logger = logging.getLogger(__name__)
 # is read by matching on it.
 CV_UPLOADED = "application.cv_uploaded"
 SCREENING_RETRIED = "application.screening_retried"
+CV_DOWNLOADED = "application.cv_downloaded"
 
 ENTITY = "application"
 
@@ -100,6 +101,22 @@ _UNSUPPORTED_FILE = "A CV must be a PDF or a Word (.docx) document."
 _FILE_TOO_LARGE = f"This file is larger than the {MAX_CV_BYTES // (1024 * 1024)} MB limit."
 _DUPLICATE = "This CV has already been sent to this opening."
 _UNNAMED_FILE = "cv"
+
+
+@dataclass(frozen=True, slots=True)
+class ApplicationDetail:
+    """One CV and everything a person needs to decide about it.
+
+    The opening travels with it because `GET /applications/{id}` has no job in
+    its path, and the screenings because the history is the point rather than a
+    byproduct — a retry leaves the old decision in place (T17.4), and a changed
+    answer is only visible if both are kept.
+    """
+
+    application: Application
+    job: Job
+    # Newest first, so the one that stands is `[0]`.
+    screenings: Sequence[CvScreening]
 
 
 @dataclass(frozen=True)
@@ -740,3 +757,71 @@ async def retry_screening(
         },
     )
     return application
+
+
+async def detail(scope: Scope, application_id: UUID) -> ApplicationDetail:
+    """One of the caller's applications, with its opening and its screenings.
+
+    Raises `NotFoundError` for an application that is not the caller's, exactly
+    as for one that never existed — the answer every read here gives, so that
+    guessing an id cannot be used to find out which ones are real.
+
+    **The latest screening is the newest `created_at`**, and that rule is read
+    through `cv_screenings`' own service rather than derived again here: rows
+    are append-only and `id` does not break a tie, because a uuid7 sorts by the
+    millisecond and two in one millisecond sort at random (T10.2).
+
+    Not recorded in the audit trail. This is the HR looking at their own
+    dashboard; **opening the file is the action worth accounting for**, and
+    that is `cv_download_url` below.
+    """
+    application = await repository.get_by_id(scope, application_id)
+    if application is None:
+        raise NotFoundError("No such application.")
+
+    return ApplicationDetail(
+        application=application,
+        # Through the jobs service, not a query of its table.
+        job=await jobs.get(scope, application.job_id),
+        screenings=await cv_screenings.history_of(scope, application.id),
+    )
+
+
+async def cv_download_url(
+    db: AsyncSession, scope: Scope, store: ObjectStore, ip: str, application_id: UUID
+) -> tuple[str, str]:
+    """A short-lived link to one of the caller's CVs, and what to call it.
+
+    **Its own endpoint rather than a field on the detail above**, for two
+    reasons. A signed URL lasts fifteen minutes and a page can sit open far
+    longer, so one minted at page load is a download button that quietly stops
+    working. And this is the action worth recording: a CV is the personal data
+    this product holds (D9, T30), the link outlives the request, and a trail
+    that says who opened one is the thing an erasure request is answered with.
+
+    Raises `NotFoundError` for an application that is not the caller's.
+    """
+    application = await repository.get_by_id(scope, application_id)
+    if application is None:
+        raise NotFoundError("No such application.")
+
+    url = await store.download_url(
+        name=application.cv_storage_uri, as_file_name=application.cv_file_name
+    )
+    await audit_logs.record(
+        db,
+        action=CV_DOWNLOADED,
+        hr_user_id=scope.hr_user_id,
+        ip_address=ip,
+        entity_type=ENTITY,
+        entity_id=application.id,
+    )
+    logger.info(
+        "a CV was downloaded",
+        extra={
+            "event": CV_DOWNLOADED,
+            "hrUserId": str(scope.hr_user_id),
+            "applicationId": str(application.id),
+        },
+    )
+    return url, application.cv_file_name

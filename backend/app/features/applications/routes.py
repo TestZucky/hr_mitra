@@ -17,8 +17,10 @@ from app.features.applications import service
 from app.features.applications.resource import (
     DEFAULT_PAGE_SIZE,
     MAX_PAGE_SIZE,
+    ApplicationDetailResponse,
     ApplicationPage,
     ApplicationSummary,
+    CvDownload,
     UploadResult,
 )
 from app.features.cv_screenings import service as cv_screenings
@@ -153,3 +155,44 @@ async def retry_screening(
     # new row, which is the truth and is what the list would show anyway.
     decisions = await cv_screenings.decisions_of(scope, [application.id])
     return ApplicationSummary.of(application, decisions.get(application.id))
+
+
+@application_router.get("/{application_id}", responses=problems(401, 404, 422))
+async def read_application(scope: CallerScope, application_id: UUID) -> ApplicationDetailResponse:
+    """One CV, everything a person needs to decide about it.
+
+    The candidate as the CV described them, the decision that stands and every
+    one before it — a retry keeps the old row (T17.4), and a changed answer is
+    only visible if both are shown.
+
+    **The file is not in here.** A signed URL lasts fifteen minutes and a page
+    can sit open far longer, so one minted here would be a download button that
+    quietly stops working; `/cv` below mints one when it is asked for.
+
+    404 both for another HR's application and for one that never existed — the
+    same answer on purpose, so guessing an id cannot be used to find out which
+    ones are real.
+    """
+    return ApplicationDetailResponse.of(await service.detail(scope, application_id))
+
+
+@application_router.get("/{application_id}/cv", responses=problems(401, 404, 422))
+async def download_cv(
+    db: Session, scope: CallerScope, store: Store, request: Request, application_id: UUID
+) -> CvDownload:
+    """A short-lived link to this candidate's CV.
+
+    **Recorded, unlike the reads around it.** A list or a detail view is
+    somebody looking at their own dashboard; opening the file is the action
+    worth being able to account for afterwards, because the link outlives the
+    request and the CV is the personal data this product holds (D9, T30).
+
+    JSON rather than a 302, for the reason the job description download is the
+    same (T09.2c): a browser or extension that prefetches links would otherwise
+    record downloads nobody performed, and a trail with invented entries in it
+    is worse than none.
+    """
+    url, file_name = await service.cv_download_url(
+        db, scope, store, client_ip(request), application_id
+    )
+    return CvDownload(url=url, file_name=file_name)
