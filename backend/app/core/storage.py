@@ -27,6 +27,7 @@ from typing import Annotated, Protocol
 from urllib.parse import quote
 
 from fastapi import Depends, Request
+from google.api_core.exceptions import NotFound
 from google.auth.credentials import AnonymousCredentials, Signing
 from google.cloud.storage import Bucket, Client
 from google.oauth2.service_account import Credentials
@@ -55,6 +56,12 @@ PRIVATE_CACHE_CONTROL = "private, no-store"
 EMULATOR_PROJECT = "local-dev"
 
 
+class ObjectNotFound(Exception):
+    """No object of that name. The row pointing at it outlived the file — a
+    lifecycle rule that swept too early (T30), or a bucket restored from a
+    backup taken before the upload."""
+
+
 class ObjectStore(Protocol):
     """What the rest of the application is allowed to know about stored files."""
 
@@ -67,6 +74,18 @@ class ObjectStore(Protocol):
 
         `as_file_name` is what the browser should save it as. Without one it
         saves the generated object name, which is a uuid.
+        """
+        ...
+
+    async def get(self, *, name: str) -> bytes:
+        """The object's bytes, for this process rather than for a browser.
+
+        The worker needs the CV itself to read the text out of it (T15), and a
+        signed URL is the wrong shape for that: it is minted for somebody else
+        to fetch over the internet, and a worker that followed one would be
+        going out and back for a file it has credentials to read directly.
+
+        Raises `ObjectNotFound` when there is no such object.
         """
         ...
 
@@ -152,6 +171,24 @@ class GcsObjectStore:
         )
         return name
 
+    async def get(self, *, name: str) -> bytes:
+        """Download the object into this process.
+
+        `to_thread` like everything else here: the SDK is synchronous, and a
+        multi-megabyte download on the event loop would stall every other task
+        this worker is running.
+        """
+        blob = self._bucket.blob(name)
+        try:
+            data: bytes = await asyncio.to_thread(blob.download_as_bytes)
+        except NotFound:
+            raise ObjectNotFound(name) from None
+        logger.info(
+            "object read",
+            extra={"event": "storage.object_read", "object": name, "bytes": len(data)},
+        )
+        return data
+
     async def download_url(self, *, name: str, as_file_name: str | None = None) -> str:
         """Signing is local arithmetic — it neither reaches GCS nor checks that
         the object is there. A URL for a name that does not exist is a valid URL
@@ -199,6 +236,12 @@ class InMemoryObjectStore:
         name = object_name(folder)
         self.objects[name] = StoredObject(data=data, content_type=content_type)
         return name
+
+    async def get(self, *, name: str) -> bytes:
+        stored = self.objects.get(name)
+        if stored is None:
+            raise ObjectNotFound(name)
+        return stored.data
 
     async def download_url(self, *, name: str, as_file_name: str | None = None) -> str:
         # Not a lookup, and no error for a name that is missing: the real thing

@@ -32,6 +32,7 @@ from app.core.storage import (
     PRIVATE_CACHE_CONTROL,
     GcsObjectStore,
     InMemoryObjectStore,
+    ObjectNotFound,
     ObjectStore,
     attachment,
     create_object_store,
@@ -114,6 +115,31 @@ def test_an_object_comes_back_with_the_bytes_and_the_type_it_went_in_with(
     stored = bucket.get_blob(name)
     assert stored is not None
     assert stored.content_type == "application/pdf"
+
+
+def test_the_worker_reads_an_object_back_as_bytes(store: GcsObjectStore) -> None:
+    """What the worker needs and a signed URL is the wrong shape for (T15.2):
+    the CV itself, in this process, without a round trip over the internet for
+    a file it has credentials to read directly."""
+
+    async def check() -> bytes:
+        name = await store.put(folder=FOLDER, data=b"%PDF-1.7 a CV", content_type="application/pdf")
+        return await store.get(name=name)
+
+    assert asyncio.run(check()) == b"%PDF-1.7 a CV"
+
+
+def test_reading_an_object_that_is_not_there_says_so(store: GcsObjectStore) -> None:
+    """A row can outlive its file — a lifecycle rule that swept too early
+    (T30), or a bucket restored from before the upload. The worker turns this
+    into something the HR can act on, which it cannot do with a raw SDK error
+    it would have to know the shape of."""
+
+    async def check() -> bytes:
+        return await store.get(name=f"{FOLDER}/{uuid7()}")
+
+    with pytest.raises(ObjectNotFound):
+        asyncio.run(check())
 
 
 def test_a_signed_url_downloads_the_object(store: GcsObjectStore) -> None:
@@ -257,5 +283,11 @@ def test_the_in_memory_store_holds_the_same_contract() -> None:
         assert store.objects[name].content_type == "text/plain"
         assert await seam.download_url(name=name)
         assert await seam.download_url(name=f"{FOLDER}/never-stored")
+        # Reading back, which `get` does and `download_url` deliberately does
+        # not: here the fake *is* stricter, because the real one really does go
+        # and look.
+        assert await seam.get(name=name) == b"held"
+        with pytest.raises(ObjectNotFound):
+            await seam.get(name=f"{FOLDER}/never-stored")
 
     asyncio.run(check())
