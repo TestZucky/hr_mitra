@@ -15,6 +15,7 @@ from app.core.error_handlers import UnhandledErrorMiddleware, register_error_han
 from app.core.health import add_readiness_check
 from app.core.health import router as health_router
 from app.core.logs import configure_logging
+from app.core.metrics_routes import router as metrics_router
 from app.core.openapi import describe_problems_correctly
 from app.core.queue import create_broker
 from app.core.redis import create_redis_client, redis_readiness_check
@@ -115,6 +116,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.openapi = describe_problems_correctly(app)  # type: ignore[method-assign]
 
     app.include_router(health_router)
+    # Not behind `identify_caller`: it has its own token and no notion of an HR.
+    app.include_router(metrics_router)
     # Every router with an endpoint that needs to know who is calling gets
     # `identify_caller`; without it there is no caller and those endpoints
     # answer 401. Wired here, at the composition root, so that a feature does

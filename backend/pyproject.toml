@@ -11,6 +11,7 @@ dependencies = [
     "google-cloud-storage>=3.14.1",
     "openai>=2.0.0",
     "pdfminer-six>=20250506",
+    "prometheus-client>=0.26.0",
     "pydantic-settings>=2.15.0",
     "python-docx>=1.2.0",
     "python-multipart>=0.0.32",

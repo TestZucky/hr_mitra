@@ -41,6 +41,7 @@ from openai import APIStatusError, AsyncOpenAI, OpenAIError
 from pydantic import BaseModel, ValidationError
 
 from app.core.config import ConfigurationError, Settings
+from app.core.metrics import record_llm_call
 
 # Names and versions are filename parts, so anything that is not a plain
 # identifier is refused rather than joined onto a path.
@@ -347,11 +348,16 @@ class OpenAiLlmClient:
                 text_format=expecting,
             )
         except APIStatusError as exc:
+            # **Counted before it is raised** (T28.1): a call that never
+            # answered is the one an alert is written about, and a
+            # success-only counter would show a provider outage as silence.
+            record_llm_call(self._model, "refused", time.monotonic() - started)
             # The status is in the message because it is the one thing that
             # says what to do next: 401 is a deploy to fix, 429 is capacity.
             # The body is not, since it can quote the prompt back.
             raise LlmError(f"the model refused the call with HTTP {exc.status_code}") from exc
         except OpenAIError as exc:
+            record_llm_call(self._model, "unreachable", time.monotonic() - started)
             # Timeouts and connection failures land here, already retried.
             raise LlmError(f"the model could not be reached: {type(exc).__name__}") from exc
 
@@ -417,6 +423,18 @@ class OpenAiLlmClient:
                 "duration_ms": round(seconds * 1000),
                 "cost_usd": self._cost_usd(input_tokens, output_tokens),
             },
+        )
+        # Counted from the same numbers as the line above, so the log and the
+        # metric cannot disagree about what one call cost (T28.1). The model
+        # label is the configured name rather than the snapshot the provider
+        # resolved to: one alias is one time series, where a snapshot changes
+        # under you and splits the history of the same thing in two.
+        record_llm_call(
+            self._model,
+            "answered",
+            seconds,
+            input_tokens if isinstance(input_tokens, int) else None,
+            output_tokens if isinstance(output_tokens, int) else None,
         )
 
     def _cost_usd(self, input_tokens: object, output_tokens: object) -> float | None:

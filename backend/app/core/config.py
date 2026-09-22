@@ -54,6 +54,22 @@ class Settings(BaseSettings):
     port: int = Field(default=8000, ge=1, le=65535)
 
     docs_enabled: bool = False
+
+    # Who may scrape `/metrics` (T28.1). Unset leaves the endpoint open, which
+    # is right for a stack on a laptop and wrong for anything reachable from
+    # the internet: the numbers are not personal data, but request rates, error
+    # counts and model spend are nobody else's business. `prod_violations()`
+    # below refuses to boot prod without one.
+    #
+    # `SecretStr` for the reason the API key is: it is compared against a header
+    # and must not reach a traceback.
+    metrics_token: SecretStr | None = None
+
+    # Where the *worker* serves its own metrics (T28.1). It has no HTTP server
+    # otherwise, and it is where the screening happens — so without this every
+    # task and most model calls are counted into a void. Unpublished in compose
+    # and unexposed in the deploy, which is why it carries no token.
+    worker_metrics_port: int = Field(default=9100, ge=1, le=65535)
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
 
     # No default: there is no database that is safe to connect to by accident.
@@ -213,6 +229,11 @@ def prod_violations(settings: Settings) -> list[str]:
     problems = []
     if settings.docs_enabled:
         problems.append("DOCS_ENABLED is on, which publishes the API schema")
+    if settings.metrics_token is None:
+        problems.append(
+            "METRICS_TOKEN is not set, which leaves /metrics open to anyone who can reach the "
+            "service"
+        )
     if settings.log_level == "DEBUG":
         problems.append("LOG_LEVEL is DEBUG, which puts detail meant for a developer in the logs")
     if settings.email_provider == "log":
