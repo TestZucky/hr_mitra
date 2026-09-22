@@ -110,6 +110,14 @@ class Settings(BaseSettings):
     # quietly screening CVs. Unset is fine until `LLM_PROVIDER` is `openai`.
     openai_model: str | None = None
 
+    # What that model charges, per million tokens, so a screening's cost can be
+    # logged (T12.3). **Configuration rather than a table in the code**: a table
+    # goes stale silently and keeps reporting a number, and the number is what a
+    # per-resume price gets set from (D10) — a wrong one is worse than none.
+    # Unset means the cost field is logged as null; the tokens still are.
+    openai_input_price_per_mtok: float | None = Field(default=None, ge=0)
+    openai_output_price_per_mtok: float | None = Field(default=None, ge=0)
+
     # How many signup attempts one address may make an hour. **Five in prod**,
     # and deliberately generous in dev: inside compose every request from the
     # host arrives from the Docker bridge, so one developer testing a form

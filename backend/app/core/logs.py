@@ -21,6 +21,12 @@ _IGNORED_RECORD_FIELDS = frozenset(vars(logging.makeLogRecord({}))) | {
 }
 _SENSITIVE_KEY_PARTS = ("password", "secret", "token", "authorization", "cookie", "api_key")
 
+# Field names that survive the check above despite matching it. Exact names,
+# never substrings, and each one a number rather than a string: `input_tokens`
+# is a count of tokens, not a token (T12.3), and a cost nobody can read is a
+# cost nobody checks. Anything added here has to be as boring as these two.
+_NOT_SENSITIVE_KEYS = frozenset({"input_tokens", "output_tokens"})
+
 
 class JsonFormatter(logging.Formatter):
     """One JSON object per line. Values passed as `extra={...}` become top-level fields."""
@@ -56,6 +62,8 @@ class JsonFormatter(logging.Formatter):
 
 def _redact(key: str, value: object) -> object:
     # A safety net, not a licence: do not pass secrets or personal data to the logger.
+    if key in _NOT_SENSITIVE_KEYS:
+        return value
     if any(part in key.lower() for part in _SENSITIVE_KEY_PARTS):
         return "[REDACTED]"
     return value
