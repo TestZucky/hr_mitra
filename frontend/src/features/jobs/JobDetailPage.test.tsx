@@ -1,7 +1,7 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { paths } from '@/routes/paths';
 import type { ApplicationSummary, Job } from '@/types';
 import { JobDetailPage } from './JobDetailPage';
@@ -67,8 +67,6 @@ function application(overrides: Partial<ApplicationSummary> = {}): ApplicationSu
 }
 
 function renderPage(query = '') {
-  fetchJob.mockResolvedValue(JOB);
-  fetchRequirements.mockResolvedValue({ status: 'READY', requirements: [] });
   render(
     <MemoryRouter initialEntries={[`${paths.jobDetail('job-1')}${query}`]}>
       <Routes>
@@ -78,11 +76,37 @@ function renderPage(query = '') {
   );
 }
 
-afterEach(() => {
-  fetchJob.mockReset();
-  fetchApplications.mockReset();
-  fetchApplicationStats.mockReset();
-  fetchRequirements.mockReset();
+/**
+ * Answers for **every** call this page can make, cleared and set before each
+ * test rather than cleared after one.
+ *
+ * Two things conspire otherwise. The cards below the list mount only once the
+ * job has resolved, which can be *after* the assertion a test was waiting for;
+ * and a file's `afterEach` runs **before** the global `cleanup()` that unmounts
+ * the tree. So a mock reset in `afterEach` is still reachable by an effect that
+ * React flushes while unmounting — it returns `undefined`, and the page dies on
+ * `.then` of nothing.
+ *
+ * It failed about one run in six, and first showed up in CI on a pull request
+ * that changed no frontend code at all. Resetting here, before each test,
+ * leaves no window in which a mounted tree can meet a mock with no answer.
+ *
+ * A test that cares about a particular answer overrides it below.
+ */
+beforeEach(() => {
+  for (const mock of [fetchJob, fetchRequirements, fetchApplications, fetchApplicationStats]) {
+    mock.mockReset();
+  }
+  fetchJob.mockResolvedValue(JOB);
+  fetchRequirements.mockResolvedValue({ status: 'READY', requirements: [] });
+  fetchApplications.mockResolvedValue({ items: [], nextCursor: null });
+  fetchApplicationStats.mockResolvedValue({
+    total: 0,
+    passed: 0,
+    review: 0,
+    rejected: 0,
+    pending: 0,
+  });
 });
 
 describe('JobDetailPage', () => {

@@ -189,9 +189,15 @@ async def logout(db: Session, request: Request, response: Response) -> None:
     Deliberately not gated on there being a caller, and deliberately silent
     about whether the token meant anything: signing out twice, or with a cookie
     that expired an hour ago, is a 204 either way. Anything else would be a way
-    to ask the API whether a token is real.
+    to ask the API whether a token is real. **What differs is the trail**, which
+    records only a session that was really ended (T20a.1).
     """
-    token = session_token(request)
-    if token is not None:
-        await sessions.revoke(db, token)
+    await service.sign_out(
+        db,
+        client_ip(request),
+        session_token(request),
+        # Set by `identify_caller` only when the cookie was live, which is
+        # exactly when there is a sign-out worth recording.
+        getattr(request.state, "hr_user_id", None),
+    )
     clear_session_cookie(response)
