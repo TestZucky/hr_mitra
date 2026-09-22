@@ -34,7 +34,7 @@ from app.features.applications.candidates import (
     ParsedCandidate,
     usable,
 )
-from app.features.applications.model import Application
+from app.features.applications.model import Application, ApplicationStatus
 from app.features.applications.service import parse_candidate
 from app.features.jobs import repository as jobs
 from app.features.jobs.model import JobStatus
@@ -88,6 +88,10 @@ async def an_application(scope: Scope, *, text: str | None = A_CV) -> Applicatio
         cv_content_hash=uuid4().hex,
     )
     application.cv_parsed_text = text
+    # The state `extract_cv_text` leaves behind: claimed, with the text on it.
+    # Setting the text without the claim models a row the pipeline never
+    # produces, and `parse_candidate` rightly does nothing with one.
+    application.status = ApplicationStatus.PROCESSING
     return application
 
 
@@ -247,6 +251,25 @@ class TestParseCandidate:
                 assert application.candidate_name == "Priya Sharma"
                 assert application.candidate_email is None
                 assert application.candidate_phone_number is None
+
+        asyncio.run(check())
+
+    def test_a_cv_that_is_already_decided_is_not_parsed_again(self) -> None:
+        """A redelivered task (T11.2a) arrives at a row that already has text
+        *and* a decision. Parsing it again would pay for a model call to
+        overwrite what is there — found by composing the three steps (T17.3),
+        not by testing this one on its own."""
+        fake = FakeLlmClient()
+
+        async def check() -> None:
+            async with worker_session() as (db, mine, _):
+                application = await an_application(mine)
+                application.status = ApplicationStatus.SCREENED
+
+                await parse_candidate(db, mine, fake, application.id)
+
+                assert fake.asked == []
+                assert application.cv_parsed_data is None
 
         asyncio.run(check())
 

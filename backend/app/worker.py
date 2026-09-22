@@ -7,11 +7,15 @@ takes tasks off the queue in `app/core/queue.py`.
 
 A task is registered here rather than declared in its feature, so that a
 feature never has to import the broker to define its work — and so that what a
-task needs to run (a session factory, the model client) is built by the process
-that runs it rather than by whichever process imported the module.
+task needs to run (a session factory, the object store, the model client) is
+built by the process that runs it rather than by whichever process imported the
+module.
 
-Reading a job's requirements is the first of them (T13.1). T14 adds the CV
-upload that queues a screening, and T17 writes the screening itself.
+Two tasks now: reading a job's requirements out of its description (T13.1), and
+taking one uploaded CV all the way to a decision (T17.3) — text, then
+candidate, then screening. **The second is the one
+`POST /jobs/{id}/applications` has been enqueuing since T14.1**, and registering
+it here is what finally makes an uploaded CV move.
 """
 
 import logging
@@ -28,7 +32,9 @@ from app.core.queue import (
     create_schedule_source,
     retry_middleware,
 )
-from app.features.applications.tasks import FailApplicationMiddleware
+from app.core.storage import create_object_store
+from app.features.applications.screening import SCREENING_TASK
+from app.features.applications.tasks import FailApplicationMiddleware, screen_application_task
 from app.features.jobs.requirements import EXTRACTION_TASK
 from app.features.jobs.tasks import extract_requirements_task
 
@@ -67,6 +73,11 @@ def build_broker() -> AsyncBroker:
     engine = create_database_engine(str(settings.database_url))
     session_factory = create_session_factory(engine)
 
+    # The worker downloads the CV it is about to read (T15.2), so it needs the
+    # bucket as much as the API does. Built here for the same reason as the
+    # engine: it connects on first use, not now.
+    store = create_object_store(settings)
+
     # Order matters only in that both must see the same message: retries are
     # scheduled by the first, and the second records the failure once there are
     # none left. Each reads the attempt count off the message rather than from
@@ -84,6 +95,12 @@ def build_broker() -> AsyncBroker:
     )
 
     broker.register_task(extract_requirements_task(session_factory, llm), task_name=EXTRACTION_TASK)
+    # **The task every upload has been queuing since T14.1.** Until this line
+    # existed the worker logged "task not found" once per CV and every
+    # application sat at UPLOADED.
+    broker.register_task(
+        screen_application_task(session_factory, store, llm), task_name=SCREENING_TASK
+    )
 
     # The same line the API writes, for the same reason: it is the fastest way
     # to catch a deploy that took the wrong configuration.

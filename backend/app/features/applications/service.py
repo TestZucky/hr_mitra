@@ -48,6 +48,8 @@ CV_UNREADABLE = "application.cv_unreadable"
 MIN_CV_CHARS = 100
 
 # Not audit actions — nobody did these, the worker did.
+CV_SCREENED = "application.screened"
+CV_NOT_SCREENED = "application.not_screened"
 CANDIDATE_PARSED = "application.candidate_parsed"
 CANDIDATE_NOT_PARSED = "application.candidate_not_parsed"
 
@@ -497,7 +499,23 @@ async def parse_candidate(
     release is not something this application can recover from.
     """
     application = await repository.get_by_id(scope, application_id)
-    if application is None or not application.cv_parsed_text:
+    if application is None or application.status != ApplicationStatus.PROCESSING:
+        # **Not only "is there text?".** A redelivered task (T11.2a) arrives at
+        # a row that already has text *and* a decision, and parsing it again
+        # would pay for a model call to overwrite what is there. PROCESSING is
+        # the claim `extract_cv_text` took, and it is what says this CV is
+        # still mid-flight.
+        logger.info(
+            "no candidate to read",
+            extra={
+                "event": CANDIDATE_NOT_PARSED,
+                "hrUserId": str(scope.hr_user_id),
+                "applicationId": str(application_id),
+                "cause": "not_in_progress",
+            },
+        )
+        return
+    if not application.cv_parsed_text:
         logger.info(
             "no CV text to read a candidate out of",
             extra={
@@ -589,3 +607,61 @@ def _dialable(number: str | None) -> str | None:
     if stripped.startswith("00"):
         stripped = f"+{stripped[2:]}"
     return stripped or None
+
+
+async def screen_cv(db: AsyncSession, scope: Scope, llm: LlmClient, application_id: UUID) -> None:
+    """Decide one CV against the opening it was sent to (T17.3).
+
+    The third and last worker step, picking up from `parse_candidate` against
+    the same claimed row. What it leaves behind is a `cv_screenings` row and
+    `status = SCREENED`, which is what the candidate table (T14.4) and the
+    screening card (T14.5) have been built to show since before anything
+    produced one.
+
+    **A CV that already reached a decision is left alone.** `extract_cv_text`
+    sends an unreadable one to a person as a REVIEW and marks it SCREENED
+    there; running on it again would pay a model to second-guess a row that has
+    already been answered, and would write a second screening the HR never
+    asked for.
+
+    Requirements come through the jobs service, not a query of its table — and
+    an opening whose requirements nobody has read yet still screens: the policy
+    has an answer for "there was nothing to screen against", and it is REVIEW.
+    """
+    application = await repository.get_by_id(scope, application_id)
+    if application is None or application.status != ApplicationStatus.PROCESSING:
+        logger.info(
+            "nothing to screen",
+            extra={
+                "event": CV_NOT_SCREENED,
+                "hrUserId": str(scope.hr_user_id),
+                "applicationId": str(application_id),
+                "cause": "not_in_progress",
+            },
+        )
+        return
+
+    job = await jobs.get(scope, application.job_id)
+    screening = await cv_screenings.screen(
+        scope,
+        llm,
+        application_id=application.id,
+        requirements=job.requirements or [],
+        parsed_data=application.cv_parsed_data,
+        # Empty only if something went very wrong upstream: a CV with no text
+        # was decided in `extract_cv_text` and never reaches here.
+        cv_text=application.cv_parsed_text or "",
+    )
+    application.status = ApplicationStatus.SCREENED
+    await db.flush()
+
+    logger.info(
+        "a CV was screened",
+        extra={
+            "event": CV_SCREENED,
+            "hrUserId": str(scope.hr_user_id),
+            "applicationId": str(application.id),
+            "jobId": str(application.job_id),
+            "decision": screening.decision,
+        },
+    )
