@@ -45,15 +45,19 @@ renumbered. A story added later gets a letter (`T02a`, `T04a`).
 - House rules (`.claude/skills/`): smallest change that solves the task, no
   speculative abstractions, only tests that protect real behaviour, database
   changes treated as the riskiest part.
-- Do not start Epic 4 (calling) before the pilot checkpoint. The TDD is explicit
-  that CV screening is the product to prove first.
+- **Epic 4 (calling) is not in the first release.** It is built last, and only
+  if the pilot says to: the TDD is explicit that CV screening is the product to
+  prove first, and a release that waits for calling is a release that does not
+  happen. Nothing in E5 or the release depends on it.
 
 ## Board
 
-**Next up: T20 · Candidate list: filters and search.** **Epic 2 is built and
-measured**; **T19 finished the first half of Epic 3**, so a CV can now be
-uploaded, read, screened, opened and decided on by a person — the product's
-whole loop, end to end, on real data.
+**Next up: T20 · Candidate list: filters and search**, and then everything else
+between here and **Release 1 — which is the whole product except AI calling**
+(scope below). **Epic 2 is built and measured**; **T19 finished the first half
+of Epic 3**, so a CV can now be uploaded, read, screened, opened and decided on
+by a person — the product's whole loop, end to end, on real data. Seven stories
+stand between that and something other people can use.
 
 > **There is CI now** (T27.1, pulled forward out of E5). Every pull request and
 > every merge to `main` runs lint, typecheck, tests, build, the commit hooks and
@@ -74,9 +78,43 @@ whole loop, end to end, on real data.
 > poisoned number. T16.2's structural defence held; the *parsing* did not,
 > which is exactly what T16.2 said only this set could test.
 
-> **Before starting E2**, read its stories against `docs/database-schema.md`.
-> They were written before the D10 pivot, and T09a showed what it costs to
-> find that drift mid-sub-task rather than before one.
+> **Read a story against `docs/database-schema.md` before starting it.** The
+> stories were written before the D10 pivot, and T09a showed what it costs to
+> find that drift mid-sub-task rather than before one. E2 and E3 are through it;
+> **E5 and E4 have not been read against it since the pivot**.
+
+### Release 1 — everything but calling
+
+**Decided 2026-09-22.** The first release is the CV screening product, end to
+end, with no AI calling in it. Calling is built **last**, and only if the pilot
+says to.
+
+**What has to be true to release**
+
+| Story | Why it is release-blocking |
+| ----- | -------------------------- |
+| T20 · Candidate list: filters and search | Hundreds of CVs per opening, and the job page still counts from one page of a hundred in the browser — true only while the free allowance is a quarter of that. |
+| T20a · Audit log | Entries have been written since T04; an HR cannot read their own. It is what a security question after the fact is answered from. |
+| T27.2, T27.3 · Dev and prod deploy | There is no way to ship at all until these exist. |
+| T28 · Observability | Running something real for other people without knowing when it is broken is the thing this prevents. |
+| T29 · Security hardening | The last pass before people who are not us depend on it. |
+| T30 · Data retention and deletion | The product holds CVs — other people's personal data — and a candidate can ask to be removed. |
+
+**What is deliberately not in it**
+
+- **Epic 4, all of it.** T21–T26. Nothing in the release depends on any of them,
+  and the pilot is what decides whether they are ever built (D6 stays deferred).
+- **T33 · Billing.** Release 1 ships on the **free allowance** (D10: 25 CVs).
+  Pricing is not decided, and a price set before real HRs have used the product
+  is a guess; the release is what produces the evidence to set it from. T33
+  follows the release rather than blocking it — which does mean **no revenue on
+  day one**, and that is the trade being made.
+- **The landing page's score bar and phone-screen copy**, which advertise things
+  this release does not do. That is a real gap and it has no owner: see *Where
+  the frontend differs from the TDD*.
+
+**The order after this**: T20 → T20a → T27.2 → T27.3 → T28 → T29 → T30 →
+**release** → T33 → pilot → the go / no-go on Epic 4.
 
 | Epic | Story | Title                                         | Sub-tasks | Status      |
 | ---- | ----- | --------------------------------------------- | --------- | ----------- |
@@ -106,20 +144,21 @@ whole loop, end to end, on real data.
 | E3   | T19   | Application detail and candidate page         | 4 / 4     | Done        |
 | E3   | T20   | Candidate list: filters and search            | 0 / 2     | To do       |
 | E3   | T20a  | Audit log                                     | 0 / 3     | To do       |
-| —    | —     | **Pilot checkpoint** (go / no-go for calling) | —         | To do       |
-| E4   | T21   | Telephony spike                               | —         | To do       |
-| E4   | T22   | Schema: phone number and calls                | 0 / 2     | To do       |
-| E4   | T23   | HR phone number verification                  | 0 / 3     | To do       |
-| E4   | T24   | Start call, status webhooks, calls UI         | 0 / 5     | To do       |
-| E4   | T25   | Conversation script                           | 0 / 2     | To do       |
-| E4   | T26   | Post-call processing                          | 0 / 4     | To do       |
 | E5   | T27   | CI/CD                                         | 1 / 3     | In progress |
 | E5   | T28   | Observability                                 | 0 / 3     | To do       |
 | E5   | T29   | Security hardening                            | 0 / 4     | To do       |
 | E5   | T30   | Data retention and deletion                   | 0 / 3     | To do       |
+| —    | —     | **▶ Release 1 — everything but calling**      | —         | To do       |
+| E5   | T33   | Billing: pay per resume                       | —         | Blocked · after Release 1 |
+| —    | —     | **Pilot checkpoint** (go / no-go for calling) | —         | To do       |
+| E4   | T21   | Telephony spike                               | —         | After the pilot |
+| E4   | T22   | Schema: phone number and calls                | 0 / 2     | After the pilot |
+| E4   | T23   | HR phone number verification                  | 0 / 3     | After the pilot |
+| E4   | T24   | Start call, status webhooks, calls UI         | 0 / 5     | After the pilot |
+| E4   | T25   | Conversation script                           | 0 / 2     | After the pilot |
+| E4   | T26   | Post-call processing                          | 0 / 4     | After the pilot |
 | E5   | T31   | ~~Usage limits~~                              | —         | **Dropped** (D10) |
 | E5   | T32   | ~~Permissions completion~~                    | —         | **Dropped** (D10) |
-| E5   | T33   | Billing: pay per resume                       | —         | Blocked     |
 
 ## Where the code is today
 
@@ -215,7 +254,7 @@ closed by the story noted.
 | Candidate page   | ~~HR decision PASS / REVIEW / REJECT~~       | Call answers, AI summary, transcript, **Move to Interview / Reject**                        | **Half closed** (T19.4: the two decisions, with the conflict check). Calls: T26 |
 | Accounts         | Single mock user                             | One registered HR per account; no roles (D10). The settings screen loses user management    | T06, T09a |
 | Landing pricing  | ₹0 free trial, ₹8/resume, ₹3,999/mo         | Nothing bills yet (T33 is blocked), and "up to 5 HR seats" contradicts D10 — one HR per account, no seats to sell | T33      |
-| Landing features | Advertises bulk CV upload and AI phone screens | **Bulk upload is now real** (T14); calling is behind the **pilot checkpoint** and may never be built | **Half closed** (T14) · E4 |
+| Landing features | Advertises bulk CV upload and AI phone screens | **Bulk upload is now real** (T14). **Calling is not in Release 1**, may never be built, and the landing page will advertise it on the day the product ships without it — the sharpest form of the gap in the row above | **Half closed** (T14) · **needs an owner before Release 1** |
 
 ### Known gaps in the local stack
 
@@ -3342,8 +3381,9 @@ A simple activity page in settings.
 
 # ▶ Pilot checkpoint — go / no-go for calling
 
-**Status:** To do · **Needs:** Epics E1–E3, plus T27.1–T27.3 (CI, dev deploy and
-prod deploy), which are pulled forward for this.
+**Status:** To do · **Needs:** **Release 1**, which is the whole of E1–E3 and E5
+except T33 — the pilot is now run on the released product rather than on a
+rehearsal of it.
 
 Rehearse the whole flow in **dev** with synthetic CVs. Then put **prod** in front
 of a few real HRs with real openings, each registering their own account — real
@@ -3351,9 +3391,11 @@ candidate data belongs in prod only (D9).
 
 Measure three things: time saved per opening, the REVIEW rate, and how often HR
 disagrees with the AI's decision. Feed what is learned back into T17 and T18
-first.
+first. **It is also what the per-resume price gets set from** (T33), which is a
+second reason not to guess one beforehand.
 
-**The decision to build Epic 4 is made here, not before.**
+**The decision to build Epic 4 is made here, not before.** Calling is the last
+thing this plan builds, and it may never be built at all.
 
 ---
 
@@ -3361,8 +3403,11 @@ first.
 
 **Outcome:** for a candidate who passed screening, HR starts a short AI phone
 screen from their own verified number and gets the answers, a summary and the
-transcript on the candidate page. Built only after the pilot checkpoint says go.
-(TDD Phase 4.)
+transcript on the candidate page. (TDD Phase 4.)
+
+**Not in the first release, and last in this plan** (decided 2026-09-22). Built
+only after Release 1 is out and the pilot checkpoint says go — which it may
+not.
 
 ### T21 · Telephony spike
 
@@ -3901,7 +3946,11 @@ exists. The ID is retired, never reused.
 
 ### T33 · Billing: pay per resume
 
-**Status:** To do · **Blocked:** pricing not decided.
+**Status:** To do · **Blocked:** pricing not decided · **After Release 1**
+(decided 2026-09-22). The release ships on the free allowance, and a price set
+before real HRs have used the product is a guess — the release is what produces
+the evidence to set it from. The cost of that choice is **no revenue on day
+one**, and it is why this is the first thing after.
 
 **Description.** Last, and only once pricing is decided. The HR pays per resume
 screened, after a free allowance (D10). This is the story that introduces the
