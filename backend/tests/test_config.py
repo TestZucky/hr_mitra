@@ -33,6 +33,9 @@ def test_the_environment_defaults_to_prod(monkeypatch: pytest.MonkeyPatch, tmp_p
     [
         ("DOCS_ENABLED", "true", "DOCS_ENABLED"),
         ("LOG_LEVEL", "DEBUG", "LOG_LEVEL"),
+        # A prod instance on the fake client would screen every CV against a
+        # script — a decision the HR would read as the model's.
+        ("LLM_PROVIDER", "fake", "LLM_PROVIDER"),
         # A prod instance signing with the throwaway key would hand out links
         # real GCS rejects, and one pointed at the emulator would put real CVs in
         # a fake store that forgets them.
