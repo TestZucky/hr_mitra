@@ -1549,7 +1549,7 @@ of the invented "HR" the mock carried.
 
 #### T09a.6 · Frontend test setup
 
-**Status:** To do, **split in two** — ~570 changed lines as one branch · **runs
+**Status:** Done, **split in two** — ~570 changed lines as one branch · **ran
 before T09a.3**, out of numeric order
 
 The cut is where the dependencies divide: the framework and the pure-logic tests
@@ -1558,8 +1558,10 @@ need no DOM library at all, and React Testing Library, `user-event` and
 
 - **T09a.6a · Vitest, and the client's tests** — the runner, the setup file, the
   scripts, and tests for the problem parser and `request()`.
+  **Done** — [PR #80](https://github.com/TestZucky/hr_mitra/pull/80)
 - **T09a.6b · Component tests** — React Testing Library, and the login form's
   rule that a wrong password and a locked account read the same.
+  **Done** — [PR #81](https://github.com/TestZucky/hr_mitra/pull/81)
 
 **Added after T09a.2**, because the frontend has no test framework and two
 sub-tasks have now put real logic behind that gap: an API client that parses
