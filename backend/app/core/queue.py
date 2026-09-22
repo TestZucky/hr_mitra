@@ -16,9 +16,16 @@ look at it. If Redis is lost, no decision is lost with it — the rows are still
 there to be re-queued.
 """
 
-from taskiq import AsyncBroker
+from collections.abc import AsyncGenerator
+from typing import Any
+from uuid import uuid4
+
+from redis.asyncio import Redis
+from taskiq import AckableMessage, AsyncBroker, TaskiqMessage, TaskiqMiddleware
 from taskiq.middlewares import SmartRetryMiddleware
 from taskiq_redis import RedisStreamBroker
+
+from app.core.logs import trace_id_var
 
 # Named for this product rather than left as taskiq's default, because the
 # queue shares a Redis database with the rate-limit counters (T06.3) and
@@ -42,6 +49,55 @@ RETRY_DELAY_SECONDS = 5
 
 # The ceiling on that wait once it starts growing.
 MAX_RETRY_DELAY_SECONDS = 60
+
+# How long a message may sit unacknowledged before another worker claims it.
+# **This is the recovery window**: a worker killed mid-task never acknowledges
+# its message, and this is how long the CV waits before somebody picks it up.
+#
+# It cannot be short. A message is reclaimed on *idleness*, which a worker that
+# is simply slow looks exactly like — so a value below the longest honest
+# screening would let a second worker start on a CV the first is still working
+# through, and the HR would pay for two model calls. Screening takes seconds to
+# minutes (T11), so ten minutes leaves room and still bounds how long a crash
+# costs. taskiq's default, kept deliberately rather than by accident.
+RECLAIM_AFTER_MS = 600_000
+
+# Set on every task, and read back on the worker so its log lines join up with
+# the request that queued the work.
+TRACE_ID_LABEL = "trace_id"
+
+
+def trace_labels() -> dict[str, str]:
+    """The trace of whatever is enqueueing, to send with the task.
+
+    Called inside the request, where `RequestLoggingMiddleware` has already put
+    the trace on the context — which is the only place it can be read from.
+    """
+    return {TRACE_ID_LABEL: trace_id_var.get() or uuid4().hex}
+
+
+class TraceMiddleware(TaskiqMiddleware):
+    """Puts the enqueuing request's trace ID on every line the task logs.
+
+    Without it the work an upload caused is unfindable: the request has a trace
+    and the screening that follows has none, so the two halves of one story sit
+    in different places with nothing joining them.
+    """
+
+    async def pre_execute(self, message: TaskiqMessage) -> TaskiqMessage:
+        """Bind the trace for the rest of this task.
+
+        Nothing resets it, on purpose: each message runs in its own asyncio
+        task, which took a copy of the context when it was created, so the
+        value dies with the task and cannot leak into the next one or into
+        another running beside it.
+
+        A task that arrives without a trace gets a new one rather than none.
+        Its lines then join up with each other, which is most of the value.
+        """
+        raw = message.labels.get(TRACE_ID_LABEL)
+        trace_id_var.set(str(raw) if raw else uuid4().hex)
+        return message
 
 
 def retry_middleware() -> SmartRetryMiddleware:
@@ -77,15 +133,88 @@ def retry_middleware() -> SmartRetryMiddleware:
     )
 
 
-def create_broker(redis_url: str) -> AsyncBroker:
+class ReclaimingStreamBroker(RedisStreamBroker):
+    """`RedisStreamBroker`, but a crashed worker's message is actually recovered.
+
+    The library reclaims abandoned messages only *after* a batch of new ones
+    arrives: its loop does `xreadgroup`, and on an empty read it `continue`s
+    straight past the `XAUTOCLAIM` that would pick up work whose worker died.
+    On a quiet queue — which is exactly what a queue looks like after the last
+    CV of a batch crashed its worker — nothing is ever reclaimed, and that CV
+    stays in PROCESSING until somebody happens to upload again. Measured
+    against a real Redis before this was written, and
+    `tests/test_crash_recovery.py` fails without it.
+
+    So the loop is reimplemented here with one difference: the reclaim runs on
+    every pass, whether or not new work arrived. That is the whole change.
+
+    **This overrides a library internal, so it can drift.** The crash test is
+    what makes that loud rather than silent: if a future taskiq-redis changes
+    this loop, the test fails rather than the recovery quietly stopping.
+    """
+
+    async def listen(self) -> AsyncGenerator[AckableMessage]:
+        async with Redis(connection_pool=self.connection_pool) as redis_conn:
+            while True:
+                fetched = await redis_conn.xreadgroup(
+                    self.consumer_group_name,
+                    self.consumer_name,
+                    {self.queue_name: ">"},
+                    block=self.block,
+                    noack=False,
+                    count=self.count,
+                )
+                # redis-py's stubs say a reply might be a string, which is why
+                # taskiq-redis carries the same ignores on the same two lines.
+                for _, messages in fetched or []:  # type: ignore[str-unpack]
+                    for message_id, message in messages:  # type: ignore[str-unpack,union-attr]
+                        yield self._ackable(message_id, message)
+
+                # The library's `continue` on an empty read lives here, and is
+                # the bug: on an idle queue this is the only thing that brings
+                # a dead worker's message back.
+                #
+                # Indexed rather than unpacked: XAUTOCLAIM answers with two
+                # elements on Redis 6 and three on Redis 7, so `a, b = ...`
+                # raises against the version this actually runs on — and it
+                # raises *inside the listen loop*, where it stops the worker
+                # consuming anything at all.
+                claimed = await redis_conn.xautoclaim(
+                    name=self.queue_name,
+                    groupname=self.consumer_group_name,
+                    consumername=self.consumer_name,
+                    min_idle_time=self.idle_timeout,
+                    count=self.unacknowledged_batch_size,
+                )
+                for message_id, message in claimed[1]:
+                    yield self._ackable(message_id, message)
+
+    def _ackable(self, message_id: Any, message: Any) -> AckableMessage:
+        """One message, with the callback that acknowledges it.
+
+        `Any` because redis-py types a reply as text while this pool decodes
+        nothing — the payload really is bytes under a `bytes` key, which is
+        how the library writes and reads it.
+        """
+        return AckableMessage(
+            data=message[b"data"],
+            ack=self._ack_generator(id=message_id, queue_name=self.queue_name),
+        )
+
+
+def create_broker(redis_url: str, *, reclaim_after_ms: int = RECLAIM_AFTER_MS) -> AsyncBroker:
     """Build the broker. Connects on first use, like the database engine.
 
     The same call serves both processes: the API builds one to publish with and
     the worker builds one to consume with. taskiq decides which it is at
     startup, so there is no second configuration to keep in step.
     """
-    return RedisStreamBroker(
+    return ReclaimingStreamBroker(
         url=redis_url,
         queue_name=STREAM_NAME,
         consumer_group_name=CONSUMER_GROUP,
+        # Named rather than left to the library's default, because it is the
+        # recovery window and a test needs to be able to shorten it — waiting
+        # ten minutes to prove a crash is survived is not a test anybody runs.
+        idle_timeout=reclaim_after_ms,
     )
