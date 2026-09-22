@@ -20,3 +20,33 @@ services:
       - --host=0.0.0.0
       - --port=8000
       - --no-access-log
+
+  # The worker and the scheduler run the same image as the api service, so
+  # without this a code change reached the API and nothing else: you would fix
+  # a task, watch the API pick it up, and still be debugging the old worker.
+  #
+  # `watchfiles` is already in the image (uvicorn's reloader uses it), so this
+  # costs no dependency. It restarts the process on any .py change under the
+  # mount, which is why the command has to be spelled out again: compose
+  # replaces a `command` list rather than merging into it.
+  worker:
+    volumes:
+      - ./backend/app:/app/app:ro
+    command:
+      - watchfiles
+      - --filter=python
+      - >-
+        taskiq worker app.worker:build_broker --no-configure-logging
+        --workers=1 --max-async-tasks=4 --wait-tasks-timeout=25
+      - app
+
+  scheduler:
+    volumes:
+      - ./backend/app:/app/app:ro
+    command:
+      - watchfiles
+      - --filter=python
+      - >-
+        taskiq scheduler app.scheduler:build_scheduler --no-configure-logging
+        --update-interval=5
+      - app
