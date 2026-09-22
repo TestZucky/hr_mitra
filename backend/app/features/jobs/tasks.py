@@ -37,7 +37,7 @@ def extract_requirements_task(
     async def extract_job_requirements(job_id: str, hr_user_id: str) -> None:
         async with session_factory() as session:
             scope = Scope(session, UUID(hr_user_id))
-            await service.extract_requirements(scope, llm, UUID(job_id))
+            await service.extract_requirements(session, scope, llm, UUID(job_id))
             # The task is the unit of work, the way a request is for the API:
             # what the service wrote lands here or not at all.
             await session.commit()

@@ -8,6 +8,13 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validat
 from pydantic.alias_generators import to_camel
 
 from app.features.jobs.model import Job, JobStatus
+from app.features.jobs.requirements import (
+    MAX_REQUIREMENTS,
+    ExtractedRequirements,
+    Necessity,
+    Requirement,
+    RequirementKind,
+)
 
 # Long enough for any real title or place name, short enough that neither is a
 # place to store something else.
@@ -22,6 +29,16 @@ MAX_DESCRIPTION_LENGTH = 20_000
 # 999.99 LPA, the most `numeric(5, 2)` holds. Nobody is hiring above it, and a
 # figure that large is a typo worth rejecting rather than storing.
 MAX_SALARY_LPA = Decimal("999.99")
+
+# How many ways one requirement may be met. `MAX_REQUIREMENTS` comes from the
+# extractor above, so a handwritten list is held to the ceiling a model's
+# answer is; this bounds a field that is otherwise a list somebody could send a
+# thousand of.
+MAX_ALTERNATIVES = 10
+
+# A working life, not a career: anything past this is a typo, and the column is
+# read by T17.1 as a number of years a candidate must have.
+MAX_YEARS = 60.0
 
 
 class NewJob(BaseModel):
@@ -152,6 +169,98 @@ class JdDownload(BaseModel):
 
     url: str
     file_name: str | None
+
+
+class RequirementBody(BaseModel):
+    """One requirement, on the wire.
+
+    Spelled out here rather than reusing the extractor's own `Requirement`
+    because the two are different contracts that happen to agree today: that
+    one is the schema the model is constrained to, this one is what a client
+    may send, in the camel case every other endpoint uses. What keeps them
+    honest is `RequirementsCorrection.extracted()` below, which puts a
+    correction through the extractor's schema before it is stored — so a
+    handwritten list and a model's answer end up as the same thing.
+
+    The lengths are the boundary's job: a label is a line on a screen, and the
+    schema has nothing to say about how long a line may be.
+    """
+
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True, extra="forbid")
+
+    kind: RequirementKind
+    label: str = Field(min_length=1, max_length=MAX_SHORT_TEXT_LENGTH)
+    necessity: Necessity
+    # Defaulted, unlike the extractor's copy: a model answering must say what
+    # it found for every field, but a person editing one line of a list should
+    # not have to send `"minimumYears": null` with it.
+    alternatives: list[str] = Field(default_factory=list, max_length=MAX_ALTERNATIVES)
+    minimum_years: float | None = Field(default=None, ge=0, le=MAX_YEARS)
+
+    @field_validator("alternatives")
+    @classmethod
+    def _each_one_is_written_on(cls, alternatives: list[str]) -> list[str]:
+        """A blank alternative is an empty button in the HR's list, and — once
+        T17.2 reads them — one more thing to ask the model about that says
+        nothing."""
+        for alternative in alternatives:
+            if not alternative.strip():
+                raise ValueError("must not be blank")
+            if len(alternative) > MAX_SHORT_TEXT_LENGTH:
+                raise ValueError(f"must be at most {MAX_SHORT_TEXT_LENGTH} characters")
+        return alternatives
+
+    @classmethod
+    def of(cls, stored: dict[str, Any]) -> "RequirementBody":
+        """One item as it was stored. Only ever `usable()` output, which is
+        this shape with the enums as their values."""
+        return cls.model_validate(stored)
+
+
+class RequirementsCorrection(BaseModel):
+    """The requirements as the HR says they should be.
+
+    The whole list, because that is what the screen edits and what `PUT`
+    means: sending it twice leaves the same job. An empty list is a real
+    answer — an opening that asks for nothing in particular — and not the same
+    as never having looked.
+    """
+
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True, extra="forbid")
+
+    requirements: list[RequirementBody] = Field(max_length=MAX_REQUIREMENTS)
+
+    def extracted(self) -> ExtractedRequirements:
+        """The same shape a model's answer arrives in, so both go through one
+        funnel into the column."""
+        return ExtractedRequirements(
+            requirements=[
+                Requirement.model_validate(item.model_dump()) for item in self.requirements
+            ]
+        )
+
+
+class RequirementsResponse(BaseModel):
+    """What a job asks of a candidate, and whether anybody has read it yet.
+
+    `status` travels with the list because the two are only meaningful
+    together: an empty list under READY is an opening with no requirements,
+    the same list under FAILED is one nobody could read, and under PENDING it
+    is one nobody has read *yet*. A client showing the list alone cannot tell
+    those apart.
+    """
+
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+
+    status: str
+    requirements: list[RequirementBody]
+
+    @classmethod
+    def of(cls, job: Job) -> "RequirementsResponse":
+        return cls(
+            status=job.requirements_status,
+            requirements=[RequirementBody.of(item) for item in job.requirements or []],
+        )
 
 
 class JobChanges(BaseModel):

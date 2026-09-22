@@ -17,6 +17,7 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from http import HTTPStatus
 from typing import Any, cast
+from uuid import UUID
 
 import pytest
 from fastapi import BackgroundTasks
@@ -24,7 +25,7 @@ from httpx import AsyncClient
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.llm import FakeLlmClient, LlmError, PromptNotFoundError, load_prompt
+from app.core.llm import Completion, FakeLlmClient, LlmError, PromptNotFoundError, load_prompt
 from app.core.ownership import Scope
 from app.core.queue import STREAM_NAME, TaskQueue, create_broker
 from app.core.redis import create_redis_client
@@ -116,6 +117,19 @@ SAMPLE_REQUIREMENTS = ExtractedRequirements(
     ]
 )
 
+# What the HR writes by hand while the model is still thinking (T13.2).
+HAND_WRITTEN = ExtractedRequirements(
+    requirements=[
+        Requirement(
+            kind=RequirementKind.SKILL,
+            label="Go",
+            necessity=Necessity.REQUIRED,
+            alternatives=[],
+            minimum_years=None,
+        )
+    ]
+)
+
 A_JOB: dict[str, Any] = {
     "title": "Python Developer",
     "description": SAMPLE_JD,
@@ -163,7 +177,7 @@ def test_the_sample_jd_becomes_requirements_the_product_can_read_back() -> None:
             scope = Scope(db, await register_hr(db, EMAIL))
             job = await _a_job(db, scope)
 
-            await service.extract_requirements(scope, _scripted(SAMPLE_REQUIREMENTS), job.id)
+            await service.extract_requirements(db, scope, _scripted(SAMPLE_REQUIREMENTS), job.id)
             await db.flush()
             # Dropped from the identity map, so the read below is a SELECT
             # against PostgreSQL rather than the object still in memory.
@@ -205,7 +219,7 @@ def test_a_model_that_fails_leaves_the_job_flagged_and_empty() -> None:
             scope = Scope(db, await register_hr(db, EMAIL))
             job = await _a_job(db, scope)
 
-            await service.extract_requirements(scope, FakeLlmClient(), job.id)
+            await service.extract_requirements(db, scope, FakeLlmClient(), job.id)
             await db.flush()
             db.expunge_all()
 
@@ -224,7 +238,8 @@ def test_a_correction_the_hr_made_survives_a_failed_re_extraction() -> None:
     """Why the failure path leaves the column alone instead of clearing it.
 
     A description edited after the HR fixed the requirements by hand (T13.2)
-    queues another extraction. If that one fails, wiping what they wrote would
+    queues another extraction, which puts the job back to PENDING with the old
+    list still on it. If that extraction fails, wiping what they wrote would
     lose work nobody could get back — the flag is what says the list is stale.
     """
 
@@ -234,9 +249,9 @@ def test_a_correction_the_hr_made_survives_a_failed_re_extraction() -> None:
             job = await _a_job(db, scope)
             corrected = requirements.usable(SAMPLE_REQUIREMENTS)
             job.requirements = corrected
-            job.requirements_status = RequirementsStatus.READY
+            job.requirements_status = RequirementsStatus.PENDING
 
-            await service.extract_requirements(scope, FakeLlmClient(), job.id)
+            await service.extract_requirements(db, scope, FakeLlmClient(), job.id)
             await db.flush()
             db.expunge_all()
 
@@ -260,7 +275,7 @@ def test_a_task_cannot_read_another_hrs_job() -> None:
             job = await _a_job(db, mine)
             llm = _scripted(SAMPLE_REQUIREMENTS)
 
-            await service.extract_requirements(theirs, llm, job.id)
+            await service.extract_requirements(db, theirs, llm, job.id)
             await db.flush()
             db.expunge_all()
 
@@ -277,6 +292,76 @@ def test_a_task_cannot_read_another_hrs_job() -> None:
                 expecting=ExtractedRequirements,
             )
             assert unused.content == SAMPLE_REQUIREMENTS
+
+    asyncio.run(check())
+
+
+class _CorrectingClient:
+    """A model slow enough that the HR writes the requirements themselves while
+    it is answering — which is the whole race, run deterministically."""
+
+    def __init__(self, db: AsyncSession, scope: Scope, job_id: UUID, *, then_fail: bool) -> None:
+        self._db = db
+        self._scope = scope
+        self._job_id = job_id
+        self._then_fail = then_fail
+
+    async def complete[T: BaseModel](
+        self, *, prompt: str, prompt_version: str, expecting: type[T]
+    ) -> Completion[T]:
+        await service.correct_requirements(
+            self._db, self._scope, "203.0.113.5", self._job_id, HAND_WRITTEN
+        )
+        if self._then_fail:
+            raise LlmError("the model went away while the HR was typing")
+        return Completion(
+            content=expecting.model_validate(SAMPLE_REQUIREMENTS.model_dump()),
+            model_name="fake",
+            prompt_version=prompt_version,
+        )
+
+
+def test_a_correction_made_while_the_model_answered_is_not_overwritten() -> None:
+    """The HR's list is the one somebody checked. An extraction that started
+    before they saved must not land on top of it — the status is the claim, and
+    a correction takes it."""
+
+    async def check() -> None:
+        async with transaction() as db:
+            scope = Scope(db, await register_hr(db, EMAIL))
+            job = await _a_job(db, scope)
+            llm = _CorrectingClient(db, scope, job.id, then_fail=False)
+
+            await service.extract_requirements(db, scope, llm, job.id)
+            await db.flush()
+            db.expunge_all()
+
+            stored = await jobs.get_by_id(scope, job.id)
+            assert stored is not None
+            assert stored.requirements_status == RequirementsStatus.READY
+            assert [item["label"] for item in stored.requirements or []] == ["Go"]
+
+    asyncio.run(check())
+
+
+def test_a_correction_is_not_flagged_failed_by_the_call_it_outran() -> None:
+    """The other half: a model that fails after the HR has already answered
+    must not leave the job saying nobody could read it."""
+
+    async def check() -> None:
+        async with transaction() as db:
+            scope = Scope(db, await register_hr(db, EMAIL))
+            job = await _a_job(db, scope)
+            llm = _CorrectingClient(db, scope, job.id, then_fail=True)
+
+            await service.extract_requirements(db, scope, llm, job.id)
+            await db.flush()
+            db.expunge_all()
+
+            stored = await jobs.get_by_id(scope, job.id)
+            assert stored is not None
+            assert stored.requirements_status == RequirementsStatus.READY
+            assert [item["label"] for item in stored.requirements or []] == ["Go"]
 
     asyncio.run(check())
 
