@@ -73,7 +73,7 @@ scheduler all run, and they carry no task yet — which T14 and T17 change.
 | E1   | T09a  | Frontend on the real API: auth and jobs       | 8 / 8     | Done        |
 | E2   | T10   | Schema: applications and screenings           | 3 / 3     | Done        |
 | E2   | T11   | Background worker and queue                   | 4 / 4     | Done        |
-| E2   | T12   | LLM client                                    | 0 / 3     | To do       |
+| E2   | T12   | LLM client                                    | 0 / 4     | To do       |
 | E2   | T13   | JD requirements extraction                    | 0 / 3     | To do       |
 | E2   | T14   | Bulk CV upload                                | 0 / 5     | To do       |
 | E2   | T15   | CV text extraction                            | 0 / 2     | To do       |
@@ -2028,15 +2028,46 @@ does not match the schema it is rejected, never passed downstream.
 - Every call logs tokens, latency and cost, and never logs CV content.
 - Tests and dev run on a fake client with no network and no key.
 
-#### T12.1 · Interface and fake
+#### T12.1 · Interface and fake — **split into T12.1a and T12.1b**
+
+**Status:** **Split in two** — the interface, the fake and a prompt loader come
+to more than one branch's worth once each is commented and tested to the
+standard of `app/core/storage.py`, which is 279 lines for one external service.
+Criteria are recorded here and are met across both:
+
+- The fake is the default in dev and test. **T12.1a.**
+- Prompts live in versioned files loaded by name and version. **T12.1b.**
+- The prod boot guard (T04a.1) refuses the fake client. **T12.1a.**
+
+The cut is where the dependencies divide: the fake answers without reading a
+prompt, and the loader is a file-reading function that needs no client. Neither
+half waits on the other, and T12.2 needs both.
+
+##### T12.1a · The interface and the fake
 
 **Status:** To do
 
-The internal interface, a fake implementation and versioned prompt files.
+The seam the rest of the code talks to, and the implementation dev and test run
+on.
 
-- The fake is the default in dev and test.
-- Prompts live in versioned files loaded by name and version.
-- The prod boot guard (T04a.1) refuses the fake client.
+- `LlmClient` as a `Protocol`, the way `Mailer` is: one method, and the result
+  carries the model name and prompt version T12.3 stores per screening.
+- The fake makes no network call and needs no key.
+- `LLM_PROVIDER` defaults to `fake`, and `prod_violations()` refuses it —
+  the line `openai_api_key`'s comment in `app/core/config.py` has been waiting
+  for since T04a.1.
+
+##### T12.1b · Versioned prompt files
+
+**Status:** To do
+
+Loading a prompt by name and version.
+
+- A prompt is a file, read by name and version, so a change to one is a diff in
+  review rather than a string edited in place.
+- **The first prompt arrives with T13**, which is the first story with
+  something to ask a model. This sub-task ships the loader and the directory,
+  and a missing prompt fails loudly by name.
 
 #### T12.2 · Provider implementation
 
