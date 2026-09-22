@@ -1,0 +1,183 @@
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ApiError } from '@/lib/api';
+import { CvUploadCard } from './CvUploadCard';
+
+/**
+ * What the card *says* about each file, which is the whole of this screen.
+ *
+ * An HR who dropped a folder on an opening has one question — what happened to
+ * my CVs — and a batch where one file was a screenshot has two answers, not
+ * one. So: every file gets a row, a refused row carries the server's own
+ * reason, and a refused row is not something the next upload sends again.
+ *
+ * The 403 over the free allowance gets its own test because it is the one
+ * refusal that costs money to get wrong: it has to reach the HR as the sentence
+ * the server wrote, which says how many they have left.
+ */
+
+const { uploadCvs } = vi.hoisted(() => ({ uploadCvs: vi.fn() }));
+vi.mock('../api', () => ({ uploadCvs }));
+
+function cv(name: string): File {
+  return new File(['%PDF-1.7'], name, { type: 'application/pdf' });
+}
+
+afterEach(() => uploadCvs.mockReset());
+
+async function choose(files: File[]): Promise<void> {
+  await userEvent.upload(screen.getByLabelText('Choose CVs'), files);
+}
+
+function row(name: string): HTMLElement {
+  return screen.getByText(name).closest('li') as HTMLElement;
+}
+
+describe('CvUploadCard', () => {
+  it('lists every chosen file before anything is sent', async () => {
+    render(<CvUploadCard jobId="job-1" jobStatus="OPEN" />);
+
+    await choose([cv('priya.pdf'), cv('rahul.pdf')]);
+
+    expect(within(row('priya.pdf')).getByText('Ready to send')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Upload 2 CVs' })).toBeEnabled();
+    expect(uploadCvs).not.toHaveBeenCalled();
+  });
+
+  it('says what became of each file, in the words the server sent', async () => {
+    uploadCvs.mockResolvedValue({
+      accepted: [{ index: 0, fileName: 'priya.pdf', applicationId: 'a1', status: 'UPLOADED' }],
+      rejected: [
+        {
+          index: 1,
+          fileName: 'notes.pdf',
+          code: 'UNSUPPORTED_FILE_TYPE',
+          message: 'A CV must be a PDF or a Word (.docx) document.',
+        },
+      ],
+    });
+    render(<CvUploadCard jobId="job-1" jobStatus="OPEN" />);
+
+    await choose([cv('priya.pdf'), cv('notes.pdf')]);
+    await userEvent.click(screen.getByRole('button', { name: 'Upload 2 CVs' }));
+
+    await waitFor(() =>
+      expect(
+        within(row('priya.pdf')).getByText('Added — queued for screening'),
+      ).toBeInTheDocument(),
+    );
+    expect(
+      within(row('notes.pdf')).getByText('A CV must be a PDF or a Word (.docx) document.'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('1 of 2 added');
+  });
+
+  it('does not offer to send a file the server has already refused', async () => {
+    uploadCvs.mockResolvedValue({
+      accepted: [],
+      rejected: [
+        {
+          index: 0,
+          fileName: 'priya.pdf',
+          code: 'DUPLICATE_FILE',
+          message: 'This CV has already been sent to this opening.',
+        },
+      ],
+    });
+    render(<CvUploadCard jobId="job-1" jobStatus="OPEN" />);
+
+    await choose([cv('priya.pdf')]);
+    await userEvent.click(screen.getByRole('button', { name: 'Upload 1 CV' }));
+
+    // Sending it again is the same answer, so there is nothing left to send and
+    // no button offering to. The way out is to remove it, which the row offers.
+    await waitFor(() =>
+      expect(
+        within(row('priya.pdf')).getByText('This CV has already been sent to this opening.'),
+      ).toBeInTheDocument(),
+    );
+    expect(screen.queryByRole('button', { name: /^Upload / })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Remove priya.pdf' })).toBeInTheDocument();
+  });
+
+  it('offers to send again only the files a failed request never answered for', async () => {
+    uploadCvs.mockResolvedValue({
+      accepted: [{ index: 0, fileName: 'priya.pdf', applicationId: 'a1', status: 'UPLOADED' }],
+      rejected: [],
+    });
+    render(<CvUploadCard jobId="job-1" jobStatus="OPEN" />);
+    await choose([cv('priya.pdf')]);
+    await userEvent.click(screen.getByRole('button', { name: 'Upload 1 CV' }));
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('1 of 1 added'));
+
+    uploadCvs.mockRejectedValue(
+      new ApiError({ status: 0, code: 'NETWORK_FAILURE', message: 'Could not reach the server.' }),
+    );
+    await choose([cv('rahul.pdf')]);
+    await userEvent.click(screen.getByRole('button', { name: 'Upload 1 CV' }));
+
+    // The reason is said once, above the list — not copied onto every row it
+    // applies to, which for a hundred CVs would bury it.
+    await waitFor(() => expect(screen.getByText('Could not reach the server.')).toBeVisible());
+    expect(within(row('rahul.pdf')).getByText('Not sent')).toBeInTheDocument();
+    // The added CV is not sent a second time — it would come back a duplicate.
+    expect(uploadCvs).toHaveBeenLastCalledWith('job-1', [
+      expect.objectContaining({ name: 'rahul.pdf' }),
+    ]);
+    expect(screen.getByRole('button', { name: 'Upload 1 CV' })).toBeEnabled();
+  });
+
+  it('shows the free-allowance refusal exactly as the server worded it', async () => {
+    uploadCvs.mockRejectedValue(
+      new ApiError({
+        status: 403,
+        code: 'FREE_ALLOWANCE_EXHAUSTED',
+        message: 'That is 2 CVs and 1 of your 25 free ones are left.',
+        traceId: 'abc123',
+      }),
+    );
+    render(<CvUploadCard jobId="job-1" jobStatus="OPEN" />);
+
+    await choose([cv('a.pdf'), cv('b.pdf')]);
+    await userEvent.click(screen.getByRole('button', { name: 'Upload 2 CVs' }));
+
+    // The count of what is left is the actionable part, and only the server
+    // knows it — so it is repeated rather than replaced with a generic line.
+    await waitFor(() =>
+      expect(
+        screen.getByText('That is 2 CVs and 1 of your 25 free ones are left.'),
+      ).toBeInTheDocument(),
+    );
+    expect(screen.getByText('abc123')).toBeInTheDocument();
+  });
+
+  it('refuses more files than one request may carry, before sending any', async () => {
+    render(<CvUploadCard jobId="job-1" jobStatus="OPEN" />);
+
+    await choose(Array.from({ length: 101 }, (_, index) => cv(`cv-${index}.pdf`)));
+
+    expect(screen.getByText(/at most 100 CVs at a time/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Upload 101 CVs' })).toBeDisabled();
+    expect(uploadCvs).not.toHaveBeenCalled();
+  });
+
+  it('offers nothing on a closed opening', () => {
+    render(<CvUploadCard jobId="job-1" jobStatus="CLOSED" />);
+
+    expect(
+      screen.getByText('This opening is closed, so it takes no more CVs.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByLabelText('Choose CVs')).not.toBeInTheDocument();
+  });
+
+  it('drops a file the HR changed their mind about', async () => {
+    render(<CvUploadCard jobId="job-1" jobStatus="OPEN" />);
+    await choose([cv('priya.pdf'), cv('rahul.pdf')]);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Remove priya.pdf' }));
+
+    expect(screen.queryByText('priya.pdf')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Upload 1 CV' })).toBeInTheDocument();
+  });
+});

@@ -47,3 +47,21 @@ export const NOTICE_PERIODS = [
   '60 days',
   '90 days',
 ] as const;
+
+/**
+ * What one bulk CV upload may carry, mirroring `applications/service.py` and
+ * `core/request_limits.py`.
+ *
+ * **Copied, not fetched.** They are the server's rules and it enforces them
+ * whatever the browser believes — these exist so that an HR who picked a
+ * hundred and one files is told before a fifty-megabyte upload rather than
+ * after it. The cost is two places to change, which is why each one says where
+ * its twin lives.
+ */
+export const MAX_CV_FILES = 100;
+
+/** Per file. The server names the file in its refusal; so does the card. */
+export const MAX_CV_BYTES = 5 * 1024 * 1024;
+
+/** The whole request, which the server refuses unread from `Content-Length`. */
+export const MAX_CV_BATCH_BYTES = 50 * 1024 * 1024;
