@@ -152,6 +152,59 @@ services:
     # worker is still finishing. Same bargain as the api service.
     stop_grace_period: 30s
 
+  # The third process (D12). It runs no task itself: it reads the schedules the
+  # worker files when a task fails, and puts each one back on the queue when its
+  # delay is up. **Without it, retries never come back** — the worker computes a
+  # wait and files it, and nothing reads the file.
+  scheduler:
+    build:
+      context: ./backend
+      args:
+        GIT_SHA: ${GIT_SHA:-unknown}
+    environment:
+      # The queue and the schedules live in Redis; the rest is here because
+      # `load_settings()` validates the whole environment on boot, which is what
+      # catches a misconfigured deploy at start rather than at the first task.
+      APP_ENV: dev
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      REDIS_URL: redis://redis:6379/0
+      SECRET_KEY: ${SECRET_KEY:-local-dev-only-not-a-real-secret-key}
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:13000}
+      EMAIL_PROVIDER: log
+      STORAGE_BUCKET: ${STORAGE_BUCKET:-hr-mitra-dev}
+      STORAGE_API_ENDPOINT: http://gcs:4443
+      STORAGE_PUBLIC_ENDPOINT: http://localhost:${GCS_PORT:-14443}
+      STORAGE_SIGNER: dev-key
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+    # Listens on no port, like the worker.
+    healthcheck:
+      disable: true
+    command:
+      - taskiq
+      - scheduler
+      - app.scheduler:build_scheduler
+      # Same reason as the worker: `build_scheduler` configures JSON logging,
+      # and the CLI would otherwise install plain-text handlers over the top.
+      - --no-configure-logging
+      # **The important flag.** taskiq re-reads the schedule list once a minute
+      # by default, and the source files a timed schedule under the minute it is
+      # due — so a retry due five seconds from now is invisible to the poll that
+      # just ran, and a default scheduler would serve it up to a minute late.
+      # The base retry delay is five seconds (`RETRY_DELAY_SECONDS`), so polling
+      # at five bounds the lateness at roughly the delay itself.
+      #
+      # It is not free: each poll sweeps past minute buckets with a SCAN, which
+      # is what recovers a schedule the scheduler was down for. Raise this if
+      # that SCAN ever shows up against a large keyspace — the cost is retries
+      # landing later, never retries lost.
+      - --update-interval=5
+    depends_on:
+      redis:
+        condition: service_healthy
+    # Nothing to drain: a schedule that has not been kicked is still in Redis,
+    # and the next start reads it back. Only the default 10 s of politeness.
+
   web:
     build:
       context: ./frontend

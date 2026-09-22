@@ -24,7 +24,12 @@ from taskiq import AsyncBroker
 from app.core.config import ConfigurationError, load_settings
 from app.core.db import create_database_engine, create_session_factory
 from app.core.logs import configure_logging
-from app.core.queue import TraceMiddleware, create_broker, retry_middleware
+from app.core.queue import (
+    TraceMiddleware,
+    create_broker,
+    create_schedule_source,
+    retry_middleware,
+)
 from app.features.applications.tasks import FailApplicationMiddleware
 
 logger = logging.getLogger(__name__)
@@ -49,7 +54,8 @@ def build_broker() -> AsyncBroker:
         raise SystemExit(str(exc)) from None
 
     configure_logging(settings.log_level, service=SERVICE_NAME)
-    broker = create_broker(str(settings.redis_url))
+    redis_url = str(settings.redis_url)
+    broker = create_broker(redis_url)
 
     # The worker's own pool, separate from the API's: two processes, two sets
     # of connections, and Cloud SQL counts them together — which is why both
@@ -64,7 +70,11 @@ def build_broker() -> AsyncBroker:
         # First, so the two below log under the trace of the request that
         # queued the work rather than under none.
         TraceMiddleware(),
-        retry_middleware(),
+        # The source is where a delayed retry is filed; `app/scheduler.py` is
+        # the process that reads it back and puts the task on the queue when
+        # the wait is up. **A worker running without that process retries
+        # nothing** — the schedules pile up in Redis unread.
+        retry_middleware(create_schedule_source(redis_url)),
         FailApplicationMiddleware(create_session_factory(engine)),
     )
 

@@ -18,7 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from taskiq import TaskiqMessage, TaskiqResult
 
 from app.core.ownership import Scope
-from app.core.queue import MAX_ATTEMPTS, retry_middleware
+from app.core.queue import MAX_ATTEMPTS, create_schedule_source, retry_middleware
 from app.features.applications import repository as applications
 from app.features.applications.model import Application, ApplicationStatus
 from app.features.applications.tasks import (
@@ -28,7 +28,13 @@ from app.features.applications.tasks import (
 )
 from app.features.jobs import repository as jobs
 from app.features.jobs.model import JobStatus
-from tests.database import prepare_test_database, register_hr, transaction, two_hrs
+from tests.database import (
+    TEST_REDIS_URL,
+    prepare_test_database,
+    register_hr,
+    transaction,
+    two_hrs,
+)
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -176,29 +182,26 @@ def test_every_task_retries_a_bounded_number_of_times() -> None:
     after twenty minutes of hope — and retried by default, because taskiq's
     default is the opposite and a forgotten label would be a CV dropped
     without a word."""
-    middleware = retry_middleware()
+    middleware = retry_middleware(create_schedule_source(TEST_REDIS_URL))
     message = TaskiqMessage(task_id="t", task_name="probe", labels={}, args=[], kwargs={})
 
     assert middleware.default_retry_count == MAX_ATTEMPTS
     assert middleware.is_retry_on_error(message) is True
 
 
-def test_the_configured_retry_delay_is_not_applied_yet() -> None:
-    """**A gap, recorded where the next person will look** (T11.2b).
+def test_a_retry_is_filed_as_a_schedule_rather_than_re_sent_at_once() -> None:
+    """The mechanism the wait depends on (T11.2b).
 
-    `retry_middleware()` sets a growing delay and jitter, and reading it would
-    lead anyone to believe retries are spread out. They are not: taskiq applies
-    a delay through a schedule source, there is none, and the broker ignores the
-    label it falls back to — so three attempts land inside milliseconds and a
-    model that is briefly down burns all of them.
-
-    Asserting the delay is *computed* would be the misleading test, because
-    that number is thrown away. This asserts it is thrown away. **T11.2b
-    deletes this test** and replaces it with one that measures the wait.
+    With no schedule source taskiq re-sends immediately and puts the delay in a
+    label the stream broker does not read, which is what made retries land
+    inside milliseconds for the whole of T11.2a. The delay the HR actually
+    waits is measured against real processes in `test_retry_backoff.py`; this
+    only pins the wiring, so that dropping the source is a failure here rather
+    than a slow surprise there.
     """
-    middleware = retry_middleware()
+    middleware = retry_middleware(create_schedule_source(TEST_REDIS_URL))
 
-    assert middleware.schedule_source is None
+    assert middleware.schedule_source is not None
 
 
 async def _an_upload(scope: Scope) -> Application:
