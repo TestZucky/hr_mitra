@@ -15,6 +15,11 @@ interface Plan {
    * yet**: it is built after the first release, and only if the pilot says to. */
   phoneScreening: boolean;
   action: string;
+  /** Whether somebody can actually start on this plan today. **Nothing bills
+   * yet** — the free allowance is the whole product (D10, T33) — so the paid
+   * plan's button says so and does nothing, rather than sending somebody to a
+   * signup that quietly puts them on the free plan under another name. */
+  available: boolean;
   featured?: boolean;
 }
 
@@ -48,6 +53,7 @@ const PLANS: Plan[] = [
     note: 'Free to use, no card required',
     phoneScreening: false,
     action: 'Start Free',
+    available: true,
   },
   {
     name: 'Pay As You Go',
@@ -55,7 +61,8 @@ const PLANS: Plan[] = [
     per: '/resume',
     note: 'AI phone screening, coming soon. No commitment.',
     phoneScreening: true,
-    action: 'Get Started',
+    action: COMING_SOON,
+    available: false,
     featured: true,
   },
 ];
@@ -166,16 +173,34 @@ function PlanCard({ plan }: { plan: Plan }) {
         ))}
       </ul>
 
-      <Link
-        to={paths.signup}
-        className={cn(
-          buttonStyles({ variant: dark ? 'primary' : 'ghost' }),
-          'mt-6 w-full justify-center py-2.5 text-[14px] font-semibold',
-          !dark && 'border-primary text-primary',
-        )}
-      >
-        {plan.action}
-      </Link>
+      {plan.available ? (
+        <Link
+          to={paths.signup}
+          className={cn(
+            buttonStyles({ variant: dark ? 'primary' : 'ghost' }),
+            'mt-6 w-full justify-center py-2.5 text-[14px] font-semibold',
+            !dark && 'border-primary text-primary',
+          )}
+        >
+          {plan.action}
+        </Link>
+      ) : (
+        // A real disabled `button`, not a styled `span`: it leaves the tab
+        // order and is announced as unavailable, which is the honest thing to
+        // tell somebody who cannot see that it is greyed out. A link here would
+        // send them to a signup that quietly puts them on the free plan.
+        <button
+          type="button"
+          disabled
+          className={cn(
+            buttonStyles({ variant: dark ? 'primary' : 'ghost' }),
+            'mt-6 w-full cursor-default justify-center py-2.5 text-[14px] font-semibold',
+            dark ? 'bg-white/10 text-ink-faint' : 'border-line text-ink-subtle',
+          )}
+        >
+          {plan.action}
+        </button>
+      )}
     </article>
   );
 }
