@@ -9,16 +9,17 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import documents
-from app.core.documents import IncomingFile
+from app.core.documents import IncomingFile, UnreadableDocument
 from app.core.errors import ConflictError, ForbiddenError, UnprocessableError
 from app.core.ownership import Scope
 from app.core.queue import TaskQueue
-from app.core.storage import ObjectStore
+from app.core.storage import ObjectNotFound, ObjectStore
 from app.features.applications import repository, screening
-from app.features.applications.model import Application
+from app.features.applications.model import Application, ApplicationStatus
 from app.features.applications.screening import application_labels
 from app.features.audit_logs import service as audit_logs
 from app.features.cv_screenings import service as cv_screenings
+from app.features.cv_screenings.model import ScreeningDecision
 from app.features.hr_users import service as hr_users
 from app.features.jobs import service as jobs
 from app.features.jobs.model import JobStatus
@@ -30,6 +31,28 @@ logger = logging.getLogger(__name__)
 CV_UPLOADED = "application.cv_uploaded"
 
 ENTITY = "application"
+
+# Not an audit action — nobody did this, the worker did. A log event only: an
+# audit row answers "who changed this", and the answer here is "the extractor".
+CV_TEXT_EXTRACTED = "application.cv_text_extracted"
+CV_UNREADABLE = "application.cv_unreadable"
+
+# Below this much text, there is nothing to screen against. A scanned CV is a
+# picture of a CV: it parses and yields nothing, or a few characters from a
+# header somebody typed. A real one has a name, a way to reach them and some
+# history — hundreds of characters before it says anything at all. Set low on
+# purpose: the cost of guessing high is telling an HR their candidate cannot be
+# read when the CV was merely terse.
+MIN_CV_CHARS = 100
+
+# What the HR reads when the CV could not be read. **A REVIEW, not a
+# failure** (T15): the system did not break, it genuinely cannot read this
+# file, and the candidate deserves a person rather than being dropped. OCR is
+# out of scope for V1, so the honest next step is somebody opening the file.
+UNREADABLE_CV_REASON = (
+    "We could not read any text from this CV — it is most likely a scan or a "
+    "photo. Open the file to screen this candidate yourself."
+)
 
 # The prefix every CV object is stored under, and what prod's lifecycle rules
 # match on (T30). A literal from here, never anything a caller sends.
@@ -308,3 +331,128 @@ def _queue_screening(queue: TaskQueue, scope: Scope, application: Application) -
         application_id=str(application.id),
         hr_user_id=str(scope.hr_user_id),
     )
+
+
+async def extract_cv_text(
+    db: AsyncSession, scope: Scope, store: ObjectStore, application_id: UUID
+) -> None:
+    """The first worker step: turn one stored CV into text on its row (T15).
+
+    Called on the worker, never in a request — it downloads a file and runs a
+    parser. Nothing is raised for the HR to see because there is nobody there
+    to see it; what this leaves behind is the row, which is what the list
+    (T14.2) and the candidate table (T14.4) show.
+
+    **A CV with no text in it is a REVIEW, not a failure.** A scan parses
+    perfectly and says nothing, and OCR is out of scope for V1 — so the
+    candidate is sent to a person rather than dropped, which is the rule the
+    whole screening engine is built on (T17). FAILED is for a file that could
+    not be read *at all*: there the HR's move is to upload it again, and the
+    reason says so.
+
+    **An application that is gone is not an error.** A task outlives the row it
+    is about when an account is closed, and the scope answers `None` for
+    another HR's application exactly as for one that never existed — so this
+    cannot be pointed at somebody else's CV either.
+
+    On success the row keeps PROCESSING: there is text but no decision yet, and
+    **T16 continues from here**. Nothing registers the task that calls this
+    until T17.3, so no row reaches that state in production today.
+    """
+    application = await repository.claim_for_processing(scope, application_id)
+    if application is None:
+        # Already screened, already judged by the HR, or not theirs at all.
+        logger.info(
+            "no CV to read",
+            extra={
+                "event": CV_UNREADABLE,
+                "hrUserId": str(scope.hr_user_id),
+                "applicationId": str(application_id),
+            },
+        )
+        return
+
+    try:
+        data = await store.get(name=application.cv_storage_uri)
+    except ObjectNotFound:
+        # The row outlived the file. Not something a retry fixes and not
+        # something the HR can act on beyond sending it again, so it ends as a
+        # failure rather than as a decision nobody made.
+        await _mark_unreadable_file(db, scope, application)
+        return
+
+    try:
+        text = await documents.extract_text(data, documents.document_type(data) or "")
+    except UnreadableDocument as exc:
+        logger.warning(
+            "a CV could not be read",
+            extra={
+                "event": CV_UNREADABLE,
+                "hrUserId": str(scope.hr_user_id),
+                "applicationId": str(application.id),
+                "cause": exc.reason,
+            },
+        )
+        await _send_to_a_human(db, scope, application)
+        return
+
+    if len(text.strip()) < MIN_CV_CHARS:
+        # Parsed fine and said nothing: a scan, or a page of images.
+        logger.info(
+            "a CV had no text to read",
+            extra={
+                "event": CV_UNREADABLE,
+                "hrUserId": str(scope.hr_user_id),
+                "applicationId": str(application.id),
+                "cause": "no_text",
+                "characters": len(text.strip()),
+            },
+        )
+        await _send_to_a_human(db, scope, application)
+        return
+
+    application.cv_parsed_text = text
+    # The length and nothing else. The text *is* the candidate's CV, and a log
+    # line is not somewhere it may end up.
+    logger.info(
+        "read the text out of a CV",
+        extra={
+            "event": CV_TEXT_EXTRACTED,
+            "hrUserId": str(scope.hr_user_id),
+            "applicationId": str(application.id),
+            "characters": len(text),
+        },
+    )
+
+
+async def _send_to_a_human(db: AsyncSession, scope: Scope, application: Application) -> None:
+    """A CV nothing could read becomes a REVIEW against the application.
+
+    SCREENED rather than FAILED: this *is* a decision, and it is the one the
+    product is built to make when the evidence does not settle anything. The
+    HR sees a REVIEW with a reason telling them to open the file.
+    """
+    await cv_screenings.record(
+        scope,
+        application_id=application.id,
+        decision=ScreeningDecision.REVIEW,
+        reason=UNREADABLE_CV_REASON,
+    )
+    application.status = ApplicationStatus.SCREENED
+    await db.flush()
+
+
+async def _mark_unreadable_file(db: AsyncSession, scope: Scope, application: Application) -> None:
+    """The stored file is missing, which is ours and not the candidate's."""
+    logger.error(
+        "an application points at a CV that is not in the bucket",
+        extra={
+            "event": CV_UNREADABLE,
+            "hrUserId": str(scope.hr_user_id),
+            "applicationId": str(application.id),
+            "cause": "object_missing",
+        },
+    )
+    application.status = ApplicationStatus.FAILED
+    application.failure_reason = "We lost track of this CV file. Please upload it again."
+    await db.flush()
