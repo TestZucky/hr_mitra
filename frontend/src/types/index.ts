@@ -47,6 +47,16 @@ export interface JobRequirements {
 export type ApplicationStatus =
   'UPLOADED' | 'PROCESSING' | 'SCREENED' | 'FAILED' | 'SHORTLISTED' | 'REJECTED';
 
+/**
+ * The HR's own verdict on a candidate (T19.2).
+ *
+ * Derived from `ApplicationStatus` rather than written out again, because it
+ * is a narrower thing than that and not a different one: these two are the
+ * only statuses a person may set, and the other four are the pipeline's to
+ * write.
+ */
+export type HrVerdict = Extract<ApplicationStatus, 'SHORTLISTED' | 'REJECTED'>;
+
 /** What the screening engine concluded. Three and not two: the honest answer to
  * a thin CV is neither yes nor no (T17). */
 export type ScreeningDecision = 'PASS' | 'REJECT' | 'REVIEW';
@@ -111,6 +121,72 @@ export interface Screening {
   /** The plain-language explanation the HR actually reads. Always written: a
    * decision somebody cannot understand is not one they can act on. */
   reason: string;
+}
+
+/**
+ * One run of the engine, with what produced it.
+ *
+ * `Screening` is what a card renders; this is what the API stores about it. A
+ * decision nobody can attribute to a prompt is one nobody can improve on, so
+ * the model and the prompt version travel with every run — and the history is
+ * a list of these, which is why they need an id and a time of their own.
+ */
+export interface ScreeningRun extends Screening {
+  id: string;
+  /** Null when no model ran: the rules settled it, or nothing could be read. */
+  modelName: string | null;
+  promptVersion: string | null;
+  /** ISO date-time. What orders the history — newest first. */
+  createdAt: string;
+}
+
+/** What the CV said about the candidate, as `GET /applications/{id}` sends it.
+ *
+ * Values only, and every one nullable: these are read out of the file by the
+ * worker (T16), so null means the CV did not say. The evidence each was taken
+ * from is kept on the row but is not here — the place evidence earns its keep
+ * on screen is beside a decision, not beside a fact. */
+export interface ParsedCandidate {
+  currentRole: string | null;
+  location: string | null;
+  totalExperienceYears: number | null;
+  skills: string[];
+}
+
+/** Enough of the opening to say what this CV was sent to. The detail endpoint
+ * has no job in its path, so without this the page could not name the opening
+ * or link back to it without a second request. */
+export interface JobBrief {
+  id: string;
+  title: string;
+}
+
+/**
+ * One CV, everything a person needs to decide about it.
+ *
+ * **The file itself is not here.** A signed URL lasts minutes and a page can
+ * sit open far longer, so one minted at page load is a download button that
+ * quietly stops working; `GET /applications/{id}/cv` mints one when the HR
+ * asks, and records that they did.
+ */
+export interface ApplicationDetail {
+  id: string;
+  job: JobBrief;
+  cvFileName: string;
+  status: ApplicationStatus;
+  failureReason: string | null;
+  /** ISO date-time, and **the token a decision is made against** (T19.2): the
+   * same HR may have this candidate open in two tabs, and sending back what
+   * they last saw is what lets the second be told rather than silently win. */
+  updatedAt: string;
+  candidateName: string | null;
+  candidateEmail: string | null;
+  candidatePhoneNumber: string | null;
+  candidate: ParsedCandidate;
+  /** The decision that stands, and every one before it — the first of
+   * `history` is this same run, so a timeline needs no splicing. */
+  screening: ScreeningRun | null;
+  history: ScreeningRun[];
 }
 
 export type ScreeningStatus = 'PASS' | 'REJECT' | 'REVIEW' | 'Pending';

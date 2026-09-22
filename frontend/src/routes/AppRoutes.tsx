@@ -27,10 +27,7 @@ export function AppRoutes() {
           <Route path={paths.jobs} element={<JobsPage />} />
           <Route path={paths.createJob} element={<CreateJobPage />} />
           <Route path={paths.jobDetail(':jobId')} element={<JobDetailPage />} />
-          <Route
-            path={paths.candidateDetail(':jobId', ':candidateId')}
-            element={<CandidateDetailPage />}
-          />
+          <Route path={paths.application(':applicationId')} element={<CandidateDetailPage />} />
           <Route path={paths.calls} element={<CallsPage />} />
           <Route path={paths.settings} element={<SettingsPage />} />
         </Route>

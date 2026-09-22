@@ -1,5 +1,8 @@
 import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter, Route, Routes } from 'react-router';
 import { describe, expect, it } from 'vitest';
+import { paths } from '@/routes/paths';
 import type { ApplicationSummary } from '@/types';
 import { CandidatesTable } from './CandidatesTable';
 
@@ -27,20 +30,33 @@ function application(overrides: Partial<ApplicationSummary> = {}): ApplicationSu
   };
 }
 
+/** Rows navigate, so every render needs somewhere to navigate from — and one
+ * test needs somewhere to land. */
+function renderTable(ui: React.ReactElement) {
+  render(
+    <MemoryRouter>
+      <Routes>
+        <Route path="/" element={ui} />
+        <Route path={paths.application(':applicationId')} element={<div>the candidate page</div>} />
+      </Routes>
+    </MemoryRouter>,
+  );
+}
+
 function row(text: string): HTMLElement {
   return screen.getByText(text).closest('tr') as HTMLElement;
 }
 
 describe('CandidatesTable', () => {
   it('names an unparsed CV by its file, because nothing else names it yet', () => {
-    render(<CandidatesTable applications={[application()]} />);
+    renderTable(<CandidatesTable applications={[application()]} />);
 
     expect(screen.getByText('priya-sharma-cv.pdf')).toBeInTheDocument();
     expect(within(row('priya-sharma-cv.pdf')).getByText('Waiting to be screened')).toBeVisible();
   });
 
   it('shows the candidate once the CV has been read, with the file underneath', () => {
-    render(
+    renderTable(
       <CandidatesTable
         applications={[
           application({
@@ -61,13 +77,13 @@ describe('CandidatesTable', () => {
   });
 
   it('says a CV is being screened rather than showing a blank verdict', () => {
-    render(<CandidatesTable applications={[application({ status: 'PROCESSING' })]} />);
+    renderTable(<CandidatesTable applications={[application({ status: 'PROCESSING' })]} />);
 
     expect(within(row('priya-sharma-cv.pdf')).getByText('Screening…')).toBeVisible();
   });
 
   it('carries the reason a CV could not be read', () => {
-    render(
+    renderTable(
       <CandidatesTable
         applications={[
           application({
@@ -90,14 +106,29 @@ describe('CandidatesTable', () => {
     // the fixture-driven design. None is on this endpoint, and the score is
     // being removed outright (T14.5) — a column of em dashes is a promise the
     // product does not keep.
-    render(<CandidatesTable applications={[application()]} />);
+    renderTable(<CandidatesTable applications={[application()]} />);
 
     const headers = screen.getAllByRole('columnheader').map((header) => header.textContent);
     expect(headers).toEqual(['Candidate', 'Email', 'Phone', 'Screening']);
   });
 
+  it('opens the candidate, including one whose CV could not be read', async () => {
+    // Every row, not only the screened ones: the page is where the reason a CV
+    // could not be read is written out, so that is the row an HR most wants to
+    // open.
+    renderTable(
+      <CandidatesTable
+        applications={[application({ status: 'FAILED', failureReason: 'No text.' })]}
+      />,
+    );
+
+    await userEvent.click(row('priya-sharma-cv.pdf'));
+
+    expect(await screen.findByText('the candidate page')).toBeVisible();
+  });
+
   it('says so plainly when no CV has been sent yet', () => {
-    render(<CandidatesTable applications={[]} />);
+    renderTable(<CandidatesTable applications={[]} />);
 
     expect(screen.getByText('No candidates yet')).toBeVisible();
   });

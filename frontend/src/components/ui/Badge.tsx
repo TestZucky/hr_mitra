@@ -1,7 +1,7 @@
 import { cn } from '@/lib/cn';
-import type { CallStatus, JobStatus, ScreeningStatus } from '@/types';
+import type { CallStatus, HrVerdict, JobStatus, ScreeningStatus } from '@/types';
 
-type BadgeStatus = JobStatus | ScreeningStatus | CallStatus;
+type BadgeStatus = JobStatus | ScreeningStatus | CallStatus | HrVerdict;
 
 const TONES = {
   positive: 'bg-pass-tint text-pass',
@@ -23,6 +23,11 @@ const STATUS_TONE: Record<BadgeStatus, keyof typeof TONES> = {
   Scheduled: 'info',
   'In Progress': 'warning',
   Cancelled: 'negative',
+  // The HR's verdict, which is not the engine's — `PASS` and `SHORTLISTED`
+  // share a tone because they mean the same thing to whoever is reading, and
+  // differ in who decided it.
+  SHORTLISTED: 'positive',
+  REJECTED: 'negative',
 };
 
 /**
@@ -36,6 +41,8 @@ const STATUS_LABEL: Partial<Record<BadgeStatus, string>> = {
   DRAFT: 'Draft',
   OPEN: 'Open',
   CLOSED: 'Closed',
+  SHORTLISTED: 'Shortlisted',
+  REJECTED: 'Rejected',
 };
 
 export function Badge({ status }: { status: BadgeStatus }) {

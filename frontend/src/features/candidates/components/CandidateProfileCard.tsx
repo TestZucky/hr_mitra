@@ -1,54 +1,121 @@
+import { Link } from 'react-router';
 import { Avatar } from '@/components/ui/Avatar';
 import { Badge } from '@/components/ui/Badge';
 import { Card } from '@/components/ui/Card';
 import { LabeledValue } from '@/components/ui/LabeledValue';
-import type { Candidate, Job, ScreeningStatus } from '@/types';
+import { paths } from '@/routes/paths';
+import type { ApplicationDetail } from '@/types';
 
-interface CandidateProfileCardProps {
-  candidate: Candidate;
-  job: Job;
-  /** Current HR decision, which may differ from the AI screening result. */
-  status: ScreeningStatus;
+/**
+ * Years, as somebody would say them.
+ *
+ * The model works the total out from dates and answers with the arithmetic it
+ * did — `6.083333333333333` is what a real CV produced — and printing that
+ * would claim a precision nobody has. **It is an upper bound anyway** (T18a.3):
+ * a total says how long somebody has worked, not at what, so one decimal is
+ * already more than the number can carry.
+ */
+function formatYears(years: number | null): string | null {
+  if (years === null) return null;
+  const rounded = Math.round(years * 10) / 10;
+  return `${rounded} year${rounded === 1 ? '' : 's'}`;
 }
 
-export function CandidateProfileCard({ candidate, job, status }: CandidateProfileCardProps) {
-  const details: [label: string, value: string][] = [
+/**
+ * Who this is, as far as anybody knows.
+ *
+ * **Everything under the name was read out of the CV by a model** (T16), so
+ * every field can be absent and the card says so rather than printing an em
+ * dash in a row of facts. The heading over them says where they came from:
+ * this is what the file claims, not what the product has established, and the
+ * screening card below is the only place a claim is shown with its evidence.
+ *
+ * **Notice period, CTC and current company are not here.** The design had
+ * them; nothing parses them, and a field filled with "—" for every candidate
+ * is a promise the product does not keep (T14.4 made the same cut on the list).
+ *
+ * The badge is the HR's own verdict and appears only once there is one. What
+ * the engine decided is the screening card's to show, with the reasons — a
+ * second badge up here would be two answers to one question.
+ */
+export function CandidateProfileCard({ application }: { application: ApplicationDetail }) {
+  const { candidate } = application;
+  // The file names the row until a model has read it — the same handle the
+  // list uses, and usually the candidate's name anyway.
+  const name = application.candidateName ?? application.cvFileName;
+  // Narrowed to the two a person may set, so the badge cannot be handed a
+  // pipeline state that means nothing to an HR (T19.2).
+  const verdict =
+    application.status === 'SHORTLISTED' || application.status === 'REJECTED'
+      ? application.status
+      : null;
+
+  const details: [label: string, value: string | null][] = [
     ['Location', candidate.location],
-    ['Experience', `${candidate.experienceYears} years`],
-    ['Notice period', candidate.noticePeriod],
-    ['Current CTC', `₹${candidate.currentCTC}`],
-    ['Expected CTC', `₹${candidate.expectedCTC}`],
-    ['Applying for', job.title],
+    ['Experience', formatYears(candidate.totalExperienceYears)],
+    // The file's name is not one of these: it is what the HR called it, not
+    // something read out of the CV, and the resume card below names it anyway.
   ];
 
   return (
     <Card className="mb-4 p-4 sm:p-6">
       <div className="mb-5 flex items-start gap-4">
-        <Avatar name={candidate.name} size="lg" />
+        <Avatar name={name} size="lg" />
         <div className="min-w-0 flex-1">
           <div className="mb-1 flex flex-wrap items-center gap-x-2.5 gap-y-1">
-            <h1 className="text-[17px] font-semibold text-ink">{candidate.name}</h1>
-            {/* The HR's verdict, not the engine's. What the engine decided, and
-                the evidence for it, is the screening card's — and there is no
-                score beside either of them any more (T14.5). */}
-            <Badge status={status} />
+            <h1 className="text-[17px] font-semibold wrap-anywhere text-ink">{name}</h1>
+            {verdict !== null && <Badge status={verdict} />}
           </div>
-          <div className="text-[13px] text-ink-muted">
-            {candidate.currentRole} · {candidate.currentCompany}
-          </div>
+          {candidate.currentRole !== null && (
+            <div className="text-[13px] text-ink-muted">{candidate.currentRole}</div>
+          )}
           <div className="mt-[3px] text-[12px] wrap-anywhere text-ink-subtle">
-            {candidate.email} · {candidate.phone}
+            {[application.candidateEmail, application.candidatePhoneNumber]
+              .filter(Boolean)
+              .join(' · ') || 'No contact details were found in the CV'}
+          </div>
+          <div className="mt-2 text-[12px] text-ink-muted">
+            Applying for{' '}
+            <Link
+              to={paths.jobDetail(application.job.id)}
+              className="underline underline-offset-2 hover:text-ink"
+            >
+              {application.job.title}
+            </Link>
           </div>
         </div>
       </div>
 
-      <dl className="grid grid-cols-2 gap-4 border-t border-line pt-4 sm:grid-cols-3">
+      <h2 className="mb-3 border-t border-line pt-4 text-[12px] font-medium text-ink-muted">
+        From the CV
+      </h2>
+      <dl className="grid grid-cols-2 gap-4 sm:grid-cols-3">
         {details.map(([label, value]) => (
-          <LabeledValue key={label} label={label}>
-            {value}
+          <LabeledValue
+            key={label}
+            label={label}
+            className={value === null ? 'text-ink-subtle' : undefined}
+          >
+            {value ?? 'Not stated'}
           </LabeledValue>
         ))}
       </dl>
+
+      {candidate.skills.length > 0 && (
+        <div className="mt-4">
+          <h3 className="text-[11px] tracking-[0.4px] text-ink-subtle uppercase">Skills</h3>
+          <ul className="mt-1.5 flex flex-wrap gap-1.5">
+            {candidate.skills.map((skill) => (
+              <li
+                key={skill}
+                className="rounded-sm bg-surface-muted px-2 py-0.5 text-[12px] text-ink-body"
+              >
+                {skill}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </Card>
   );
 }

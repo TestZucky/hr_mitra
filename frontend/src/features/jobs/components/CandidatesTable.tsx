@@ -1,9 +1,11 @@
 import { Loader, Users } from 'lucide-react';
+import { useNavigate } from 'react-router';
 import { Avatar } from '@/components/ui/Avatar';
 import { Badge } from '@/components/ui/Badge';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Table, TableCell, TableMessageRow, TableRow } from '@/components/ui/Table';
 import { cn } from '@/lib/cn';
+import { paths } from '@/routes/paths';
 import type { ApplicationSummary } from '@/types';
 
 /**
@@ -20,10 +22,10 @@ import type { ApplicationSummary } from '@/types';
  * arrives with T16; before that `cvFileName` is the only handle the HR has, and
  * it is usually the candidate's name anyway.
  *
- * **Rows do not link anywhere yet.** The detail page is still fixture-driven
- * and T19 rebuilds it on applications; a link from here would land on a screen
- * that redirects back to the jobs list, which reads as a bug rather than as an
- * unbuilt page.
+ * **Rows open the candidate**, the same way an opening's row opens the
+ * opening. Every one of them, including a CV nothing could read: the page is
+ * where the reason for that is written out, and a row that refused to open
+ * would be the one the HR most wants to look at.
  */
 
 const HEADERS = ['Candidate', 'Email', 'Phone', 'Screening'];
@@ -40,6 +42,8 @@ const PROGRESS: Record<string, string> = {
 };
 
 export function CandidatesTable({ applications }: { applications: ApplicationSummary[] }) {
+  const navigate = useNavigate();
+
   return (
     <Table headers={HEADERS}>
       {applications.length === 0 && (
@@ -52,7 +56,10 @@ export function CandidatesTable({ applications }: { applications: ApplicationSum
         </TableMessageRow>
       )}
       {applications.map((application) => (
-        <TableRow key={application.id}>
+        <TableRow
+          key={application.id}
+          onActivate={() => navigate(paths.application(application.id))}
+        >
           <TableCell>
             <div className="flex items-center gap-2">
               <Avatar name={application.candidateName ?? application.cvFileName} />
