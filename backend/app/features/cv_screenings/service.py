@@ -162,3 +162,14 @@ async def screen(
         model_name=model_name,
         prompt_version=prompt_version,
     )
+
+
+async def history_of(scope: Scope, application_id: UUID) -> Sequence[CvScreening]:
+    """Every screening of one application, newest first — the latest is [0].
+
+    The same rule `decisions_of` applies, in the shape one application's page
+    needs (T19.1). **The history is the point**, not a byproduct: a retry
+    leaves the old decision in place (T17.4), and "the model used to say REJECT
+    and now says REVIEW" is only visible if somebody kept both.
+    """
+    return await repository.all_for(scope, application_id)

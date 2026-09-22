@@ -1,12 +1,15 @@
 """The HTTP contract for applications: what comes back from a bulk CV upload."""
 
+from datetime import datetime
+from typing import Any
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict
 from pydantic.alias_generators import to_camel
 
 from app.features.applications.model import Application
-from app.features.applications.service import Accepted, Rejected
+from app.features.applications.service import Accepted, ApplicationDetail, Rejected
+from app.features.cv_screenings.model import CvScreening
 
 # A page nobody asked to size. Twenty fills a screen and matches `GET /jobs`;
 # the ceiling is what stops `?limit=100000` from being a way to ask the
@@ -157,3 +160,186 @@ class ApplicationPage(BaseModel):
 
     items: list[ApplicationSummary]
     next_cursor: UUID | None
+
+
+class ScreenedRequirement(BaseModel):
+    """One requirement the engine looked at, and the words behind it.
+
+    `{label, evidence}`, which is what `cv_screenings` stores (T17.3) and what
+    the card renders (T14.5). `evidence` is null for a missing or uncertain
+    item — a matched one always has it, because without evidence an item is
+    uncertain and not matched (T17.2).
+    """
+
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+
+    label: str
+    evidence: str | None
+
+
+class ScreeningResponse(BaseModel):
+    """One run of the screening engine, as the page reads it.
+
+    **No score.** The TDD is explicit that a percentage is a summary of a
+    judgement nobody can check; what an HR can act on is which requirements
+    were met, which were not, which could not be told, and why (T14.5).
+    """
+
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+
+    id: UUID
+    decision: str
+    matched_requirements: list[ScreenedRequirement]
+    missing_requirements: list[ScreenedRequirement]
+    uncertain_requirements: list[ScreenedRequirement]
+    reason: str
+    # Null when no model ran — the rules settled it, or nothing could be read
+    # (T17.3). A screening nobody can attribute to a prompt is one nobody can
+    # improve on, so both travel with it.
+    model_name: str | None
+    prompt_version: str | None
+    created_at: datetime
+
+    @classmethod
+    def of(cls, screening: CvScreening) -> "ScreeningResponse":
+        return cls(
+            id=screening.id,
+            decision=screening.decision,
+            matched_requirements=_items(screening.matched_requirements),
+            missing_requirements=_items(screening.missing_requirements),
+            uncertain_requirements=_items(screening.uncertain_requirements),
+            reason=screening.reason,
+            model_name=screening.model_name,
+            prompt_version=screening.prompt_version,
+            created_at=screening.created_at,
+        )
+
+
+def _items(stored: list[dict[str, Any]]) -> list[ScreenedRequirement]:
+    """What is in the column, as the contract. Built by hand rather than
+    validated wholesale: the column is JSONB written by an earlier release, and
+    a row missing a key should cost a field rather than the page."""
+    return [
+        ScreenedRequirement(
+            label=str(item.get("label", "")),
+            evidence=item.get("evidence") if isinstance(item.get("evidence"), str) else None,
+        )
+        for item in stored
+        if isinstance(item, dict)
+    ]
+
+
+class ParsedCandidate(BaseModel):
+    """What the CV said about the candidate, for the profile card.
+
+    Values only. The evidence each was taken from is on the row
+    (`cv_parsed_data`, T16.1) and is what makes a wrong answer checkable — but
+    the profile shows facts, and the place evidence earns its keep on screen is
+    beside a screening decision (T14.5).
+    """
+
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+
+    current_role: str | None
+    location: str | None
+    total_experience_years: float | None
+    skills: list[str]
+
+    @classmethod
+    def of(cls, parsed: dict[str, Any] | None) -> "ParsedCandidate":
+        data = parsed or {}
+        experience = data.get("total_experience")
+        return cls(
+            current_role=_value(data.get("current_role")),
+            location=_value(data.get("location")),
+            total_experience_years=(
+                float(experience["years"])
+                if isinstance(experience, dict) and isinstance(experience.get("years"), int | float)
+                else None
+            ),
+            skills=[
+                value for value in (_value(item) for item in data.get("skills", []) or []) if value
+            ],
+        )
+
+
+def _value(detail: Any) -> str | None:
+    return detail.get("value") if isinstance(detail, dict) else None
+
+
+class JobBrief(BaseModel):
+    """Enough of the opening to say what this candidate applied for.
+
+    Here because `GET /applications/{id}` has no job in its path: without it a
+    page reached by that address cannot render a breadcrumb or link back, and
+    would need a second request to find out what the CV was even sent to.
+    """
+
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+
+    id: UUID
+    title: str
+
+
+class ApplicationDetailResponse(BaseModel):
+    """One CV, everything a person needs to decide about it.
+
+    **The CV file is not here.** A signed URL lasts fifteen minutes
+    (`DOWNLOAD_URL_TTL`) and a page can sit open far longer than that, so one
+    minted at page load is a download button that silently stops working.
+    `GET /applications/{id}/cv` mints one when the HR asks for it, and records
+    that they did — which is the same shape a job description download has
+    (T09.2c) and matters more here, because a CV is the personal data.
+    """
+
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+
+    id: UUID
+    job: JobBrief
+    cv_file_name: str
+    status: str
+    failure_reason: str | None
+
+    candidate_name: str | None
+    candidate_email: str | None
+    candidate_phone_number: str | None
+    candidate: ParsedCandidate
+
+    # The decision that stands, and every one before it. Null and empty for a
+    # CV nothing has screened yet, which is a real state and not an error.
+    screening: ScreeningResponse | None
+    history: list[ScreeningResponse]
+
+    @classmethod
+    def of(cls, detail: ApplicationDetail) -> "ApplicationDetailResponse":
+        application = detail.application
+        screenings = [ScreeningResponse.of(item) for item in detail.screenings]
+        return cls(
+            id=application.id,
+            job=JobBrief(id=detail.job.id, title=detail.job.title),
+            cv_file_name=application.cv_file_name,
+            status=application.status,
+            failure_reason=application.failure_reason,
+            candidate_name=application.candidate_name,
+            candidate_email=application.candidate_email,
+            candidate_phone_number=application.candidate_phone_number,
+            candidate=ParsedCandidate.of(application.cv_parsed_data),
+            screening=screenings[0] if screenings else None,
+            # Everything, newest first — including the one above, so a client
+            # rendering a timeline does not have to splice two fields together.
+            history=screenings,
+        )
+
+
+class CvDownload(BaseModel):
+    """Where to fetch a CV from, and what to save it as.
+
+    The URL rather than the bytes, for the reason a job description is the
+    same (T09.2c): it is signed and short-lived, so the file comes straight
+    from storage instead of through this instance.
+    """
+
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+
+    url: str
+    file_name: str

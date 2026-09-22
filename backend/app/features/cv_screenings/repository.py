@@ -61,3 +61,24 @@ async def insert(
             prompt_version=prompt_version,
         )
     )
+
+
+# Enough history for any application a person will look at. A screening is
+# written by a task or a retry, so a row with more than this has been retried
+# daily for a month — worth bounding, and worth noticing.
+MAX_HISTORY = 30
+
+
+async def all_for(scope: Scope, application_id: UUID) -> Sequence[CvScreening]:
+    """Every screening of one application, newest first.
+
+    Ordered on `created_at` rather than `id`: a uuid7 sorts by the millisecond
+    it was made and two in one millisecond sort at random, and `created_at` is
+    the column the index is built on (T10.2).
+    """
+    return await scope.all(
+        CvScreening,
+        CvScreening.application_id == application_id,
+        order_by=CvScreening.created_at.desc(),
+        limit=MAX_HISTORY,
+    )
