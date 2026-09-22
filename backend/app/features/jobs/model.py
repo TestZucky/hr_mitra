@@ -3,11 +3,11 @@ from enum import StrEnum
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import CheckConstraint, Numeric, column
+from sqlalchemy import CheckConstraint, Numeric
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.core.db import Base, Owned, TimestampMixin, uuid7
+from app.core.db import Base, Owned, TimestampMixin, allowed_values, uuid7
 
 
 class JobStatus(StrEnum):
@@ -27,13 +27,6 @@ class RequirementsStatus(StrEnum):
     FAILED = "FAILED"
 
 
-def _allowed_values(name: str, values: type[StrEnum]) -> CheckConstraint:
-    """A CHECK rather than a native enum type: adding a value to a PostgreSQL
-    enum is an `ALTER TYPE` that cannot run in a transaction, while a CHECK is
-    dropped and recreated in an ordinary migration."""
-    return CheckConstraint(column(name).in_([value.value for value in values]), name=f"{name}_set")
-
-
 class Job(Owned, TimestampMixin, Base):
     """An opening the HR is hiring for, created by pasting the job description.
 
@@ -43,8 +36,8 @@ class Job(Owned, TimestampMixin, Base):
 
     __tablename__ = "jobs"
     __table_args__ = (
-        _allowed_values("status", JobStatus),
-        _allowed_values("requirements_status", RequirementsStatus),
+        allowed_values("status", JobStatus),
+        allowed_values("requirements_status", RequirementsStatus),
         # A pay band that runs backwards is a typo, and one the database can
         # catch for every writer — the API, a fix-up script, a future importer.
         # `NULL` on either side makes this unknown rather than false, which is
