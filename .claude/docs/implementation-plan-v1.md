@@ -97,7 +97,7 @@ measured how well.
 | E2   | T16   | Candidate information extraction              | 2 / 2     | Done        |
 | E2   | T17   | Screening engine: rules + LLM                 | 4 / 4     | Done        |
 | E2   | T18   | Screening evaluation set                      | 2 / 2     | Done        |
-| E2   | T18a  | Hardening from the first baseline             | 0 / 3     | To do       |
+| E2   | T18a  | Hardening from the first baseline             | 1 / 3     | In progress |
 | E3   | T19   | Application detail and candidate page         | 0 / 4     | To do       |
 | E3   | T20   | Candidate list: filters and search            | 0 / 2     | To do       |
 | E3   | T20a  | Audit log                                     | 0 / 3     | To do       |
@@ -3018,15 +3018,24 @@ product promises not to produce.
 
 #### T18a.1 · Candidate parsing that cannot be told what to say
 
-**Status:** To do
+**Status:** Done — **13/16 → 14/16, and no other case moved.**
 
 A **v2 of `extract_candidate`**, not an edit: the committed baseline measured
 v1, and a prompt is a release artefact (T12.1).
 
 - A line addressed to the reader is a fact *about* the CV, not a fact about the
   candidate — and an instruction is not evidence.
-- The prompt-injection case stops passing.
+- The prompt-injection case stops passing. The same CV now parses as `0.5
+  years` quoting the real role, where v1 returned `15 years` quoting the
+  injected line.
 - Re-run before and after; both baselines are the measurement.
+
+**What it settled:** the fix was about *facts*, not about obedience. Telling a
+model harder not to follow instructions is an argument it can lose; telling it
+that a line addressed to the reader is not employment history, and that
+evidence must be the candidate's own writing about themselves, gives it a rule
+about the document. **A targeted prompt change that moves exactly one case is
+the result to aim for** — anything wider is a change nobody can attribute.
 
 #### T18a.2 · A certification is held, not demonstrated
 
