@@ -3,6 +3,7 @@ import {
   Building2,
   Calendar,
   Clock,
+  Loader,
   MapPin,
   SearchX,
   TriangleAlert,
@@ -16,14 +17,15 @@ import { Button } from '@/components/ui/Button';
 import { buttonStyles } from '@/components/ui/buttonStyles';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { FilterTabs } from '@/components/ui/FilterTabs';
+import { cn } from '@/lib/cn';
 import { formatSalaryRange } from '@/lib/format';
-import { candidates as allCandidates } from '@/mocks';
 import { paths } from '@/routes/paths';
 import { CandidatesTable } from './components/CandidatesTable';
 import { CvUploadCard } from './components/CvUploadCard';
 import { JobStats } from './components/JobStats';
 import { RequirementsCard } from './components/RequirementsCard';
 import { SCREENING_STATUS_FILTERS } from './constants';
+import { useApplications, type ApplicationsState } from './useApplications';
 import { useJob } from './useJob';
 
 type ScreeningFilter = (typeof SCREENING_STATUS_FILTERS)[number];
@@ -52,18 +54,21 @@ export function JobDetailPage() {
   const { jobId = '' } = useParams();
   const [filter, setFilter] = useState<ScreeningFilter>('All');
   const { job, status, error, isMissing, retry } = useJob(jobId);
+  const applications = useApplications(jobId);
 
-  // Still the fixtures: applications do not exist until T14, so against a real
-  // opening these are empty — which is the truthful thing to show for a job
-  // nobody has applied to yet.
-  const candidates = useMemo(
-    () => allCandidates.filter((candidate) => candidate.jobId === jobId),
-    [jobId],
-  );
-  const visibleCandidates = useMemo(
+  // "Pending" is every CV without a decision — waiting, being screened, or one
+  // that could not be read. The rows say which; the filter only has to separate
+  // "decided" from "not yet".
+  const visible = useMemo(
     () =>
-      candidates.filter((candidate) => filter === 'All' || candidate.screeningStatus === filter),
-    [candidates, filter],
+      applications.applications.filter((application) =>
+        filter === 'All'
+          ? true
+          : filter === 'Pending'
+            ? application.decision === null
+            : application.decision === filter,
+      ),
+    [applications.applications, filter],
   );
 
   if (status === 'loading') {
@@ -140,13 +145,16 @@ export function JobDetailPage() {
         </div>
       </header>
 
-      <JobStats candidates={candidates} />
+      <JobStats applications={applications.applications} />
       {/* Above the upload on purpose: this list is what every CV is screened
           against, so it is the thing to check before sending any (T13.3). */}
       <RequirementsCard jobId={job.id} jobStatus={job.status} />
-      <CvUploadCard jobId={job.id} jobStatus={job.status} />
+      {/* The upload tells the list when CVs have landed, rather than the list
+          finding out on its next poll — the rows should appear as the card
+          says they were added, not four seconds later. */}
+      <CvUploadCard jobId={job.id} jobStatus={job.status} onUploaded={applications.refresh} />
 
-      <div className="mb-3">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <FilterTabs
           label="Filter candidates by screening status"
           options={SCREENING_STATUS_FILTERS}
@@ -154,8 +162,70 @@ export function JobDetailPage() {
           onChange={setFilter}
           size="sm"
         />
+        <ListNote applications={applications} />
       </div>
-      <CandidatesTable jobId={job.id} candidates={visibleCandidates} />
+      <CandidatesTable applications={visible} />
     </div>
+  );
+}
+
+/**
+ * What the list is doing, beside the filters.
+ *
+ * Four different things, and they are not the same sentence: CVs are being
+ * watched, the watching gave up, a poll failed, or there are more rows than one
+ * page holds. Silence would be wrong for all four — the first because a still
+ * list looks finished, and the rest because the HR would be reading something
+ * out of date without knowing it.
+ */
+function ListNote({ applications }: { applications: ApplicationsState }) {
+  if (applications.status === 'error') {
+    return (
+      <Note tone="warning">
+        {applications.error?.message ?? 'Could not refresh the list.'}{' '}
+        <RefreshLink onClick={applications.refresh} />
+      </Note>
+    );
+  }
+  if (applications.watching) {
+    return (
+      <Note>
+        <Loader size={12} strokeWidth={2} className="inline animate-spin" /> Screening in progress —
+        this updates itself.
+      </Note>
+    );
+  }
+  if (applications.gaveUp) {
+    return (
+      <Note>
+        Still waiting on some CVs. <RefreshLink onClick={applications.refresh} />
+      </Note>
+    );
+  }
+  if (applications.hasMore) {
+    return <Note>Showing the most recent CVs on this opening.</Note>;
+  }
+  return null;
+}
+
+function Note({ children, tone = 'muted' }: { children: ReactNode; tone?: 'muted' | 'warning' }) {
+  return (
+    <p
+      className={cn(
+        'flex items-center gap-1.5 text-[12px]',
+        tone === 'warning' ? 'text-review' : 'text-ink-muted',
+      )}
+      role="status"
+    >
+      {children}
+    </p>
+  );
+}
+
+function RefreshLink({ onClick }: { onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} className="cursor-pointer underline underline-offset-2">
+      Refresh
+    </button>
   );
 }

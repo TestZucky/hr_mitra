@@ -1,22 +1,39 @@
 import { Card } from '@/components/ui/Card';
 import { cn } from '@/lib/cn';
-import type { Candidate, ScreeningStatus } from '@/types';
+import type { ApplicationSummary, ScreeningDecision } from '@/types';
 
-const STATUS_STATS: { label: string; status: ScreeningStatus; tone: string }[] = [
-  { label: 'Pass', status: 'PASS', tone: 'text-pass' },
-  { label: 'Review', status: 'REVIEW', tone: 'text-review' },
-  { label: 'Reject', status: 'REJECT', tone: 'text-reject' },
-  { label: 'Pending', status: 'Pending', tone: 'text-ink-subtle' },
+/**
+ * How the opening's CVs are doing, counted from the list itself.
+ *
+ * Counted here rather than asked for, because the list is already loaded and a
+ * second endpoint answering "how many passed" would be a second thing that can
+ * disagree with what is on the screen underneath it.
+ *
+ * "Pending" is every CV without a decision — waiting, being screened, or one
+ * that could not be read. They are one number because the question the tile
+ * answers is "how many do I not have an answer for", and the rows below say
+ * which is which.
+ */
+
+const DECISIONS: { label: string; decision: ScreeningDecision; tone: string }[] = [
+  { label: 'Pass', decision: 'PASS', tone: 'text-pass' },
+  { label: 'Review', decision: 'REVIEW', tone: 'text-review' },
+  { label: 'Reject', decision: 'REJECT', tone: 'text-reject' },
 ];
 
-export function JobStats({ candidates }: { candidates: Candidate[] }) {
+export function JobStats({ applications }: { applications: ApplicationSummary[] }) {
   const stats = [
-    { label: 'Total', count: candidates.length, tone: 'text-ink-muted' },
-    ...STATUS_STATS.map(({ label, status, tone }) => ({
+    { label: 'Total', count: applications.length, tone: 'text-ink-muted' },
+    ...DECISIONS.map(({ label, decision, tone }) => ({
       label,
       tone,
-      count: candidates.filter((candidate) => candidate.screeningStatus === status).length,
+      count: applications.filter((application) => application.decision === decision).length,
     })),
+    {
+      label: 'Pending',
+      tone: 'text-ink-subtle',
+      count: applications.filter((application) => application.decision === null).length,
+    },
   ];
 
   return (
