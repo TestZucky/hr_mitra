@@ -1,4 +1,4 @@
-import { Briefcase, LogOut, Phone, Settings, Users, type LucideIcon } from 'lucide-react';
+import { Briefcase, LogOut, Settings, Users, type LucideIcon } from 'lucide-react';
 import { Link, NavLink } from 'react-router';
 import { BrandMark } from '@/components/ui/BrandMark';
 import { useAuth } from '@/features/auth/useAuth';
@@ -18,7 +18,6 @@ const NAV_ITEMS: NavItem[] = [
   { icon: Briefcase, label: 'Jobs', to: paths.jobs, highlightActive: true },
   // Candidates are browsed per job for now, so this entry lands on the jobs list.
   { icon: Users, label: 'Candidates', to: paths.jobs, highlightActive: false },
-  { icon: Phone, label: 'Calls', to: paths.calls, highlightActive: true },
   { icon: Settings, label: 'Settings', to: paths.settings, highlightActive: true },
 ];
 

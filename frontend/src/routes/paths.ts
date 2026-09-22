@@ -12,7 +12,6 @@ export const paths = {
    * `GET /applications/{id}` takes and the opening comes back with the answer
    * — a second id in the address would be one nothing verifies. */
   application: (applicationId: string) => `/applications/${applicationId}`,
-  calls: '/calls',
   settings: '/settings',
   /** The HR's own history (T20a.3). Under settings because it is about the
    * account rather than about the hiring work. */
