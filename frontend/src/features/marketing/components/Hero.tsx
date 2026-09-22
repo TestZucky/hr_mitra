@@ -5,18 +5,13 @@ import { cn } from '@/lib/cn';
 import { paths } from '@/routes/paths';
 import { DashboardPreview } from './DashboardPreview';
 
-const REASSURANCES = ['First 5 resumes FREE', 'No credit card required', 'Start in minutes'];
+const REASSURANCES = ['Free to use', 'No credit card required', 'Start in minutes'];
 
 export function Hero() {
   return (
     <section className="px-5 py-12 md:px-8 md:py-20">
       <div className="mx-auto grid max-w-[1100px] items-center gap-10 lg:grid-cols-2 lg:gap-18">
         <div>
-          <div className="mb-8 inline-flex items-center gap-[7px] rounded-full border border-primary-line bg-primary-tint px-3.5 py-1.5">
-            <div className="size-1.5 shrink-0 rounded-full bg-primary" />
-            <span className="text-[12px] font-medium text-primary">Built for Indian HR teams</span>
-          </div>
-
           <h1 className="mb-6 text-[38px] leading-[1.1] font-bold tracking-[-1.5px] text-ink-strong md:text-[52px] md:tracking-[-2.2px]">
             Stop reading resumes. Start <span className="text-primary">meeting candidates.</span>
           </h1>
@@ -31,7 +26,7 @@ export function Hero() {
               to={paths.signup}
               className={cn(buttonStyles(), 'px-[18px] py-2.5 text-[14px] font-semibold')}
             >
-              Screen 5 Resumes Free
+              Start Screening Free
             </Link>
             <a
               href="#how-it-works"

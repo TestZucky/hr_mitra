@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import { buttonStyles } from '@/components/ui/buttonStyles';
 import { cn } from '@/lib/cn';
 import { paths } from '@/routes/paths';
+import { Reveal } from './Reveal';
 import { SectionHeading } from './SectionHeading';
 
 interface Plan {
@@ -10,60 +11,55 @@ interface Plan {
   price: string;
   per?: string;
   note: string;
-  features: { label: string; included: boolean }[];
+  /** The one capability that is not on both plans. */
+  phoneScreening: boolean;
   action: string;
   featured?: boolean;
 }
 
-const included = (label: string) => ({ label, included: true });
-const excluded = (label: string) => ({ label, included: false });
+/**
+ * Both plans are the same product. Volume and price are what separate them —
+ * that lives in `price` and `note` — and the only capability either one lacks
+ * is the phone screen. So the list is written once: a capability added here
+ * cannot quietly end up on one card and not the other.
+ */
+const CAPABILITIES = [
+  'Unlimited job requisitions',
+  'Bulk CV upload, 50 at a time',
+  'AI screening report with evidence',
+  'PASS / REVIEW / REJECT shortlist ranking',
+  'Full dashboard access',
+  'Candidate pipeline tracking',
+  'Email support',
+];
+
+const PHONE_SCREENING = 'AI phone screening calls';
 
 const PLANS: Plan[] = [
   {
-    name: 'Free Trial',
+    name: 'Free',
     price: '₹0',
-    note: '5 resume credits, once',
-    features: [
-      included('5 resume screenings'),
-      included('Full AI screening report'),
-      included('PASS / REVIEW / REJECT'),
-      included('Email support'),
-      excluded('Bulk CV upload'),
-      excluded('AI phone screen calls'),
-    ],
+    note: 'Free to use, no card required',
+    phoneScreening: false,
     action: 'Start Free',
   },
   {
     name: 'Pay As You Go',
-    price: '₹8',
+    price: '₹20',
     per: '/resume',
-    note: 'No monthly commitment',
-    features: [
-      included('Unlimited resumes'),
-      included('Full AI screening report'),
-      included('PASS / REVIEW / REJECT'),
-      included('Bulk CV upload'),
-      included('Priority email support'),
-      excluded('AI phone screen calls'),
-    ],
+    note: 'Adds AI phone screening, no commitment',
+    phoneScreening: true,
     action: 'Get Started',
     featured: true,
   },
-  {
-    name: 'Hiring Team',
-    price: '₹3,999',
-    note: 'per month · active hiring teams',
-    features: [
-      included('Unlimited resumes'),
-      included('Full AI screening report'),
-      included('PASS / REVIEW / REJECT'),
-      included('Bulk CV upload'),
-      included('AI phone screen calls'),
-      included('Up to 5 HR seats'),
-    ],
-    action: 'Contact Us',
-  },
 ];
+
+function featuresOf(plan: Plan) {
+  return [
+    ...CAPABILITIES.map((label) => ({ label, included: true })),
+    { label: PHONE_SCREENING, included: plan.phoneScreening },
+  ];
+}
 
 function PlanCard({ plan }: { plan: Plan }) {
   const dark = plan.featured;
@@ -105,7 +101,7 @@ function PlanCard({ plan }: { plan: Plan }) {
       </p>
 
       <ul className="flex-1">
-        {plan.features.map((feature, index) => (
+        {featuresOf(plan).map((feature, index) => (
           <li
             key={feature.label}
             className={cn(
@@ -167,23 +163,26 @@ export function Pricing() {
       className="scroll-mt-15 border-t border-line-soft bg-surface-muted px-5 py-14 md:px-8 md:py-22"
     >
       <div className="mx-auto max-w-[1100px]">
-        <SectionHeading
-          label="Pricing"
-          title={
-            <>
-              Simple pricing. Because screening
-              <br className="hidden md:inline" />
-              shouldn't be expensive.
-            </>
-          }
-          lead="Start free. Pay only when you grow. No setup fees, no long-term contracts."
-          center
-          className="mb-13"
-        />
+        <Reveal>
+          <SectionHeading
+            label="Pricing"
+            title={
+              <>
+                Simple pricing. Because screening <br className="hidden md:inline" />
+                shouldn't be expensive.
+              </>
+            }
+            lead="Everything is free to use. Pay only when you want AI phone screening on top."
+            center
+            className="mb-13"
+          />
+        </Reveal>
 
-        <div className="grid items-start gap-4 lg:grid-cols-3">
-          {PLANS.map((plan) => (
-            <PlanCard key={plan.name} plan={plan} />
+        <div className="mx-auto grid max-w-[780px] items-start gap-4 md:grid-cols-2">
+          {PLANS.map((plan, index) => (
+            <Reveal key={plan.name} delay={index * 110}>
+              <PlanCard plan={plan} />
+            </Reveal>
           ))}
         </div>
       </div>

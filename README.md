@@ -29,15 +29,32 @@ configuration lives in `backend/pyproject.toml` and `frontend/package.json`.
 | Target              | What it does                                          |
 | ------------------- | ----------------------------------------------------- |
 | `make install`      | Backend and frontend dependencies, plus commit hooks  |
-| `make up`           | Start the local stack in containers                   |
+| `make up`           | Start the local stack, then watch it pane by pane     |
 | `make down`         | Stop the local stack, keeping its data                |
-| `make logs`         | Follow the local stack's logs                         |
+| `make logs`         | Watch each container in its own pane (`RAW=1` plain)  |
 | `make db`           | Open a psql shell on the local database               |
 | `make migrate-up`   | Apply migrations (never runs on app start)            |
 | `make migrate-down` | Roll back the last migration                          |
 | `make seed`         | Add the demo HRs and jobs to dev (idempotent)         |
 | `make dev-reset`    | Rebuild dev from nothing: drop, migrate, seed         |
 | `make test`         | Run the tests — see below for one file or one case    |
+
+**Watching the stack.** `make up` ends in a dashboard: one box per container,
+live, with the backend's JSON logs laid out as `time  LEVEL  message  key=value`
+and each box's border showing that service's health. `q` closes it and leaves
+everything running. Keys: `z` zoom a box, `c` clear it, `x` clear all, `y` copy
+it, `n` line numbers, `w` wrap, `p` hold the scroll, `/` filter every box at
+once. It needs a terminal and `uv`; without either — in CI, or through a pipe —
+`make up` returns as it always did and `make logs` falls back to plain
+`docker compose logs`, which `RAW=1` also asks for directly. The dashboard is
+[tools/stack_logs.py](tools/stack_logs.py) and pulls its one dependency into a
+throwaway environment, so it adds nothing to the backend's.
+
+**Editing while it runs.** The api, worker and scheduler containers mount
+`backend/app` and restart themselves on a `.py` change, so a fix reaches all
+three without a rebuild. The frontend is the exception by design: the `web`
+container serves the real built bundle, and hot reload there is
+`npm --prefix frontend run dev` on port 5173 against the same API.
 
 That is the whole list on purpose: `make` is for operating the stack and for
 the loops you run many times a day. Running a single tool is already a single

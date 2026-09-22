@@ -28,7 +28,7 @@ install: ## Install backend and frontend dependencies, and the git commit hooks
 # the ports actually published even when someone has overridden one. Printed
 # every time: the first thing you want after `make up` is somewhere to click,
 # and hunting for which port the frontend is on is a small tax paid daily.
-up: .env ## Start the local stack: frontend, API, PostgreSQL, Redis, GCS emulator
+up: .env ## Start the local stack, then watch it: a pane per container
 	$(COMPOSE) up --build --detach --wait
 	@printf '\n  Frontend      http://localhost:%s\n' "$$($(COMPOSE) port web 8080 | cut -d: -f2)"
 	@printf '  API           http://localhost:%s\n' "$$($(COMPOSE) port api 8000 | cut -d: -f2)"
@@ -37,20 +37,29 @@ up: .env ## Start the local stack: frontend, API, PostgreSQL, Redis, GCS emulato
 	@printf '  PostgreSQL    %s   (make db)\n' "$$($(COMPOSE) port db 5432)"
 	@printf '  Redis         %s\n\n' "$$($(COMPOSE) port redis 6379)"
 	@printf '  Working on the frontend? `npm --prefix frontend run dev` serves it\n'
-	@printf '  at http://localhost:5173 against the same API.\n'
-	@printf '  Watching what the stack does?  make logs\n\n'
+	@printf '  at http://localhost:5173 against the same API.\n\n'
+	@if [ -t 1 ]; then $(MAKE) --no-print-directory logs; \
+	else printf '  Watching what the stack does?  make logs\n\n'; fi
 
 down: ## Stop the local stack, keeping its data
 	$(COMPOSE) down
 
-# Separate from `up` on purpose. `up` detaches so it can return — otherwise
-# there is no terminal left to run migrations, the seed or the tests in, and CI
-# would hang on it. Following the logs blocks by definition, so it is its own
-# command; Ctrl+C here stops watching, not the stack. (`docker compose up`
-# without --detach would stop the containers on Ctrl+C, which is the trap this
-# split avoids.)
-logs: ## Follow the local stack's logs
-	$(COMPOSE) logs --follow
+# The stack still comes up detached, and this only *watches* it: `q` closes the
+# dashboard and leaves every container running, where `docker compose up`
+# without --detach would stop them all on Ctrl+C. That is the trap this split
+# avoids, and it is why `up` ends in a separate command rather than attaching.
+#
+# Three ways out of the dashboard, in order of how likely they are:
+#   * no terminal attached (CI, `make up | tee`), so there is nothing to draw on
+#   * RAW=1, when you want plain interleaved output to pipe into something
+#   * no `uv`, which the dashboard runs on
+# Each falls back to plain `docker compose logs`, and CI never blocks.
+logs: ## Watch each container in its own pane (RAW=1 for plain output)
+	@if [ ! -t 1 ] || [ -n "$(RAW)" ] || ! command -v uv >/dev/null 2>&1; then \
+		$(COMPOSE) logs --follow; \
+	else \
+		uv run --quiet tools/stack_logs.py; \
+	fi
 
 # The credentials come from the container's own environment, so they are never
 # duplicated here. $$ escapes make's expansion so the container's shell does it.
