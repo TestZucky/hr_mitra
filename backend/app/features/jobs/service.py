@@ -9,12 +9,14 @@ from uuid import UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import ConflictError, ForbiddenError, NotFoundError, UnprocessableError
+from app.core.llm import LlmClient, LlmError, load_prompt
 from app.core.ownership import Scope
+from app.core.queue import TaskQueue
 from app.core.storage import ObjectStore
 from app.features.audit_logs import service as audit_logs
 from app.features.hr_users import service as hr_users
-from app.features.jobs import documents, repository
-from app.features.jobs.model import Job, JobStatus
+from app.features.jobs import documents, repository, requirements
+from app.features.jobs.model import Job, JobStatus, RequirementsStatus
 
 logger = logging.getLogger(__name__)
 
@@ -26,6 +28,12 @@ JOB_PUBLISHED = "job.published"
 JOB_CLOSED = "job.closed"
 JD_UPLOADED = "job.jd_uploaded"
 JD_DOWNLOADED = "job.jd_downloaded"
+
+# Not audit actions — nobody did these, the worker did (T13.1). They are log
+# events only, which is why they are not written to the trail: an audit row
+# answers "who changed this", and the answer here is "the extractor".
+REQUIREMENTS_EXTRACTED = "job.requirements_extracted"
+REQUIREMENTS_FAILED = "job.requirements_failed"
 
 # Where a job can go from where it is. Forwards only: applications accumulate
 # against an opening, so reopening one makes "which round was this"
@@ -56,6 +64,7 @@ _NO_JD = "This job has no job description file."
 async def create(
     db: AsyncSession,
     scope: Scope,
+    queue: TaskQueue,
     ip: str,
     *,
     title: str,
@@ -109,6 +118,10 @@ async def create(
         "job created",
         extra={"event": JOB_CREATED, "hrUserId": str(scope.hr_user_id), "jobId": str(job.id)},
     )
+    # Every job is created with a description, so every job has requirements to
+    # read out of it. The row is already PENDING by default, which is what the
+    # HR sees until the worker answers.
+    _queue_extraction(queue, scope, job)
     return job
 
 
@@ -148,7 +161,12 @@ async def list_page(
 
 
 async def update(
-    db: AsyncSession, scope: Scope, ip: str, job_id: UUID, changes: dict[str, Any]
+    db: AsyncSession,
+    scope: Scope,
+    queue: TaskQueue,
+    ip: str,
+    job_id: UUID,
+    changes: dict[str, Any],
 ) -> Job:
     """Apply what the caller sent, and move the job if it asked to.
 
@@ -160,9 +178,14 @@ async def update(
     flushes the session, so a check made afterwards is a check the database
     reaches first — and a constraint violation is a 500, not the 422 the
     caller should get.
+
+    A changed description is read again (T13.1): the requirements were taken
+    out of the old wording, and leaving them would screen CVs against an
+    opening that no longer says that.
     """
     job = await get(scope, job_id)
     moving_to = changes.pop("status", None)
+    rewritten = "description" in changes and changes["description"] != job.description
 
     if job.status == JobStatus.CLOSED and (changes or moving_to):
         # A closed opening is a record of what happened, not a draft to revise.
@@ -190,6 +213,13 @@ async def update(
         for field, value in changes.items():
             setattr(job, field, value)
         await _record(db, scope, ip, job, JOB_UPDATED)
+
+    if rewritten:
+        # Back to PENDING before the worker has looked, so the screen says the
+        # requirements are being read rather than showing the old ones as
+        # though they still came from this description.
+        job.requirements_status = RequirementsStatus.PENDING
+        _queue_extraction(queue, scope, job)
 
     await db.flush()
     return job
@@ -283,6 +313,95 @@ async def jd_download_url(
     url = await store.download_url(name=job.jd_storage_uri, as_file_name=job.jd_file_name)
     await _record(db, scope, ip, job, JD_DOWNLOADED)
     return url, job.jd_file_name
+
+
+async def extract_requirements(scope: Scope, llm: LlmClient, job_id: UUID) -> None:
+    """Read the requirements out of this job's description and store them.
+
+    Called on the worker, never in a request: it waits on a model. Nothing is
+    raised for the HR to see, because there is nobody there to see it — what
+    this leaves behind is `requirements_status`, which is what T13.3 shows and
+    what tells the HR whether to write the requirements themselves.
+
+    **A job that is gone is not an error.** A task outlives the row it is about
+    when an account is closed or a description is edited twice, and the scope
+    answers `None` for another HR's job exactly as for one that never existed,
+    so this cannot be pointed at somebody else's opening either.
+
+    **A model that fails leaves the old requirements alone.** Half an answer is
+    never written: either the whole list replaces what was there or nothing
+    does. On a first extraction that means the column stays empty and the job
+    is flagged FAILED, which is the state the HR is meant to find; on a
+    re-extraction it means a correction they made by hand (T13.2) survives a
+    model that was briefly unavailable.
+
+    `LlmError` is not re-raised, so the queue does not retry: the SDK has
+    already retried the failures worth retrying inside that one call
+    (`app/core/llm.py`), and what is left is answered by the HR editing the
+    description or writing the requirements themselves — both of which queue a
+    fresh attempt. `PromptNotFoundError` is left to propagate: a prompt missing
+    from the release is not something this job can recover from.
+    """
+    job = await repository.get_by_id(scope, job_id)
+    if job is None:
+        logger.info(
+            "no job to read requirements from",
+            extra={
+                "event": REQUIREMENTS_FAILED,
+                "hrUserId": str(scope.hr_user_id),
+                "jobId": str(job_id),
+            },
+        )
+        return
+
+    prompt = load_prompt(requirements.PROMPT_NAME, requirements.PROMPT_VERSION)
+    try:
+        completion = await llm.complete(
+            prompt=requirements.render(prompt.text, title=job.title, description=job.description),
+            prompt_version=prompt.version,
+            expecting=requirements.ExtractedRequirements,
+        )
+    except LlmError as exc:
+        job.requirements_status = RequirementsStatus.FAILED
+        # The type and nothing else: the message can quote the description
+        # back, which is the customer's own business (see `_log_usage`).
+        logger.warning(
+            "could not read requirements from the description",
+            extra={
+                "event": REQUIREMENTS_FAILED,
+                "hrUserId": str(scope.hr_user_id),
+                "jobId": str(job.id),
+                "cause": type(exc).__name__,
+            },
+        )
+        return
+
+    job.requirements = requirements.usable(completion.content)
+    job.requirements_status = RequirementsStatus.READY
+    # The count, never the requirements: they are the customer's hiring brief.
+    logger.info(
+        "requirements read from the description",
+        extra={
+            "event": REQUIREMENTS_EXTRACTED,
+            "hrUserId": str(scope.hr_user_id),
+            "jobId": str(job.id),
+            "requirements": len(job.requirements),
+            "model": completion.model_name,
+            "promptVersion": completion.prompt_version,
+        },
+    )
+
+
+def _queue_extraction(queue: TaskQueue, scope: Scope, job: Job) -> None:
+    """Ask the worker to read this job's description.
+
+    Sent after the response, so the worker cannot look for the job before the
+    transaction that wrote it commits — `TaskQueue` says why. The ids go as
+    strings because that is what survives the trip through Redis.
+    """
+    queue.enqueue(
+        requirements.EXTRACTION_TASK, job_id=str(job.id), hr_user_id=str(scope.hr_user_id)
+    )
 
 
 def _check_band(job: Job, changes: dict[str, Any]) -> None:
