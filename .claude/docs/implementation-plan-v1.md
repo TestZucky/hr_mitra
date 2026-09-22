@@ -50,10 +50,11 @@ renumbered. A story added later gets a letter (`T02a`, `T04a`).
 
 ## Board
 
-**Next up: T13.2 · Requirements API.** T13.1 is merged, so the first prompt is
-in the directory T12.1 left empty, the queue carries its first task and
-`jobs.requirements` is filled by a worker — but nothing reads it back out over
-HTTP yet, so the HR cannot see or correct what was extracted.
+**Next up: T13.3 · Requirements UI**, which is the last of T13 and the first
+screen to show what the model read out of a JD. The API under it is done:
+T13.1 fills `jobs.requirements` from the worker, T13.2 reads it back and lets
+the HR replace it — and until that screen exists, a correction can only be made
+with `curl`.
 
 > **T14 is the first E2 story to touch `applications`** — not T13, which works
 > on `jobs` alone. The warning below is not a formality for it.
@@ -80,7 +81,7 @@ HTTP yet, so the HR cannot see or correct what was extracted.
 | E2   | T10   | Schema: applications and screenings           | 3 / 3     | Done        |
 | E2   | T11   | Background worker and queue                   | 4 / 4     | Done        |
 | E2   | T12   | LLM client                                    | 3 / 3     | Done        |
-| E2   | T13   | JD requirements extraction                    | 1 / 3     | In progress |
+| E2   | T13   | JD requirements extraction                    | 2 / 3     | In progress |
 | E2   | T14   | Bulk CV upload                                | 0 / 5     | To do       |
 | E2   | T15   | CV text extraction                            | 0 / 2     | To do       |
 | E2   | T16   | Candidate information extraction              | 0 / 2     | To do       |
@@ -2097,7 +2098,7 @@ Cost logging and the invalid-output path.
 
 ### T13 · JD requirements extraction
 
-**Status:** In progress — T13.1 merged; T13.2 and T13.3 to do
+**Status:** In progress — T13.1 and T13.2 merged; T13.3 to do
 
 **Description.** Turn a free-text job description into structured requirements:
 minimum years, location, required skills, preferred skills and mandatory
@@ -2120,7 +2121,9 @@ HR must be able to see and correct them before any CV is screened.
   real one reads the JD that way is **T18's** to show, and no test standing in
   front of a fake can.
 - HR can correct the extracted requirements, and the correction is audit-logged.
-  **T13.2.**
+  **Met on the API** (T13.2) — `job.requirements_corrected`, with the list held
+  to the extractor's own schema. **T13.3** is what puts it on a screen; until
+  then the only way to correct anything is by hand against the endpoint.
 
 #### T13.1 · Extraction service
 
@@ -2148,12 +2151,35 @@ The prompt, the schema and a worker job that fills `jobs.requirements`.
 
 #### T13.2 · Requirements API
 
-**Status:** To do
+**Status:** Done — [PR #121](https://github.com/TestZucky/hr_mitra/pull/121)
 
 Read and correct requirements.
 
-- `PATCH` is validated against the same schema the extractor uses.
-- Changes are audit-logged.
+- **`PUT /jobs/{id}/requirements`, not the `PATCH` written here.** The body is
+  the whole list — what the screen edits, and what a save button retried by a
+  flaky connection must be safe to send twice — which `api-design.md` spells as
+  a replace, the same way `PUT /jobs/{id}/jd` is. `GET` beside it returns the
+  list with its status, since an empty list under READY, PENDING and FAILED are
+  three different answers.
+- A correction goes through the extractor's own schema and the same `usable()`
+  funnel, so the column holds one shape whoever wrote it. The boundary adds
+  what a schema cannot say: label length, no blank alternatives, a
+  non-negative minimum, and no more requirements than the extractor may
+  produce.
+- Changes are audit-logged (`job.requirements_corrected`); reads are not —
+  that is the HR looking at their own dashboard.
+- **A correction wins over an extraction still in flight.** The endpoint opened
+  that race: a model call takes seconds, and the HR may spend them writing the
+  list themselves. The extractor re-reads the row after the model answers and
+  writes only while the job is still PENDING — the status as the claim, the way
+  `claim_for_processing` is for applications — so a late extraction, successful
+  or failed, leaves a correction alone and logs
+  `job.requirements_superseded`. **T17 and T30 inherit this**: PENDING means
+  nobody has settled these, and anything else means somebody has.
+- A closed job refuses a correction (409): rewriting what an opening asked for
+  would rewrite the reason its candidates were rejected.
+- No email-verification check — creating a job already required a confirmed
+  address, and editing a list reaches no candidate and spends no money.
 
 #### T13.3 · Requirements UI
 
@@ -2163,7 +2189,12 @@ Review and edit requirements on the job detail page.
 
 - Required and preferred skills are visibly separate.
 - HR can edit and save before uploading CVs.
-- A job with no requirements yet says so and says why.
+- A job with no requirements yet says so and says why — three states to show,
+  not two: PENDING is being read, FAILED is nobody could, and READY with an
+  empty list is an opening that asks for nothing in particular.
+- Reads `GET /jobs/{id}/requirements` and saves the whole list with `PUT`
+  (T13.2). Saving takes the job to READY, which is also what stops an
+  extraction still in flight from overwriting the edit.
 
 ### T14 · Bulk CV upload
 
