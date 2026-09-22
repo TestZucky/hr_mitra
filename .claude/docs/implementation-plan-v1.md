@@ -52,9 +52,11 @@ renumbered. A story added later gets a letter (`T02a`, `T04a`).
 
 ## Board
 
-**Next up: T28 · Observability**, or **T27.2** the moment the GCP project from
-D7 exists — that one is the critical path and the only release-blocking story
-that cannot be started today.
+**Next up: T34 · Transactional email** (D15, decided 2026-09-23 — it is the one
+thing that stops a stranger using the product at all), then **T29** and
+**T30**. **T27.2** the moment the GCP project from D7 exists: it remains the
+critical path and the only release-blocking story that cannot be started
+today.
 
 **Epic 3 is built.** A CV can be uploaded, read, screened, found among hundreds,
 opened, decided on, and every one of those acts is in a trail the HR can read.
@@ -100,7 +102,8 @@ says to.
 | ~~T20 · Candidate list~~ | **Done.** Filters, search, sort and the counts all moved to the server. |
 | ~~T20a · Audit log~~ | **Done.** Every state-changing action is recorded, and an HR can read their own history. |
 | T27.2, T27.3 · Dev and prod deploy | There is no way to ship at all until these exist. **Blocked on the GCP project and credentials from D7** — which makes them the critical path, and the only thing on this list that cannot be started today. |
-| T28 · Observability | Running something real for other people without knowing when it is broken is the thing this prevents. |
+| ~~T28 · Observability~~ | **Done.** Metrics, error tracking, and alerts with a runbook each — though the rules themselves cannot be watched behave until there is somewhere to run them. |
+| T34 · Transactional email | **Nobody can sign up.** Verification links go to a log file, so the only way to confirm an address today is to read the server's output. |
 | T29 · Security hardening | The last pass before people who are not us depend on it. |
 | T30 · Data retention and deletion | The product holds CVs — other people's personal data — and a candidate can ask to be removed. |
 
@@ -117,9 +120,10 @@ says to.
   this release does not do. That is a real gap and it has no owner: see *Where
   the frontend differs from the TDD*.
 
-**The order from here**: T27.2 → T27.3 → T28 → T29 → T30 → **release** → T33 →
-pilot → the go / no-go on Epic 4. T28, T29 and T30 need nothing that does not
-exist, so they can be done while the GCP project is being arranged.
+**The order from here**: T34 → T29 → T30 → T27.2 → T27.3 → **release** → T33 →
+pilot → the go / no-go on Epic 4. Only the two deploys wait on anything: T34,
+T29 and T30 need nothing that does not exist, so they can be done while the GCP
+project is being arranged.
 
 | Epic | Story | Title                                         | Sub-tasks | Status      |
 | ---- | ----- | --------------------------------------------- | --------- | ----------- |
@@ -150,9 +154,10 @@ exist, so they can be done while the GCP project is being arranged.
 | E3   | T20   | Candidate list: filters and search            | 2 / 2     | Done        |
 | E3   | T20a  | Audit log                                     | 3 / 3     | Done        |
 | E5   | T27   | CI/CD                                         | 1 / 3     | In progress |
-| E5   | T28   | Observability                                 | 0 / 3     | To do       |
+| E5   | T28   | Observability                                 | 3 / 3     | Done        |
 | E5   | T29   | Security hardening                            | 0 / 4     | To do       |
 | E5   | T30   | Data retention and deletion                   | 0 / 3     | To do       |
+| E5   | T34   | Transactional email                           | —         | To do       |
 | —    | —     | **▶ Release 1 — everything but calling**      | —         | To do       |
 | E5   | T33   | Billing: pay per resume                       | —         | Blocked · after Release 1 |
 | —    | —     | **Pilot checkpoint** (go / no-go for calling) | —         | To do       |
@@ -301,6 +306,8 @@ outcome here.
 | D11 | Frontend/API origins    | **Open.** Locally the two are `localhost:13000` and `localhost:8000` — different *origins*, so CORS is needed, but the same *site*, so the `SameSite=Lax` session cookie is still sent. In prod they are separate Cloud Run services on different domains, which is cross-*site*, and **Lax is not sent on a cross-site `fetch` at all**: auth would work in dev and fail in prod. Either put both behind one domain (path routing at a load balancer) or move the cookie to `SameSite=None; Secure` and rely on the CORS allow-list against CSRF. **Decide in T27**, before the first deploy | T27 | **Open** 2026-09-21 |
 | D12 | Work that happens later  | **A `taskiq` scheduler process**, a third always-on container beside the API and the worker, sharing the worker's image and config. It is the library's own answer, so the schedule source plugs straight into the existing broker, and it is one more compose service beside `api`/`worker`/`db`/`redis`/`gcs`, so dev keeps matching prod. **Cloud Scheduler was the alternative and was dropped**: it solves only the periodic half — a delayed retry needs a schedule source the broker can hand a message to, which a cron hitting an endpoint is not — so it would have meant solving D12 twice and losing the local emulator on the second one. **Accepted trade-off:** a third always-on Cloud Run container is billed by the hour whether or not anything is due | T11.2b, T30.1 | **Confirmed** 2026-09-22 |
 | D13 | CV parsing libraries     | **`pdfminer.six` and `python-docx`, both MIT.** PyMuPDF is measurably the best of them at layout and is **AGPL**, which for a hosted product means publishing the service's source or buying a commercial licence — not a trade to make for a text extractor. Neither choice adds a native binary beyond the `lxml` that comes with python-docx. **Accepted trade-off:** pure-Python parsing is slower and its layout analysis is good rather than excellent, so a CV whose columns are unusually close together may still read across the gutter | T15.1 | **Confirmed** 2026-09-22 |
+| D14 | Error tracking           | **Sentry**, behind a DSN, with nothing sent unless one is configured. There is no first-party option on GCP, and the choice matters less than what is *not* sent: a stack frame in this product holds a CV and the auth path holds a password, so frame locals, request bodies and user identity are all stripped before a report leaves (T28.2). The seam is the house pattern — a no-op unless configured, like the LLM client's `fake` — so replacing it is one module. **Accepted trade-off:** crash reports reach a third-party processor, which is why the module is mostly subtraction and why `send_default_pii` is off | T28.2 | **Confirmed** 2026-09-23 |
+| D15 | Transactional email      | **Resend**, on the free tier to begin with (3,000 a month, 100 a day, custom domains included). **GCP has no transactional email service**, so this was never going to be one vendor — and deliverability follows the *domain's* reputation, not the hosting, so choosing a weaker provider to consolidate a bill would cost the thing that decides whether customers can sign up at all. Postmark and SES were the alternatives: Postmark bills from the first email, SES is cheapest but starts in a sandbox needing manual review. The key lives in Secret Manager, which is the part that is actually GCP-shaped. **Accepted trade-off:** the 100-a-day cap is the real limit on Free and bites on a launch day of more than about fifty signups; moving to Pro is a billing change, not a code change | T34 | **Confirmed** 2026-09-23 |
 
 ---
 
@@ -3852,7 +3859,7 @@ Manual promotion to prod.
 
 ### T28 · Observability
 
-**Status:** To do
+**Status:** Done
 
 **Description.** Logs explain one request; this story shows the health of the
 whole system and wakes someone when users are affected. Alerts are on symptoms
@@ -3860,35 +3867,110 @@ users feel, not on causes like CPU, and each one links to a runbook.
 
 **Acceptance criteria**
 
-- Rate, errors and duration are visible for requests, worker jobs, LLM calls
-  and phone calls.
-- Every alert is actionable and has a runbook.
+- Rate, errors and duration are visible for requests, worker jobs and LLM
+  calls. ✅ (Phone calls when E4 exists.)
+- Every alert is actionable and has a runbook. ✅
+
+**What this story settled**
+
+- **Every metric label is bounded by construction.** A label value creates a
+  time series, so a user id or a raw URL path turns one metric into one per row.
+  Requests are counted under the route *template*, and everything unmatched
+  under a single value — otherwise anybody who can reach the service mints
+  series by asking for URLs nobody serves.
+- **Failures are counted, never dropped.** A success-only counter shows a
+  provider outage as silence, which is also what a quiet Sunday looks like.
+- **The worker needed a metrics port of its own.** It is where the screening
+  happens and it serves no HTTP otherwise, so without one every task and most
+  model calls were counted into a void.
+- **Nothing is reported anywhere without a DSN**, and an **empty** DSN counts as
+  none — a compose default of `""` arrives as a value, not as `None`, and the
+  SDK treats it as disabled while the process logs "error tracking on". Prod
+  would have booted believing it had a tracker (D14).
+- **The only measurement of work that is *not* happening** is the backlog gauge.
+  Everything else is recorded by the code doing the work, and a worker that is
+  not running raises no errors and finishes no tasks.
 
 #### T28.1 · Metrics
 
-**Status:** To do
+**Status:** Done
 
-Request, worker, LLM and call metrics.
+Request, worker and LLM metrics.
 
 - Durations as histograms; labels are bounded — no user or request IDs.
+- `/metrics` is behind a token when one is set, and prod refuses to boot
+  without one. A wrong token answers 404, not 401: an endpoint that says "wrong
+  token" has confirmed it is there and worth attacking.
 
 #### T28.2 · Error tracking
 
-**Status:** To do
+**Status:** Done
 
-Frontend and backend error tracking.
+Frontend and backend error tracking (D14).
 
-- Tagged with environment and release; no personal data in reports.
+- Tagged with environment and release; **no personal data in reports**. Frame
+  locals are never sent, which is the line that matters: a screening frame
+  holds a whole CV and the auth path holds a password.
+- The browser SDK is loaded only when a DSN exists, so a build without one
+  never downloads it.
 
 #### T28.3 · Dashboards, alerts, runbooks
 
-**Status:** To do
+**Status:** Done
 
-Alerts on error rate, screening queue age, applications stuck in PROCESSING and
-webhook failures.
+Alerts on error rate, screening backlog, applications stuck in PROCESSING,
+failing tasks, failing model calls and unusual spend — each with a runbook.
 
-- Each alert has a runbook.
-- One dashboard answers "is the product working right now?".
+- **Webhook failures are deliberately absent**: they belong to telephony (T24)
+  and there are no webhooks to fail. A rule over a metric nobody publishes is
+  green because nothing is happening.
+- A test holds `ops/` and the code to one vocabulary: every metric named in a
+  rule or a panel is one the product registers, so a rename breaks the build
+  rather than the pager.
+- **Not verified: the rules themselves.** There is no monitoring backend (D7),
+  so these are reviewed expressions over metrics that exist, not rules anyone
+  has watched behave. Applying them is T27.2's.
+
+### T34 · Transactional email
+
+**Status:** To do · **Needs:** D15, a domain with DNS access, and an API key
+
+**Description.** The product cannot be used by a stranger today. Signup writes a
+verification link to the log and delivers nothing, so confirming an address
+means reading the server's output — which is fine for a laptop and is the single
+thing standing between here and a pilot with real HRs.
+
+The seam already exists: `EMAIL_PROVIDER` chooses the mailer at startup, and
+`prod_violations()` has refused to boot prod on `log` since T06.4. This story
+gives that setting a second valid value.
+
+**Acceptance criteria**
+
+- An HR who signs up in prod receives the verification email and can complete
+  signup without anybody reading a log.
+- **Dev still sends nothing by default.** `log` stays the default, so a
+  developer's stack cannot mail a real person by accident.
+- **Dev can exercise the real path on purpose**, against the provider's test
+  addresses (`delivered@resend.dev` and friends), which hit the real API and the
+  real template and reach nobody. D9 asks dev to use provider sandboxes, and
+  without this the first real send happens in prod — which is where you least
+  want to discover a DKIM record is wrong.
+- The sending domain passes SPF, DKIM and DMARC.
+- What it may spend is written down: the free tier's 3,000 a month and **100 a
+  day**, the second being the one that actually bites.
+
+**Notes**
+
+- `main.py` currently constructs `LoggingMailer()` directly rather than reading
+  the setting. It needs the `create_mailer(settings)` factory shape that
+  `create_llm_client(settings)` already has — otherwise the configuration is a
+  value nothing consults.
+- **An empty API key must count as no key**, as it does for the model client and
+  for Sentry. Twice now a blank environment variable has been read as a
+  configured one (the LLM key, then the Sentry DSN); this is the third place
+  with the same shape.
+- The number is simply the next free one. **Where it sits on the board is what
+  says when it is done** — before the release, after T30.
 
 ### T29 · Security hardening
 
