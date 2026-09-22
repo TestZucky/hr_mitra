@@ -9,6 +9,7 @@ dependencies = [
     "asyncpg>=0.31.0",
     "fastapi>=0.141.1",
     "google-cloud-storage>=3.14.1",
+    "openai>=2.0.0",
     "pydantic-settings>=2.15.0",
     "python-multipart>=0.0.32",
     "redis>=8.1.0",

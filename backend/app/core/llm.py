@@ -35,7 +35,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
+from openai import APIStatusError, AsyncOpenAI, OpenAIError
 from pydantic import BaseModel, ValidationError
+
+from app.core.config import ConfigurationError, Settings
 
 # Names and versions are filename parts, so anything that is not a plain
 # identifier is refused rather than joined onto a path.
@@ -51,6 +54,18 @@ PROMPT_DIRECTORY = Path(__file__).parent / "prompts"
 # any other model name, so a row written in dev is recognisable as one nothing
 # was really asked for.
 FAKE_MODEL_NAME = "fake"
+
+# How long one call may take before it is given up on. Screening a CV takes
+# seconds to minutes (T11), but that is the whole task — a single completion
+# that has said nothing for this long is not slow, it is gone, and the worker
+# slot it holds is one no other CV can use.
+REQUEST_TIMEOUT_SECONDS = 60.0
+
+# Extra HTTP attempts the SDK makes, with its own jittered backoff, before
+# giving the failure back. Two, so a blip costs a few seconds rather than a
+# screening — and no more, because the queue retries the whole task on top
+# (T11.2) and the two multiply into what an outage actually costs.
+MAX_HTTP_RETRIES = 2
 
 
 class LlmError(Exception):
@@ -194,3 +209,100 @@ class FakeLlmClient:
         return Completion(
             content=content, model_name=FAKE_MODEL_NAME, prompt_version=prompt_version
         )
+
+
+class OpenAiLlmClient:
+    """OpenAI through the official SDK (D5), asking for a parsed answer.
+
+    The schema goes to the API as `text_format`, so the model is constrained to
+    the shape rather than asked for JSON and trusted. What comes back is still
+    validated — a constrained decode is a strong hint, not a guarantee, and the
+    one thing this module promises callers is that they never see unvalidated
+    model output.
+
+    **Retries live in the SDK, not here.** It already backs off with jitter on
+    exactly the failures worth retrying — timeouts, connection errors, 429 and
+    5xx — and already refuses to retry a 400 or a 401, which would fail the
+    same way forever. A loop of our own would be a second, differently-wrong
+    copy of that policy.
+
+    Those retries multiply with the worker's (T11.2): `MAX_HTTP_RETRIES` + 1
+    attempts inside each of `MAX_ATTEMPTS` task attempts. That is the intended
+    division — the SDK rides out a blip within one screening, the queue rides
+    out an outage that outlives the task — but it is why both numbers are small
+    and named.
+    """
+
+    def __init__(self, client: AsyncOpenAI, *, model: str) -> None:
+        self._client = client
+        self._model = model
+
+    async def complete[T: BaseModel](
+        self, *, prompt: str, prompt_version: str, expecting: type[T]
+    ) -> Completion[T]:
+        try:
+            response = await self._client.responses.parse(
+                model=self._model, input=prompt, text_format=expecting
+            )
+        except APIStatusError as exc:
+            # The status is in the message because it is the one thing that
+            # says what to do next: 401 is a deploy to fix, 429 is capacity.
+            # The body is not, since it can quote the prompt back.
+            raise LlmError(f"the model refused the call with HTTP {exc.status_code}") from exc
+        except OpenAIError as exc:
+            # Timeouts and connection failures land here, already retried.
+            raise LlmError(f"the model could not be reached: {type(exc).__name__}") from exc
+        except ValidationError as exc:
+            # The SDK parses inside `parse()`, so an answer that is not the
+            # shape asked for arrives as a pydantic error rather than an
+            # `OpenAIError`. Two reasons it cannot be left to propagate:
+            # callers are promised `LlmError`, and **the message quotes the
+            # offending value** — which is model output generated from a CV,
+            # on its way to a worker log. Only the count survives.
+            raise LlmError(
+                f"the model's answer is not a {expecting.__name__}: {exc.error_count()} problems"
+            ) from None
+
+        parsed = response.output_parsed
+        if parsed is None:
+            # A refusal, a content filter, or an answer cut off by the token
+            # limit. None of them carry an answer, and the text that came back
+            # instead is model output, so it is not logged or passed on.
+            raise LlmError(
+                f"the model returned no answer matching {expecting.__name__} "
+                f"(status {response.status})"
+            )
+
+        # `response.model` rather than the configured name: the API resolves an
+        # alias to a dated snapshot, and that snapshot is what T18 needs to
+        # compare two runs against.
+        return Completion(
+            content=parsed, model_name=response.model or self._model, prompt_version=prompt_version
+        )
+
+
+def create_llm_client(settings: Settings) -> LlmClient:
+    """The client this instance uses, chosen once from configuration.
+
+    Building it opens no connection and makes no call, like the database engine
+    and the object store — the first completion does.
+    """
+    if settings.llm_provider == "fake":
+        return FakeLlmClient()
+
+    # Both are checked here rather than trusted, because the failure otherwise
+    # arrives on the first CV somebody paid to have screened, hours after the
+    # deploy that caused it.
+    if settings.openai_api_key is None:
+        raise ConfigurationError("LLM_PROVIDER is openai but OPENAI_API_KEY is not set")
+    if not settings.openai_model:
+        raise ConfigurationError("LLM_PROVIDER is openai but OPENAI_MODEL is not set")
+
+    return OpenAiLlmClient(
+        AsyncOpenAI(
+            api_key=settings.openai_api_key.get_secret_value(),
+            timeout=REQUEST_TIMEOUT_SECONDS,
+            max_retries=MAX_HTTP_RETRIES,
+        ),
+        model=settings.openai_model,
+    )
