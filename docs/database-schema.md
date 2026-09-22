@@ -56,7 +56,7 @@ why, is recorded below so nobody re-adds it by reflex.
 | --- | --- |
 | `hr_users`, `jobs`, `audit_logs` | T04.2 · First migration |
 | `sessions` | T06 · Authentication |
-| `applications`, `cv_screenings` | T10 · Schema: candidates and screening |
+| `applications`, `cv_screenings` | T10 · Schema: applications and screenings |
 | `calls`, plus the three `phone_*` columns on `hr_users` | T22 · Schema: phone numbers and calls |
 
 ## Entity relationship diagram
@@ -126,7 +126,7 @@ erDiagram
         text status "CHECK: UPLOADED, PROCESSING, SCREENED, FAILED, SHORTLISTED, REJECTED"
         text failure_reason "what HR is shown when status is FAILED"
         text candidate_name "personal data, extracted from the CV"
-        citext candidate_email "personal data, indexed with hr_user_id"
+        citext candidate_email "personal data; the index with hr_user_id waits for T30"
         text candidate_phone_number "personal data, E.164, needed for calls"
         text cv_file_name "as uploaded, shown to HR"
         text cv_storage_uri "private GCS object, never public"
@@ -146,8 +146,8 @@ erDiagram
         jsonb missing_requirements
         jsonb uncertain_requirements
         text reason "the plain-language explanation HR reads"
-        text model_name
-        text prompt_version
+        text model_name "null when the rules alone decided it (T17.1)"
+        text prompt_version "null with model_name"
         timestamptz created_at "latest row wins"
     }
 

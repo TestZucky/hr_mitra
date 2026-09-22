@@ -49,7 +49,11 @@ renumbered. A story added later gets a letter (`T02a`, `T04a`).
 
 ## Board
 
-**Next up: T10 · Schema: applications and screenings** — the start of Epic E2.
+**Next up: T11 · Background worker and queue.** T10 is in review as three
+stacked PRs ([#100](https://github.com/TestZucky/hr_mitra/pull/100),
+[#101](https://github.com/TestZucky/hr_mitra/pull/101),
+[#102](https://github.com/TestZucky/hr_mitra/pull/102)); merge them down the
+stack before branching off `main` again.
 
 > **Before starting E2**, read its stories against `docs/database-schema.md`.
 > They were written before the D10 pivot, and T09a showed what it costs to
@@ -70,7 +74,7 @@ renumbered. A story added later gets a letter (`T02a`, `T04a`).
 | E1   | T08   | Jobs API                                      | 6 / 6     | Done        |
 | E1   | T09   | File storage and JD upload                    | 6 / 6     | Done        |
 | E1   | T09a  | Frontend on the real API: auth and jobs       | 8 / 8     | Done        |
-| E2   | T10   | Schema: applications and screenings           | 0 / 2     | To do       |
+| E2   | T10   | Schema: applications and screenings           | 3 / 3     | In review   |
 | E2   | T11   | Background worker and queue                   | 0 / 3     | To do       |
 | E2   | T12   | LLM client                                    | 0 / 3     | To do       |
 | E2   | T13   | JD requirements extraction                    | 0 / 3     | To do       |
@@ -1733,7 +1737,34 @@ core product and the thing the pilot has to prove. (TDD Phase 2.)
 
 ### T10 · Schema: applications and screenings
 
-**Status:** To do · **Needs:** D8, D10
+**Status:** In review · three sub-tasks raised, `/review-db-change` still
+owed on both migrations · **Needs:** D8, D10
+
+**What building T10 taught**
+
+- **`now()` is the transaction's start time, so "the latest row wins" does not
+  order rows written together.** Two `cv_screenings` inserted in one
+  transaction carry the same `created_at`, and a test asserting the order
+  failed on it. In the product each screening is its own transaction, so the
+  rule holds — but T19 reads the winner and should know the limit is there.
+  Ordering on `id` instead does not rescue it: a uuid7 only orders by the
+  millisecond it was made, and two in the same millisecond sort at random.
+- **The database lets an HR attach their application to another HR's job.**
+  The foreign key checks that `jobs.id` exists, not whose it is, and `Scope`
+  stamps the owner without looking at what the row points to. Verified against
+  PostgreSQL: nothing leaks — the job's owner cannot see the row and the
+  planter cannot read the job — so it is an integrity hole, not a disclosure.
+  **T14 must check the job is the caller's**, or a composite foreign key
+  `(hr_user_id, job_id) → jobs (hr_user_id, id)` closes it for every writer.
+- **An index the schema doc asks for can still be the wrong one.**
+  `(hr_user_id, candidate_email)` is led by a column `Owned` already indexes,
+  so it buys a filter on one HR's own rows and is paid for by every CV of every
+  bulk upload. Left to T30, which is the story that reads it.
+- **Autogenerate got both tables right**, including the CHECK constraints it
+  silently dropped in T08.1a — it omits one added to an existing table, not one
+  declared on a new one. An explicit `name=` on a `UniqueConstraint` does
+  bypass the naming convention entirely, where a `CheckConstraint`'s is wrapped
+  by it.
 
 **Description.** The tables behind screening. One uploaded CV is one
 `applications` row: the candidate's details, the stored file and what was parsed
@@ -1745,13 +1776,16 @@ kept.
 
 **Acceptance criteria**
 
-- Both migrations pass `/review-db-change`.
-- The ownership isolation test is extended to applications.
-- Every personal-data column is flagged with its retention intent.
+- Both migrations pass `/review-db-change`. **Not yet run** — the migrations
+  were written against `database-changes.md` directly, which is not the same
+  thing as the review the plan asks for. To do before T10 is called Done.
+- The ownership isolation test is extended to applications. **Met** (T10.2b).
+- Every personal-data column is flagged with its retention intent. **Met** —
+  on the model and in the migration, in both tables.
 
 #### T10.1 · Applications
 
-**Status:** To do
+**Status:** In review — [PR #100](https://github.com/TestZucky/hr_mitra/pull/100)
 
 Migration and model for `applications` — the candidate's details, the CV file
 and the parsed data on one row (D8).
@@ -1764,15 +1798,45 @@ and the parsed data on one row (D8).
 
 #### T10.2 · Screenings
 
-**Status:** To do
-
-Migration and model for `cv_screenings` — named for the CV screening, since the
-AI call is the product's other screening.
+**Status:** In review, **split in two** — the branch came to 533 changed lines.
+T10.2b needs T10.2a's model to import, so they went as a stack (#102 on #101 on
+#100) rather than two PRs against `main`. Acceptance criteria are recorded here
+and were met across both:
 
 - `applications.cv_parsed_data` and the matched / missing / uncertain
   requirement columns are JSONB.
 - Rows are never updated — a retry inserts a new one.
 - The isolation test covers applications.
+
+##### T10.2a · Screenings
+
+**Status:** In review — [PR #101](https://github.com/TestZucky/hr_mitra/pull/101)
+
+Migration and model for `cv_screenings` — named for the CV screening, since the
+AI call is the product's other screening.
+
+- Append-only, so there is **no `updated_at`**: the rule made structural. No
+  trigger enforces it, the same way none does for `audit_logs`.
+- **`model_name` and `prompt_version` are nullable**, which the schema doc did
+  not settle. The rule layer (T17.1) can decide a CV without calling a model,
+  and naming one there would claim something that never ran. T17's criterion
+  says every screening stores its model name — **settle this before T17.3**:
+  either the schema stays permissive, or the rules path writes a sentinel.
+- The three requirement columns default to `[]`, so "nothing was missing" and
+  "nobody looked" are not the same value to read.
+
+##### T10.2b · Ownership isolation for applications and screenings
+
+**Status:** In review — [PR #102](https://github.com/TestZucky/hr_mitra/pull/102)
+
+The story's second acceptance criterion, on the tables holding the most
+sensitive data in the product.
+
+- The four cases `test_jobs_isolation.py` set, plus the one these tables add: a
+  screening quotes the CV as its evidence, so an application's id must not be
+  enough to reach the decisions about it.
+- Through `Scope` directly — neither table has a repository yet, and `Scope` is
+  the layer the guarantee lives at.
 
 ### T11 · Background worker and queue
 
@@ -1940,9 +2004,14 @@ removes the numeric score the design came with.
 
 - Each file is type-sniffed and size-limited; there is a maximum file count
   per request.
+- **The job must be checked to be the caller's** before any row is created.
+  The foreign key only checks that it exists, so without this an application
+  can be attached to another HR's opening (T10). A 404 for someone else's job,
+  never a 403.
 - Store the file → create one `applications` row per file → enqueue one task per
   row → answer with a per-file accepted / rejected result.
-- A duplicate is detected by content hash within the job.
+- A duplicate is detected by content hash within the job, which
+  `(job_id, cv_content_hash)` enforces (T10.1).
 - The free-CV allowance is checked here: `count(applications)` for the HR
   against `FREE_CV_ALLOWANCE` (D10), with its own error code.
 
@@ -2183,6 +2252,10 @@ is protected against one silently overwriting the other.
 
 - Returns the candidate details, a signed CV URL, the latest screening and the
   history.
+- **The latest screening is the newest `created_at`**, which orders screenings
+  written in separate transactions — a screening per task, a retry per request.
+  Two written together share the value and `id` does not break the tie either
+  (T10).
 - Another HR's application answers 404.
 
 #### T19.2 · Decision endpoint
