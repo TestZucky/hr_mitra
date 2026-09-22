@@ -49,9 +49,10 @@ renumbered. A story added later gets a letter (`T02a`, `T04a`).
 
 ## Board
 
-**Next up: T12 · LLM client**, which needs nothing from D12 — or **T11.2b ·
-Retry backoff** once D12 is settled. T11.1, T11.2a and T11.3 are merged, so the
-queue and the worker exist and carry no task yet, which T14 and T17 change.
+**Next up: T11.2b · Retry backoff**, unblocked by D12 (**confirmed**
+2026-09-22: a `taskiq` scheduler process). It closes T11, after which **T12 ·
+LLM client** is next. T11.1, T11.2a and T11.3 are merged, so the queue and the
+worker exist and carry no task yet, which T14 and T17 change.
 
 > **Before starting E2**, read its stories against `docs/database-schema.md`.
 > They were written before the D10 pivot, and T09a showed what it costs to
@@ -212,7 +213,7 @@ outcome here.
 | D9 | Environments             | Exactly two: **dev** and **prod**, no staging. Dev has its own database, bucket, Redis and secrets, uses synthetic data and provider sandboxes, and can be wiped. Prod holds real data only; the pilot runs on prod | T04a | Agreed |
 | D10 | Account model           | **An HR registers independently.** No company account, no admin/HR/recruiter roles, no quota. The HR's own row is the tenant: `hr_user_id` is on every owned table, and the only permission check is "is this row yours?". Pricing is **per resume**, not a seat or a plan; payment is bypassed at first, with the first few CVs free and no column to store it (`count(applications)` against `FREE_CV_ALLOWANCE`). **Accepted trade-off:** if teams are ever wanted, tenancy must be re-keyed to a shared account id — mechanical, because every table uses the same column name, but it touches every table and query | T04.2 | **Confirmed** 2026-09-21 |
 | D11 | Frontend/API origins    | **Open.** Locally the two are `localhost:13000` and `localhost:8000` — different *origins*, so CORS is needed, but the same *site*, so the `SameSite=Lax` session cookie is still sent. In prod they are separate Cloud Run services on different domains, which is cross-*site*, and **Lax is not sent on a cross-site `fetch` at all**: auth would work in dev and fail in prod. Either put both behind one domain (path routing at a load balancer) or move the cookie to `SameSite=None; Secure` and rely on the CORS allow-list against CSRF. **Decide in T27**, before the first deploy | T27 | **Open** 2026-09-21 |
-| D12 | Work that happens later  | **Open.** Nothing in the stack can run something *after a delay* or *on a schedule*. Two stories want it: T11.2b needs a schedule source for retry backoff, and T30.1 needs a periodic purge. The options are a **scheduler process** (`taskiq scheduler`, a third always-on container beside the API and the worker — the library's own answer, and it serves both) or **Cloud Scheduler** hitting an authenticated endpoint (nothing always-on, but no local emulator, so dev stops matching prod). Decide once, for both | T11.2b, T30.1 | Open          |
+| D12 | Work that happens later  | **A `taskiq` scheduler process**, a third always-on container beside the API and the worker, sharing the worker's image and config. It is the library's own answer, so the schedule source plugs straight into the existing broker, and it is one more compose service beside `api`/`worker`/`db`/`redis`/`gcs`, so dev keeps matching prod. **Cloud Scheduler was the alternative and was dropped**: it solves only the periodic half — a delayed retry needs a schedule source the broker can hand a message to, which a cron hitting an endpoint is not — so it would have meant solving D12 twice and losing the local emulator on the second one. **Accepted trade-off:** a third always-on Cloud Run container is billed by the hour whether or not anything is due | T11.2b, T30.1 | **Confirmed** 2026-09-22 |
 
 ---
 
@@ -1854,8 +1855,8 @@ sensitive data in the product.
 
 ### T11 · Background worker and queue
 
-**Status:** In progress · T11.1, T11.2a and T11.3 merged; T11.2b waits on
-D12 · **Needs:** D2 (**closed** 2026-09-22)
+**Status:** In progress · T11.1, T11.2a and T11.3 merged; T11.2b is next and
+no longer blocked · **Needs:** D2, D12 (both **closed** 2026-09-22)
 
 **What building T11 taught**
 
@@ -1937,9 +1938,9 @@ The library chosen in D2, an enqueue helper and the worker entrypoint.
 
 #### T11.2 · Reliability
 
-**Status:** **Split in two** — backoff turned out to need a process that does
-not exist, which is a decision (D12) rather than a few lines. Criteria are
-recorded here and are met across both:
+**Status:** **Split in two** — backoff turned out to need a process that did
+not exist, which was a decision (D12, settled 2026-09-22) rather than a few
+lines. Criteria are recorded here and are met across both:
 
 - Retries are bounded and backed off. **Bounded: T11.2a. Backed off: T11.2b.**
 - Tasks are idempotent, keyed by application ID — running one twice changes
@@ -1964,7 +1965,7 @@ recorded here and are met across both:
 
 ##### T11.2b · Retry backoff
 
-**Status:** To do · **Needs:** D12
+**Status:** To do · **Needs:** D12 (**closed** 2026-09-22)
 
 The one criterion T11.2a does not meet. `retry_middleware()` already sets a
 growing delay and jitter, and **the delay is discarded**: taskiq applies it
@@ -1979,7 +1980,9 @@ when waiting would have screened it fine.
   Asserting the delay is *computed* would have been the misleading test — that
   number is thrown away, so such a test would pass forever while the behaviour
   stayed broken.
-- Settle D12 first: a schedule source needs a scheduler process to poll it.
+- D12 is settled: a `taskiq` scheduler process, which is what polls the
+  schedule source this sub-task adds. It ships here, because T11.2b is the
+  first thing to need it — T30.1 then has it already.
 
 #### T11.3 · Traceability and recovery
 
@@ -2946,8 +2949,8 @@ and voice providers.
 
 Configurable retention and a purge job.
 
-- **Needs D12**: there is nothing in the stack that runs anything periodically,
-  and T11.2b wants the same mechanism. Decide it once for both.
+- **D12 is settled** and the scheduler process ships with T11.2b, so this
+  sub-task schedules the purge on something that already runs.
 - Covers CVs, parsed data, transcripts and recordings.
 - The purge job reports what it removed, by count.
 - **And `sessions`.** Since T06.1b it grows by one row per login and nothing
