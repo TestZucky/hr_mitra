@@ -144,6 +144,11 @@ services:
       # reach a model is one where no CV is ever screened by one.
       LLM_PROVIDER: ${LLM_PROVIDER:-fake}
       OPENAI_MODEL: ${OPENAI_MODEL:-}
+      # **On the worker rather than the API**, because the worker is what runs
+      # the purge (T30.1) — the API never reads it, and the scheduler only
+      # names the task. Overridable so a short value can be set to watch the
+      # purge remove something rather than waiting six months for it.
+      RETENTION_DAYS: ${RETENTION_DAYS:-180}
     # The image's HEALTHCHECK polls /health/live, which only the API serves.
     # Overridden rather than disabled: `disable: true` compiles to
     # `test: ["NONE"]`, and `docker compose up --wait` then holds the service to

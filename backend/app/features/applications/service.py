@@ -542,6 +542,14 @@ async def extract_cv_text(
         )
         return
 
+    if application.cv_storage_uri is None:
+        # Retention has purged the file (T30.1). The same end as a missing
+        # object, and for a better-understood reason: there is nothing to read
+        # and nothing a retry could find. A row this old being screened at all
+        # means a task waited months in a queue, which is worth the line.
+        await _mark_unreadable_file(db, scope, application)
+        return
+
     try:
         data = await store.get(name=application.cv_storage_uri)
     except ObjectNotFound:
@@ -951,6 +959,15 @@ async def cv_download_url(
     application = await repository.get_by_id(scope, application_id)
     if application is None:
         raise NotFoundError("No such application.")
+    if application.cv_storage_uri is None:
+        # Purged by retention (T30.1). **404 rather than a signed URL**: the
+        # object is gone, and a link to it would be a download button that
+        # hands the HR a 404 from GCS with nothing to explain it. The decision
+        # this CV produced is still on the page; the CV itself is not.
+        raise NotFoundError(
+            "This CV has passed its retention period and is no longer stored.",
+            code="CV_PURGED",
+        )
 
     url = await store.download_url(
         name=application.cv_storage_uri, as_file_name=application.cv_file_name

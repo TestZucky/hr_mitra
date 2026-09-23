@@ -1,0 +1,96 @@
+"""Forgetting what the product no longer has a reason to hold (T30.1).
+
+Two sweeps, run together because they answer the same question at different
+tables: what is past its time?
+
+**Sessions are deleted; candidates are forgotten.** An expired session is
+already useless to everybody, so the row goes. An application is not — the HR's
+record that they screened somebody, and what the engine concluded, is theirs
+and stays. What goes is the person: the CV file, and the fields that say who
+they were. After a purge the row still reads "a candidate was screened on this
+date and rejected", which is true, and says nothing about whom.
+
+**Neither sweep is scoped to an HR.** Retention is a fact about the system
+rather than an action on somebody's behalf, which is exactly why it runs on the
+worker and is reachable from no request.
+"""
+
+import logging
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.storage import ObjectStore
+from app.features.applications import repository as applications
+from app.features.sessions import repository as sessions
+
+logger = logging.getLogger(__name__)
+
+# How many applications one run will forget. A first purge over a backlog
+# should be several passes rather than one transaction holding every row in the
+# table — the job runs daily and catches up in a few days, which is soon enough
+# for a period measured in months.
+BATCH = 500
+
+
+@dataclass(frozen=True)
+class Purged:
+    """What one run removed, for the log line and for the caller."""
+
+    sessions: int
+    candidates: int
+
+
+async def purge(
+    db: AsyncSession, store: ObjectStore, *, retention_days: int, now: datetime | None = None
+) -> Purged:
+    """Run both sweeps and say what they removed.
+
+    `now` is for tests, which cannot wait six months to watch a row expire.
+    """
+    at = now or datetime.now(UTC)
+    expired = await sessions.delete_expired(db, at)
+    candidates = await _forget_candidates(db, store, at - timedelta(days=retention_days))
+
+    logger.info(
+        "retention swept",
+        extra={
+            "event": "retention.swept",
+            "sessions": expired,
+            "candidates": candidates,
+            "retentionDays": retention_days,
+        },
+    )
+    return Purged(sessions=expired, candidates=candidates)
+
+
+async def _forget_candidates(db: AsyncSession, store: ObjectStore, cutoff: datetime) -> int:
+    """Remove the CV and the person behind every application older than `cutoff`.
+
+    **The file goes before the row does, on purpose.** The two cannot be made
+    atomic — one is in a bucket and the other in a transaction — so the order
+    decides what a crash leaves behind. This way it leaves a row that still
+    names a file that is already deleted, which the next run selects again and
+    finishes; the other way round it would leave a file with nothing left
+    pointing at it, which nothing would ever find and no one could answer an
+    erasure request about.
+
+    Deleting an object twice is a success (`ObjectStore.delete`), which is what
+    makes finishing the interrupted row cost nothing.
+    """
+    due = await applications.due_for_purge(db, cutoff, BATCH)
+    for application in due:
+        # Narrowed for the type checker; `due_for_purge` selects on it being set.
+        if application.cv_storage_uri is not None:
+            await store.delete(name=application.cv_storage_uri)
+
+        application.cv_storage_uri = None
+        application.candidate_name = None
+        application.candidate_email = None
+        application.candidate_phone_number = None
+        application.cv_parsed_text = None
+        application.cv_parsed_data = None
+
+    await db.flush()
+    return len(due)

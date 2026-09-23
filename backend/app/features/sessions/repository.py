@@ -12,9 +12,11 @@ not a query that forgot its owner.
 """
 
 from datetime import datetime
+from typing import Any, cast
 from uuid import UUID
 
-from sqlalchemy import select, update
+from sqlalchemy import CursorResult, select, update
+from sqlalchemy import delete as sql_delete
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.features.sessions.model import Session
@@ -49,3 +51,26 @@ async def revoke(db: AsyncSession, token_hash: bytes, revoked_at: datetime) -> N
         .where(Session.token_hash == token_hash, Session.revoked_at.is_(None))
         .values(revoked_at=revoked_at)
     )
+
+
+async def delete_expired(db: AsyncSession, now: datetime) -> int:
+    """Remove every session that has already run out, and say how many.
+
+    **The only thing that bounds this table.** It grows by one row per sign-in
+    and nothing else has ever removed one (T06.1b), so without this it is the
+    one table in the product that only gets bigger. `ix_sessions_expires_at`
+    was created for this sweep and has had no other reader since.
+
+    Expired rows are already useless — `identify_caller` refuses them — so this
+    signs nobody out who was still signed in. A row revoked by signing out is
+    gone at that moment and never reaches here.
+
+    Not scoped to an HR, unlike everything in this file that follows a token:
+    retention is a fact about the system rather than an action on behalf of a
+    caller, which is why it runs on the worker and is reachable from no request.
+    """
+    removed = await db.execute(sql_delete(Session).where(Session.expires_at <= now))
+    # `execute` is declared to return `Result`, and a DELETE really returns a
+    # `CursorResult` — the only one of the two that knows how many rows it
+    # touched. The cast is the narrowing SQLAlchemy's own overloads do not do.
+    return cast("CursorResult[Any]", removed).rowcount
