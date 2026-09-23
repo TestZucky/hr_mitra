@@ -1,6 +1,6 @@
 # Is the product working right now?
 
-One screen, six panels, in the order somebody actually asks the question
+One screen, seven panels, in the order somebody actually asks the question
 (T28.3). Each panel names the query behind it, so this is buildable against any
 Prometheus-compatible backend and checkable against the metrics the product
 publishes — `backend/tests/test_alerts.py` asserts every metric named here
@@ -59,7 +59,23 @@ The engine **degrades rather than breaks** when the model is unreachable: every
 CV comes back REVIEW, which is safe and useless. This panel is the only place
 that shows it.
 
-## 6. What is it costing?
+## 6. Can anybody new get in?
+
+```promql
+sum by (outcome) (rate(emails_total[30m]))
+```
+
+Verification emails, by outcome. **Half an hour, not five minutes**: this is the
+one thing here that measures single-digit daily volume, and a five-minute window
+on it is mostly an empty graph.
+
+A flat zero is ambiguous and that is fine — it means either nobody signed up or
+nothing sent, and on a pilot-sized product those look the same. What the panel
+is for is the other shape: `refused` or `unreachable` appearing at all. Nothing
+else shows it, because a failed send costs no error an HR sees and fails no
+task.
+
+## 7. What is it costing?
 
 ```promql
 sum by (direction) (rate(llm_tokens_total[1h])) * 3600

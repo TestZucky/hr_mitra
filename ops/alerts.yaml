@@ -88,6 +88,31 @@ groups:
           summary: More than a fifth of model calls are failing
           runbook: ops/runbooks/model-calls-failing.md
 
+      # ── Nobody new can get in, and everything looks fine ───────────────
+      - alert: VerificationEmailsFailing
+        # **Counted, not rated.** Every other rule here divides by a rate,
+        # which needs a denominator: this one is at most a hundred emails a
+        # day, so the ratio is usually zero over zero and the rule would be
+        # silent exactly when nothing is being sent. Three in half an hour is
+        # the signal, because at this volume three is never a normal rate.
+        #
+        # Most likely cause is the free tier's 100-a-day cap coming back as a
+        # 429, which is a billing decision and not a deploy — the runbook leads
+        # with it.
+        #
+        # `increase()` extrapolates, so over a window this sparse it can reach
+        # 3 off the back of two real failures. Accepted: at a hundred a day,
+        # two failed verification emails already means looking, and the
+        # alternative — subtracting an `offset` — is wrong every time a
+        # counter resets or an instance is new.
+        expr: sum(increase(emails_total{outcome!="sent"}[30m])) >= 3
+        for: 5m
+        labels:
+          severity: page
+        annotations:
+          summary: Verification emails are not being delivered, so nobody new can sign up
+          runbook: ops/runbooks/verification-emails-failing.md
+
       # ── Somebody is paying for something nobody asked for ──────────────
       - alert: ModelSpendUnusual
         # Not a failure: a cost. Ten times the tokens of a normal hour is either
