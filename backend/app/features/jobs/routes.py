@@ -4,6 +4,7 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, Query, Request, Response, UploadFile, status
+from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db import db_session
@@ -11,6 +12,7 @@ from app.core.http import client_ip
 from app.core.openapi import problems
 from app.core.ownership import CallerScope
 from app.core.queue import Queue
+from app.core.redis import redis_client
 from app.core.storage import Store
 from app.features.jobs import service
 from app.features.jobs.model import JobStatus
@@ -30,6 +32,7 @@ from app.features.jobs.resource import (
 router = APIRouter(prefix="/jobs", tags=["jobs"])
 
 Session = Annotated[AsyncSession, Depends(db_session)]
+RedisClient = Annotated[Redis, Depends(redis_client)]
 
 
 @router.post("", status_code=status.HTTP_201_CREATED, responses=problems(401, 403, 422))
@@ -98,6 +101,7 @@ async def read_job(scope: CallerScope, job_id: UUID) -> JobResponse:
 async def upload_jd(
     db: Session,
     scope: CallerScope,
+    client: RedisClient,
     store: Store,
     request: Request,
     job_id: UUID,
@@ -117,6 +121,7 @@ async def upload_jd(
     job = await service.attach_jd(
         db,
         scope,
+        client,
         store,
         client_ip(request),
         job_id,

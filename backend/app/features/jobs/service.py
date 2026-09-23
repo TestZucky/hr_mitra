@@ -6,9 +6,10 @@ from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
+from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core import documents
+from app.core import documents, rate_limit
 from app.core.errors import ConflictError, ForbiddenError, NotFoundError, UnprocessableError
 from app.core.llm import LlmClient, LlmError, load_prompt
 from app.core.ownership import Scope
@@ -16,6 +17,7 @@ from app.core.queue import TaskQueue
 from app.core.storage import ObjectStore
 from app.features.audit_logs import service as audit_logs
 from app.features.hr_users import service as hr_users
+from app.features.jobs import rate_limit as limits
 from app.features.jobs import repository, requirements
 from app.features.jobs.model import Job, JobStatus, RequirementsStatus
 
@@ -234,6 +236,7 @@ async def update(
 async def attach_jd(
     db: AsyncSession,
     scope: Scope,
+    client: Redis,
     store: ObjectStore,
     ip: str,
     job_id: UUID,
@@ -253,6 +256,12 @@ async def attach_jd(
     `update` is: recording the audit row flushes the session, so a check made
     after it is one the database gets to first.
     """
+    # Before the document is read or stored, so a refused caller costs nothing.
+    # A JD is read by a model to extract requirements (T13) and, unlike a CV, is
+    # not counted against the free allowance — the allowance is per resume.
+    await rate_limit.guard(client, limits.JD_UPLOAD, hr_user_id=scope.hr_user_id, ip=ip)
+    await rate_limit.record(client, limits.JD_UPLOAD, hr_user_id=scope.hr_user_id, ip=ip)
+
     # Redundant in the sense that creating the job needed a confirmed address
     # too, and verification is never taken away — but this is the other half of
     # what an unproven address must not be able to spend (D4, T06.4), and T14
