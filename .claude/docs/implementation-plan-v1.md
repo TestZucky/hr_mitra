@@ -161,7 +161,7 @@ being arranged.
 | E5   | T27   | CI/CD                                         | 1 / 3     | In progress |
 | E5   | T28   | Observability                                 | 3 / 3     | Done        |
 | E5   | T29   | Security hardening                            | 4 / 7     | In progress |
-| E5   | T30   | Data retention and deletion                   | 0 / 3     | To do       |
+| E5   | T30   | Data retention and deletion                   | 0 / 3     | In progress |
 | E5   | T34   | Transactional email                           | 4 / 4     | Done        |
 | —    | —     | **▶ Release 1 — everything but calling**      | —         | To do       |
 | E5   | T33   | Billing: pay per resume                       | —         | Blocked · after Release 1 |
@@ -4259,20 +4259,46 @@ and voice providers.
   with an audit trail.
 - The data-processing position for each external provider is written down.
 
+**Read against the code 2026-09-23**, before starting. Three things this story
+was written before:
+
+- **There are no calls, transcripts or recordings.** Those tables are Epic 4
+  and Epic 4 is not in Release 1, so every mention of them here is out of scope
+  until the pilot says otherwise. The six tables that exist are `hr_users`,
+  `sessions`, `jobs`, `applications`, `cv_screenings` and `audit_logs`.
+- **"Delete the provider-side copies" has nothing to call.** Nothing uploads a
+  file to the model provider — a screening sends text and gets structured
+  output back — so there is no object at OpenAI to erase. What is owed there is
+  a written retention position, which is T30.3, not code in T30.2.
+- **T30 needs no split on the D7 line**, unlike T29.3 and T29.4. Every part of
+  it can be built and checked against the compose stack.
+
 #### T30.1 · Retention
 
 **Status:** To do
 
-Configurable retention and a purge job.
+Configurable retention and a purge job, scheduled on the process that already
+runs (D12, T11.2b).
 
-- **D12 is settled** and the scheduler process ships with T11.2b, so this
-  sub-task schedules the purge on something that already runs.
-- Covers CVs, parsed data, transcripts and recordings.
-- The purge job reports what it removed, by count.
+- **The personal data goes; the row stays** (decided 2026-09-23). The CV file
+  is removed from storage and `candidate_name`, `candidate_email`,
+  `candidate_phone_number`, `cv_parsed_text` and `cv_parsed_data` are nulled —
+  while the `applications` row and its `cv_screenings` survive. An HR keeps the
+  record that a screening happened and what it concluded; the candidate stops
+  being in the product. It also keeps `count(applications)` intact, which T30.2
+  notes billing will depend on (T33).
+- **180 days, and configurable** (`RETENTION_DAYS`), the same shape as
+  `FREE_CV_ALLOWANCE`: a commercial number, not an engineering one, and one a
+  pilot customer might be given differently without a release.
+- The purge reports what it removed, by count.
 - **And `sessions`.** Since T06.1b it grows by one row per login and nothing
   ever deletes one, so this job is the only thing that bounds it.
   `ix_sessions_expires_at` exists for that sweep and has no other reader — if
   this is done some other way, drop the index with it.
+- **A purge that half-succeeds must be safe to run again.** The file and the
+  row are not removed atomically — nothing can make them be — so the order has
+  to be the one where a crash leaves work still to do rather than a row
+  pointing at a file that is gone.
 
 #### T30.2 · Deletion on request
 
@@ -4281,14 +4307,16 @@ Configurable retention and a purge job.
 Candidate deletion.
 
 - Deletes by `hr_user_id` plus candidate email or phone on `applications`;
-  `cv_screenings` and `calls` follow by cascade.
-- **A cascade removes rows, not files.** `cv_storage_uri` and `recording_uri`
-  point at objects no `DELETE` can reach, so erasure has to remove them itself
-  — and a deletion that half-succeeds must be resumable, or a CV outlives the
-  row that named it (T10).
+  `cv_screenings` follows by cascade. (`calls` is Epic 4 and does not exist.)
+- **A cascade removes rows, not files.** `cv_storage_uri` points at an object
+  no `DELETE` can reach, so erasure has to remove it itself — and a deletion
+  that half-succeeds must be resumable, or a CV outlives the row that named it
+  (T10). Shares its mechanism with T30.1, which has the same problem.
 - **`applications.job_id` is RESTRICT**, so anything here that deletes a job
   must delete its applications first (T10.1).
-- Removes database rows, stored files and provider-side copies.
+- Removes database rows and stored files. **There are no provider-side copies
+  to remove** — see the note above the sub-tasks; what the model provider holds
+  is a retention position to write down (T30.3), not an object to delete.
 - Leaves a deletion audit entry with no personal data in it.
 - **Note for T33:** deleting applications changes `count(applications)`, so once
   billing exists the paid-for count cannot be derived from them.
@@ -4301,6 +4329,9 @@ A document per external provider.
 
 - What is sent, where it is processed, how long they keep it, and whether it is
   used for training.
+- **Three providers today**, not the longer list this was written against:
+  OpenAI (D5), Resend (D15) and Google Cloud Storage. Telephony arrives with
+  Epic 4 or not at all.
 
 ### T31 · ~~Usage limits~~
 
