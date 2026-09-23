@@ -4,7 +4,7 @@
 # ///
 """One pane per container, live, in the terminal.
 
-`make up` ends here, and `make logs` opens it on its own. `docker compose logs`
+`make logs` opens this. `docker compose logs`
 interleaves every service into a single column where the only thing separating
 the API from Postgres is a prefix nobody reads; this gives each service its own
 box, so "what is the worker doing" is a glance rather than a grep.

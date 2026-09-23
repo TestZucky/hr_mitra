@@ -30,8 +30,9 @@ configuration lives in `backend/pyproject.toml` and `frontend/package.json`.
 | Target              | What it does                                          |
 | ------------------- | ----------------------------------------------------- |
 | `make install`      | Backend and frontend dependencies, plus commit hooks  |
-| `make up`           | Start the local stack, then watch it pane by pane     |
+| `make up`           | Start the local stack, and nothing else               |
 | `make down`         | Stop the local stack, keeping its data                |
+| `make links`        | Print the addresses the stack is serving on           |
 | `make logs`         | Watch each container in its own pane (`RAW=1` plain)  |
 | `make db`           | Open a psql shell on the local database               |
 | `make migrate-up`   | Apply migrations (never runs on app start)            |
@@ -40,16 +41,26 @@ configuration lives in `backend/pyproject.toml` and `frontend/package.json`.
 | `make dev-reset`    | Rebuild dev from nothing: drop, migrate, seed         |
 | `make test`         | Run the tests — see below for one file or one case    |
 
-**Watching the stack.** `make up` ends in a dashboard: one box per container,
+**Three commands, not one.** `make up` starts the stack and returns.
+`make links` prints where everything is listening, and `make logs` opens the
+dashboard — each on its own, whenever you want it, without restarting anything.
+
+**Where things are.** `make links` reads the ports back from compose rather
+than from `.env`, so it is right even after a `WEB_PORT=…` nobody remembers
+setting. The address worth knowing is that **the API is served under `/api` on
+the frontend's own origin** — one site, which is what keeps the session cookie
+working (D11). Its own port stays published for `curl` and the tests.
+
+**Watching the stack.** `make logs` is a dashboard: one box per container,
 live, with the backend's JSON logs laid out as `time  LEVEL  message  key=value`
 and each box's border showing that service's health. `q` closes it and leaves
 everything running. Keys: `z` zoom a box, `c` clear it, `x` clear all, `y` copy
 it, `n` line numbers, `w` wrap, `p` hold the scroll, `/` filter every box at
 once. It needs a terminal and `uv`; without either — in CI, or through a pipe —
-`make up` returns as it always did and `make logs` falls back to plain
-`docker compose logs`, which `RAW=1` also asks for directly. The dashboard is
-[tools/stack_logs.py](tools/stack_logs.py) and pulls its one dependency into a
-throwaway environment, so it adds nothing to the backend's.
+it falls back to plain `docker compose logs`, which `RAW=1` also asks for
+directly. The dashboard is [tools/stack_logs.py](tools/stack_logs.py) and pulls
+its one dependency into a throwaway environment, so it adds nothing to the
+backend's.
 
 **Editing while it runs.** The api, worker and scheduler containers mount
 `backend/app` and restart themselves on a `.py` change, so a fix reaches all

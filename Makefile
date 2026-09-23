@@ -12,7 +12,7 @@ COMPOSE := docker compose
 
 .DEFAULT_GOAL := help
 
-.PHONY: help install up down logs db migrate-up migrate-down seed dev-reset test
+.PHONY: help install up down links logs db migrate-up migrate-down seed dev-reset test
 
 help: ## List the available targets
 	@echo "Usage: make <target>"
@@ -24,30 +24,42 @@ install: ## Install backend and frontend dependencies, and the git commit hooks
 	npm --prefix $(FRONTEND) ci
 	uv run --project $(BACKEND) pre-commit install
 
-# The addresses are read back from compose rather than from .env, so they are
-# the ports actually published even when someone has overridden one. Printed
-# every time: the first thing you want after `make up` is somewhere to click,
-# and hunting for which port the frontend is on is a small tax paid daily.
-up: .env ## Start the local stack, then watch it: a pane per container
+# Starts the stack and stops. It used to print the addresses and then open the
+# log dashboard, which made one command do three things and gave you no way to
+# ask for them separately — `make links` and `make logs` are those two, and
+# each can now be run on its own, at any time, without restarting anything.
+up: .env ## Start the local stack, waiting until every service is healthy
 	$(COMPOSE) up --build --detach --wait
-	@printf '\n  Frontend      http://localhost:%s\n' "$$($(COMPOSE) port web 8080 | cut -d: -f2)"
-	@printf '  API           http://localhost:%s\n' "$$($(COMPOSE) port api 8000 | cut -d: -f2)"
-	@printf '  API docs      http://localhost:%s/docs\n' "$$($(COMPOSE) port api 8000 | cut -d: -f2)"
-	@printf '  GCS emulator  http://localhost:%s\n' "$$($(COMPOSE) port gcs 4443 | cut -d: -f2)"
-	@printf '  PostgreSQL    %s   (make db)\n' "$$($(COMPOSE) port db 5432)"
-	@printf '  Redis         %s\n\n' "$$($(COMPOSE) port redis 6379)"
-	@printf '  Working on the frontend? `npm --prefix frontend run dev` serves it\n'
-	@printf '  at http://localhost:5173 against the same API.\n\n'
-	@if [ -t 1 ]; then $(MAKE) --no-print-directory logs; \
-	else printf '  Watching what the stack does?  make logs\n\n'; fi
 
 down: ## Stop the local stack, keeping its data
 	$(COMPOSE) down
 
-# The stack still comes up detached, and this only *watches* it: `q` closes the
-# dashboard and leaves every container running, where `docker compose up`
-# without --detach would stop them all on Ctrl+C. That is the trap this split
-# avoids, and it is why `up` ends in a separate command rather than attaching.
+# The addresses are read back from compose rather than from .env, so they are
+# the ports actually published even when someone has overridden one — and they
+# are right after a `WEB_PORT=…` that nobody remembers setting.
+links: ## Print the addresses this stack is serving on
+	@if [ -z "$$($(COMPOSE) port web 8080 2>/dev/null)" ]; then \
+		printf '\n  Nothing is published — the stack is not up. `make up`\n\n'; \
+		exit 0; \
+	fi; \
+	web=$$($(COMPOSE) port web 8080 | cut -d: -f2); \
+	api=$$($(COMPOSE) port api 8000 | cut -d: -f2); \
+	printf '\n  Frontend      http://localhost:%s\n' "$$web"; \
+	printf '  API           http://localhost:%s/api\n' "$$web"; \
+	printf '                the app and the API are one origin (D11), and this\n'; \
+	printf '                is the address the browser actually uses\n'; \
+	printf '  API, direct   http://localhost:%s   (curl, the tests, no proxy)\n' "$$api"; \
+	printf '  API docs      http://localhost:%s/docs\n' "$$api"; \
+	printf '  GCS emulator  http://localhost:%s\n' "$$($(COMPOSE) port gcs 4443 | cut -d: -f2)"; \
+	printf '  PostgreSQL    %s   (make db)\n' "$$($(COMPOSE) port db 5432)"; \
+	printf '  Redis         %s\n\n' "$$($(COMPOSE) port redis 6379)"; \
+	printf '  Working on the frontend? `npm --prefix frontend run dev` serves it\n'; \
+	printf '  at http://localhost:5173, proxying /api to the same stack.\n\n'
+
+# This only *watches* a stack that is already up: `q` closes the dashboard and
+# leaves every container running, where `docker compose up` without --detach
+# would stop them all on Ctrl+C. That is the trap the split avoids, and why
+# `make up` detaches and this is a command of its own.
 #
 # Three ways out of the dashboard, in order of how likely they are:
 #   * no terminal attached (CI, `make up | tee`), so there is nothing to draw on
