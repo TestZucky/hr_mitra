@@ -16,9 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.features.hr_users.model import HrUser
 from app.features.jobs.resource import DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE
-from tests.database import committing_api, prepare_test_database, register_hr
-
-PHRASE = "correct horse battery staple"
+from tests.database import PHRASE, committing_api, prepare_test_database, register_hr
 
 A_JOB: dict[str, Any] = {
     "description": "Python and PostgreSQL.",

@@ -7,7 +7,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validator
 from pydantic.alias_generators import to_camel
 
-from app.features.jobs.model import Job, JobStatus
+from app.features.jobs.model import MAX_DESCRIPTION_LENGTH, Job, JobStatus
 from app.features.jobs.requirements import (
     MAX_REQUIREMENTS,
     ExtractedRequirements,
@@ -20,11 +20,6 @@ from app.features.jobs.requirements import (
 # place to store something else.
 MAX_TITLE_LENGTH = 200
 MAX_SHORT_TEXT_LENGTH = 100
-
-# A pasted job description. Generous — some run for pages — but bounded, since
-# every one of these is read by an LLM later and a request body is not a file
-# upload (T09 has one of those).
-MAX_DESCRIPTION_LENGTH = 20_000
 
 # 999.99 LPA, the most `numeric(5, 2)` holds. Nobody is hiring above it, and a
 # figure that large is a typo worth rejecting rather than storing.
@@ -52,7 +47,14 @@ class NewJob(BaseModel):
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True, extra="forbid")
 
     title: str = Field(min_length=1, max_length=MAX_TITLE_LENGTH)
-    description: str = Field(min_length=1, max_length=MAX_DESCRIPTION_LENGTH)
+
+    # **Optional, because the JD can arrive as a file instead** (T09.2b). The
+    # form offers pasting the text *or* attaching a document, and one of them
+    # is a second request — so this endpoint cannot be the place that insists
+    # on there being either. What fills an empty description is `attach_jd`,
+    # which reads the file's text into it; an opening with neither simply has
+    # no requirements to extract, which `requirements_status` already says.
+    description: str = Field(default="", max_length=MAX_DESCRIPTION_LENGTH)
     department: str = Field(min_length=1, max_length=MAX_SHORT_TEXT_LENGTH)
     location: str = Field(min_length=1, max_length=MAX_SHORT_TEXT_LENGTH)
 

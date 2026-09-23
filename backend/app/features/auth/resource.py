@@ -1,12 +1,36 @@
 """The HTTP contract for signing in: what a request may contain, and the cookie."""
 
+from collections.abc import Iterable
+
 from fastapi import Request
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from pydantic.alias_generators import to_camel
 from starlette.responses import Response
 
+from app.features.hr_users.passwords import (
+    MAX_PASSWORD_LENGTH,
+    MIN_PASSWORD_LENGTH,
+    PASSWORD_RULES,
+    unmet_rules,
+)
 from app.features.hr_users.service import Profile
 from app.features.sessions.service import SESSION_LIFETIME
+
+__all__ = [
+    "MAX_EMAIL_LENGTH",
+    "MAX_PASSWORD_LENGTH",
+    "MIN_PASSWORD_LENGTH",
+    "SESSION_COOKIE",
+    "CurrentUser",
+    "LoginRequest",
+    "PasswordRules",
+    "RegisterRequest",
+    "ResendVerificationRequest",
+    "VerifyRequest",
+    "clear_session_cookie",
+    "session_token",
+    "set_session_cookie",
+]
 
 # The browser's copy of the session token.
 SESSION_COOKIE = "session"
@@ -21,32 +45,100 @@ COOKIE_PATH = "/"
 # make the server do work.
 MAX_EMAIL_LENGTH = 320
 
-# Long enough for any passphrase a person types, short enough that nobody can
-# hand Argon2 a megabyte to chew on. Argon2 itself has no length limit, so this
-# is the only thing standing between a login form and a CPU bill.
-MAX_PASSWORD_LENGTH = 1024
-
-
 # Long enough for any real name, short enough not to be a place to store
 # something else.
 MAX_NAME_LENGTH = 200
 
-# Short passwords are the ones that get guessed. Eight is the floor every
-# guideline agrees on; the cap above is what stops the other extreme.
-MIN_PASSWORD_LENGTH = 8
+# Same bound as a name: it is one line on a screen either way.
+MAX_COMPANY_NAME_LENGTH = MAX_NAME_LENGTH
+
+
+def _listed(parts: Iterable[str]) -> str:
+    """`a, b and c` — the way the sentence is read aloud."""
+    items = list(parts)
+    if len(items) <= 1:
+        return "".join(items)
+    return ", ".join(items[:-1]) + " and " + items[-1]
+
+
+class PasswordRules(BaseModel):
+    """What a new password must have, as the signup form lists it.
+
+    Served so the form's checklist and the rule the server enforces cannot
+    drift: there is one list, in `hr_users.passwords`, and this publishes it.
+    """
+
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+
+    rules: list[str]
+
+    @classmethod
+    def current(cls) -> "PasswordRules":
+        return cls(rules=[rule.label for rule in PASSWORD_RULES])
 
 
 class RegisterRequest(BaseModel):
-    """`extra="forbid"`: a field nobody reads is a field somebody thinks works.
+    """`extra="forbid"`: a field nobody reads is a field somebody thinks works."""
 
-    No company name — that is typed in at onboarding, after the account exists.
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True, extra="forbid")
+
+    name: str = Field(min_length=1, max_length=MAX_NAME_LENGTH)
+    email: str = Field(min_length=1, max_length=MAX_EMAIL_LENGTH)
+    # The length bound only. What a password must *contain* is one list in
+    # `hr_users.passwords`, checked below — spelling a subset of it into a
+    # `Field` would be the same rule written twice.
+    password: str = Field(min_length=1, max_length=MAX_PASSWORD_LENGTH)
+
+    # **Optional, and asked for at signup rather than only afterwards.** Most
+    # people will type it while they are already filling a form; the ones who
+    # do not still get an account, because nothing about screening a CV needs
+    # to know who they work for.
+    company_name: str | None = Field(default=None, max_length=MAX_COMPANY_NAME_LENGTH)
+
+    @field_validator("password")
+    @classmethod
+    def _meets_the_rules(cls, password: str) -> str:
+        """Every rule it fails, in one message.
+
+        A form told one requirement per attempt is a form somebody submits five
+        times. The client shows the same list live as they type, from
+        `GET /auth/password-rules`; this is what actually decides.
+        """
+        unmet = unmet_rules(password)
+        if unmet:
+            # Only the first letter: the labels carry the letter ranges verbatim,
+            # and lowercasing the whole string would quietly turn the uppercase
+            # one into the lowercase one, making two rules read identically.
+            raise ValueError(
+                "needs " + _listed(rule.label[0].lower() + rule.label[1:] for rule in unmet) + "."
+            )
+        return password
+
+    @field_validator("company_name")
+    @classmethod
+    def _blank_means_absent(cls, company_name: str | None) -> str | None:
+        """A form posts what is in the box, and an empty box is somebody who
+        did not answer — not a company called "". Nulled here so the column
+        holds one representation of "not said"."""
+        if company_name is None:
+            return None
+        trimmed = company_name.strip()
+        return trimmed or None
+
+
+class ResendVerificationRequest(BaseModel):
+    """Who to send the link to, for a caller with no session.
+
+    **The whole body is optional.** A signed-in HR sends nothing and the
+    address comes from their session, which is the case with nobody to
+    enumerate. Somebody who was refused a sign-in for an unconfirmed address
+    has no session yet and has to say which address — and gets the same 202
+    whatever it turns out to be.
     """
 
     model_config = ConfigDict(extra="forbid")
 
-    name: str = Field(min_length=1, max_length=MAX_NAME_LENGTH)
-    email: str = Field(min_length=1, max_length=MAX_EMAIL_LENGTH)
-    password: str = Field(min_length=MIN_PASSWORD_LENGTH, max_length=MAX_PASSWORD_LENGTH)
+    email: str | None = Field(default=None, min_length=1, max_length=MAX_EMAIL_LENGTH)
 
 
 class VerifyRequest(BaseModel):

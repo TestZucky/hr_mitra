@@ -1,9 +1,15 @@
 """Password hashing. No database: this is a pure function either way."""
 
-from app.features.hr_users.passwords import hash_password, verify_password
+import pytest
 
-# Not named `PASSWORD`: ruff reads that as a credential left in the source.
-PHRASE = "correct horse battery staple"
+from app.features.hr_users.passwords import (
+    MIN_PASSWORD_LENGTH,
+    PASSWORD_RULES,
+    hash_password,
+    unmet_rules,
+    verify_password,
+)
+from tests.database import PHRASE
 
 
 def test_a_hash_is_argon2id_and_is_not_the_password() -> None:
@@ -34,3 +40,34 @@ def test_a_hash_that_cannot_be_parsed_is_a_refusal_not_a_crash() -> None:
     the case most easily left uncaught."""
     assert not verify_password("not-a-hash", PHRASE)
     assert not verify_password("", PHRASE)
+
+
+@pytest.mark.parametrize(
+    ("password", "unmet"),
+    [
+        ("Str0ng-Enough", []),
+        ("short1A!", []),
+        ("Sh0rt!", ["length"]),
+        ("alllowercase1!", ["uppercase"]),
+        ("ALLUPPERCASE1!", ["lowercase"]),
+        ("NoDigitsHere!", ["digit"]),
+        ("NoSymbolsHere1", ["special"]),
+        ("abc", ["length", "uppercase", "digit", "special"]),
+    ],
+)
+def test_every_rule_a_password_fails_is_reported_at_once(password: str, unmet: list[str]) -> None:
+    """All of them, not the first: a form told one requirement per attempt is a
+    form somebody submits five times."""
+    assert [rule.key for rule in unmet_rules(password)] == unmet
+
+
+def test_the_rules_are_written_for_the_person_who_has_to_satisfy_them() -> None:
+    """They are shipped to the signup form as-is, so the labels are UI copy and
+    not identifiers — which is why the form does not write its own."""
+    assert [rule.label for rule in PASSWORD_RULES] == [
+        f"At least {MIN_PASSWORD_LENGTH} characters",
+        "A lowercase letter (a-z)",
+        "An uppercase letter (A-Z)",
+        "A number (0-9)",
+        "A symbol (!, @, #, \u2026)",
+    ]

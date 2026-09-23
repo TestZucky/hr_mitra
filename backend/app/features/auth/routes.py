@@ -18,7 +18,9 @@ from app.features.auth.mailer import Mailer
 from app.features.auth.resource import (
     CurrentUser,
     LoginRequest,
+    PasswordRules,
     RegisterRequest,
+    ResendVerificationRequest,
     VerifyRequest,
     clear_session_cookie,
     session_token,
@@ -75,10 +77,22 @@ async def register(
         body.email,
         body.password,
         settings.signup_max_attempts,
+        company_name=body.company_name,
     )
     # An explicit empty response: returning `None` from a 202 serialises the
     # body as `null`, and 202 — unlike 204 — is allowed to carry one.
     return Response(status_code=status.HTTP_202_ACCEPTED)
+
+
+@router.get("/password-rules")
+async def password_rules() -> PasswordRules:
+    """What a new password must have, in the words the signup form shows.
+
+    Unauthenticated — it is on the signup page, before anybody has an account.
+    Served rather than written out in the client so the checklist somebody
+    reads and the rule the server applies are the same list (`hr_users.passwords`).
+    """
+    return PasswordRules.current()
 
 
 @router.post("/verify", status_code=status.HTTP_204_NO_CONTENT, responses=problems(422))
@@ -93,7 +107,9 @@ async def verify(db: Session, settings: AppSettings, body: VerifyRequest) -> Non
 
 
 @router.post(
-    "/login", status_code=status.HTTP_204_NO_CONTENT, responses=problems(401, 422, 429, 503)
+    "/login",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=problems(401, 403, 422, 429, 503),
 )
 async def login(
     db: Session,
@@ -109,6 +125,12 @@ async def login(
     has one representation, at `GET /auth/me`. A wrong password, an unknown
     address and an account without a password are one 401 with one message,
     and too many of those from one address is a 429 with `Retry-After`.
+
+    **403 `EMAIL_NOT_VERIFIED` for the right password against an unconfirmed
+    address** (D4). The one refusal that says something specific, and the only
+    one reachable by somebody who already knows the password — so it gives
+    nothing away. `POST /auth/resend-verification` takes the address they just
+    typed and puts the link back in their inbox.
     """
     token = await service.sign_in(
         db, client, sessions_factory, client_ip(request), body.email, body.password
@@ -156,7 +178,7 @@ async def me(db: Session, hr_user_id: CallerId) -> CurrentUser:
     "/resend-verification",
     status_code=status.HTTP_202_ACCEPTED,
     response_class=Response,
-    responses=problems(401, 429, 503),
+    responses=problems(422, 429, 503),
 )
 async def resend_verification(
     db: Session,
@@ -164,20 +186,30 @@ async def resend_verification(
     settings: AppSettings,
     mailer: Annotated[Mailer, Depends(mailer_of)],
     request: Request,
-    hr_user_id: CallerId,
+    body: ResendVerificationRequest | None = None,
 ) -> Response:
-    """Send the verification link again, to the address on the caller's account.
+    """Send the verification link again.
 
-    Authenticated and takes no body: an unverified HR can sign in — they simply
-    cannot spend anything — so the address comes from the session. There is
-    nothing here to mistype and nobody to enumerate.
+    **Works with or without a session.** A signed-in HR sends no body and the
+    address comes from their session — there is nothing to mistype and nobody
+    to enumerate. Somebody whose sign-in was refused for an unconfirmed address
+    has no session yet, so they send the address they just typed; that path
+    answers 202 whatever it turns out to be, which is the same reason
+    `/register` does.
 
-    202 whether a link was sent or the address was already confirmed, so the
-    screen has one answer to handle rather than two that mean the same to the
-    person reading it.
+    202 whether a link was sent, the address was already confirmed, or nobody
+    has it — so the screen has one answer to handle rather than three that mean
+    the same to the person reading it.
     """
+    hr_user_id = getattr(request.state, "hr_user_id", None)
     await service.resend_verification(
-        db, client, mailer, _verification(settings), client_ip(request), hr_user_id
+        db,
+        client,
+        mailer,
+        _verification(settings),
+        client_ip(request),
+        hr_user_id=hr_user_id,
+        email=body.email if body else None,
     )
     return Response(status_code=status.HTTP_202_ACCEPTED)
 

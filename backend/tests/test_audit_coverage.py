@@ -51,11 +51,9 @@ from app.features.jobs.service import (
     REQUIREMENTS_CORRECTED,
 )
 from app.main import create_app
-from tests.database import committing_api, prepare_test_database, register_hr
+from tests.database import PHRASE, committing_api, prepare_test_database, register_hr
 
 EMAIL = "asha@northwind.test"
-# Not named for what it is: ruff reads that as a credential left in the source.
-PHRASE = "correct horse battery staple"
 
 A_JOB: dict[str, Any] = {
     "title": "Senior Backend Engineer",

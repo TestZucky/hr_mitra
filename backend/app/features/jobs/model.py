@@ -9,6 +9,13 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base, Owned, TimestampMixin, allowed_values, uuid7
 
+# A pasted job description, or the text read out of an uploaded one. Generous
+# — some run for pages — but bounded, since every one of these is read by an
+# LLM later and is kept in a row rather than in a file. On the model rather
+# than on the schema because both writers need it: the API caps what a caller
+# may paste, and `attach_jd` caps what it reads out of a document.
+MAX_DESCRIPTION_LENGTH = 20_000
+
 
 class JobStatus(StrEnum):
     """Where an opening is in its life. A row in `jobs` is a job; work on the

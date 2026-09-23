@@ -20,10 +20,7 @@ from app.core.ownership import Scope
 from app.features.hr_users.model import HrUser
 from app.features.jobs import repository as jobs
 from app.features.jobs.model import Job, JobStatus
-from tests.database import committing_api, prepare_test_database, register_hr, two_hrs
-
-# Not named for what it is: ruff reads that as a credential left in the source.
-PHRASE = "correct horse battery staple"
+from tests.database import PHRASE, committing_api, prepare_test_database, register_hr, two_hrs
 
 A_JOB = {
     "title": "Senior Backend Engineer",

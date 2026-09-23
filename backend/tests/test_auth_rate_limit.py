@@ -17,11 +17,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.features.auth.rate_limit import MAX_FAILURES
 from app.features.auth.resource import SESSION_COOKIE
 from app.features.sessions.model import Session
-from tests.database import api, prepare_test_database, register_hr
+from tests.database import PHRASE, api, prepare_test_database, register_hr
 
 EMAIL = "asha@northwind.test"
-# Not named for what it is: ruff reads that as a credential left in the source.
-PHRASE = "correct horse battery staple"
 
 
 @pytest.fixture(scope="module", autouse=True)

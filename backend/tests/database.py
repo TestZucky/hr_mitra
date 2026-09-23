@@ -18,6 +18,7 @@ import asyncio
 import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 from pathlib import Path
 from uuid import UUID
 
@@ -40,6 +41,15 @@ from app.features.auth.mailer import Mailer
 from app.features.hr_users import repository as hr_users
 from app.features.hr_users.passwords import hash_password
 from app.main import create_app
+
+# The password every test in this suite signs in with.
+#
+# One copy, here, rather than nine identical literals: it has to satisfy
+# `PASSWORD_RULES`, and a rule added there must not mean finding every test
+# file that happens to spell a password out. Named PHRASE rather than for what
+# it is — ruff reads the obvious name as a credential left in the source.
+PHRASE = "Correct-Horse-Battery-Staple-9"
+
 
 # The compose stack publishes PostgreSQL on 15432, with the local-only
 # credentials from `.env.example`. A database of its own, not the dev one: a
@@ -158,11 +168,17 @@ async def two_hrs() -> AsyncIterator[tuple[Scope, Scope]]:
         )
 
 
-async def register_hr(db: AsyncSession, email: str, password: str | None = None) -> UUID:
+async def register_hr(
+    db: AsyncSession, email: str, password: str | None = None, *, verified: bool = True
+) -> UUID:
     """An HR to hang rows off, for a test that needs the session itself rather
     than a scope — the sessions feature, which runs before a caller exists.
 
     With a `password`, one that can sign in.
+
+    **Confirmed by default**, because signing in is refused until the address
+    is (T06.4c) and almost every test here is about something further along
+    than that. `verified=False` is for the ones that are about the rule itself.
     """
     hr_user = await hr_users.insert(
         db,
@@ -171,6 +187,9 @@ async def register_hr(db: AsyncSession, email: str, password: str | None = None)
         company_name="Demo Company",
         password_hash=hash_password(password) if password else None,
     )
+    if verified:
+        hr_user.email_verified_at = datetime.now(UTC)
+        await db.flush()
     return hr_user.id
 
 

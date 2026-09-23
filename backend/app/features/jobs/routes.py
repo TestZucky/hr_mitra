@@ -102,6 +102,7 @@ async def upload_jd(
     db: Session,
     scope: CallerScope,
     client: RedisClient,
+    queue: Queue,
     store: Store,
     request: Request,
     job_id: UUID,
@@ -117,11 +118,17 @@ async def upload_jd(
     413 is listed because a body over the limit is refused before this function
     exists (`app/core/request_limits.py`), and a client should find that in the
     schema rather than in production.
+
+    **An opening with no pasted description takes its text from this file**,
+    and the requirements are then read out of it — which is what makes the
+    form's "paste the text *or* attach the document" true rather than a
+    sentence over two fields that both turn out to be needed.
     """
     job = await service.attach_jd(
         db,
         scope,
         client,
+        queue,
         store,
         client_ip(request),
         job_id,

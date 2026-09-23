@@ -30,11 +30,9 @@ from app.features.retention import service as retention
 from app.features.retention.tasks import PURGE_TASK
 from app.features.sessions.model import Session
 from app.scheduler import PeriodicJobs
-from tests.database import committing_api, prepare_test_database, register_hr
+from tests.database import PHRASE, committing_api, prepare_test_database, register_hr
 
 EMAIL = "asha@northwind.test"
-# Not named for what it is: ruff reads that as a credential left in the source.
-PHRASE = "correct horse battery staple"
 RETENTION_DAYS = 180
 
 A_JOB: dict[str, Any] = {
