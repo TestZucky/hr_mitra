@@ -157,7 +157,7 @@ project is being arranged.
 | E5   | T28   | Observability                                 | 3 / 3     | Done        |
 | E5   | T29   | Security hardening                            | 0 / 4     | To do       |
 | E5   | T30   | Data retention and deletion                   | 0 / 3     | To do       |
-| E5   | T34   | Transactional email                           | —         | To do       |
+| E5   | T34   | Transactional email                           | 0 / 3     | To do       |
 | —    | —     | **▶ Release 1 — everything but calling**      | —         | To do       |
 | E5   | T33   | Billing: pay per resume                       | —         | Blocked · after Release 1 |
 | —    | —     | **Pilot checkpoint** (go / no-go for calling) | —         | To do       |
@@ -3971,6 +3971,69 @@ gives that setting a second valid value.
   with the same shape.
 - The number is simply the next free one. **Where it sits on the board is what
   says when it is done** — before the release, after T30.
+
+#### T34.1 · The mailer factory
+
+**Status:** To do
+
+`create_mailer(settings)` in `app/features/auth/mailer.py`, and `main.py`
+calling it instead of constructing `LoggingMailer()` itself. **No new provider**:
+`log` is still the only value, and prod still refuses to boot on it.
+
+- The setting is what chooses the mailer. Today that is one branch with one arm,
+  which is exactly the point — after this, adding a provider is adding an arm,
+  rather than changing the shape of the composition root.
+- Same shape as `create_llm_client(settings)`, so the two places this
+  application picks a provider from configuration read the same way.
+
+#### T34.2 · The Resend mailer
+
+**Status:** To do
+
+`EMAIL_PROVIDER=resend`, the credentials it needs, the client that calls the
+API, and the verification email itself — subject, text and HTML.
+
+- `RESEND_API_KEY` and `EMAIL_FROM` are required when the provider is `resend`,
+  and **an empty key counts as no key** — checked in `create_mailer()`, so a
+  blank variable stops the deploy rather than the first signup. This is the
+  third place with that shape, after the LLM key and the Sentry DSN, and the
+  first two both got there by being read as configured when they were blank.
+- The call carries an explicit timeout: a slow provider must not be able to
+  hold a signup request open. `httpx` becomes a real dependency rather than a
+  dev-only one.
+- **A failed send does not cost somebody their account** (decided 2026-09-23).
+  The signup is committed, the failure is a log line and a metric, and the
+  caller still gets its 202. The HR signs in unverified and uses the resend
+  banner from T09a.5b — which is already built, so a provider blip is a click
+  rather than a lost signup. The alternative, rolling the signup back, turns
+  every provider blip into a stranger deciding we are broken.
+- **The address stays out of the logs**, as it does for `LoggingMailer`: a
+  failed send records the provider's error and the account id, never who it was
+  to.
+- Tests run against a stubbed transport, so the suite makes no network call and
+  needs no key.
+
+#### T34.3 · The domain, and the first real send
+
+**Status:** To do · **Needs:** DNS access to the sending domain
+
+SPF, DKIM and DMARC on the sending domain, prod's configuration, and a send
+that a person actually receives.
+
+- The records are verified in Resend and the domain passes all three. A domain
+  that sends without them is a domain whose mail lands in spam, which looks
+  exactly like a product that does not work.
+- **Dev is pointed at the real API** with Resend's test addresses
+  (`delivered@resend.dev`, `bounced@resend.dev`), which hit the real template
+  and reach nobody. D9 asks dev to use provider sandboxes; without this the
+  first real send is the one in prod, which is where you least want to find out
+  a DKIM record is wrong.
+- `.env.prod.example` and `docs/environments.md` grow the email row: the
+  provider, where the key lives (Secret Manager), and **what it may spend** —
+  3,000 a month and **100 a day** on the free tier, the daily one being the
+  limit that actually bites.
+- Prod's key is its own, so a key that leaks from a laptop cannot send as the
+  product.
 
 ### T29 · Security hardening
 
