@@ -42,19 +42,14 @@ services:
       SECRET_KEY: ${SECRET_KEY:-local-dev-only-not-a-real-secret-key}
       # The address the browser uses, so it must match WEB_PORT below.
       PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:13000}
-      # `log` writes the verification link to the log and sends nothing, which
-      # is what a laptop should do: a message reaching a real inbox from here
-      # would be a bug. It is the default rather than hardcoded so that the
-      # real path can be exercised on purpose — put `EMAIL_PROVIDER=resend` and
-      # a key in the repo-root `.env` and send to Resend's test addresses,
-      # which reach nobody. Same shape as LLM_PROVIDER below, and the same
-      # rule: opting in is a line you had to type.
-      EMAIL_PROVIDER: ${EMAIL_PROVIDER:-log}
-      # Real credentials when they are set at all, so they come from the
-      # git-ignored `.env` and never from this file. Blank counts as no key,
-      # and `EMAIL_PROVIDER=resend` without one refuses to start.
-      RESEND_API_KEY: ${RESEND_API_KEY:-}
-      EMAIL_FROM: ${EMAIL_FROM:-}
+      # Writes the verification link to the log and sends nothing. **Hardcoded
+      # like APP_ENV, and unlike LLM_PROVIDER**: a real model call costs money,
+      # which is recoverable, and a real email reaches a person, which is not.
+      # There is no key here and no variable to set, so the dev stack cannot
+      # send whatever is in anyone's `.env` (D9's email exception). The real
+      # path is proved by a script run once against Resend's test addresses —
+      # not by making this configurable.
+      EMAIL_PROVIDER: log
       # The bucket `gcs-init` creates below, in the emulator.
       STORAGE_BUCKET: ${STORAGE_BUCKET:-hr-mitra-dev}
       # `gcs:4443` is the emulator on this network — the address the API uploads
