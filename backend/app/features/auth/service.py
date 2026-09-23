@@ -322,6 +322,12 @@ async def resend_verification(
     )
 
 
+# One sentence for every way a link can fail to be worth anything. The holder
+# of a bad token has nothing to do with the difference between them, and
+# telling them apart would say whether an account exists.
+_BAD_LINK = "This verification link is invalid or has expired."
+
+
 async def verify(db: AsyncSession, verification: tokens.Verification, token: str) -> None:
     """Confirm an address from the token in its link.
 
@@ -329,12 +335,20 @@ async def verify(db: AsyncSession, verification: tokens.Verification, token: str
     token has nothing to do with the difference. Verifying twice is not a
     failure — a link clicked again, or prefetched by a mail client, must not
     look like an error to the person who clicked it.
+
+    **A signature can be good and the account still gone.** The token carries
+    an id and is valid for hours; the row it names can be deleted inside that
+    window (T30, or a developer clearing a test account). The link is worth
+    nothing either way, so it is refused in the same words — and checked
+    *before* anything is written, because the audit row's foreign key would
+    otherwise turn a dead link into a 500.
     """
     hr_user_id = tokens.verify(token, verification.secret)
     if hr_user_id is None:
-        raise UnprocessableError(
-            "This verification link is invalid or has expired.", code="INVALID_TOKEN"
-        )
+        raise UnprocessableError(_BAD_LINK, code="INVALID_TOKEN")
+
+    if await hr_users.profile_for(db, hr_user_id) is None:
+        raise UnprocessableError(_BAD_LINK, code="INVALID_TOKEN")
 
     await hr_users.mark_verified(db, hr_user_id)
     await audit_logs.record(db, action=VERIFIED, hr_user_id=hr_user_id, ip_address=None)
