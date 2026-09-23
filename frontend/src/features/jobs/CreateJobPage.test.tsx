@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router';
 import type * as ReactRouter from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/lib/api';
+import { paths } from '@/routes/paths';
 import type { Job } from '@/types';
 import { CreateJobPage } from './CreateJobPage';
 
@@ -43,9 +44,15 @@ afterEach(() => {
   navigate.mockReset();
 });
 
-function renderForm() {
+function renderForm({ handedOver }: { handedOver?: string } = {}) {
   render(
-    <MemoryRouter>
+    // `initialEntries` carries navigation state, which is how `FirstRun` hands
+    // over the job description somebody already typed on the empty screen.
+    <MemoryRouter
+      initialEntries={[
+        { pathname: paths.createJob, state: handedOver ? { description: handedOver } : null },
+      ]}
+    >
       <CreateJobPage />
     </MemoryRouter>,
   );
@@ -294,5 +301,30 @@ describe('CreateJobPage', () => {
     const button = screen.getByRole('button', { name: /saving/i });
     expect(button).toBeDisabled();
     expect(createJob).toHaveBeenCalledTimes(1);
+  });
+
+  it('arrives with the description already filled in when one was handed over', async () => {
+    // `FirstRun` takes the JD on the screen a new account lands on. If this
+    // stops working the screen still looks right and quietly makes people type
+    // the job description a second time.
+    createJob.mockResolvedValue(SAVED);
+    renderForm({ handedOver: 'Python and PostgreSQL, five years or more.' });
+
+    expect(screen.getByLabelText(/^job description$/i)).toHaveValue(
+      'Python and PostgreSQL, five years or more.',
+    );
+
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText(/job title/i), 'Senior Backend Engineer');
+    await user.type(screen.getByLabelText(/department/i), 'Engineering');
+    await user.type(screen.getByLabelText(/salary from/i), '18');
+    await user.type(screen.getByLabelText(/salary to/i), '24');
+    await user.click(screen.getByRole('button', { name: /save as draft/i }));
+
+    await waitFor(() =>
+      expect(createJob).toHaveBeenCalledWith(
+        expect.objectContaining({ description: 'Python and PostgreSQL, five years or more.' }),
+      ),
+    );
   });
 });

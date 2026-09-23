@@ -62,33 +62,37 @@ export function DashboardPreview() {
         </div>
       </div>
 
-      {/* App shell */}
-      <div className="flex h-[396px] bg-canvas">
-        {/* Sidebar, reduced to its shape */}
-        <div className="flex w-[46px] shrink-0 flex-col items-center border-r border-line pt-3">
-          <div className="mb-[18px] flex size-6 items-center justify-center rounded-[5px] bg-primary text-[11px] font-bold text-white">
+      {/* App shell. **A top bar, because that is what the app has** — this is a
+          drawing of the product and it went stale the day the sidebar was
+          removed, which is exactly the way a product shot lies. */}
+      {/* Taller by the bar it gained: the five rows below are the point of
+          the drawing, and the sidebar it replaced cost no vertical space. */}
+      <div className="flex h-[436px] flex-col bg-canvas">
+        <div className="flex shrink-0 items-center gap-2 border-b border-line px-3 py-2">
+          <div className="flex size-6 shrink-0 items-center justify-center rounded-[5px] bg-primary text-[11px] font-bold text-white">
             H
           </div>
-          {[true, false, false, false].map((active, index) => (
+          {/* Two destinations, the first one on. */}
+          {[true, false].map((active, index) => (
             <div
               key={index}
-              className={`my-1 flex h-1.5 w-[30px] items-center justify-center rounded-[3px] ${
+              className={`flex h-[18px] items-center rounded-[4px] px-2 ${
                 active ? 'bg-surface-active' : ''
               }`}
             >
               <div
-                className={`h-[2.5px] w-4 rounded-[1.5px] ${active ? 'bg-primary' : 'bg-ink-faint'}`}
+                className={`h-[2.5px] rounded-[1.5px] ${active ? 'w-5 bg-primary' : 'w-8 bg-ink-faint'}`}
               />
             </div>
           ))}
           <div className="flex-1" />
-          <div className="mb-3 flex size-[22px] items-center justify-center rounded-full bg-primary-soft text-[9px] font-bold text-primary">
+          <div className="flex size-[22px] shrink-0 items-center justify-center rounded-full bg-primary-soft text-[9px] font-bold text-primary">
             PN
           </div>
         </div>
 
         {/* Job detail */}
-        <div className="flex min-w-0 flex-1 flex-col gap-3 p-4">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 p-4">
           <div>
             <div className="mb-[3px] flex items-center gap-[7px]">
               <span className="truncate text-[13.5px] font-bold tracking-[-0.4px] text-ink">

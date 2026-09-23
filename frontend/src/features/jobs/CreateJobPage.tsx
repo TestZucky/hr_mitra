@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { Link, useLocation, useNavigate } from 'react-router';
 import { Button } from '@/components/ui/Button';
 import { buttonStyles } from '@/components/ui/buttonStyles';
 import { Card, CardHeader } from '@/components/ui/Card';
@@ -109,8 +109,16 @@ function localProblems(form: JobForm, jdFile: File | null): Record<string, strin
 
 export function CreateJobPage() {
   const navigate = useNavigate();
+  const location = useLocation();
   const { report } = useJobCount();
-  const [form, setForm] = useState<JobForm>(INITIAL_FORM);
+  // Handed over by `FirstRun`, which takes the job description on the screen a
+  // new account lands on — so the field it already answered arrives filled in
+  // rather than being asked for twice. Read once, into the initial state: a
+  // later re-render must not overwrite what is being typed.
+  const [form, setForm] = useState<JobForm>(() => {
+    const handedOver = (location.state as { description?: string } | null)?.description;
+    return handedOver ? { ...INITIAL_FORM, jd: handedOver } : INITIAL_FORM;
+  });
   const [jdFile, setJdFile] = useState<File | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
