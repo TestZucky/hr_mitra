@@ -32,10 +32,10 @@ def test_each_command_exits_rather_than_touching_the_database(
     Nothing is stubbed here: if the guard were missing, this test would try to
     reach the database in `DATABASE_URL` and fail loudly rather than pass.
 
-    `test` rather than `prod`, since T06.4b: **no** prod configuration is valid
-    while `EMAIL_PROVIDER` has no real value, so in prod these commands exit at
-    the configuration guard before the dev-only one is reached. They still
-    refuse — but `test` is the environment that proves *this* guard refuses.
+    `test` rather than `prod`: a prod environment assembled here would exit at
+    the configuration guard — a missing `SENTRY_DSN`, `GIT_SHA` or
+    `METRICS_TOKEN` — before the dev-only one is reached. They still refuse,
+    but `test` is the environment that proves *this* guard is what refuses.
     """
     monkeypatch.setenv("APP_ENV", "test")
     # Somewhere with no `.env`, so a developer's own DOCS_ENABLED=true cannot
