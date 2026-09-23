@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { Button } from './Button';
 import { Dialog } from './Dialog';
 import type { ButtonVariant } from './buttonStyles';
@@ -40,6 +40,10 @@ export function ConfirmDialog({
   onCancel,
 }: ConfirmDialogProps) {
   const cancelRef = useRef<HTMLButtonElement>(null);
+  // Per instance: the sidebar's sign-out dialog is mounted on every screen, so a
+  // page with a second one had two elements carrying the same id and two
+  // dialogs labelled by whichever came first.
+  const titleId = useId();
 
   useEffect(() => {
     if (open) cancelRef.current?.focus();
@@ -49,10 +53,10 @@ export function ConfirmDialog({
     <Dialog
       open={open}
       onClose={onCancel}
-      aria-labelledby="confirm-title"
+      aria-labelledby={titleId}
       className="top-1/2 left-1/2 w-[min(420px,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 rounded-md border border-line/70 bg-surface p-6 shadow-lg"
     >
-      <h2 id="confirm-title" className="text-[16px] font-semibold tracking-[-0.2px] text-ink">
+      <h2 id={titleId} className="text-[16px] font-semibold tracking-[-0.2px] text-ink">
         {title}
       </h2>
       <div className="mt-2 text-[13px] leading-[1.6] text-ink-muted">{children}</div>

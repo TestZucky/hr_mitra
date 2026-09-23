@@ -34,6 +34,10 @@ export interface JobList {
 interface Question {
   search: string;
   status: JobStatus | undefined;
+  /** Which list: the openings in play, or the ones put away. Part of the
+   * question rather than a filter on the answer, because the two are separate
+   * lists with separate cursors — paging one with the other's is nonsense. */
+  archived: boolean;
   /** Bumped by `retry`, so the same question can be asked again. */
   attempt: number;
 }
@@ -45,15 +49,19 @@ interface Answer {
   error: ApiError | null;
 }
 
-export function useJobList(search: string, status: JobStatus | undefined): JobList {
+export function useJobList(
+  search: string,
+  status: JobStatus | undefined,
+  archived = false,
+): JobList {
   const [attempt, setAttempt] = useState(0);
   const [answer, setAnswer] = useState<Answer | null>(null);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
 
   const debouncedSearch = useDebounced(search, SEARCH_DEBOUNCE_MS);
   const question = useMemo<Question>(
-    () => ({ search: debouncedSearch, status, attempt }),
-    [debouncedSearch, status, attempt],
+    () => ({ search: debouncedSearch, status, archived, attempt }),
+    [debouncedSearch, status, archived, attempt],
   );
 
   // The first page, and a fresh one whenever the question changes. Nothing is
@@ -62,7 +70,10 @@ export function useJobList(search: string, status: JobStatus | undefined): JobLi
   useEffect(() => {
     const controller = new AbortController();
 
-    fetchJobs({ search: question.search, status: question.status }, controller.signal)
+    fetchJobs(
+      { search: question.search, status: question.status, archived: question.archived },
+      controller.signal,
+    )
       .then((page) => {
         setAnswer({ question, jobs: page.items, cursor: page.nextCursor, error: null });
       })
@@ -86,7 +97,12 @@ export function useJobList(search: string, status: JobStatus | undefined): JobLi
     if (!isCurrent || answer.cursor === null || isLoadingMore) return;
     setIsLoadingMore(true);
 
-    fetchJobs({ search: question.search, status: question.status, cursor: answer.cursor })
+    fetchJobs({
+      search: question.search,
+      status: question.status,
+      archived: question.archived,
+      cursor: answer.cursor,
+    })
       .then((page) => {
         setAnswer((previous) =>
           // Only if the question has not moved on underneath this: a page that

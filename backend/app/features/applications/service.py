@@ -204,6 +204,12 @@ async def upload_cvs(
     # HR's opening (T10). Through the jobs service, which answers 404 for
     # somebody else's exactly as for one that never existed.
     job = await jobs.get(scope, job_id)
+    if job.archived_at is not None:
+        # An archived opening is one the HR has put away. Taking CVs for it
+        # would spend their allowance on a job they cannot see.
+        raise ConflictError(
+            "This job is archived. Restore it before sending more CVs.", code="JOB_ARCHIVED"
+        )
     if job.status == JobStatus.CLOSED:
         # The same answer attaching a job description gets, for the same
         # reason: a closed opening is a record of what happened, not one to

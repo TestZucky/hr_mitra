@@ -250,6 +250,15 @@ export interface Job {
   jdFileName: string | null;
   status: JobStatus;
   requirementsStatus: RequirementsStatus;
+  /**
+   * When the HR put this opening away, ISO, or null while it is in their list.
+   *
+   * **This is what deleting a job means here**: the opening leaves the list and
+   * stops taking changes and CVs, and everything sent to it is kept — restoring
+   * it brings the lot back. A moment rather than a flag, so the archive can say
+   * when each one left.
+   */
+  archivedAt: string | null;
 }
 
 /** The signed-in HR, as `GET /auth/me` returns them. No role: there are none
