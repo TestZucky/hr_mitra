@@ -21,6 +21,8 @@ import { isDevEnvironment, release, sentryDsn } from './env';
  * id, not a name, in a product whose screens carry candidates' personal data
  * everywhere else.
  */
+let started = false;
+
 export async function startErrorReporting(): Promise<boolean> {
   if (!sentryDsn) return false;
 
@@ -48,5 +50,32 @@ export async function startErrorReporting(): Promise<boolean> {
       return breadcrumb.category === 'console' ? null : breadcrumb;
     },
   });
+  started = true;
   return true;
+}
+
+/**
+ * Report an error the app caught itself.
+ *
+ * React swallows what an error boundary catches — that is the whole point of
+ * one — so a crash handled by `AppErrorBoundary` never reaches the global
+ * handler and would otherwise be the one failure nothing hears about. This is
+ * how it gets there anyway.
+ *
+ * Does nothing without a DSN, and never throws: it is called from a catch, and
+ * a reporter that fails inside one turns a handled crash back into an
+ * unhandled one.
+ */
+export async function reportError(
+  error: unknown,
+  context?: Record<string, unknown>,
+): Promise<void> {
+  if (!started) return;
+  try {
+    const Sentry = await import('@sentry/react');
+    Sentry.captureException(error, context ? { extra: context } : undefined);
+  } catch {
+    // Nothing to do. The screen has already told the person something went
+    // wrong, which is the part that matters to them.
+  }
 }

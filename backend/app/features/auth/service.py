@@ -283,6 +283,16 @@ async def resend_verification(
             # here and a 202 there is the difference this endpoint must not show.
             await rate_limit.guard_resend(client, hr_user_id)
         except TooManyRequestsError:
+            # Silent to the caller, not to us — a refusal that leaves no trace
+            # anywhere is one nobody can explain when somebody writes in to say
+            # the link never arrived.
+            logger.info(
+                "verification link not resent, the account is over its allowance",
+                extra={
+                    "event": "auth.resend_rate_limited",
+                    "hrUserId": str(hr_user_id),
+                },
+            )
             return
     else:
         await rate_limit.guard_resend(client, hr_user_id)
