@@ -52,11 +52,16 @@ renumbered. A story added later gets a letter (`T02a`, `T04a`).
 
 ## Board
 
-**Next up: T34 · Transactional email** (D15, decided 2026-09-23 — it is the one
-thing that stops a stranger using the product at all), then **T29** and
-**T30**. **T27.2** the moment the GCP project from D7 exists: it remains the
-critical path and the only release-blocking story that cannot be started
-today.
+**Next up: T29 · Security hardening**, then **T30**. **T27.2** the moment the
+GCP project from D7 exists: it remains the critical path and the only
+release-blocking story that cannot be started today.
+
+**T34 is done** (2026-09-23, PRs #171–#174). A stranger can sign up: the
+verification email is sent through Resend from `send.hrmitra.online`, a failed
+send costs a click rather than an account, and something now notices when the
+front door shuts. **Dev sends nothing in any configuration** — the one
+exception to D9, and the reason the first real send was a script run by hand
+rather than prod.
 
 **Epic 3 is built.** A CV can be uploaded, read, screened, found among hundreds,
 opened, decided on, and every one of those acts is in a trail the HR can read.
@@ -103,7 +108,7 @@ says to.
 | ~~T20a · Audit log~~ | **Done.** Every state-changing action is recorded, and an HR can read their own history. |
 | T27.2, T27.3 · Dev and prod deploy | There is no way to ship at all until these exist. **Blocked on the GCP project and credentials from D7** — which makes them the critical path, and the only thing on this list that cannot be started today. |
 | ~~T28 · Observability~~ | **Done.** Metrics, error tracking, and alerts with a runbook each — though the rules themselves cannot be watched behave until there is somewhere to run them. |
-| T34 · Transactional email | **Nobody can sign up.** Verification links go to a log file, so the only way to confirm an address today is to read the server's output. |
+| ~~T34 · Transactional email~~ | **Done.** A stranger can sign up without anybody reading a log. The domain passes SPF, DKIM and DMARC, and what it may spend is written down. |
 | T29 · Security hardening | The last pass before people who are not us depend on it. |
 | T30 · Data retention and deletion | The product holds CVs — other people's personal data — and a candidate can ask to be removed. |
 
@@ -120,10 +125,10 @@ says to.
   this release does not do. That is a real gap and it has no owner: see *Where
   the frontend differs from the TDD*.
 
-**The order from here**: T34 → T29 → T30 → T27.2 → T27.3 → **release** → T33 →
-pilot → the go / no-go on Epic 4. Only the two deploys wait on anything: T34,
-T29 and T30 need nothing that does not exist, so they can be done while the GCP
-project is being arranged.
+**The order from here**: T29 → T30 → T27.2 → T27.3 → **release** → T33 → pilot
+→ the go / no-go on Epic 4. Only the two deploys wait on anything: T29 and T30
+need nothing that does not exist, so they can be done while the GCP project is
+being arranged.
 
 | Epic | Story | Title                                         | Sub-tasks | Status      |
 | ---- | ----- | --------------------------------------------- | --------- | ----------- |
@@ -157,7 +162,7 @@ project is being arranged.
 | E5   | T28   | Observability                                 | 3 / 3     | Done        |
 | E5   | T29   | Security hardening                            | 0 / 4     | To do       |
 | E5   | T30   | Data retention and deletion                   | 0 / 3     | To do       |
-| E5   | T34   | Transactional email                           | 0 / 4     | To do       |
+| E5   | T34   | Transactional email                           | 4 / 4     | Done        |
 | —    | —     | **▶ Release 1 — everything but calling**      | —         | To do       |
 | E5   | T33   | Billing: pay per resume                       | —         | Blocked · after Release 1 |
 | —    | —     | **Pilot checkpoint** (go / no-go for calling) | —         | To do       |
@@ -3933,7 +3938,7 @@ failing tasks, failing model calls and unusual spend — each with a runbook.
 
 ### T34 · Transactional email
 
-**Status:** To do · **Needs:** D15, a domain with DNS access, and an API key
+**Status:** **Done** 2026-09-23 (PRs #171–#174)
 
 **Description.** The product cannot be used by a stranger today. Signup writes a
 verification link to the log and delivers nothing, so confirming an address
@@ -3974,7 +3979,7 @@ gives that setting a second valid value.
 
 #### T34.1 · The mailer factory
 
-**Status:** To do
+**Status:** **Done** 2026-09-23
 
 `create_mailer(settings)` in `app/features/auth/mailer.py`, and `main.py`
 calling it instead of constructing `LoggingMailer()` itself. **No new provider**:
@@ -3988,7 +3993,7 @@ calling it instead of constructing `LoggingMailer()` itself. **No new provider**
 
 #### T34.2 · The Resend mailer
 
-**Status:** To do
+**Status:** **Done** 2026-09-23
 
 `EMAIL_PROVIDER=resend`, the credentials it needs, the client that calls the
 API, and the verification email itself — subject, text and HTML.
@@ -4015,7 +4020,7 @@ API, and the verification email itself — subject, text and HTML.
 
 #### T34.3 · The domain, and the first real send
 
-**Status:** To do · **Needs:** DNS access to the sending domain
+**Status:** **Done** 2026-09-23
 
 SPF, DKIM and DMARC on the sending domain, prod's configuration, and a send
 that a person actually receives.
@@ -4045,7 +4050,7 @@ that a person actually receives.
 
 #### T34.4 · The alert on the front door
 
-**Status:** To do
+**Status:** **Done** 2026-09-23
 
 `emails_total` arrived in T34.2 with nothing watching it. An alert on it, and
 the runbook that alert points at.
