@@ -4,6 +4,7 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, Query, Request, UploadFile, status
+from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings, app_settings
@@ -12,6 +13,7 @@ from app.core.http import client_ip
 from app.core.openapi import problems
 from app.core.ownership import CallerScope
 from app.core.queue import Queue
+from app.core.redis import redis_client
 from app.core.storage import Store
 from app.features.applications import service
 from app.features.applications.model import ApplicationStatus
@@ -45,6 +47,7 @@ router = APIRouter(prefix="/jobs/{job_id}/applications", tags=["applications"])
 application_router = APIRouter(prefix="/applications", tags=["applications"])
 
 Session = Annotated[AsyncSession, Depends(db_session)]
+RedisClient = Annotated[Redis, Depends(redis_client)]
 AppSettings = Annotated[Settings, Depends(app_settings)]
 
 
@@ -56,6 +59,7 @@ AppSettings = Annotated[Settings, Depends(app_settings)]
 async def upload_cvs(
     db: Session,
     scope: CallerScope,
+    client: RedisClient,
     store: Store,
     queue: Queue,
     settings: AppSettings,
@@ -84,6 +88,7 @@ async def upload_cvs(
     accepted, rejected = await service.upload_cvs(
         db,
         scope,
+        client,
         store,
         queue,
         client_ip(request),
@@ -176,6 +181,7 @@ async def list_applications(
 async def retry_screening(
     db: Session,
     scope: CallerScope,
+    client: RedisClient,
     queue: Queue,
     request: Request,
     application_id: UUID,
@@ -194,7 +200,7 @@ async def retry_screening(
     person's verdict, and starting again would erase the second.
     """
     application = await service.retry_screening(
-        db, scope, queue, client_ip(request), application_id
+        db, scope, client, queue, client_ip(request), application_id
     )
     # The decision on it is still the *previous* one until the worker writes a
     # new row, which is the truth and is what the list would show anyway.

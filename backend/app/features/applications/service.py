@@ -8,10 +8,11 @@ from enum import StrEnum
 from typing import Any
 from uuid import UUID
 
+from redis.asyncio import Redis
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core import documents
+from app.core import documents, rate_limit
 from app.core.documents import IncomingFile, UnreadableDocument
 from app.core.errors import ConflictError, ForbiddenError, NotFoundError, UnprocessableError
 from app.core.llm import LlmClient, LlmError
@@ -19,6 +20,7 @@ from app.core.ownership import Scope
 from app.core.queue import TaskQueue
 from app.core.storage import ObjectNotFound, ObjectStore
 from app.features.applications import candidates, repository, screening
+from app.features.applications import rate_limit as limits
 from app.features.applications.model import Application, ApplicationStatus
 from app.features.applications.screening import application_labels
 from app.features.audit_logs import service as audit_logs
@@ -149,6 +151,7 @@ class Accepted:
 async def upload_cvs(
     db: AsyncSession,
     scope: Scope,
+    client: Redis,
     store: ObjectStore,
     queue: TaskQueue,
     ip: str,
@@ -205,6 +208,11 @@ async def upload_cvs(
         # reason: a closed opening is a record of what happened, not one to
         # keep sending candidates to.
         raise ConflictError("This job is closed.", code="JOB_CLOSED")
+
+    # Before the allowance and before a byte is stored, so a refused caller
+    # costs nothing — the same order as the login guard, and the reason it works.
+    await rate_limit.guard(client, limits.CV_UPLOAD, hr_user_id=scope.hr_user_id, ip=ip)
+    await rate_limit.record(client, limits.CV_UPLOAD, hr_user_id=scope.hr_user_id, ip=ip)
 
     await _check_allowance(scope, len(files), free_cv_allowance)
 
@@ -819,7 +827,12 @@ _ALREADY_DECIDED = (
 
 
 async def retry_screening(
-    db: AsyncSession, scope: Scope, queue: TaskQueue, ip: str, application_id: UUID
+    db: AsyncSession,
+    scope: Scope,
+    client: Redis,
+    queue: TaskQueue,
+    ip: str,
+    application_id: UUID,
 ) -> Application:
     """Screen one CV again, from the beginning (T17.4).
 
@@ -844,6 +857,13 @@ async def retry_screening(
     resetting it would erase a decision somebody made. T19.2 owns that verdict;
     if re-screening after one is ever wanted, that is the story to decide how.
     """
+    # **The bound this endpoint did not have.** The free allowance counts
+    # `applications` rows and a retry creates none, so asking for the same CV
+    # again was limited by nothing at all while every call spent two model
+    # calls. Counted before the row is even read.
+    await rate_limit.guard(client, limits.SCREENING_RETRY, hr_user_id=scope.hr_user_id, ip=ip)
+    await rate_limit.record(client, limits.SCREENING_RETRY, hr_user_id=scope.hr_user_id, ip=ip)
+
     if not await hr_users.has_verified_email(db, scope.hr_user_id):
         # Redundant today — uploading the CV needed a confirmed address and
         # verification is never taken away — but this spends a model call, and

@@ -301,6 +301,33 @@ so a blocked address costs no Argon2.
   dev: inside compose the peer is the Docker bridge, so every request from the
   host arrives as the same address.
 
+### What an HR may spend in an hour
+
+Signing in and signing up protect the CPU. These three protect a **third
+party's meter**: an upload stores files and queues model calls, a retry queues
+two more, and a job description is read by a model to extract its requirements.
+
+| Action | Per account | Per IP | Window |
+| --- | --- | --- | --- |
+| CV upload (a batch, not a CV) | 20 | 60 | 1 hour |
+| Job description upload | 30 | 90 | 1 hour |
+| Screening retry | 10 | 30 | 1 hour |
+
+- **Both dimensions, because neither alone is a limit.** Signup is open (D10),
+  so another account is free and a per-account limit is escaped by making one;
+  an account can equally be driven from anywhere, so a per-IP limit alone binds
+  nothing. The per-IP number is the looser of the two on purpose — it is a
+  backstop against one machine driving many accounts, not the number an honest
+  caller is measured by, and in dev every request shares the Docker bridge.
+- **Screening retry is the one that had no bound at all.** The free allowance
+  (D10) counts `applications` rows, and a retry creates none — so it was
+  limited neither by the allowance nor by anything else, while each call spent
+  two model calls.
+- **Uploading was already bounded by the allowance**, so its limit is a bound
+  on the burst rather than on the total.
+- The mechanism is `app/core/rate_limit.py`, shared with the three above; each
+  feature keeps its own policy beside the code it limits.
+
 ### Account lockout
 
 Five wrong passwords for **one account** in fifteen minutes lock it for
