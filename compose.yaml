@@ -46,9 +46,9 @@ services:
       # like APP_ENV, and unlike LLM_PROVIDER**: a real model call costs money,
       # which is recoverable, and a real email reaches a person, which is not.
       # There is no key here and no variable to set, so the dev stack cannot
-      # send whatever is in anyone's `.env` (D9's email exception, T34.3). The
-      # real path was proved by a script run once against Resend's test
-      # addresses — not by making this configurable.
+      # send whatever is in anyone's `.env` (D9's email exception). The real
+      # path is proved by a script run once against Resend's test addresses —
+      # not by making this configurable.
       EMAIL_PROVIDER: log
       # The bucket `gcs-init` creates below, in the emulator.
       STORAGE_BUCKET: ${STORAGE_BUCKET:-hr-mitra-dev}
