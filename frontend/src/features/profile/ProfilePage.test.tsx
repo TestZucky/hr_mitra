@@ -1,17 +1,24 @@
 import { render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import userEvent from '@testing-library/user-event';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthContext, type AuthContextValue } from '@/features/auth/authContext';
+import { ApiError } from '@/lib/api';
 import type { User } from '@/types';
 import { ProfilePage } from './ProfilePage';
 
 /**
- * The profile screen shows the account and nothing else.
+ * The profile, which is now a form.
  *
- * The rule worth holding: **nothing here is invented.** The page used to carry
- * a company, a contact, screening thresholds and notification preferences, none
- * of which were stored anywhere or changeable — and which read as a promise that
- * they were configured.
+ * What earns a test: **only what changed is sent** — a PATCH that carried every
+ * box would blank a field the page has not heard of the day the account grows
+ * one — and **the email is not editable**, because it is the login and a box
+ * that silently could not be saved is worse than a line saying why.
+ *
+ * The rule from before still holds too: nothing on this page is invented.
  */
+
+const { updateProfile } = vi.hoisted(() => ({ updateProfile: vi.fn() }));
+vi.mock('./api', () => ({ updateProfile }));
 
 const A_USER: User = {
   name: 'Asha Menon',
@@ -20,6 +27,8 @@ const A_USER: User = {
   emailVerified: true,
 };
 
+const applyUser = vi.fn();
+
 function renderFor(user: User) {
   const value: AuthContextValue = {
     user,
@@ -27,6 +36,7 @@ function renderFor(user: User) {
     isAuthenticated: true,
     login: vi.fn(),
     logout: vi.fn(),
+    applyUser,
   };
   render(
     <AuthContext value={value}>
@@ -35,29 +45,113 @@ function renderFor(user: User) {
   );
 }
 
+beforeEach(() => {
+  updateProfile.mockReset();
+  applyUser.mockReset();
+  updateProfile.mockResolvedValue(A_USER);
+});
+
 describe('ProfilePage', () => {
   it('shows the signed-in account', () => {
     renderFor(A_USER);
 
-    expect(screen.getByText('Asha Menon')).toBeInTheDocument();
+    expect(screen.getByLabelText(/your name/i)).toHaveValue('Asha Menon');
+    expect(screen.getByLabelText(/company/i)).toHaveValue('Northwind Analytics');
     expect(screen.getByText('asha@northwind.test')).toBeInTheDocument();
-    expect(screen.getByText('Northwind Analytics')).toBeInTheDocument();
   });
 
-  it('does not ask whether the address is confirmed', () => {
-    // It always is. Signing in is refused until it has been (T06.4c), so every
-    // account that can reach this page has a confirmed address and the row
-    // could only ever have said "Yes" — a fact nobody needs restating.
+  it('sends only the field that changed', async () => {
     renderFor(A_USER);
 
-    expect(screen.queryByText(/email confirmed/i)).not.toBeInTheDocument();
+    await userEvent.clear(screen.getByLabelText(/your name/i));
+    await userEvent.type(screen.getByLabelText(/your name/i), 'Asha R Menon');
+    await userEvent.click(screen.getByRole('button', { name: /save changes/i }));
+
+    // Not `{ name, companyName }`: a PATCH that carries every box is one that
+    // overwrites whatever it happens to be holding.
+    expect(updateProfile).toHaveBeenCalledWith({ name: 'Asha R Menon' });
   });
 
-  it('says a company is missing rather than leaving a blank', () => {
+  it('clears a company rather than saving an empty one', async () => {
+    renderFor(A_USER);
+
+    await userEvent.clear(screen.getByLabelText(/company/i));
+    await userEvent.click(screen.getByRole('button', { name: /save changes/i }));
+
+    // An empty box is somebody who does not have one, not a company called "".
+    expect(updateProfile).toHaveBeenCalledWith({ companyName: null });
+  });
+
+  it('does not offer the email as a field', () => {
+    // It is the login. A box that silently cannot be saved is worse than a
+    // line of text that says why.
+    renderFor(A_USER);
+
+    expect(screen.queryByLabelText(/email/i)).not.toBeInTheDocument();
+    expect(screen.getByText(/this is how you sign in/i)).toBeVisible();
+  });
+
+  it('cannot be saved until something has changed', async () => {
+    renderFor(A_USER);
+
+    expect(screen.getByRole('button', { name: /save changes/i })).toBeDisabled();
+
+    await userEvent.type(screen.getByLabelText(/company/i), ' Ltd');
+
+    expect(screen.getByRole('button', { name: /save changes/i })).toBeEnabled();
+  });
+
+  it('tells the rest of the app who the account is now', async () => {
+    const updated = { ...A_USER, name: 'Asha R Menon' };
+    updateProfile.mockResolvedValue(updated);
+    renderFor(A_USER);
+
+    await userEvent.type(screen.getByLabelText(/your name/i), '!');
+    await userEvent.click(screen.getByRole('button', { name: /save changes/i }));
+
+    // The top bar carries the name, and the save already answered with it —
+    // asking the server again for what is in hand would be a second request.
+    expect(applyUser).toHaveBeenCalledWith(updated);
+    expect(await screen.findByText('Saved')).toBeVisible();
+  });
+
+  it('puts a refusal under the field it is about', async () => {
+    updateProfile.mockRejectedValue(
+      new ApiError({
+        status: 422,
+        code: 'VALIDATION_ERROR',
+        message: 'Check what you typed.',
+        fieldErrors: [{ field: 'name', message: 'must not be empty' }],
+      }),
+    );
+    renderFor(A_USER);
+
+    await userEvent.clear(screen.getByLabelText(/your name/i));
+    await userEvent.type(screen.getByLabelText(/your name/i), ' ');
+    await userEvent.click(screen.getByRole('button', { name: /save changes/i }));
+
+    expect(await screen.findByText('must not be empty')).toBeVisible();
+    expect(screen.getByLabelText(/your name/i)).toHaveAttribute('aria-invalid', 'true');
+  });
+
+  it('says a save failed rather than looking like it worked', async () => {
+    updateProfile.mockRejectedValue(
+      new ApiError({ status: 0, code: 'NETWORK_FAILURE', message: 'Could not reach the server.' }),
+    );
+    renderFor(A_USER);
+
+    await userEvent.type(screen.getByLabelText(/your name/i), '!');
+    await userEvent.click(screen.getByRole('button', { name: /save changes/i }));
+
+    expect(await screen.findByText('Could not reach the server.')).toBeVisible();
+    expect(screen.queryByText('Saved')).not.toBeInTheDocument();
+  });
+
+  it('shows an empty box for an account with no company', () => {
     // Nullable: it is asked for at signup and an older account may not have one.
     renderFor({ ...A_USER, companyName: null });
 
-    expect(screen.getByText('—')).toBeInTheDocument();
+    expect(screen.getByLabelText(/company/i)).toHaveValue('');
   });
 
   it('invents nothing', () => {

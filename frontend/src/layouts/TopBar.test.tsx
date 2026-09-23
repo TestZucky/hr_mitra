@@ -32,6 +32,7 @@ function renderTopBar({ hasJobs = true }: { hasJobs?: boolean } = {}) {
     isAuthenticated: true,
     login: vi.fn(),
     logout,
+    applyUser: vi.fn(),
   };
   render(
     <MemoryRouter>

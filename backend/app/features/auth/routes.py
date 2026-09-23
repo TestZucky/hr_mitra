@@ -19,6 +19,7 @@ from app.features.auth.resource import (
     CurrentUser,
     LoginRequest,
     PasswordRules,
+    ProfileChanges,
     RegisterRequest,
     ResendVerificationRequest,
     VerifyRequest,
@@ -171,6 +172,26 @@ async def me(db: Session, hr_user_id: CallerId) -> CurrentUser:
         # The account went while the session was open. Cascades make this
         # unreachable; it reads as signed out rather than as a crash anyway.
         raise UnauthenticatedError("Sign in to continue.")
+    return CurrentUser.of(profile)
+
+
+@router.patch("/me", responses=problems(401, 422))
+async def update_me(
+    db: Session, hr_user_id: CallerId, request: Request, body: ProfileChanges
+) -> CurrentUser:
+    """Change the signed-in HR's own name or company.
+
+    `PATCH` and not `PUT`: the body is the fields somebody edited, and the
+    account has more on it than a form may touch — the address is the login and
+    the verification is evidence, so neither is here. A field left out is left
+    alone; an explicit `null` on `companyName` clears it, which is how an HR
+    says they have left one.
+
+    Answers with the whole profile, the same shape `GET /me` sends, so a client
+    that has just saved does not need a second request to redraw the name in
+    its own chrome.
+    """
+    profile = await service.update_profile(db, hr_user_id, client_ip(request), body.changes())
     return CurrentUser.of(profile)
 
 

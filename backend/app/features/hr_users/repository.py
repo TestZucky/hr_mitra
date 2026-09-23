@@ -1,6 +1,7 @@
 """Every query and write against `hr_users`. The ORM does not leave this file."""
 
 from datetime import datetime
+from typing import Any
 from uuid import UUID
 
 from sqlalchemy import or_, select, update
@@ -37,6 +38,40 @@ async def get_by_id(db: AsyncSession, hr_user_id: UUID) -> HrUser | None:
     """Unscoped by nature: `hr_users` is the tenant, not something a tenant
     owns, and the id has already been established by authentication."""
     return await db.get(HrUser, hr_user_id)
+
+
+# The only columns an HR may change about themselves. A whitelist rather than
+# trust in the schema above it: the write below sets whatever it is handed, and
+# this is the one place that can be read to find out what "whatever" may be.
+# `email` is the login and `email_verified_at` is evidence, so neither is here.
+EDITABLE = frozenset({"name", "company_name"})
+
+
+async def apply_profile_changes(
+    db: AsyncSession, hr_user_id: UUID, changes: dict[str, Any]
+) -> HrUser | None:
+    """Set the columns named in `changes`, and no others. `None` when the
+    account has gone.
+
+    Read-then-write rather than one `UPDATE`, because the caller needs the row
+    back: the answer to a profile edit is the profile. Flushed, not committed —
+    the request boundary decides the unit of work, so the audit row saying this
+    happened commits with it or not at all.
+    """
+    hr_user = await db.get(HrUser, hr_user_id)
+    if hr_user is None:
+        return None
+
+    for field, value in changes.items():
+        if field not in EDITABLE:
+            # Unreachable through the API, whose schema forbids an unknown
+            # field and declares only these two. Here so that it stays
+            # unreachable when somebody adds a caller that is not the API.
+            raise ValueError(f"{field} is not an editable profile field")
+        setattr(hr_user, field, value)
+
+    await db.flush()
+    return hr_user
 
 
 async def set_locked_until(db: AsyncSession, hr_user_id: UUID, until: datetime) -> None:

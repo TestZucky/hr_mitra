@@ -1,6 +1,7 @@
 """The HTTP contract for signing in: what a request may contain, and the cookie."""
 
 from collections.abc import Iterable
+from typing import Any
 
 from fastapi import Request
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -24,6 +25,7 @@ __all__ = [
     "CurrentUser",
     "LoginRequest",
     "PasswordRules",
+    "ProfileChanges",
     "RegisterRequest",
     "ResendVerificationRequest",
     "VerifyRequest",
@@ -212,6 +214,53 @@ class CurrentUser(BaseModel):
             company_name=profile.company_name,
             email_verified=profile.email_verified,
         )
+
+
+class ProfileChanges(BaseModel):
+    """What an HR may change about themselves: their name, and their company.
+
+    **Not their email.** It is the login, and moving it would have to prove the
+    new address belongs to whoever typed it before anything changed — that is a
+    verification flow, not a field on this form. **Not whether it is verified**
+    either: that is evidence, and evidence a subject can edit is not evidence.
+
+    Every field is optional, so `model_dump(exclude_unset=True)` separates
+    "leave this alone" from "set this to null" — the whole difference between
+    PATCH and PUT, and the only way `companyName` can be cleared.
+    """
+
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True, extra="forbid")
+
+    name: str | None = Field(default=None, max_length=MAX_NAME_LENGTH)
+    company_name: str | None = Field(default=None, max_length=MAX_COMPANY_NAME_LENGTH)
+
+    @field_validator("name")
+    @classmethod
+    def _a_name_cannot_be_taken_away(cls, name: str | None) -> str | None:
+        """Runs only when `name` was actually sent — Pydantic does not validate
+        a default — so this is where an explicit `null`, or a box holding
+        nothing but spaces, is refused. An account with no name has nothing to
+        put in the menu that opens this page.
+        """
+        if name is None or not name.strip():
+            raise ValueError("must not be empty")
+        return name.strip()
+
+    @field_validator("company_name")
+    @classmethod
+    def _blank_means_absent(cls, company_name: str | None) -> str | None:
+        """The same rule signup applies: a form posts what is in the box, and
+        an empty box is somebody who does not have one — not a company called
+        "". So the column holds one representation of "not said", and clearing
+        the field is how an HR says they have left."""
+        if company_name is None:
+            return None
+        trimmed = company_name.strip()
+        return trimmed or None
+
+    def changes(self) -> dict[str, Any]:
+        """Only what was actually sent — `None` included, when it was meant."""
+        return self.model_dump(exclude_unset=True)
 
 
 def clear_session_cookie(response: Response) -> None:
