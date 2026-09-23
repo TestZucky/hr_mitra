@@ -346,6 +346,17 @@ class OpenAiLlmClient:
                 instructions=prompt if data is not None else None,
                 input=[{"role": "user", "content": data}] if data is not None else prompt,
                 text_format=expecting,
+                # **Omitting this stores the CV at OpenAI.** `store` defaults to
+                # true on the Responses API, which keeps the request and the
+                # answer for at least thirty days and makes them retrievable
+                # through their API and visible in their dashboard — and what
+                # this product sends is a stranger's CV, in full (T30.3).
+                #
+                # Nothing here needs the stored copy: every call is one-shot,
+                # with no `previous_response_id` and no conversation to
+                # continue, so the only thing the default buys is a second
+                # place the candidate's data lives.
+                store=False,
             )
         except APIStatusError as exc:
             # **Counted before it is raised** (T28.1): a call that never
