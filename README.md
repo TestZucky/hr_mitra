@@ -148,3 +148,26 @@ both. To run every hook against the whole repo:
 
 To get past a hook you believe is wrong, `git commit --no-verify` works, but CI
 will still run: fix the cause rather than the symptom.
+## Scanning
+
+Two scans gate every pull request, and **neither covers the other**:
+
+| Runs on          | Finds                                                                   | Where                                             |
+| ---------------- | ----------------------------------------------------------------------- | ------------------------------------------------- |
+| The built images | OS packages, and the Python runtime packages that ship in `/app/.venv`  | `Images` job, Trivy action                        |
+| The lockfiles    | Every npm package, every Python package, **including development ones** | `Dependencies` job, `tools/check-dependencies.sh` |
+
+A JavaScript dependency is compiled into the bundle and leaves no trace in the
+web image — that image is nginx plus static files, so scanning it reports
+Alpine packages and nothing else. An OS package is in no lockfile. Development
+dependencies ship in neither image, while running in CI with the repository
+checked out.
+
+Both gate on **HIGH and CRITICAL, fixed only**: a CVE with no patch available
+is not something a pull request can act on, and a gate nobody can pass is a
+gate that gets switched off. Exceptions go in
+[.trivyignore.yaml](.trivyignore.yaml), each naming one rule, one path and the
+reason.
+
+Run the dependency scan yourself with `tools/check-dependencies.sh` — the same
+command CI runs.

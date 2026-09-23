@@ -9,6 +9,11 @@
 # Nothing is pushed anywhere. The image is built and scanned so a merge cannot
 # introduce one that will not build or that ships a known high-severity flaw —
 # a registry and the credentials to push to it come with the deploy (T27.2).
+#
+# The images are scanned for what they *contain*; `tools/check-dependencies.sh`
+# scans what the repository *pins*, which is not the same set. Neither covers
+# the other: a JavaScript package is compiled into the bundle and leaves no
+# trace in the image, and an OS package is in no lockfile.
 
 name: CI
 
@@ -117,6 +122,23 @@ jobs:
       # broken build here.
       - name: Check the CSP's premise still holds
         run: ../tools/check-no-inline-assets.sh
+
+  dependencies:
+    name: Dependencies
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      # Its own job rather than a step in `images`: this reads lockfiles, so it
+      # needs nothing built and should not wait for two image builds to say a
+      # package is vulnerable.
+      #
+      # **What the image scans cannot see.** `node_modules` never ships — the
+      # web image is nginx plus compiled files — so every JavaScript dependency
+      # is invisible to them, and development dependencies are in neither image
+      # while running here against a checked-out repository. The script says
+      # the rest.
+      - name: Scan the dependencies
+        run: tools/check-dependencies.sh
 
   ops:
     name: Alert rules
