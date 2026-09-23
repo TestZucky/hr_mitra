@@ -160,7 +160,7 @@ being arranged.
 | E3   | T20a  | Audit log                                     | 3 / 3     | Done        |
 | E5   | T27   | CI/CD                                         | 1 / 3     | In progress |
 | E5   | T28   | Observability                                 | 3 / 3     | Done        |
-| E5   | T29   | Security hardening                            | 0 / 4     | To do       |
+| E5   | T29   | Security hardening                            | 0 / 5     | To do       |
 | E5   | T30   | Data retention and deletion                   | 0 / 3     | To do       |
 | E5   | T34   | Transactional email                           | 4 / 4     | Done        |
 | —    | —     | **▶ Release 1 — everything but calling**      | —         | To do       |
@@ -4087,11 +4087,64 @@ isolation and file downloads.
 
 #### T29.1 · Browser-facing hardening
 
+**Split into T29.1a and T29.1b, 2026-09-23.** Two slices that share a heading
+and nothing else: one is a middleware on the API with no browser in it, the
+other is a policy that can white-screen the frontend and has to be checked in a
+real browser. Shipping them together would put a risky change and a dull one in
+one review.
+
+**The CORS allow-list is already done** and was done deliberately (see
+`create_app`): an explicit list from configuration, `*` refused by `Settings`,
+credentials allowed because the session cookie is the point. Nothing here
+changes it.
+
+**D11 is not this story's.** The frontend and API are cross-*site* in prod, so
+the `SameSite=Lax` session cookie will not be sent at all — auth works in dev
+and fails in prod. It is assigned to T27, before the first deploy, and no
+amount of hardening here substitutes for it.
+
+##### T29.1a · Security headers on the API
+
 **Status:** To do
 
-Security headers, CSP and the CORS allow-list.
+The headers the API sends on every response, including its own error responses.
 
-- CORS allows only the known frontend origins; the CSP blocks inline scripts.
+- `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`,
+  `frame-ancestors 'none'` and, in prod, HSTS.
+- **A `default-src 'none'` CSP**, because the API is not a document: nothing it
+  returns should ever load a script, and a JSON body a browser decides to
+  render is the case this protects.
+- **HSTS is a setting, not an environment check.** Sent by default and turned
+  off in dev, because a laptop that receives it stops being able to reach
+  `http://localhost` at all — and that survives until the browser's cache is
+  cleared by hand. `prod_violations()` refuses it off in prod.
+- **`/docs` is the exception.** Swagger UI loads from a CDN, so `default-src
+  'none'` would leave a blank page. Refused in prod anyway, so the exception
+  cannot reach it.
+
+##### T29.1b · The frontend's content security policy
+
+**Status:** To do
+
+The CSP on the SPA, and the headers `nginx.conf` is still missing.
+
+- The built HTML has **no inline script and no inline style**, so
+  `script-src 'self'` holds without a nonce or a hash.
+- **`style-src` keeps `'unsafe-inline'`**, and the reason is written down
+  rather than waved through: thirteen components set `style={{ left }}` or
+  `animationDelay` from a computed value, CSP3 folds `style-src-attr` into
+  `style-src`, and a stylesheet cannot carry a value that is not known until
+  render. The acceptance criterion is that the CSP blocks inline *scripts*,
+  which this does.
+- Google Fonts needs `style-src https://fonts.googleapis.com` and `font-src
+  https://fonts.gstatic.com`; `connect-src` needs the API origin and, when it
+  is set, the Sentry ingest host.
+- **Those two are per-environment**, and `NGINX_ENVSUBST_FILTER` is pinned to
+  `^PORT$` today. Widening it is part of this sub-task, so one image can be
+  configured rather than rebuilt.
+- **Checked in a browser**, not by reading the header: a CSP that is wrong
+  produces a blank page and a console full of violations, which is exactly what
+  a test asserting the header's text would not notice.
 
 #### T29.2 · Rate limits
 
