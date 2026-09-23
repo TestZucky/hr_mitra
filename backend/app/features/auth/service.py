@@ -12,10 +12,10 @@ from uuid import UUID
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.core.errors import UnauthenticatedError, UnprocessableError
+from app.core.errors import ServiceUnavailableError, UnauthenticatedError, UnprocessableError
 from app.features.audit_logs import service as audit_logs
 from app.features.auth import lockout, rate_limit, tokens
-from app.features.auth.mailer import Mailer
+from app.features.auth.mailer import Mailer, MailerError
 from app.features.hr_users import service as hr_users
 from app.features.hr_users.passwords import hash_password, verify_password
 from app.features.sessions import service as sessions
@@ -175,7 +175,27 @@ async def sign_up(
     # Must be the caller's transaction: the account it points at has not been
     # committed yet, so a row written anywhere else has nothing to refer to.
     await audit_logs.record(db, action=SIGNED_UP, hr_user_id=hr_user_id, ip_address=ip)
-    await mailer.send_verification_link(email=email, link=verification.link_for(hr_user_id))
+    try:
+        await mailer.send_verification_link(email=email, link=verification.link_for(hr_user_id))
+    except MailerError as exc:
+        # **The account survives a provider having a bad minute.** Letting this
+        # reach the request would roll the signup back, and the person on the
+        # form would be told to try again — against a provider that is still
+        # down, having lost the account they just made. They can sign in
+        # unverified and ask for the link again, which is a click; a rolled-back
+        # signup is a stranger deciding the product does not work.
+        # Its own event, not `SIGNED_UP`: they did sign up, and something
+        # counting signups must not lose one because the email failed. The
+        # mailer's line says what the provider answered; this one says which
+        # account it cost, and the trace id ties the two together.
+        logger.warning(
+            "signed up, but the verification email did not go out",
+            extra={
+                "event": "auth.verification_email_failed",
+                "hrUserId": str(hr_user_id),
+                "err": str(exc),
+            },
+        )
     logger.info("signed up", extra={"event": SIGNED_UP, "hrUserId": str(hr_user_id)})
 
 
@@ -207,7 +227,19 @@ async def resend_verification(
         return
 
     await audit_logs.record(db, action=VERIFICATION_RESENT, hr_user_id=hr_user_id, ip_address=ip)
-    await mailer.send_verification_link(email=profile.email, link=verification.link_for(hr_user_id))
+    try:
+        await mailer.send_verification_link(
+            email=profile.email, link=verification.link_for(hr_user_id)
+        )
+    except MailerError as exc:
+        # **The opposite decision to the one in `sign_up`, for the opposite
+        # reason.** There is no account to lose here and nothing else this
+        # request was for, so answering 202 would be telling somebody a link is
+        # on its way when none is. The request rolls back with it, which takes
+        # the "resent" trail entry that never happened.
+        raise ServiceUnavailableError(
+            "We could not send the email just now. Please try again in a moment."
+        ) from exc
     logger.info(
         "verification link resent",
         extra={"event": VERIFICATION_RESENT, "hrUserId": str(hr_user_id)},

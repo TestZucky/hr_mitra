@@ -1,18 +1,21 @@
 """The dev mailer, the factory that picks it, and the guard that stops it
 reaching prod.
 
-Three things worth protecting: that a laptop cannot mail a real person, that
-the link a developer needs is actually there to click, and that the setting
-saying which mailer to build is the setting the app actually builds from.
+Four things worth protecting: that a laptop cannot mail a real person, that
+the link a developer needs is actually there to click, that the setting saying
+which mailer to build is the setting the app actually builds from, and that the
+dev stack has no way to send even if somebody wants it to.
 """
 
 import asyncio
 import json
 from http import HTTPStatus
+from pathlib import Path
 
 import pytest
+import yaml
 
-from app.core.config import ConfigurationError, load_settings
+from app.core.config import AppEnv, ConfigurationError, Settings, load_settings, prod_violations
 from app.core.logs import configure_logging
 from app.features.auth.mailer import LoggingMailer, create_mailer
 from tests.conftest import capture_logs, log_lines
@@ -35,10 +38,6 @@ def test_prod_refuses_to_boot_with_a_mailer_that_delivers_nothing(
     """The whole point of the provider seam. An instance that cannot send the
     verification email is an instance where nobody can finish signing up, and
     refusing to boot is how that gets noticed on the deploy rather than later.
-
-    There is no passing prod configuration to assert against yet — `log` is the
-    only value there is — and that is the honest state of things until a real
-    provider has a story of its own.
     """
     monkeypatch.setenv("APP_ENV", "prod")
     monkeypatch.setenv("EMAIL_PROVIDER", "log")
@@ -47,6 +46,23 @@ def test_prod_refuses_to_boot_with_a_mailer_that_delivers_nothing(
         load_settings()
 
     assert "EMAIL_PROVIDER" in str(excinfo.value)
+
+
+def test_prod_is_happy_with_a_provider_that_delivers() -> None:
+    """The other half of the guard above, and the half that was missing until
+    T34.2: a rule nothing can satisfy is indistinguishable from a rule that is
+    simply always on."""
+    settings = Settings(
+        app_env=AppEnv.PROD,
+        email_provider="resend",
+        database_url="postgresql+asyncpg://u:p@localhost:5432/db",  # type: ignore[arg-type]
+        redis_url="redis://localhost:6379/0",  # type: ignore[arg-type]
+        secret_key="a" * 32,
+        public_base_url="https://app.test",
+        storage_bucket="bucket",
+    )
+
+    assert all("EMAIL_PROVIDER" not in problem for problem in prod_violations(settings))
 
 
 @pytest.mark.parametrize("app_env", ["dev", "test"])
@@ -108,3 +124,31 @@ def test_signing_up_hands_the_link_to_the_mailer() -> None:
             assert links[0].startswith("https://testserver/verify?token=")
 
     asyncio.run(check())
+
+
+COMPOSE_FILE = Path(__file__).resolve().parents[2] / "compose.yaml"
+
+
+def test_the_dev_stack_has_no_way_to_send() -> None:
+    """**The whole of D9's email exception, as a fact rather than a comment.**
+    Every other provider gets a sandbox in dev; this one gets nothing, because
+    the distance between a sandbox address and a real person's is one typo and
+    there is no undoing that one.
+
+    So `EMAIL_PROVIDER` is hardcoded rather than defaulted, and no credential
+    is passed in at all: a `${EMAIL_PROVIDER:-log}` here would put a laptop one
+    `.env` line away from mailing a stranger.
+    """
+    services = yaml.safe_load(COMPOSE_FILE.read_text())["services"]
+    configured = {
+        name: service["environment"]
+        for name, service in services.items()
+        if "EMAIL_PROVIDER" in service.get("environment", {})
+    }
+
+    # Every service that says anything about email says the same thing.
+    assert configured, "no service configures EMAIL_PROVIDER — has it been renamed?"
+    for name, environment in configured.items():
+        assert environment["EMAIL_PROVIDER"] == "log", name
+        assert "RESEND_API_KEY" not in environment, name
+        assert "EMAIL_FROM" not in environment, name

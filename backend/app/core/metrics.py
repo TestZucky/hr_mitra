@@ -89,6 +89,13 @@ llm_tokens = Counter(
 )
 
 
+emails = Counter(
+    "emails_total",
+    "Verification emails the product tried to send, by outcome.",
+    ("outcome",),
+)
+
+
 # **Gauges, not counters, and read from the database rather than from this
 # process.** Every instance reports the same number because it is a fact about
 # the system and not about the instance — which is what makes an alert on it
@@ -147,6 +154,18 @@ def record_llm_call(
         llm_tokens.labels(model=model, direction="input").inc(input_tokens)
     if output_tokens:
         llm_tokens.labels(model=model, direction="output").inc(output_tokens)
+
+
+def record_email(outcome: str) -> None:
+    """One verification email, sent or not. **The only email there is**, so it
+    carries no template label — a second kind of message is what adds one.
+
+    No address, and nothing else about who it was to: metrics are read by
+    whoever can reach the monitoring system, which is a wider audience than
+    the logs. The outcome is the whole point — if every send is failing, nobody
+    can finish signing up, and that is invisible in a success-only counter.
+    """
+    emails.labels(outcome=outcome).inc()
 
 
 def record_backlog(state: str, waiting: int, oldest_seconds: float) -> None:
