@@ -22,6 +22,7 @@ from app.core.queue import create_broker
 from app.core.redis import create_redis_client, redis_readiness_check
 from app.core.request_limits import RequestSizeLimitMiddleware
 from app.core.request_logging import RequestLoggingMiddleware
+from app.core.security_headers import SecurityHeadersMiddleware
 from app.core.storage import ObjectStore, create_object_store
 from app.features.applications.monitoring import watching
 from app.features.applications.routes import application_router
@@ -157,10 +158,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # discards and reports as a network failure. Inside them, those refusals
     # would reach the user as "something went wrong" instead of as the reason.
     #
-    # The rest of the security headers and the CSP are T29's; this is only the
-    # part the frontend cannot start without. **D11 is still open**: the cookie
-    # survives this locally because different ports are the same *site*, and
-    # will not be sent cross-site in prod.
+    # The rest of the security headers and the CSP are below, added after this
+    # so they wrap it. **D11 is still open**: the cookie survives this locally
+    # because different ports are the same *site*, and will not be sent
+    # cross-site in prod.
     if settings.cors_allowed_origins:
         app.add_middleware(
             CORSMiddleware,
@@ -176,4 +177,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             # rate-limited to wait five minutes and telling them "shortly".
             expose_headers=["X-Trace-Id", "Retry-After"],
         )
+
+    # **Added last of all, so it is outside even CORS.** Every layer below
+    # writes responses of its own — a preflight answered by CORS, a 413 refused
+    # unread, a 500 from the error handler — and those are exactly the
+    # responses a per-route implementation would miss.
+    #
+    # The docs are the one place a `default-src 'none'` CSP is wrong, because
+    # Swagger UI loads from a CDN. The exception is passed in only when the
+    # docs exist, so prod does not carry a path exemption for a page it
+    # refuses to serve.
+    app.add_middleware(
+        SecurityHeadersMiddleware,
+        hsts=settings.hsts_enabled,
+        unpoliced_paths=frozenset({"/docs", "/openapi.json"})
+        if settings.docs_enabled
+        else frozenset(),
+    )
     return app

@@ -55,6 +55,18 @@ class Settings(BaseSettings):
 
     docs_enabled: bool = False
 
+    # Whether responses carry `Strict-Transport-Security` (T29.1a). On by
+    # default, like every other setting here whose safe answer is the strict
+    # one, and turned off in dev.
+    #
+    # **Not because dev would break.** A browser must ignore an HSTS header
+    # that arrived over plain HTTP, so `http://localhost` is unaffected by it
+    # either way. It is a setting so that prod cannot quietly ship without the
+    # header — `prod_violations()` refuses that below — and so that a dev stack
+    # somebody puts behind TLS does not start pinning a hostname it shares with
+    # other work.
+    hsts_enabled: bool = True
+
     # Who may scrape `/metrics` (T28.1). Unset leaves the endpoint open, which
     # is right for a stack on a laptop and wrong for anything reachable from
     # the internet: the numbers are not personal data, but request rates, error
@@ -278,6 +290,11 @@ def prod_violations(settings: Settings) -> list[str]:
         )
     if settings.log_level == "DEBUG":
         problems.append("LOG_LEVEL is DEBUG, which puts detail meant for a developer in the logs")
+    if not settings.hsts_enabled:
+        problems.append(
+            "HSTS_ENABLED is off, so a browser that has only ever been told about this service "
+            "over HTTP will keep trying HTTP"
+        )
     if settings.email_provider == "log":
         problems.append(
             "EMAIL_PROVIDER is log, which delivers nothing — nobody could verify an address"

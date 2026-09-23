@@ -30,6 +30,9 @@ services:
       APP_ENV: dev
       DOCS_ENABLED: ${DOCS_ENABLED:-true}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      # Hardcoded like APP_ENV: this stack is dev, served over plain HTTP, and
+      # HSTS is the one header whose mistakes a browser remembers for a year.
+      HSTS_ENABLED: "false"
       # Built from the same variables the db service uses, so the credentials
       # are written once. `db:5432` is the service on this network, not the
       # host port — which is why this differs from backend/.env.dev.example.
