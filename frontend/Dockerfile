@@ -71,11 +71,28 @@ LABEL org.opencontainers.image.title="hr-mitra-frontend" \
 USER root
 RUN apk upgrade --no-cache
 
-# The entrypoint expands ${PORT} in the template below. The filter is a grep
-# pattern over the environment: without it envsubst would also eat nginx's own
-# $host and $request_uri if a variable of that name happened to be set.
+# The entrypoint expands these two in the template below, and nothing else. The
+# filter is a grep pattern over the environment: without it envsubst would also
+# eat nginx's own $host and $request_uri if a variable of that name happened to
+# be set. CSP_CONNECT_SRC joins PORT for T29.1b — it is not passed in, it is
+# derived by the entrypoint script below from the values this image was built
+# with, so the policy cannot disagree with the URL the bundle calls.
 ENV PORT=8080 \
-    NGINX_ENVSUBST_FILTER="^PORT$"
+    NGINX_ENVSUBST_FILTER="^(PORT|CSP_CONNECT_SRC)$"
+
+# The two build arguments the policy is derived from, carried into the runtime
+# stage as environment so the entrypoint can read them. Redeclared because an
+# ARG does not cross a stage boundary. Both are public by design: one is a URL,
+# and a Sentry DSN identifies a project to write to, not an account to read.
+ARG VITE_API_BASE_URL=""
+ARG VITE_SENTRY_DSN=""
+ENV VITE_API_BASE_URL=${VITE_API_BASE_URL} \
+    VITE_SENTRY_DSN=${VITE_SENTRY_DSN}
+
+# `.envsh` rather than `.sh`: nginx's entrypoint *sources* the first and
+# executes the second, and an export from a subprocess would not survive to
+# reach envsubst. `10-` puts it before `20-envsubst-on-templates.sh`.
+COPY --chmod=755 docker-entrypoint.d/10-csp-connect-src.envsh /docker-entrypoint.d/
 
 COPY nginx.conf /etc/nginx/templates/default.conf.template
 

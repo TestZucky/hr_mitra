@@ -1,0 +1,35 @@
+# The one part of the content security policy that differs per environment.
+#
+# Sourced by nginx's own entrypoint — that is what `.envsh` means to it, and
+# `15-local-resolvers.envsh` in the base image does the same thing — so the
+# export below is in scope when `20-envsubst-on-templates.sh` renders
+# `${CSP_CONNECT_SRC}` into the server block a moment later.
+#
+# **Derived, never passed in.** The API's origin is compiled into the bundle at
+# build time, so a `connect-src` configured separately could disagree with the
+# URL the app actually calls — and the failure would be every request blocked
+# by the browser, reported as a CSP violation rather than as a misconfiguration.
+# Reading the same two values the image was built with is what makes that
+# impossible.
+csp="'self'"
+
+# Empty means the app calls its own origin, which `'self'` already covers.
+if [ -n "${VITE_API_BASE_URL:-}" ]; then
+    csp="$csp ${VITE_API_BASE_URL}"
+fi
+
+# Sentry posts crash reports to the host inside its DSN. Without this the
+# reports are blocked and the only sign is a console warning in somebody
+# else's browser — the exact failure T28.2 exists to prevent.
+#
+# `https://<key>@<host>/<project>` → `https://<host>`. If it does not match,
+# the DSN is not a shape this understands and nothing is added: a policy that
+# is too strict fails loudly, and a guess would fail silently.
+if [ -n "${VITE_SENTRY_DSN:-}" ]; then
+    ingest=$(printf '%s' "$VITE_SENTRY_DSN" | sed -n 's#^\(https\{0,1\}://\)[^@/]*@\([^/]\{1,\}\)/.*#\1\2#p')
+    if [ -n "$ingest" ]; then
+        csp="$csp $ingest"
+    fi
+fi
+
+export CSP_CONNECT_SRC="$csp"
