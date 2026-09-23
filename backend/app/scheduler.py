@@ -10,8 +10,8 @@ failed task would hold a slot for the length of the wait, and lose the retry
 entirely if the container stopped. Filing it means the wait survives a restart,
 and means something has to read the file back. That is this.
 
-Nothing schedules anything periodically yet; T30.1's purge is the first, and it
-finds this process already running.
+**One periodic job, T30.1's purge**, declared below. It found this process
+already running, which is what D12 bought.
 
 The same image as the API and the worker, with a different command, so there is
 one thing to build and one place a bug can be.
@@ -19,18 +19,52 @@ one thing to build and one place a bug can be.
 
 import logging
 
-from taskiq import TaskiqScheduler
+from taskiq import ScheduleSource, TaskiqScheduler
+from taskiq.scheduler.scheduled_task import ScheduledTask
 
 from app.core.config import ConfigurationError, load_settings
 from app.core.error_reporting import init_error_reporting
 from app.core.logs import configure_logging
 from app.core.queue import create_broker, create_schedule_source
+from app.features.retention.tasks import PURGE_TASK
 
 logger = logging.getLogger(__name__)
 
 # Its own name in the logs, like the worker's. The first question asked of a
 # retry that never arrived is whether this process was running at the time.
 SERVICE_NAME = "hr-scheduler"
+
+# Half past three in the morning, UTC. A quiet hour for a job that reads a
+# batch of rows and deletes files, and an odd minute so it does not start in
+# the same second as every other cron on the machine.
+PURGE_CRON = "30 3 * * *"
+
+
+class PeriodicJobs(ScheduleSource):
+    """The schedules this product keeps, written down rather than stored.
+
+    **Not `LabelScheduleSource`.** That one reads `schedule` labels off a
+    broker's registered tasks, which would mean importing the worker's
+    `build_broker()` here — and building that opens the worker's metrics port,
+    so this process would start claiming to be the worker. Naming the task is
+    enough: the broker on the other end looks it up by name.
+
+    Nothing is written to Redis either, so there is no stale schedule to clean
+    up after a rename, and no second place where "when does the purge run"
+    could be answered differently. `PURGE_TASK` is imported rather than spelled
+    so a rename cannot leave this pointing at a task nobody registers.
+    """
+
+    async def get_schedules(self) -> list[ScheduledTask]:
+        return [
+            ScheduledTask(
+                task_name=PURGE_TASK,
+                labels={},
+                args=[],
+                kwargs={},
+                cron=PURGE_CRON,
+            )
+        ]
 
 
 def build_scheduler() -> TaskiqScheduler:
@@ -64,9 +98,11 @@ def build_scheduler() -> TaskiqScheduler:
     redis_url = str(settings.redis_url)
     scheduler = TaskiqScheduler(
         broker=create_broker(redis_url),
-        # The same prefix the worker writes under, which is the whole contract
-        # between the two processes.
-        sources=[create_schedule_source(redis_url)],
+        # Two sources: the Redis one a delayed retry is filed in — the same
+        # prefix the worker writes under, which is the whole contract between
+        # the two processes — and the fixed list of jobs this product runs on a
+        # timer.
+        sources=[create_schedule_source(redis_url), PeriodicJobs()],
     )
 
     logger.info(

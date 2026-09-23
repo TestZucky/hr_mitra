@@ -89,6 +89,17 @@ class ObjectStore(Protocol):
         """
         ...
 
+    async def delete(self, *, name: str) -> None:
+        """Remove the object. **Deleting one that is not there is a success.**
+
+        Retention (T30.1) and erasure (T30.2) both remove a file and then the
+        row that named it, and neither pair can be made atomic. So both are
+        written to be safe to run again — and "run again" means the second
+        attempt finds the file already gone. Treating that as an error would
+        make the retry the thing that fails.
+        """
+        ...
+
 
 def attachment(file_name: str) -> str:
     """A `Content-Disposition` that makes a browser save the file under a name
@@ -189,6 +200,24 @@ class GcsObjectStore:
         )
         return data
 
+    async def delete(self, *, name: str) -> None:
+        """Remove the object, or do nothing if it has already gone.
+
+        `to_thread` for the reason `get` is: the SDK is synchronous, and the
+        purge deletes in a loop.
+        """
+        blob = self._bucket.blob(name)
+        try:
+            await asyncio.to_thread(blob.delete)
+        except NotFound:
+            # Already gone, which is the state this was asked to reach.
+            logger.info(
+                "object already gone",
+                extra={"event": "storage.object_absent", "object": name},
+            )
+            return
+        logger.info("object deleted", extra={"event": "storage.object_deleted", "object": name})
+
     async def download_url(self, *, name: str, as_file_name: str | None = None) -> str:
         """Signing is local arithmetic — it neither reaches GCS nor checks that
         the object is there. A URL for a name that does not exist is a valid URL
@@ -242,6 +271,9 @@ class InMemoryObjectStore:
         if stored is None:
             raise ObjectNotFound(name)
         return stored.data
+
+    async def delete(self, *, name: str) -> None:
+        self.objects.pop(name, None)
 
     async def download_url(self, *, name: str, as_file_name: str | None = None) -> str:
         # Not a lookup, and no error for a name that is missing: the real thing

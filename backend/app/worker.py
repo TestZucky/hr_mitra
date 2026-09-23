@@ -40,6 +40,7 @@ from app.features.applications.screening import SCREENING_TASK
 from app.features.applications.tasks import FailApplicationMiddleware, screen_application_task
 from app.features.jobs.requirements import EXTRACTION_TASK
 from app.features.jobs.tasks import extract_requirements_task
+from app.features.retention.tasks import PURGE_TASK, purge_task
 
 logger = logging.getLogger(__name__)
 
@@ -112,6 +113,12 @@ def build_broker() -> AsyncBroker:
     # application sat at UPLOADED.
     broker.register_task(
         screen_application_task(session_factory, store, llm), task_name=SCREENING_TASK
+    )
+    # **The first task nothing enqueues.** The other two are put on the queue by
+    # a request; this one is put there by `app/scheduler.py` on a timer, which
+    # is why it takes no arguments — there is no caller and no row it is about.
+    broker.register_task(
+        purge_task(session_factory, store, settings.retention_days), task_name=PURGE_TASK
     )
 
     # The same line the API writes, for the same reason: it is the fastest way

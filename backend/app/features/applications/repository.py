@@ -7,6 +7,7 @@ HR's candidates.
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from uuid import UUID
 
 from sqlalchemy import ColumnExpressionArgument, Select, column, func, or_, select
@@ -281,3 +282,27 @@ async def backlog(db: AsyncSession) -> list[Stuck]:
     # that simply stops being reported keeps its last value in most systems,
     # which is how a backlog that cleared goes on paging somebody.
     return [Stuck(state, *found.get(state, (0, 0.0))) for state in UNFINISHED]
+
+
+async def due_for_purge(db: AsyncSession, cutoff: datetime, limit: int) -> Sequence[Application]:
+    """Applications past their retention period that still hold the candidate.
+
+    **Deliberately not scoped**, like `backlog` above and for the same kind of
+    reason: retention is a fact about the system, not an action on anybody's
+    behalf. Nothing reachable from a request calls it.
+
+    `cv_storage_uri IS NOT NULL` is what makes this safe to run again. The
+    purge nulls it last, so a row that has been through already is not selected
+    a second time — and a crash between the file and the row leaves the row
+    selected, which is the direction that loses nothing.
+
+    `limit` so one run is bounded: a first purge over a year of rows should be
+    several passes rather than one transaction holding every one of them.
+    """
+    rows = await db.scalars(
+        select(Application)
+        .where(Application.created_at < cutoff, Application.cv_storage_uri.is_not(None))
+        .order_by(Application.created_at)
+        .limit(limit)
+    )
+    return rows.all()

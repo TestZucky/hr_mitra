@@ -97,7 +97,10 @@ class Application(Owned, TimestampMixin, Base):
     # so moving it is not a data migration. `cv_file_name` is what the HR
     # called the file, kept to show them and never used as a path.
     cv_file_name: Mapped[str]
-    cv_storage_uri: Mapped[str]
+    # **Null once retention has purged the file** (T30.1). There is no object
+    # any more, so a name for one would be a lie the download endpoint would
+    # act on — and the null is also what tells the sweep this row is done.
+    cv_storage_uri: Mapped[str | None]
     # SHA-256 of the file's bytes, hex. Of the bytes rather than the text, so
     # duplicate detection needs nothing to have been parsed yet.
     cv_content_hash: Mapped[str]

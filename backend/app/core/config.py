@@ -198,6 +198,17 @@ class Settings(BaseSettings):
     # customer, and a change to it should not need a release.
     free_cv_allowance: int = Field(default=25, ge=0)
 
+    # How long a candidate's CV and parsed data are kept before the purge
+    # forgets them (T30.1). **The row survives** — what goes is the file and
+    # the fields that say who the person was, so the HR keeps the record that a
+    # screening happened and what it decided.
+    #
+    # Configuration rather than a constant for the reason `FREE_CV_ALLOWANCE`
+    # is: it is a commercial and legal number, not an engineering one, and it
+    # is the kind of thing a pilot customer is given differently without a
+    # release. Six months covers a hiring cycle and a re-open.
+    retention_days: int = Field(default=180, ge=1)
+
     # The private bucket this environment's files live in. No default: dev and
     # prod share no file (D9), and a bucket name guessed wrong is either an
     # upload that fails or, worse, one that lands somewhere it should not.
