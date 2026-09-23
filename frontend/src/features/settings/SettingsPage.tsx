@@ -1,4 +1,5 @@
-import { History } from 'lucide-react';
+import { Building2, History, Mail, User } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import { Link } from 'react-router';
 import { buttonStyles } from '@/components/ui/buttonStyles';
 import { Card, CardHeader } from '@/components/ui/Card';
@@ -18,12 +19,31 @@ import { paths } from '@/routes/paths';
  *
  * They come back as the features that own them arrive — thresholds with
  * screening (E2), notifications when something sends one.
+ *
+ * Reached from the account at the bottom of the sidebar rather than from a nav
+ * item, which is the first place anybody looks for settings about themselves.
  */
 
-/** `—` rather than an empty cell, so a missing value reads as absent rather
- * than as a rendering bug. */
-function Value({ children }: { children: string | null }) {
-  return <dd className="text-right font-medium text-ink">{children || '—'}</dd>;
+interface RowProps {
+  icon: LucideIcon;
+  label: string;
+  /** `—` rather than an empty cell, so a missing value reads as absent rather
+   * than as a rendering bug. */
+  value: string | null;
+}
+
+function Row({ icon: Icon, label, value }: RowProps) {
+  return (
+    <div className="flex items-center gap-3.5 border-t border-line-soft px-5 py-4 first:border-t-0">
+      <span className="flex size-9 shrink-0 items-center justify-center rounded-control bg-surface-muted text-ink-subtle">
+        <Icon size={16} strokeWidth={1.75} aria-hidden />
+      </span>
+      <dt className="text-[13px] text-ink-muted">{label}</dt>
+      <dd className="ml-auto min-w-0 truncate text-right text-[13.5px] font-medium text-ink">
+        {value || '—'}
+      </dd>
+    </div>
+  );
 }
 
 export function SettingsPage() {
@@ -34,32 +54,15 @@ export function SettingsPage() {
   if (!user) return null;
 
   return (
-    <div className="max-w-[640px] p-4 sm:p-6 lg:p-8">
-      <PageHeader title="Settings" />
+    <div className="mx-auto max-w-[680px] p-4 sm:p-6 lg:p-10">
+      <PageHeader title="HR settings" subtitle="Your account, as we hold it." />
 
-      <Card className="mb-4">
+      <Card className="mb-5">
         <CardHeader>Account</CardHeader>
-        <dl className="py-2">
-          <div className="flex items-center justify-between gap-4 px-5 py-2.5 text-[13px]">
-            <dt className="text-ink-muted">Name</dt>
-            <Value>{user.name}</Value>
-          </div>
-          <div className="flex items-center justify-between gap-4 border-t border-line-soft px-5 py-2.5 text-[13px]">
-            <dt className="text-ink-muted">Work email</dt>
-            <Value>{user.email}</Value>
-          </div>
-          <div className="flex items-center justify-between gap-4 border-t border-line-soft px-5 py-2.5 text-[13px]">
-            <dt className="text-ink-muted">Email confirmed</dt>
-            {/* The banner offers the resend; this only answers the question,
-                so that somebody who dismissed the banner can still find out. */}
-            <dd className="text-right font-medium text-ink">
-              {user.emailVerified ? 'Yes' : 'Not yet'}
-            </dd>
-          </div>
-          <div className="flex items-center justify-between gap-4 border-t border-line-soft px-5 py-2.5 text-[13px]">
-            <dt className="text-ink-muted">Company</dt>
-            <Value>{user.companyName}</Value>
-          </div>
+        <dl className="py-1">
+          <Row icon={User} label="Name" value={user.name} />
+          <Row icon={Mail} label="Work email" value={user.email} />
+          <Row icon={Building2} label="Company" value={user.companyName} />
         </dl>
       </Card>
 
@@ -67,18 +70,18 @@ export function SettingsPage() {
           has been *done* with it. Its own screen rather than a section here,
           because it pages and filters and this page is a short list of
           values. */}
-      <Card className="mb-4">
+      <Card className="mb-5">
         <CardHeader>Security</CardHeader>
-        <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
+        <div className="flex flex-wrap items-center justify-between gap-4 px-5 py-5">
           <div className="min-w-0">
-            <div className="text-[13px] text-ink">Account activity</div>
-            <p className="mt-0.5 text-[12px] text-ink-muted">
+            <div className="text-[13.5px] font-medium text-ink">Account activity</div>
+            <p className="mt-1 max-w-[42ch] text-[13px] leading-[1.6] text-ink-muted">
               Every sign-in and every change, including the ones that were refused. Only you can see
               it.
             </p>
           </div>
           <Link to={paths.activity} className={buttonStyles({ variant: 'ghost' })}>
-            <History size={13} strokeWidth={1.75} /> View activity
+            <History size={14} strokeWidth={1.75} /> View activity
           </Link>
         </div>
       </Card>
@@ -86,7 +89,7 @@ export function SettingsPage() {
       {/* Not a feature that is coming "soon" — just the truthful reason the
           page is short, so nobody goes looking for the settings it used to
           claim to have. */}
-      <p className="text-[13px] text-ink-muted">
+      <p className="text-[13px] leading-[1.6] text-ink-muted">
         There is nothing else to change yet. Screening and notification settings arrive with the
         features that use them.
       </p>

@@ -1,4 +1,4 @@
-import { Check, CircleAlert, Loader, Upload, X } from 'lucide-react';
+import { Check, CircleAlert, FileText, Loader, Trash2, Upload, X } from 'lucide-react';
 import { useRef, useState, type DragEvent } from 'react';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
@@ -10,11 +10,19 @@ import { useCvUpload, type CvState, type PickedCv } from '../useCvUpload';
 /**
  * Bulk CV upload — the main action of the product.
  *
- * The HR drops a folder on the opening and walks away, so the screen's job is
- * to be specific about what happened to each file. One file in a hundred being
- * a screenshot is not a failed upload, and nobody is going to re-pick the other
- * ninety-nine to fix it: every file gets a row, and a row that was refused says
- * why, in words the server wrote for a person to read.
+ * **It is a picker, and one file is as normal as a hundred.** What was here
+ * before read as a settings row with a button on the right: a line of text, a
+ * "Choose CVs" button, and a drop target you could only find out about by
+ * reading the sentence. The thing an HR does most often in this product should
+ * be the largest thing on the screen and should look like somewhere to put
+ * files — so it is a drop zone with the button inside it, and it says what it
+ * takes rather than making you try.
+ *
+ * The HR drops a folder on the opening and walks away, so the rest of the
+ * screen's job is to be specific about what happened to each file. One file in
+ * a hundred being a screenshot is not a failed upload, and nobody is going to
+ * re-pick the other ninety-nine to fix it: every file gets a row, and a row
+ * that was refused says why, in words the server wrote for a person to read.
  *
  * **A rejected file is removed, not retried.** The server judged it — not a
  * PDF, a duplicate, too large — so sending it again is the same answer. A file
@@ -63,18 +71,11 @@ export function CvUploadCard({ jobId, jobStatus, onUploaded }: CvUploadCardProps
   // with a 409. Nothing to offer here rather than a button that cannot work.
   const open = jobStatus !== 'CLOSED';
 
-  const handleDrop = (event: DragEvent<HTMLDivElement>) => {
-    event.preventDefault();
-    setDragging(false);
-    if (!open) return;
-    add([...event.dataTransfer.files]);
-  };
-
   if (!open) {
     return (
-      <Card className="mb-5 px-5 py-4 max-sm:px-4">
-        <div className="text-[13px] font-medium text-ink">Bulk CV upload</div>
-        <p className="mt-0.5 text-[12px] text-ink-muted">
+      <Card className="mb-5 px-5 py-4">
+        <div className="text-[14px] font-semibold text-ink">Candidate CVs</div>
+        <p className="mt-1 text-[13px] text-ink-muted">
           This opening is closed, so it takes no more CVs.
         </p>
       </Card>
@@ -82,34 +83,33 @@ export function CvUploadCard({ jobId, jobStatus, onUploaded }: CvUploadCardProps
   }
 
   return (
-    <Card
-      className={cn(
-        'mb-5 border-dashed border-line-strong',
-        dragging && 'border-primary bg-primary-tint',
-      )}
-      onDragOver={(event) => {
-        // Without this the browser opens the file instead of letting the page
-        // have it, and no drop event is ever fired.
-        event.preventDefault();
-        setDragging(true);
-      }}
-      onDragLeave={() => setDragging(false)}
-      onDrop={handleDrop}
-    >
-      <div className="flex gap-4 px-5 py-4 max-sm:flex-col max-sm:px-4 sm:items-center">
-        <div className="flex-1">
-          <div className="text-[13px] font-medium text-ink">Bulk CV upload</div>
-          <p className="mt-0.5 text-[12px] text-ink-muted">
-            Drop CVs here, or choose them. PDF or Word, up to {MAX_CV_FILES} at a time.
-          </p>
-        </div>
-
+    <Card className="mb-5 overflow-hidden">
+      <div
+        onDragOver={(event: DragEvent) => {
+          // Without this the browser opens the file instead of letting the page
+          // have it, and no drop event is ever fired.
+          event.preventDefault();
+          setDragging(true);
+        }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={(event: DragEvent) => {
+          event.preventDefault();
+          setDragging(false);
+          add([...event.dataTransfer.files]);
+        }}
+        className={cn(
+          'm-3 rounded-control border border-dashed px-6 py-9 text-center transition-colors',
+          dragging
+            ? 'border-primary bg-primary-tint'
+            : 'border-line-strong bg-surface-muted hover:border-primary-line',
+        )}
+      >
         <input
           ref={fileInputRef}
           type="file"
           multiple
           accept=".pdf,.docx"
-          className="hidden"
+          className="sr-only"
           aria-label="Choose CVs"
           onChange={(event) => {
             add([...(event.target.files ?? [])]);
@@ -119,14 +119,29 @@ export function CvUploadCard({ jobId, jobStatus, onUploaded }: CvUploadCardProps
           }}
         />
 
-        <div className="flex gap-2 max-sm:flex-col">
+        <span
+          className={cn(
+            'mx-auto mb-4 flex size-12 items-center justify-center rounded-full transition-colors',
+            dragging ? 'bg-primary-soft text-primary' : 'bg-surface text-ink-subtle shadow-xs',
+          )}
+        >
+          <Upload size={20} strokeWidth={1.75} aria-hidden />
+        </span>
+        <div className="text-[15px] font-semibold tracking-[-0.1px] text-ink">
+          {dragging ? 'Drop them here' : 'Add candidate CVs'}
+        </div>
+        {/* One or a hundred: the old wording only ever described the bulk
+            case, which made uploading a single CV feel like the wrong tool. */}
+        <p className="mx-auto mt-1.5 max-w-[380px] text-[13px] leading-[1.6] text-ink-muted">
+          Drop one CV or a whole folder of them. PDF or Word, up to {MAX_CV_FILES} files at a time.
+        </p>
+        <div className="mt-5 flex flex-wrap justify-center gap-2.5">
           <Button
             variant={files.length === 0 ? 'primary' : 'ghost'}
             onClick={() => fileInputRef.current?.click()}
             disabled={uploading}
-            className="max-sm:justify-center"
           >
-            <Upload size={14} strokeWidth={2} /> Choose CVs
+            <FileText size={14} strokeWidth={2} /> Choose files
           </Button>
           {/* Only while there is something to send. A batch that has all landed
               leaves nothing pending, and a full-strength "Upload 0 CVs" that
@@ -141,7 +156,6 @@ export function CvUploadCard({ jobId, jobStatus, onUploaded }: CvUploadCardProps
                 onUploaded?.();
               }}
               disabled={uploading || batchProblem !== null}
-              className="max-sm:justify-center"
             >
               {uploading ? (
                 <>
@@ -156,16 +170,16 @@ export function CvUploadCard({ jobId, jobStatus, onUploaded }: CvUploadCardProps
       </div>
 
       {(batchProblem !== null || error !== null) && (
-        <div className="border-t border-line px-5 py-3 max-sm:px-4">
+        <div className="border-t border-line-soft px-5 py-3.5">
           <p className="flex items-start gap-2 text-[13px] text-review">
-            <CircleAlert size={14} strokeWidth={2} className="mt-0.5 shrink-0" />
+            <CircleAlert size={15} strokeWidth={2} aria-hidden className="mt-0.5 shrink-0" />
             {/* The server's own wording. A 403 over the free allowance says how
                 many are left, which is more useful than anything this screen
                 could invent. */}
             <span>{batchProblem ?? error?.message}</span>
           </p>
           {error?.traceId && (
-            <p className="mt-1 pl-6 text-[11px] text-ink-faint">
+            <p className="mt-1 pl-[23px] text-[11px] text-ink-faint">
               Reference: <span className="font-mono">{error.traceId}</span>
             </p>
           )}
@@ -174,19 +188,19 @@ export function CvUploadCard({ jobId, jobStatus, onUploaded }: CvUploadCardProps
 
       {files.length > 0 && (
         <>
-          <ul className="max-h-72 divide-y divide-line overflow-y-auto border-t border-line">
+          <ul className="max-h-80 divide-y divide-line-soft overflow-y-auto border-t border-line-soft">
             {files.map((cv) => (
               <FileRow key={cv.key} cv={cv} onRemove={() => remove(cv.key)} busy={uploading} />
             ))}
           </ul>
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-5 py-3 max-sm:px-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line-soft bg-surface-muted px-5 py-3">
             <p className="text-[12px] text-ink-muted" role="status">
               {addedCount > 0
                 ? `${addedCount} of ${files.length} added — results appear below as screening completes.`
                 : `${files.length} ${files.length === 1 ? 'file' : 'files'} chosen.`}
             </p>
-            <Button variant="ghost" size="sm" onClick={reset} disabled={uploading}>
-              Clear list
+            <Button variant="quiet" size="sm" onClick={reset} disabled={uploading}>
+              <Trash2 size={13} strokeWidth={2} /> Clear list
             </Button>
           </div>
         </>
@@ -197,7 +211,7 @@ export function CvUploadCard({ jobId, jobStatus, onUploaded }: CvUploadCardProps
 
 function FileRow({ cv, onRemove, busy }: { cv: PickedCv; onRemove: () => void; busy: boolean }) {
   return (
-    <li className="flex items-start gap-3 px-5 py-2.5 max-sm:px-4">
+    <li className="flex items-start gap-3 px-5 py-3">
       <StateIcon state={cv.state} />
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-baseline gap-x-2">
@@ -205,7 +219,7 @@ function FileRow({ cv, onRemove, busy }: { cv: PickedCv; onRemove: () => void; b
               long, and a name that overflows pushes the remove button off a
               phone screen. */}
           <span className="text-[13px] break-all text-ink">{cv.name}</span>
-          <span className="text-[11px] text-ink-faint">{megabytes(cv.size)}</span>
+          <span className="text-[11px] text-ink-faint tabular-nums">{megabytes(cv.size)}</span>
         </div>
         <p
           className={cn(
@@ -224,7 +238,7 @@ function FileRow({ cv, onRemove, busy }: { cv: PickedCv; onRemove: () => void; b
           onClick={onRemove}
           disabled={busy}
           aria-label={`Remove ${cv.name}`}
-          className="mt-0.5 rounded-sm p-0.5 text-ink-faint hover:text-ink disabled:opacity-40"
+          className="mt-0.5 cursor-pointer rounded-sm p-1 text-ink-faint transition-colors hover:bg-surface-hover hover:text-ink disabled:pointer-events-none disabled:opacity-40"
         >
           <X size={14} strokeWidth={2} />
         </button>
@@ -236,14 +250,14 @@ function FileRow({ cv, onRemove, busy }: { cv: PickedCv; onRemove: () => void; b
 function StateIcon({ state }: { state: CvState }) {
   if (state === 'uploading') {
     return (
-      <Loader size={14} strokeWidth={2} className="mt-1 shrink-0 animate-spin text-ink-faint" />
+      <Loader size={15} strokeWidth={2} className="mt-0.5 shrink-0 animate-spin text-ink-faint" />
     );
   }
   if (state === 'added') {
-    return <Check size={14} strokeWidth={2} className="mt-1 shrink-0 text-primary" />;
+    return <Check size={15} strokeWidth={2.5} className="mt-0.5 shrink-0 text-primary" />;
   }
   if (state === 'rejected' || state === 'failed') {
-    return <CircleAlert size={14} strokeWidth={2} className="mt-1 shrink-0 text-review" />;
+    return <CircleAlert size={15} strokeWidth={2} className="mt-0.5 shrink-0 text-review" />;
   }
-  return <Upload size={14} strokeWidth={2} className="mt-1 shrink-0 text-ink-faint" />;
+  return <FileText size={15} strokeWidth={1.75} className="mt-0.5 shrink-0 text-ink-subtle" />;
 }

@@ -16,18 +16,24 @@ export function PageHeader({ title, subtitle, backTo, action, className }: PageH
   return (
     <header
       className={cn(
-        'mb-6 flex items-center justify-between gap-3 max-sm:flex-col max-sm:items-stretch',
+        'mb-7 flex items-start justify-between gap-4 max-sm:flex-col max-sm:items-stretch',
         className,
       )}
     >
-      <div className="flex min-w-0 items-center gap-3">
-        {backTo && <BackButton to={backTo} />}
-        <div>
-          <h1 className="text-[22px] font-semibold tracking-[-0.5px] text-ink">{title}</h1>
-          {subtitle && <p className="mt-1 text-[13px] text-ink-muted">{subtitle}</p>}
+      <div className="flex min-w-0 items-start gap-3">
+        {backTo && <BackButton to={backTo} className="mt-0.5" />}
+        <div className="min-w-0">
+          <h1 className="text-[26px] leading-[1.2] font-semibold tracking-[-0.6px] text-ink">
+            {title}
+          </h1>
+          {subtitle && (
+            <p className="mt-1.5 max-w-[56ch] text-[13px] leading-[1.6] text-ink-muted">
+              {subtitle}
+            </p>
+          )}
         </div>
       </div>
-      {action}
+      {action && <div className="shrink-0 max-sm:contents">{action}</div>}
     </header>
   );
 }

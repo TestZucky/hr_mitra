@@ -19,12 +19,12 @@ export function Table({ headers, children }: TableProps) {
       <div className="overflow-x-auto">
         <table className="w-full border-collapse max-md:block">
           <thead className="max-md:sr-only">
-            <tr className="bg-surface-muted">
+            <tr className="bg-surface-muted/70">
               {headers.map((header, index) => (
                 <th
                   key={header || `column-${index}`}
                   scope="col"
-                  className="border-b border-line px-4 py-[9px] text-left text-[12px] font-medium whitespace-nowrap text-ink-muted"
+                  className="border-b border-line-soft px-5 py-3 text-left text-[11px] font-semibold tracking-[0.4px] whitespace-nowrap text-ink-muted uppercase"
                 >
                   {header}
                 </th>
@@ -56,9 +56,9 @@ export function TableRow({ selected, onActivate, className, ...props }: TableRow
   return (
     <tr
       className={cn(
-        'h-11 border-t border-line first:border-t-0',
-        'max-md:relative max-md:block max-md:h-auto max-md:px-4 max-md:py-3',
-        onActivate && 'cursor-pointer transition-colors hover:bg-surface-muted',
+        'h-14 border-t border-line-soft first:border-t-0',
+        'max-md:relative max-md:block max-md:h-auto max-md:px-5 max-md:py-4',
+        onActivate && 'cursor-pointer transition-colors duration-150 hover:bg-surface-muted',
         selected && 'bg-surface-muted',
         className,
       )}
@@ -82,7 +82,7 @@ export function TableCell({ label, className, ...props }: TableCellProps) {
     <td
       data-label={label}
       className={cn(
-        'px-4 align-middle text-[13px] text-ink',
+        'px-5 align-middle text-[13.5px] text-ink',
         STACKED_CELL,
         STACKED_LABELLED_CELL,
         className,

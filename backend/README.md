@@ -119,9 +119,14 @@ make dev-reset   # drop the schema, migrate, seed — dev rebuilt from nothing
   inbox.
 - **The seed is idempotent** — it looks before it inserts and reports what it
   created, so a second run visibly does nothing.
-- **Both demo HRs share the password `demo-password-not-secret`**, so dev can
-  actually be signed in to. It is written only when the HR is created, so an
-  older dev database picks it up with `make dev-reset`, not `make seed`.
+- **Both demo HRs share the password `Demo-Password-Not-Secret-1`**, so dev can
+  actually be signed in to. It satisfies `PASSWORD_RULES`, which the seed
+  bypasses by hashing directly — a dev password the product would refuse at
+  signup is a developer working to different rules than their users. Their
+  addresses are marked confirmed for the same reason: signing in is refused
+  until they are (T06.4c), and `.test` reaches no inbox. Both are written only
+  when the HR is created, so an older dev database picks them up with
+  `make dev-reset`, not `make seed`.
 - **Both refuse to run unless `APP_ENV` is `dev`**, `test` included: the suite
   must not be able to empty a real database either. `dev-reset` is one command
   rather than a chain of `migrate-down` and `seed`, so the guard runs *before*

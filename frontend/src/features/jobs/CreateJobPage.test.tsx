@@ -51,14 +51,24 @@ function renderForm() {
   );
 }
 
+/**
+ * Fill the form and press the button.
+ *
+ * **A file or the pasted text, never both.** They are alternatives now — the
+ * one in use disables the other — so a helper that did both would be arranging
+ * a state the form deliberately cannot reach.
+ */
 async function fillAndSubmit({ file }: { file?: File } = {}) {
   const user = userEvent.setup();
   await user.type(screen.getByLabelText(/job title/i), 'Senior Backend Engineer');
   await user.type(screen.getByLabelText(/department/i), 'Engineering');
-  await user.type(screen.getByLabelText(/salary min/i), '18');
-  await user.type(screen.getByLabelText(/salary max/i), '24');
-  await user.type(screen.getByLabelText(/^job description$/i), 'Python and PostgreSQL.');
-  if (file) await user.upload(screen.getByLabelText(/upload jd document/i), file);
+  await user.type(screen.getByLabelText(/salary from/i), '18');
+  await user.type(screen.getByLabelText(/salary to/i), '24');
+  if (file) {
+    await user.upload(screen.getByLabelText(/job description document/i), file);
+  } else {
+    await user.type(screen.getByLabelText(/^job description$/i), 'Python and PostgreSQL.');
+  }
   await user.click(screen.getByRole('button', { name: /save as draft/i }));
 }
 
@@ -93,7 +103,13 @@ describe('CreateJobPage', () => {
 
     await fillAndSubmit();
 
-    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/jobs'));
+    // With the opening's title, so the list can play the launch on the screen
+    // the new row actually appears on.
+    await waitFor(() =>
+      expect(navigate).toHaveBeenCalledWith('/jobs', {
+        state: { launched: 'Senior Backend Engineer' },
+      }),
+    );
   });
 
   it('puts a refused field next to the field that was refused', async () => {
@@ -112,7 +128,7 @@ describe('CreateJobPage', () => {
     const field = await screen.findByText('must be at least the minimum salary');
     // Inside the label, so it is read as part of the field rather than as a
     // stray sentence elsewhere on the page.
-    expect(field.closest('label')).toHaveTextContent(/salary max/i);
+    expect(field.closest('label')).toHaveTextContent(/salary to/i);
     // And named in the summary, because on this form the field can be off
     // screen by the time the message appears.
     expect(screen.getByText(/check salary max/i)).toBeInTheDocument();
@@ -146,7 +162,7 @@ describe('CreateJobPage', () => {
     await waitFor(() => expect(uploadJd).toHaveBeenCalled());
     expect(uploadJd.mock.calls[0][0]).toBe('job-1');
     expect((uploadJd.mock.calls[0][1] as File).name).toBe('jd.pdf');
-    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/jobs'));
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/jobs', expect.anything()));
   });
 
   it('keeps the saved opening when the file is refused, and says so', async () => {
@@ -189,6 +205,84 @@ describe('CreateJobPage', () => {
     // Not the server's sentence, which counts bytes at somebody who is
     // choosing a file.
     expect(await screen.findByRole('alert')).toHaveTextContent(/too large.*under 10 MB/i);
+  });
+
+  it('takes the description as a file instead of as text', async () => {
+    // The form said "or" and then required both: the upload was optional and
+    // the textarea was refused when empty, so the only way through was to fill
+    // in both. Either half is a complete answer now.
+    createJob.mockResolvedValue(SAVED);
+    uploadJd.mockResolvedValue({ ...SAVED, jdFileName: 'jd.pdf' });
+    renderForm();
+
+    await fillAndSubmit({ file: A_PDF() });
+
+    await waitFor(() => expect(createJob).toHaveBeenCalled());
+    expect(createJob.mock.calls[0][0].description).toBe('');
+  });
+
+  it('will not save an opening with no description at all', async () => {
+    // Either one, but not neither — the requirements are read out of it, so an
+    // opening without one screens nobody against anything.
+    renderForm();
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText(/job title/i), 'Senior Backend Engineer');
+    await user.type(screen.getByLabelText(/department/i), 'Engineering');
+    await user.type(screen.getByLabelText(/salary from/i), '18');
+    await user.type(screen.getByLabelText(/salary to/i), '24');
+
+    await user.click(screen.getByRole('button', { name: /save as draft/i }));
+
+    expect(
+      await screen.findByText(/paste the job description, or attach the document/i),
+    ).toBeInTheDocument();
+    expect(createJob).not.toHaveBeenCalled();
+  });
+
+  it('disables the text once a document is attached, and the other way round', async () => {
+    renderForm();
+    const user = userEvent.setup();
+
+    await user.type(screen.getByLabelText(/^job description$/i), 'Python and PostgreSQL.');
+    expect(screen.getByLabelText(/job description document/i)).toBeDisabled();
+
+    await user.clear(screen.getByLabelText(/^job description$/i));
+    await user.upload(screen.getByLabelText(/job description document/i), A_PDF());
+
+    expect(screen.getByLabelText(/^job description$/i)).toBeDisabled();
+  });
+
+  it('will not let a salary be negative, or letters', async () => {
+    // `type="number"` accepted `-5` and `1e9` and sent both: the HTML spec's
+    // "number" is a floating-point literal. These fields take digits and one
+    // point, so there is nothing to reject on submit.
+    renderForm();
+    const user = userEvent.setup();
+    const from = screen.getByLabelText(/salary from/i);
+
+    await user.type(from, '-18');
+    expect(from).toHaveValue('18');
+
+    await user.clear(from);
+    await user.type(from, '1e9');
+    expect(from).toHaveValue('19');
+  });
+
+  it('refuses a band that runs backwards before asking the server', async () => {
+    renderForm();
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText(/job title/i), 'Senior Backend Engineer');
+    await user.type(screen.getByLabelText(/department/i), 'Engineering');
+    await user.type(screen.getByLabelText(/salary from/i), '24');
+    await user.type(screen.getByLabelText(/salary to/i), '18');
+    await user.type(screen.getByLabelText(/^job description$/i), 'Python and PostgreSQL.');
+
+    await user.click(screen.getByRole('button', { name: /save as draft/i }));
+
+    expect(
+      await screen.findByText(/the top of the band cannot be below the bottom/i),
+    ).toBeInTheDocument();
+    expect(createJob).not.toHaveBeenCalled();
   });
 
   it('does not create the job twice while the first request is in flight', async () => {

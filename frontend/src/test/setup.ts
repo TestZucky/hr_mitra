@@ -23,3 +23,32 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
+
+/**
+ * `<dialog>`, which jsdom renders but does not operate.
+ *
+ * It parses the element and gives it an `open` property, and then has no
+ * `showModal` or `close` at all — so anything built on the native dialog
+ * throws the moment it opens. The focus trap, the backdrop and the inert page
+ * are the browser's and are not being tested here; what is, is that opening
+ * one shows its contents and closing one takes them away, which is exactly
+ * what `open` controls.
+ *
+ * Assigned only when missing, so a jsdom release that implements them properly
+ * silently takes over.
+ */
+const dialog = globalThis.HTMLDialogElement?.prototype;
+if (dialog && !dialog.showModal) {
+  dialog.showModal = function showModal(this: HTMLDialogElement) {
+    this.open = true;
+  };
+  dialog.show = function show(this: HTMLDialogElement) {
+    this.open = true;
+  };
+  dialog.close = function close(this: HTMLDialogElement) {
+    this.open = false;
+    // The real one fires this, and `<Dialog>`'s `onClose` is how Esc and a
+    // backdrop click get back to the component that opened it.
+    this.dispatchEvent(new Event('close'));
+  };
+}

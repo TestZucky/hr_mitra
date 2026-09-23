@@ -1,11 +1,14 @@
+import { MailWarning } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Link, Navigate, useLocation } from 'react-router';
 import { BrandMark } from '@/components/ui/BrandMark';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { FormField, Input } from '@/components/ui/FormControls';
+import { PasswordField } from '@/components/ui/PasswordField';
 import { ApiError, ErrorCode } from '@/lib/api';
 import { paths } from '@/routes/paths';
+import { resendVerification } from './api';
 import { AuthPending } from './AuthPending';
 import { useAuth } from './useAuth';
 
@@ -49,6 +52,9 @@ export function LoginPage() {
   const [password, setPassword] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Separate from `error`, because it is not a refusal to read and dismiss —
+  // it is a different screen with something to do on it.
+  const [unverified, setUnverified] = useState<string | null>(null);
 
   // Nothing is known about the session yet. Rendering the form here would show
   // it for a moment to somebody who is already signed in, and then redirect.
@@ -66,65 +72,161 @@ export function LoginPage() {
     try {
       await login(email, password);
     } catch (cause) {
-      setError(messageFor(cause));
+      if (cause instanceof ApiError && cause.code === ErrorCode.emailNotVerified) {
+        // They typed the right password. What is missing is the one thing
+        // they can actually fix from here.
+        setUnverified(email);
+      } else {
+        setError(messageFor(cause));
+      }
     } finally {
       setIsSubmitting(false);
     }
   };
 
   return (
-    <div className="flex min-h-dvh items-center justify-center bg-canvas px-4 py-8">
-      <div className="w-full max-w-[360px]">
-        <BrandMark size="lg" className="mb-10 justify-center" />
+    <div className="flex min-h-dvh items-center justify-center bg-canvas px-4 py-10">
+      <div className="w-full max-w-[400px] motion-safe:animate-lift-in">
+        <Link to={paths.landing} className="mb-8 flex justify-center">
+          <BrandMark size="lg" />
+        </Link>
 
-        <Card className="p-6 sm:p-8">
-          <h1 className="mb-1.5 text-[18px] font-semibold tracking-[-0.3px] text-ink">Sign in</h1>
-          <p className="mb-6 text-[13px] text-ink-muted">Enter your credentials to continue.</p>
+        {unverified ? (
+          <ConfirmFirst email={unverified} onBack={() => setUnverified(null)} />
+        ) : (
+          <Card className="p-7 sm:p-9">
+            <h1 className="text-[19px] font-semibold tracking-[-0.3px] text-ink">Welcome back</h1>
+            <p className="mt-1.5 mb-7 text-[13px] text-ink-muted">
+              Sign in to your openings and candidates.
+            </p>
 
-          <form onSubmit={handleSubmit}>
-            <FormField label="Work email" className="mb-4">
-              <Input
-                type="email"
-                autoComplete="email"
-                value={email}
-                onChange={(event) => setEmail(event.target.value)}
-                placeholder="you@company.com"
-                required
-              />
-            </FormField>
-            <FormField label="Password" className="mb-6">
-              <Input
-                type="password"
+            <form onSubmit={handleSubmit}>
+              <FormField label="Work email" className="mb-4" required>
+                <Input
+                  type="email"
+                  autoComplete="email"
+                  value={email}
+                  onChange={(event) => setEmail(event.target.value)}
+                  placeholder="you@company.com"
+                  required
+                />
+              </FormField>
+              {/* The reveal is here and not only on signup: a password typed
+                  wrong on the way in is refused with the same message as a
+                  password that is simply not the right one, so being able to
+                  look at what you typed is the difference between one attempt
+                  and three. */}
+              <PasswordField
+                label="Password"
+                className="mb-7"
                 autoComplete="current-password"
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
-                placeholder="••••••••"
+                placeholder="Your password"
                 required
               />
-            </FormField>
-            {error && (
-              <p
-                // `alert`, so a screen reader announces it when it appears —
-                // the message is the whole outcome of pressing the button.
-                role="alert"
-                className="mb-4 rounded-md border border-reject-line bg-reject-tint px-3 py-2.5 text-[13px] text-reject"
-              >
-                {error}
-              </p>
-            )}
-            <Button type="submit" size="lg" disabled={isSubmitting}>
-              {isSubmitting ? 'Signing in…' : 'Sign in'}
-            </Button>
-          </form>
-        </Card>
+              {error && (
+                <p
+                  // `alert`, so a screen reader announces it when it appears —
+                  // the message is the whole outcome of pressing the button.
+                  role="alert"
+                  className="mb-4 rounded-control border border-reject-line bg-reject-tint px-3.5 py-3 text-[13px] text-reject"
+                >
+                  {error}
+                </p>
+              )}
+              <Button type="submit" size="lg" disabled={isSubmitting}>
+                {isSubmitting ? 'Signing in…' : 'Sign in'}
+              </Button>
+            </form>
+          </Card>
+        )}
 
-        <p className="mt-5 text-center text-[13px] text-ink-muted">
+        <p className="mt-6 text-center text-[13px] text-ink-muted">
           New here?{' '}
-          <Link to={paths.signup} className="font-medium text-primary">
+          <Link to={paths.signup} className="font-medium text-primary hover:underline">
             Create an account
           </Link>
         </p>
       </div>
     </div>
+  );
+}
+
+type Sending = 'idle' | 'sending' | 'sent';
+
+/**
+ * What replaces the form when the password was right and the address is not
+ * confirmed.
+ *
+ * **A screen, not a red line under the button.** This is the one refusal with
+ * something to do about it, and the thing to do — get the link sent again — is
+ * a button, not an instruction to go and find an email from three weeks ago.
+ * The endpoint takes the address because there is no session to take it from:
+ * this person has just been refused one.
+ */
+function ConfirmFirst({ email, onBack }: { email: string; onBack: () => void }) {
+  const [state, setState] = useState<Sending>('idle');
+  const [problem, setProblem] = useState<string | null>(null);
+
+  const resend = async () => {
+    setState('sending');
+    setProblem(null);
+    try {
+      await resendVerification(email);
+      setState('sent');
+    } catch (cause) {
+      setState('idle');
+      if (cause instanceof ApiError && cause.code === ErrorCode.tooManyRequests) {
+        setProblem(
+          cause.retryAfterSeconds === undefined
+            ? 'Too many requests. Try again shortly.'
+            : `Too many requests. Try again in ${waitFor(cause.retryAfterSeconds)}.`,
+        );
+        return;
+      }
+      setProblem('Could not send the link just now. Try again shortly.');
+    }
+  };
+
+  return (
+    <Card className="p-7 sm:p-9">
+      <span className="mb-5 flex size-12 items-center justify-center rounded-full bg-review-tint">
+        <MailWarning size={22} strokeWidth={1.75} className="text-review" aria-hidden />
+      </span>
+      <h1 className="text-[19px] font-semibold tracking-[-0.3px] text-ink">
+        Confirm your email first
+      </h1>
+      <p className="mt-2 text-[13px] leading-[1.65] text-ink-muted">
+        {state === 'sent' ? (
+          <>
+            A new link is on its way to <span className="font-medium text-ink">{email}</span>. Open
+            it, then come back and sign in.
+          </>
+        ) : (
+          <>
+            Your password was right. Before you can sign in, open the link we sent to{' '}
+            <span className="font-medium text-ink">{email}</span> — it proves the address is yours.
+          </>
+        )}
+      </p>
+
+      {problem && (
+        <p role="alert" className="mt-4 text-[12px] text-reject">
+          {problem}
+        </p>
+      )}
+
+      <div className="mt-6 grid gap-2.5">
+        {state !== 'sent' && (
+          <Button size="lg" onClick={resend} disabled={state === 'sending'}>
+            {state === 'sending' ? 'Sending…' : 'Send the link again'}
+          </Button>
+        )}
+        <Button variant="ghost" size="lg" onClick={onBack}>
+          Back to sign in
+        </Button>
+      </div>
+    </Card>
   );
 }

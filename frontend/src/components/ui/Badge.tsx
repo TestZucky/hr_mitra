@@ -4,10 +4,20 @@ import type { HrVerdict, JobStatus, ScreeningStatus } from '@/types';
 type BadgeStatus = JobStatus | ScreeningStatus | HrVerdict;
 
 const TONES = {
-  positive: 'bg-pass-tint text-pass',
-  warning: 'bg-review-tint text-review',
-  negative: 'bg-reject-tint text-reject',
-  neutral: 'bg-neutral-tint text-ink-muted',
+  positive: 'border-pass-line bg-pass-tint text-pass',
+  warning: 'border-review-line bg-review-tint text-review',
+  negative: 'border-reject-line bg-reject-tint text-reject',
+  neutral: 'border-line bg-surface-muted text-ink-muted',
+} as const;
+
+/** The dot, which is what makes the four tell apart without relying on the
+ * tint — the difference between `pass-tint` and `review-tint` is a few points
+ * of hue, and about one in twelve men cannot see it. */
+const DOTS = {
+  positive: 'bg-pass',
+  warning: 'bg-review',
+  negative: 'bg-reject',
+  neutral: 'bg-ink-subtle',
 } as const;
 
 const STATUS_TONE: Record<BadgeStatus, keyof typeof TONES> = {
@@ -41,13 +51,16 @@ const STATUS_LABEL: Partial<Record<BadgeStatus, string>> = {
 };
 
 export function Badge({ status }: { status: BadgeStatus }) {
+  const tone = STATUS_TONE[status];
+
   return (
     <span
       className={cn(
-        'rounded-sm px-2 py-0.5 text-[12px] font-medium whitespace-nowrap',
-        TONES[STATUS_TONE[status]],
+        'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[12px] font-medium whitespace-nowrap',
+        TONES[tone],
       )}
     >
+      <span aria-hidden className={cn('size-1.5 shrink-0 rounded-full', DOTS[tone])} />
       {STATUS_LABEL[status] ?? status}
     </span>
   );

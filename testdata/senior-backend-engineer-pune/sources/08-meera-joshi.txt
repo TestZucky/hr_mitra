@@ -1,0 +1,28 @@
+# Meera Joshi
+Senior Data Analyst | Pune, Maharashtra | meera.joshi@example.com | +91 97640 11288
+
+## Profile
+Six years turning messy operational data into reporting that people actually use. I work in SQL every day, build dashboards in Tableau and Power BI, and write Python when a spreadsheet stops being enough.
+
+## Skills
+- SQL (PostgreSQL, MS SQL Server), advanced Excel, Google Sheets
+- Python: pandas, NumPy, matplotlib, Jupyter
+- Tableau, Power BI, Looker Studio, dbt
+- ETL with Airflow, data modelling, star schemas
+- Stakeholder reporting, A/B test analysis, forecasting
+
+## Experience
+### Senior Data Analyst, Finlytics Consulting - Pune (June 2022 - Present)
+- Own the lending analytics warehouse: about 60 dbt models on PostgreSQL.
+- Write the SQL behind the collections dashboard the operations team runs its day on.
+- Built Airflow pipelines that load nine source systems into the warehouse nightly.
+- Automated the monthly regulatory report in Python with pandas, saving three days of manual work each month.
+- Tuned the reporting queries and their indexes after the loan table crossed 80 million rows.
+
+### Data Analyst, Shreeraj Retail - Pune (July 2020 - May 2022)
+- Built Power BI dashboards for store-level sales and inventory.
+- Wrote SQL extracts and Excel models for the category management team.
+
+## Education
+- M.Sc. Statistics, Savitribai Phule Pune University, 2020.
+- B.Sc. Statistics, Fergusson College, Pune, 2018.

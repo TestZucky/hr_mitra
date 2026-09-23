@@ -1,0 +1,26 @@
+# Sneha Iyer
+Software Engineer | Pune, Maharashtra | sneha.iyer@example.com | +91 89755 30192
+
+## About
+Python backend developer, two years into my career, working on FastAPI services at a fintech startup in Pune. Keen to move somewhere I can work on higher traffic systems.
+
+## Skills
+- Python, FastAPI, Pydantic, SQLAlchemy
+- PostgreSQL, Redis
+- Docker, AWS (EC2, S3, RDS)
+- pytest, Git, GitHub Actions
+- REST APIs, JWT authentication
+
+## Experience
+### Software Engineer, PaySure Technologies - Pune (August 2024 - Present)
+- Build REST APIs in FastAPI for the merchant onboarding flow, backed by PostgreSQL.
+- Wrote the KYC document upload service, including the S3 storage layer and virus scan hook.
+- Added Redis caching to the merchant lookup endpoint, taking it from 250 ms to 30 ms.
+- Package the service with Docker; the GitHub Actions pipeline runs pytest on every pull request.
+- Currently learning Kubernetes to help with the team's migration off ECS.
+
+## Education
+- B.E. Computer Science, MIT World Peace University, Pune, 2024. CGPA 9.1/10.
+
+## Projects
+- Open source contributor to a FastAPI rate limiting library; three merged pull requests.

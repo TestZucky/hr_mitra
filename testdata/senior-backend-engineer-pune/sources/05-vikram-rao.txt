@@ -1,0 +1,31 @@
+# Vikram Rao
+Technical Lead | Pune, Maharashtra | vikram.rao@example.com | +91 98600 27741
+
+## Profile
+Technology professional with over nine years in software delivery, spanning backend development, team leadership and client management. I have delivered projects across banking, telecom and retail domains and currently lead a team of eight.
+
+## Core competencies
+- Backend development, Python, Perl, PHP
+- Databases and data modelling
+- Cloud platforms and deployment
+- Agile delivery, Scrum, JIRA
+- Stakeholder management, team mentoring, hiring
+
+## Professional experience
+### Technical Lead, Sanchar Systems - Pune (June 2020 - Present)
+- Lead a team of eight engineers delivering backend modules for a telecom billing platform.
+- Responsible for sprint planning, effort estimation and client communication.
+- Oversaw the modernisation of legacy components and their move to a cloud environment.
+- Review designs and code, and handle escalations from the support organisation.
+
+### Senior Software Engineer, Meridian InfoTech - Pune (April 2017 - May 2020)
+- Worked on backend modules for a retail banking application.
+- Handled database work, including writing and optimising stored procedures.
+- Supported production releases and coordinated with the QA team.
+
+## Education
+- M.C.A., University of Pune, 2017.
+- B.Sc. Computer Science, Fergusson College, Pune, 2014.
+
+## Achievements
+- Star Performer award, Sanchar Systems, 2023.

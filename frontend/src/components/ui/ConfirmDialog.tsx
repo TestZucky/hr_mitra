@@ -1,0 +1,69 @@
+import { useEffect, useRef, type ReactNode } from 'react';
+import { Button } from './Button';
+import { Dialog } from './Dialog';
+import type { ButtonVariant } from './buttonStyles';
+
+interface ConfirmDialogProps {
+  open: boolean;
+  title: string;
+  /** What actually happens, in a sentence. Not a restatement of the title. */
+  children: ReactNode;
+  /** What the confirming button says — a verb, never "OK". */
+  confirmLabel: string;
+  confirmVariant?: ButtonVariant;
+  busy?: boolean;
+  onConfirm: () => void;
+  onCancel: () => void;
+}
+
+/**
+ * "Are you sure?", for the things that are not undoable in one click.
+ *
+ * **Signing out is one of them**, which is not obvious until it happens to
+ * you: the control is a small icon in the corner of the sidebar, next to the
+ * account it belongs to, and pressing it by accident ends the session and
+ * loses whatever was half-typed on the screen. Getting back costs an email, a
+ * password and — now — a confirmed address.
+ *
+ * Focus lands on Cancel rather than on the confirming button. A dialog that
+ * opens with the destructive action focused turns "Enter" pressed a moment too
+ * late into the thing it was trying to prevent.
+ */
+export function ConfirmDialog({
+  open,
+  title,
+  children,
+  confirmLabel,
+  confirmVariant = 'danger',
+  busy = false,
+  onConfirm,
+  onCancel,
+}: ConfirmDialogProps) {
+  const cancelRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (open) cancelRef.current?.focus();
+  }, [open]);
+
+  return (
+    <Dialog
+      open={open}
+      onClose={onCancel}
+      aria-labelledby="confirm-title"
+      className="top-1/2 left-1/2 w-[min(420px,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 rounded-md border border-line/70 bg-surface p-6 shadow-lg"
+    >
+      <h2 id="confirm-title" className="text-[16px] font-semibold tracking-[-0.2px] text-ink">
+        {title}
+      </h2>
+      <div className="mt-2 text-[13px] leading-[1.6] text-ink-muted">{children}</div>
+      <div className="mt-6 flex justify-end gap-2.5 max-sm:flex-col-reverse">
+        <Button ref={cancelRef} variant="ghost" onClick={onCancel} disabled={busy}>
+          Cancel
+        </Button>
+        <Button variant={confirmVariant} onClick={onConfirm} disabled={busy}>
+          {confirmLabel}
+        </Button>
+      </div>
+    </Dialog>
+  );
+}

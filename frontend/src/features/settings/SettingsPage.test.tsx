@@ -49,10 +49,13 @@ describe('SettingsPage', () => {
     expect(screen.getByText('Northwind Analytics')).toBeInTheDocument();
   });
 
-  it('answers whether the address is confirmed', () => {
-    renderFor({ ...A_USER, emailVerified: false });
+  it('does not ask whether the address is confirmed', () => {
+    // It always is. Signing in is refused until it has been (T06.4c), so every
+    // account that can reach this page has a confirmed address and the row
+    // could only ever have said "Yes" — a fact nobody needs restating.
+    renderFor(A_USER);
 
-    expect(screen.getByText('Not yet')).toBeInTheDocument();
+    expect(screen.queryByText(/email confirmed/i)).not.toBeInTheDocument();
   });
 
   it('says a company is missing rather than leaving a blank', () => {

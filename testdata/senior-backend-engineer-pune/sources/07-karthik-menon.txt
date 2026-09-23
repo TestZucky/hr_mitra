@@ -1,0 +1,26 @@
+# Karthik Menon
+Frontend Engineer | Bengaluru, Karnataka | karthik.menon@example.com | +91 98450 76612
+
+## Summary
+Frontend engineer with four years of experience building React applications for SaaS products. I care about accessible interfaces, design systems and keeping bundles small.
+
+## Skills
+- JavaScript, TypeScript, HTML5, CSS3, Sass
+- React, Next.js, Redux Toolkit, React Query, React Hook Form
+- Vite, Webpack, Tailwind CSS, Storybook, Framer Motion
+- Vitest, React Testing Library, Playwright, Cypress
+- Figma, design systems, WCAG 2.2 accessibility, Core Web Vitals
+
+## Experience
+### Senior Frontend Engineer, Brightline SaaS - Bengaluru (February 2024 - Present)
+- Own the customer-facing dashboard: Next.js, TypeScript, about 60 screens.
+- Built the company's design system in Storybook and rolled it out across three products.
+- Cut the largest contentful paint from 4.1 s to 1.3 s by code splitting and deferring third party scripts.
+- Set up Playwright end-to-end tests that run on every pull request.
+
+### Frontend Developer, Pixelnest Studio - Bengaluru (September 2022 - January 2024)
+- Built React interfaces for client projects in e-learning and travel.
+- Integrated REST APIs supplied by the backend teams and handled the client-side caching.
+
+## Education
+- B.E. Electronics and Communication Engineering, RV College of Engineering, Bengaluru, 2022.
