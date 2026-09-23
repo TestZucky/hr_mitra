@@ -52,9 +52,22 @@ renumbered. A story added later gets a letter (`T02a`, `T04a`).
 
 ## Board
 
-**Next up: T29 · Security hardening**, then **T30**. **T27.2** the moment the
-GCP project from D7 exists: it remains the critical path and the only
-release-blocking story that cannot be started today.
+**Everything that can be built without a deployed environment is built.** What
+is left of Release 1 is **T27.2 and T27.3**, and they wait on the GCP project
+from D7 — as do the two sub-tasks parked behind it, T29.3b (Secret Manager and
+the least-privilege database user) and T29.4b (the restore drill). There is no
+next story to pick up; there is a project to create.
+
+**T30 is done** (2026-09-23, PRs #186, #188, #190) and **T29 is done as far as
+it can go** (5 of 7, the other two blocked). Retention forgets a candidate on a
+timer, an erasure request removes them immediately, and
+[`docs/data-processing.md`](../../docs/data-processing.md) says what each of the
+four providers holds.
+
+**Two defects came out of writing it**, both fixed: the purge left the CV's own
+words behind in `cv_screenings` (#187), and every screening had been leaving the
+whole CV stored at OpenAI, because `store` defaults to true on the Responses API
+(#189).
 
 **T34 is done** (2026-09-23, PRs #171–#174). A stranger can sign up: the
 verification email is sent through Resend from `send.hrmitra.online`, a failed
@@ -109,8 +122,8 @@ says to.
 | T27.2, T27.3 · Dev and prod deploy | There is no way to ship at all until these exist. **Blocked on the GCP project and credentials from D7** — which makes them the critical path, and the only thing on this list that cannot be started today. |
 | ~~T28 · Observability~~ | **Done.** Metrics, error tracking, and alerts with a runbook each — though the rules themselves cannot be watched behave until there is somewhere to run them. |
 | ~~T34 · Transactional email~~ | **Done.** A stranger can sign up without anybody reading a log. The domain passes SPF, DKIM and DMARC, and what it may spend is written down. |
-| T29 · Security hardening | The last pass before people who are not us depend on it. |
-| T30 · Data retention and deletion | The product holds CVs — other people's personal data — and a candidate can ask to be removed. |
+| T29 · Security hardening | **5 of 7 done.** Headers, CSP, rate limits, dependency scanning and the cross-tenant sweep. The last two — Secret Manager with a least-privilege database user, and the restore drill — need a deployed environment. |
+| ~~T30 · Data retention and deletion~~ | **Done.** A CV is forgotten when its time is up and erased on request, and where every provider's copy goes is written down. |
 
 **What is deliberately not in it**
 
@@ -125,7 +138,7 @@ says to.
   this release does not do. That is a real gap and it has no owner: see *Where
   the frontend differs from the TDD*.
 
-**The order from here**: T29 → T30 → T27.2 → T27.3 → **release** → T33 → pilot
+**The order from here**: T27.2 → T27.3 → **release** → T33 → pilot
 → the go / no-go on Epic 4. Only the two deploys wait on anything: T29 and T30
 need nothing that does not exist, so they can be done while the GCP project is
 being arranged.
@@ -160,8 +173,8 @@ being arranged.
 | E3   | T20a  | Audit log                                     | 3 / 3     | Done        |
 | E5   | T27   | CI/CD                                         | 1 / 3     | In progress |
 | E5   | T28   | Observability                                 | 3 / 3     | Done        |
-| E5   | T29   | Security hardening                            | 4 / 7     | In progress |
-| E5   | T30   | Data retention and deletion                   | 0 / 3     | In progress |
+| E5   | T29   | Security hardening                            | 5 / 7     | Blocked · 2 left, both on D7 |
+| E5   | T30   | Data retention and deletion                   | 3 / 3     | Done        |
 | E5   | T34   | Transactional email                           | 4 / 4     | Done        |
 | —    | —     | **▶ Release 1 — everything but calling**      | —         | To do       |
 | E5   | T33   | Billing: pay per resume                       | —         | Blocked · after Release 1 |
@@ -4214,7 +4227,7 @@ up, which is D7's.
 
 ##### T29.4a · The cross-tenant sweep
 
-**Status:** To do
+**Status:** **Done** 2026-09-23
 
 A penetration-style pass over tenant isolation and the file download paths —
 asked of the **API**, not of `Scope`. The existing isolation tests (T05.2, T10)
@@ -4245,7 +4258,7 @@ check what the ownership layer does; an attacker only gets to send requests.
 
 ### T30 · Data retention and deletion
 
-**Status:** To do
+**Status:** **Done** 2026-09-23 (PRs #186, #188, #190)
 
 **Description.** The product holds CVs, parsed personal data, call recordings and
 transcripts. None of it should be kept forever, and a candidate has the right to
@@ -4275,7 +4288,7 @@ was written before:
 
 #### T30.1 · Retention
 
-**Status:** To do
+**Status:** **Done** 2026-09-23
 
 Configurable retention and a purge job, scheduled on the process that already
 runs (D12, T11.2b).
@@ -4302,7 +4315,7 @@ runs (D12, T11.2b).
 
 #### T30.2 · Deletion on request
 
-**Status:** To do
+**Status:** **Done** 2026-09-23
 
 Candidate deletion.
 
@@ -4323,15 +4336,17 @@ Candidate deletion.
 
 #### T30.3 · Data-processing position
 
-**Status:** To do
+**Status:** **Done** 2026-09-23
 
 A document per external provider.
 
 - What is sent, where it is processed, how long they keep it, and whether it is
   used for training.
-- **Three providers today**, not the longer list this was written against:
-  OpenAI (D5), Resend (D15) and Google Cloud Storage. Telephony arrives with
-  Epic 4 or not at all.
+- **Four providers today**, not three: this list said OpenAI (D5), Resend (D15)
+  and Google Cloud Storage, and missed **Sentry**, which takes crash reports
+  from the API, the worker and the browser (T28.2). Telephony arrives with Epic
+  4 or not at all. The answers are in
+  [`docs/data-processing.md`](../../docs/data-processing.md).
 
 ### T31 · ~~Usage limits~~
 
