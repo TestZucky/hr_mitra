@@ -157,7 +157,7 @@ project is being arranged.
 | E5   | T28   | Observability                                 | 3 / 3     | Done        |
 | E5   | T29   | Security hardening                            | 0 / 4     | To do       |
 | E5   | T30   | Data retention and deletion                   | 0 / 3     | To do       |
-| E5   | T34   | Transactional email                           | 0 / 3     | To do       |
+| E5   | T34   | Transactional email                           | 0 / 4     | To do       |
 | —    | —     | **▶ Release 1 — everything but calling**      | —         | To do       |
 | E5   | T33   | Billing: pay per resume                       | —         | Blocked · after Release 1 |
 | —    | —     | **Pilot checkpoint** (go / no-go for calling) | —         | To do       |
@@ -4042,6 +4042,27 @@ that a person actually receives.
   limit that actually bites.
 - Prod's key is its own, so a key that leaks from a laptop cannot send as the
   product.
+
+#### T34.4 · The alert on the front door
+
+**Status:** To do
+
+`emails_total` arrived in T34.2 with nothing watching it. An alert on it, and
+the runbook that alert points at.
+
+- **Nothing else notices.** A failed send costs no error an HR can see, fails
+  no task and leaves the API answering 202 — signup looks like it is working
+  while nobody new can finish it. That is precisely the shape T28.3 says an
+  alert is for.
+- **Counted, not rated.** Email volume is at most a hundred a day, so a failure
+  *ratio* divides by a denominator that is usually zero. Three failures in half
+  an hour is the signal, because at this volume three is never a normal rate.
+- **The likely cause is the cap**, not a bug: 100 a day on the free tier comes
+  back as a 429. The runbook leads with that, and says what can and cannot be
+  done about it — the answer is billing, not a deploy.
+- **`page`, not `ticket`.** Unlike the model and the queue, this has no
+  degraded mode to fall back to: the link either arrives or the account is
+  stuck.
 
 ### T29 · Security hardening
 
