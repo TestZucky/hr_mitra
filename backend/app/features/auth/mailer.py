@@ -12,6 +12,8 @@ In `auth` because it is the only feature that sends anything. It moves to
 import logging
 from typing import Protocol
 
+from app.core.config import Settings
+
 logger = logging.getLogger(__name__)
 
 
@@ -35,3 +37,19 @@ class LoggingMailer:
             "verification link not sent",
             extra={"event": "auth.verification_link", "link": link},
         )
+
+
+def create_mailer(settings: Settings) -> Mailer:
+    """The mailer this instance uses, chosen once from configuration.
+
+    One arm, and that is the point: until now `main.py` constructed the dev
+    mailer itself, so `EMAIL_PROVIDER` was a setting nothing consulted and a
+    real provider would have meant changing the composition root rather than
+    adding to this. The shape is `create_llm_client(settings)`'s, so the two
+    places this application picks a provider from configuration read alike.
+
+    What keeps `log` out of prod is `prod_violations()`, not a second check
+    here — a rule written twice is a rule that gets changed once.
+    """
+    if settings.email_provider == "log":
+        return LoggingMailer()

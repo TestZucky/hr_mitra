@@ -27,7 +27,7 @@ from app.features.applications.monitoring import watching
 from app.features.applications.routes import application_router
 from app.features.applications.routes import router as applications_router
 from app.features.audit_logs.routes import router as audit_router
-from app.features.auth.mailer import LoggingMailer, Mailer
+from app.features.auth.mailer import Mailer, create_mailer
 from app.features.auth.routes import identify_caller
 from app.features.auth.routes import router as auth_router
 from app.features.jobs.routes import router as jobs_router
@@ -111,7 +111,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # Chosen here, once, from configuration — never with an `if` further in.
     # Only the dev mailer exists, and `prod_violations()` refuses to boot prod
     # with it, so a fake can never reach a real inbox.
-    mailer: Mailer = LoggingMailer()
+    mailer: Mailer = create_mailer(settings)
     app.state.mailer = mailer
 
     # Built here for the same reason, and cheap for the same reason: the client
