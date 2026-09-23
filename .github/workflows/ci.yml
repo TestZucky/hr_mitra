@@ -111,6 +111,12 @@ jobs:
       # will not build is a change that cannot be deployed.
       - name: Build
         run: npm run build
+      # After the build, because it reads what the build produced. The policy
+      # in nginx.conf allows no inline script, and this is what keeps that
+      # true — the failure it prevents is a blank page in production, not a
+      # broken build here.
+      - name: Check the CSP's premise still holds
+        run: ../tools/check-no-inline-assets.sh
 
   ops:
     name: Alert rules
