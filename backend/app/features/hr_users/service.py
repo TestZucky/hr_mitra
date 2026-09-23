@@ -7,13 +7,14 @@ can come to depend on.
 """
 
 from datetime import UTC, datetime
-from typing import NamedTuple
+from typing import Any, NamedTuple
 from uuid import UUID
 
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.features.hr_users import repository
+from app.features.hr_users.model import HrUser
 
 
 class Credentials(NamedTuple):
@@ -66,20 +67,42 @@ class Profile(NamedTuple):
     email_verified: bool
 
 
-async def profile_for(db: AsyncSession, hr_user_id: UUID) -> Profile | None:
-    """`None` when the account has gone. Sessions cascade with it, so a caller
-    in this state should not exist — but a deleted account must read as signed
-    out rather than as a crash.
-    """
-    hr_user = await repository.get_by_id(db, hr_user_id)
-    if hr_user is None:
-        return None
+def _profile_of(hr_user: HrUser) -> Profile:
+    """The one place the row becomes the four fields a client may see, so a
+    column added to `hr_users` cannot reach a response through either reader."""
     return Profile(
         hr_user.name,
         hr_user.email,
         hr_user.company_name,
         hr_user.email_verified_at is not None,
     )
+
+
+async def profile_for(db: AsyncSession, hr_user_id: UUID) -> Profile | None:
+    """`None` when the account has gone. Sessions cascade with it, so a caller
+    in this state should not exist — but a deleted account must read as signed
+    out rather than as a crash.
+    """
+    hr_user = await repository.get_by_id(db, hr_user_id)
+    return None if hr_user is None else _profile_of(hr_user)
+
+
+async def update_profile(
+    db: AsyncSession, hr_user_id: UUID, changes: dict[str, Any]
+) -> Profile | None:
+    """Change what an HR says about themselves, and hand back the result.
+
+    Only the two fields `repository.EDITABLE` names. **The address is not one
+    of them**: it is the login, and changing it would have to prove the new one
+    belongs to whoever typed it before anything moved — a verification flow, not
+    a text field on this form.
+
+    `changes` holds only what was sent, so an absent key means "leave it" and an
+    explicit `None` on `company_name` means "I do not have one". `None` here
+    means the account has gone, exactly as `profile_for` does.
+    """
+    hr_user = await repository.apply_profile_changes(db, hr_user_id, changes)
+    return None if hr_user is None else _profile_of(hr_user)
 
 
 async def lock(db: AsyncSession, hr_user_id: UUID, until: datetime) -> None:

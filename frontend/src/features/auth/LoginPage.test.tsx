@@ -27,6 +27,7 @@ function renderLogin(login: AuthContextValue['login']) {
     isAuthenticated: false,
     login,
     logout: vi.fn(),
+    applyUser: vi.fn(),
   };
   render(
     <MemoryRouter>
