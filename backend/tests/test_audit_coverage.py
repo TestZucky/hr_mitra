@@ -25,6 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.documents import PDF_TYPE
 from app.features.applications.service import (
+    CANDIDATE_ERASED,
     CV_DOWNLOADED,
     CV_UPLOADED,
     REJECTED_BY_HR,
@@ -80,6 +81,7 @@ AUDITED: dict[tuple[str, str], str] = {
     ("POST", "/jobs/{job_id}/applications"): CV_UPLOADED,
     ("POST", "/applications/{application_id}/screening/retry"): SCREENING_RETRIED,
     ("PUT", "/applications/{application_id}/decision"): SHORTLISTED,
+    ("POST", "/candidates/erasure"): CANDIDATE_ERASED,
 }
 
 # Nothing yet. An entry here needs a reason a reviewer would accept — "it

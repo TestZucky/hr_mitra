@@ -25,7 +25,9 @@ from app.features.applications.resource import (
     ApplicationPage,
     ApplicationStats,
     ApplicationSummary,
+    CandidateErasure,
     CvDownload,
+    ErasureResult,
     HrDecision,
     SortOrder,
     UploadResult,
@@ -45,6 +47,12 @@ router = APIRouter(prefix="/jobs/{job_id}/applications", tags=["applications"])
 # does not need the job's to be found — which is what `docs/database-schema.md`
 # describes and what T19.1's `GET /applications/{id}` will use.
 application_router = APIRouter(prefix="/applications", tags=["applications"])
+
+# **Its own prefix, not a path under `/applications`.** What is erased is a
+# person, across every application of theirs — and a literal segment beside
+# `/applications/{application_id}` would be one rename away from being read as
+# an id.
+candidate_router = APIRouter(prefix="/candidates", tags=["candidates"])
 
 Session = Annotated[AsyncSession, Depends(db_session)]
 RedisClient = Annotated[Redis, Depends(redis_client)]
@@ -280,3 +288,39 @@ async def decide_about_candidate(
         expected_updated_at=body.expected_updated_at,
     )
     return ApplicationDetailResponse.of(detail)
+
+
+@candidate_router.post("/erasure", responses=problems(401, 422))
+async def erase_candidate(
+    db: Session,
+    scope: CallerScope,
+    store: Store,
+    request: Request,
+    body: CandidateErasure,
+) -> ErasureResult:
+    """Remove one candidate from everything the caller holds (T30.2).
+
+    **`POST`, not `DELETE`.** The identifier is the person's own address, and a
+    `DELETE` would have to carry it in the URL — the one part of a request that
+    reaches an access log, a proxy and a browser's history. What is created here
+    is the erasure, and what comes back is what it removed.
+
+    **The same answer whether anybody matched.** Zero is a real result; a 404
+    would make this a way to ask whether a given person has ever applied to this
+    HR, which is precisely the question an erasure endpoint must not answer.
+
+    Their applications go, and the screenings quoting their CV go with them by
+    cascade. What survives is the audit trail — one entry per application,
+    carrying an id and nothing about who it was for, because a record of a
+    deletion that named the person would defeat the deletion.
+    """
+    return ErasureResult.of(
+        await service.erase_candidate(
+            db,
+            scope,
+            store,
+            client_ip(request),
+            email=body.email,
+            phone=body.phone_number,
+        )
+    )

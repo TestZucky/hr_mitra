@@ -37,6 +37,7 @@ logger = logging.getLogger(__name__)
 CV_UPLOADED = "application.cv_uploaded"
 SCREENING_RETRIED = "application.screening_retried"
 CV_DOWNLOADED = "application.cv_downloaded"
+CANDIDATE_ERASED = "application.candidate_erased"
 SHORTLISTED = "application.shortlisted"
 REJECTED_BY_HR = "application.rejected"
 
@@ -1081,3 +1082,78 @@ async def decide(
         },
     )
     return await detail(scope, application_id)
+
+
+@dataclass(frozen=True)
+class Erased:
+    """What an erasure request removed, in numbers rather than names."""
+
+    applications: int
+    files: int
+
+
+async def erase_candidate(
+    db: AsyncSession,
+    scope: Scope,
+    store: ObjectStore,
+    ip: str,
+    *,
+    email: str | None,
+    phone: str | None,
+) -> Erased:
+    """Remove one person from the caller's pipeline, everywhere (T30.2).
+
+    Every application of theirs goes, and `cv_screenings` follows by cascade —
+    which matters because the screening quotes the CV verbatim as its evidence,
+    so deleting the row without it would leave the candidate's own words behind.
+
+    **The files go before the rows**, the same order the retention sweep uses
+    and for the same reason: the two cannot be made atomic, so an interruption
+    has to leave a row that still names a deleted object — found and finished by
+    running this again — rather than a file with nothing pointing at it, which
+    nothing would ever find and no erasure request could account for.
+
+    **Answers the same whether anybody was found.** A count of zero is a real
+    answer, and refusing with a 404 would turn this endpoint into a way to ask
+    whether a given person has ever applied to this HR.
+
+    Raises `UnprocessableError` when neither identifier is given: erasing "every
+    application with no email" is not a request anyone means to make.
+    """
+    if not email and not phone:
+        raise UnprocessableError("Give an email address or a phone number.")
+
+    doomed = await repository.for_candidate(scope, email=email, phone=phone)
+
+    files = 0
+    for application in doomed:
+        if application.cv_storage_uri is not None:
+            await store.delete(name=application.cv_storage_uri)
+            files += 1
+
+    # One entry per application, before the rows go: each carries the id and
+    # nothing else, so the trail records what was removed without recording who
+    # it was about — which is the only way a deletion record can itself survive.
+    for application in doomed:
+        await audit_logs.record(
+            db,
+            action=CANDIDATE_ERASED,
+            hr_user_id=scope.hr_user_id,
+            ip_address=ip,
+            entity_type=ENTITY,
+            entity_id=application.id,
+        )
+
+    removed = await repository.delete_by_ids(db, [application.id for application in doomed])
+
+    logger.info(
+        "a candidate was erased",
+        extra={
+            "event": CANDIDATE_ERASED,
+            "hrUserId": str(scope.hr_user_id),
+            # Counts, never the address: this line outlives the row it is about.
+            "applications": removed,
+            "files": files,
+        },
+    )
+    return Erased(applications=removed, files=files)

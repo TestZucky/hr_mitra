@@ -25,7 +25,7 @@ from app.core.request_logging import RequestLoggingMiddleware
 from app.core.security_headers import SecurityHeadersMiddleware
 from app.core.storage import ObjectStore, create_object_store
 from app.features.applications.monitoring import watching
-from app.features.applications.routes import application_router
+from app.features.applications.routes import application_router, candidate_router
 from app.features.applications.routes import router as applications_router
 from app.features.audit_logs.routes import router as audit_router
 from app.features.auth.mailer import Mailer, create_mailer
@@ -137,6 +137,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(jobs_router, dependencies=[Depends(identify_caller)])
     app.include_router(applications_router, dependencies=[Depends(identify_caller)])
     app.include_router(application_router, dependencies=[Depends(identify_caller)])
+    app.include_router(candidate_router, dependencies=[Depends(identify_caller)])
     register_error_handlers(app)
     # The middleware added last runs first, so this reads inside-out: the size
     # limit is nearest the app, wrapped by the error handling, wrapped by
