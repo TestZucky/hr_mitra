@@ -4,11 +4,11 @@ HR Mitra — AI-assisted hiring: job openings, CV screening and AI phone screens
 
 ## Repository layout
 
-| Path        | Description                                                                       |
-| ----------- | --------------------------------------------------------------------------------- |
-| `frontend/` | React + TypeScript web app. See [frontend/README.md](frontend/README.md).         |
-| `backend/`  | Python + FastAPI API. See [backend/README.md](backend/README.md).                 |
-| `ops/`      | Alert rules, the dashboard's queries and one runbook per alert (T28.3).           |
+| Path        | Description                                                               |
+| ----------- | ------------------------------------------------------------------------- |
+| `frontend/` | React + TypeScript web app. See [frontend/README.md](frontend/README.md). |
+| `backend/`  | Python + FastAPI API. See [backend/README.md](backend/README.md).         |
+| `ops/`      | Alert rules, the dashboard's queries and one runbook per alert (T28.3).  |
 | `docs/`     | [Environments](docs/environments.md), [database schema](docs/database-schema.md). |
 
 ## Getting started
@@ -27,18 +27,18 @@ make test      # the test suite
 `make help` lists every target. The Makefile only delegates — the real
 configuration lives in `backend/pyproject.toml` and `frontend/package.json`.
 
-| Target              | What it does                                         |
-| ------------------- | ---------------------------------------------------- |
-| `make install`      | Backend and frontend dependencies, plus commit hooks |
-| `make up`           | Start the local stack, then watch it pane by pane    |
-| `make down`         | Stop the local stack, keeping its data               |
-| `make logs`         | Watch each container in its own pane (`RAW=1` plain) |
-| `make db`           | Open a psql shell on the local database              |
-| `make migrate-up`   | Apply migrations (never runs on app start)           |
-| `make migrate-down` | Roll back the last migration                         |
-| `make seed`         | Add the demo HRs and jobs to dev (idempotent)        |
-| `make dev-reset`    | Rebuild dev from nothing: drop, migrate, seed        |
-| `make test`         | Run the tests — see below for one file or one case   |
+| Target              | What it does                                          |
+| ------------------- | ----------------------------------------------------- |
+| `make install`      | Backend and frontend dependencies, plus commit hooks  |
+| `make up`           | Start the local stack, then watch it pane by pane     |
+| `make down`         | Stop the local stack, keeping its data                |
+| `make logs`         | Watch each container in its own pane (`RAW=1` plain)  |
+| `make db`           | Open a psql shell on the local database               |
+| `make migrate-up`   | Apply migrations (never runs on app start)            |
+| `make migrate-down` | Roll back the last migration                          |
+| `make seed`         | Add the demo HRs and jobs to dev (idempotent)         |
+| `make dev-reset`    | Rebuild dev from nothing: drop, migrate, seed         |
+| `make test`         | Run the tests — see below for one file or one case    |
 
 **Watching the stack.** `make up` ends in a dashboard: one box per container,
 live, with the backend's JSON logs laid out as `time  LEVEL  message  key=value`
@@ -87,13 +87,13 @@ until every service reports healthy. It is the local form of the **dev**
 environment, on the same major versions that run on GCP. The app is then on
 <http://localhost:13000>.
 
-| Service | Image                  | Stands in for | Host port |
-| ------- | ---------------------- | ------------- | --------- |
-| `web`   | built from `frontend/` | Cloud Run     | 13000     |
-| `api`   | built from `backend/`  | Cloud Run     | 8000      |
-| `db`    | `postgres:16-alpine`   | Cloud SQL     | 15432     |
-| `redis` | `redis:7-alpine`       | Memorystore   | 16379     |
-| `gcs`   | `fake-gcs-server`      | Cloud Storage | 14443     |
+| Service | Image                    | Stands in for  | Host port |
+| ------- | ------------------------ | -------------- | --------- |
+| `web`   | built from `frontend/`   | Cloud Run      | 13000     |
+| `api`   | built from `backend/`    | Cloud Run      | 8000      |
+| `db`    | `postgres:16-alpine`     | Cloud SQL      | 15432     |
+| `redis` | `redis:7-alpine`         | Memorystore    | 16379     |
+| `gcs`   | `fake-gcs-server`        | Cloud Storage  | 14443     |
 
 Everything but the API sits on an offset host port, bound to `127.0.0.1` only, so
 another project's stack can run at the same time and none of this is reachable
@@ -148,7 +148,6 @@ both. To run every hook against the whole repo:
 
 To get past a hook you believe is wrong, `git commit --no-verify` works, but CI
 will still run: fix the cause rather than the symptom.
-
 ## Scanning
 
 Two scans gate every pull request, and **neither covers the other**:
