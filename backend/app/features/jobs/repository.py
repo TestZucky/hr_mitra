@@ -32,10 +32,15 @@ async def list_page(
     *,
     status: JobStatus | None,
     search: str | None,
+    archived: bool,
     after: UUID | None,
     limit: int,
 ) -> Sequence[Job]:
     """One page of the caller's jobs, newest first.
+
+    `archived` picks which of the two lists this is — the openings in play, or
+    the ones put away. Never both: an archived job appearing among the live
+    ones is the whole thing archiving was asked to stop.
 
     Keyset, not offset: `id` is a uuid7, so it already sorts by the moment the
     row was made, and paging on it means a job created while somebody is
@@ -45,7 +50,9 @@ async def list_page(
     Returns up to `limit` rows; the caller asks for one more than it needs to
     find out whether another page exists.
     """
-    criteria: list[ColumnExpressionArgument[bool]] = []
+    criteria: list[ColumnExpressionArgument[bool]] = [
+        Job.archived_at.is_not(None) if archived else Job.archived_at.is_(None)
+    ]
     if status is not None:
         criteria.append(Job.status == status)
     if search:

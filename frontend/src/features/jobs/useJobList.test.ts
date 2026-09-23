@@ -31,6 +31,7 @@ function job(id: string): Job {
     jdFileName: null,
     status: 'OPEN',
     requirementsStatus: 'PENDING',
+    archivedAt: null,
   };
 }
 
@@ -58,14 +59,20 @@ describe('useJobList', () => {
     await waitFor(() => expect(result.current.status).toBe('ready'));
     expect(result.current.jobs.map((found) => found.id)).toEqual(['a', 'b']);
     // No empty `search` and no `status`: "everything" is not a filter value.
-    expect(fetchJobs).toHaveBeenCalledWith({ search: '', status: undefined }, expect.anything());
+    expect(fetchJobs).toHaveBeenCalledWith(
+      { search: '', status: undefined, archived: false },
+      expect.anything(),
+    );
   });
 
   it('sends the status the API understands when one is chosen', async () => {
     renderHook(() => useJobList('', 'DRAFT'));
 
     await waitFor(() => expect(fetchJobs).toHaveBeenCalled());
-    expect(fetchJobs).toHaveBeenCalledWith({ search: '', status: 'DRAFT' }, expect.anything());
+    expect(fetchJobs).toHaveBeenCalledWith(
+      { search: '', status: 'DRAFT', archived: false },
+      expect.anything(),
+    );
   });
 
   it('does not ask again for every keystroke', async () => {
@@ -90,7 +97,7 @@ describe('useJobList', () => {
     // so the answer cannot be for "sen" arriving after the answer for "senior".
     await waitFor(() => expect(fetchJobs).toHaveBeenCalledTimes(2));
     expect(fetchJobs).toHaveBeenLastCalledWith(
-      { search: 'senior', status: undefined },
+      { search: 'senior', status: undefined, archived: false },
       expect.anything(),
     );
   });
@@ -127,6 +134,7 @@ describe('useJobList', () => {
     expect(fetchJobs).toHaveBeenLastCalledWith({
       search: '',
       status: undefined,
+      archived: false,
       cursor: 'cursor-b',
     });
     expect(result.current.hasMore).toBe(false);

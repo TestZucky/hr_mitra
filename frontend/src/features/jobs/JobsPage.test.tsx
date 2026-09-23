@@ -33,6 +33,7 @@ function job(overrides: Partial<Job> = {}): Job {
     jdFileName: null,
     status: 'OPEN',
     requirementsStatus: 'READY',
+    archivedAt: null,
     ...overrides,
   };
 }
