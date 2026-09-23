@@ -171,7 +171,9 @@ def test_the_endpoint_answers_404_for_another_hrs_job() -> None:
 async def _all(scope: Scope) -> Sequence[Job]:
     """Everything this scope can see, in one page big enough to hold it — the
     listing these tests are about is who owns what, not how it is paged."""
-    return await jobs.list_page(scope, status=None, search=None, after=None, limit=100)
+    return await jobs.list_page(
+        scope, status=None, search=None, archived=False, after=None, limit=100
+    )
 
 
 async def _verified_hr(db: AsyncSession, email: str) -> UUID:

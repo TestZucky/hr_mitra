@@ -75,6 +75,7 @@ async def list_jobs(
     scope: CallerScope,
     status_filter: Annotated[JobStatus | None, Query(alias="status")] = None,
     search: Annotated[str | None, Query(max_length=MAX_SEARCH_LENGTH)] = None,
+    archived: bool = False,
     cursor: UUID | None = None,
     limit: Annotated[int, Query(ge=1, le=MAX_PAGE_SIZE)] = DEFAULT_PAGE_SIZE,
 ) -> JobPage:
@@ -83,9 +84,14 @@ async def list_jobs(
     `status` and `search` narrow it; `cursor` is the `nextCursor` of the page
     before. Paginated from the first day it exists, because a list endpoint
     that is not is one that works until a customer is successful.
+
+    **`archived` chooses the list rather than filtering it**, and defaults to
+    the openings in play. A client that has not heard of archiving keeps getting
+    exactly what it got before, which is the point of the default — and
+    `?archived=true` is the archive, never a mix of the two.
     """
     page, next_cursor = await service.list_page(
-        scope, status=status_filter, search=search, after=cursor, limit=limit
+        scope, status=status_filter, search=search, archived=archived, after=cursor, limit=limit
     )
     return JobPage(items=[JobResponse.of(job) for job in page], next_cursor=next_cursor)
 
@@ -180,7 +186,7 @@ async def replace_requirements(
     would not promise. An empty list is a valid answer and is not the same as
     never having looked — the status says which.
 
-    409 for a closed job, the same as editing one.
+    409 for an archived or a closed job, the same as editing one.
     """
     job = await service.correct_requirements(
         db, scope, client_ip(request), job_id, body.extracted()
@@ -204,4 +210,39 @@ async def update_job(
     was asked to.
     """
     job = await service.update(db, scope, queue, client_ip(request), job_id, body.changes())
+    return JobResponse.of(job)
+
+
+@router.post("/{job_id}/archive", responses=problems(401, 404, 422))
+async def archive_job(
+    db: Session, scope: CallerScope, request: Request, job_id: UUID
+) -> JobResponse:
+    """Put an opening away: out of `GET /jobs`, and taking no more changes.
+
+    **This is the closest thing to deleting a job, and it is on purpose.** The
+    candidates sent to the opening, their screenings and their files are all
+    kept — `applications.job_id` is `ON DELETE RESTRICT` exactly so that tidying
+    a list cannot destroy them — and `POST /jobs/{id}/restore` undoes this.
+
+    A verb rather than `DELETE`, because `DELETE` promises something this does
+    not do. `GET /jobs/{id}` keeps working, which is what the archive list links
+    to, and `GET /jobs?archived=true` is where the opening now appears.
+
+    No 409: archiving one that is already archived is the same job and the same
+    answer, so a second click or a retried request is not an error.
+    """
+    job = await service.archive(db, scope, client_ip(request), job_id)
+    return JobResponse.of(job)
+
+
+@router.post("/{job_id}/restore", responses=problems(401, 404, 422))
+async def restore_job(
+    db: Session, scope: CallerScope, request: Request, job_id: UUID
+) -> JobResponse:
+    """Bring an archived opening back into the list, exactly as it was.
+
+    The status is untouched — a closed job comes back closed. Idempotent for the
+    same reason `archive` is.
+    """
+    job = await service.restore(db, scope, client_ip(request), job_id)
     return JobResponse.of(job)

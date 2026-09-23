@@ -1,5 +1,6 @@
 """The HTTP contract for jobs: what a request may contain, and what comes back."""
 
+from datetime import datetime
 from decimal import Decimal
 from typing import Any
 from uuid import UUID
@@ -112,6 +113,12 @@ class JobResponse(BaseModel):
     status: str
     requirements_status: str
 
+    # When the HR put this opening away, or null while it is in their list. The
+    # moment rather than a boolean: a client showing "Archived" can say when,
+    # and the one question somebody asks about an opening that is not in the
+    # list is when it left it.
+    archived_at: datetime | None
+
     @classmethod
     def of(cls, job: Job) -> "JobResponse":
         return cls(
@@ -127,6 +134,7 @@ class JobResponse(BaseModel):
             jd_file_name=job.jd_file_name,
             status=job.status,
             requirements_status=job.requirements_status,
+            archived_at=job.archived_at,
         )
 
 

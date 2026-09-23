@@ -1,3 +1,4 @@
+from datetime import datetime
 from decimal import Decimal
 from enum import StrEnum
 from typing import Any
@@ -90,3 +91,14 @@ class Job(Owned, TimestampMixin, Base):
     requirements_status: Mapped[str] = mapped_column(server_default=RequirementsStatus.PENDING)
 
     status: Mapped[str] = mapped_column(server_default=JobStatus.DRAFT)
+
+    # When the HR put this opening away — null while it is in their list.
+    #
+    # This is what "delete a job" means here. `applications.job_id` is
+    # `ON DELETE RESTRICT`, so a real delete would either be refused or take
+    # every CV sent to the opening with it; archiving takes the job out of the
+    # list and leaves the candidates, the screenings and the files untouched,
+    # and `restore` puts it back. Separate from `status` on purpose: closing is
+    # something that happened to the hiring, archiving is a decision about the
+    # HR's own screen, and either can be true without the other.
+    archived_at: Mapped[datetime | None]

@@ -1,28 +1,33 @@
 import {
+  Archive,
   Banknote,
   Building2,
   Calendar,
   Clock,
   Loader,
   MapPin,
+  RotateCcw,
   Search,
   SearchX,
   TriangleAlert,
   type LucideIcon,
 } from 'lucide-react';
-import { type ReactNode } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router';
+import { useState, type ReactNode } from 'react';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { BackButton } from '@/components/ui/BackButton';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { buttonStyles } from '@/components/ui/buttonStyles';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { FilterTabs } from '@/components/ui/FilterTabs';
 import { Input, Select } from '@/components/ui/FormControls';
+import { ApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { formatSalaryRange } from '@/lib/format';
 import { paths } from '@/routes/paths';
 import type { ApplicationStatus } from '@/types';
+import { archiveJob, restoreJob } from './api';
 import { CandidatesTable } from './components/CandidatesTable';
 import { CvUploadCard } from './components/CvUploadCard';
 import { JobStats } from './components/JobStats';
@@ -104,6 +109,7 @@ export function JobDetailPage() {
 
   const isFiltered =
     filters.decision !== 'All' || filters.status !== '' || filters.search.trim() !== '';
+  const archived = job?.archivedAt != null;
 
   if (status === 'loading') {
     return (
@@ -177,16 +183,24 @@ export function JobDetailPage() {
             {job.noticePeriod && <MetaItem icon={Calendar}>{job.noticePeriod} notice</MetaItem>}
           </div>
         </div>
+        {!archived && <ArchiveButton jobId={job.id} candidateCount={stats?.total ?? null} />}
       </header>
+
+      {archived && <ArchivedBanner jobId={job.id} onRestored={retry} />}
 
       <JobStats stats={stats} />
       {/* Above the upload on purpose: this list is what every CV is screened
           against, so it is the thing to check before sending any (T13.3). */}
-      <RequirementsCard jobId={job.id} jobStatus={job.status} />
+      <RequirementsCard jobId={job.id} jobStatus={job.status} archived={archived} />
       {/* The upload tells the list when CVs have landed, rather than the list
           finding out on its next poll — the rows should appear as the card
           says they were added, not four seconds later. */}
-      <CvUploadCard jobId={job.id} jobStatus={job.status} onUploaded={applications.refresh} />
+      <CvUploadCard
+        jobId={job.id}
+        jobStatus={job.status}
+        archived={archived}
+        onUploaded={applications.refresh}
+      />
 
       {/* Every control writes to the address bar and nothing else: the list is
           the server's answer to what is in it, so there is no second copy of
@@ -255,6 +269,127 @@ export function JobDetailPage() {
           </Button>
         </div>
       )}
+    </div>
+  );
+}
+
+/**
+ * Archiving, with the sentence that makes it a decision rather than a click.
+ *
+ * **This is the product's "delete this job"**, and the only reason it can be
+ * offered is that it destroys nothing — so the confirmation says exactly that,
+ * with the number of candidates it is keeping. A dialog that said "this cannot
+ * be undone" would be frightening *and* untrue.
+ */
+function ArchiveButton({
+  jobId,
+  candidateCount,
+}: {
+  jobId: string;
+  candidateCount: number | null;
+}) {
+  const navigate = useNavigate();
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
+
+  const archive = async () => {
+    setBusy(true);
+    setFailed(null);
+    try {
+      await archiveJob(jobId);
+      // Back to the list, which is where the opening has just left from —
+      // staying on a page for a job that is no longer in the list is the
+      // confusing half of a successful action.
+      navigate(paths.jobs);
+    } catch (cause: unknown) {
+      setFailed(
+        cause instanceof ApiError ? cause.message : 'Could not archive this opening. Try again.',
+      );
+      setBusy(false);
+      setAsking(false);
+    }
+  };
+
+  return (
+    <div className="shrink-0 text-right">
+      <Button variant="ghost" onClick={() => setAsking(true)}>
+        <Archive size={14} strokeWidth={1.75} aria-hidden /> Archive
+      </Button>
+      {failed && (
+        <p role="alert" className="mt-2 text-[12px] text-reject">
+          {failed}
+        </p>
+      )}
+      <ConfirmDialog
+        open={asking}
+        title="Archive this opening?"
+        confirmLabel={busy ? 'Archiving…' : 'Archive it'}
+        busy={busy}
+        onConfirm={() => void archive()}
+        onCancel={() => setAsking(false)}
+      >
+        It leaves your jobs list and stops taking changes and CVs. {keptSentence(candidateCount)}{' '}
+        You can restore it from Jobs → Archived at any time.
+      </ConfirmDialog>
+    </div>
+  );
+}
+
+/**
+ * What archiving keeps, counted.
+ *
+ * Three sentences and not one with a number in it: "All 0 candidates are kept"
+ * is what the obvious version says about the opening somebody is most likely to
+ * archive, and it reads as a bug.
+ */
+function keptSentence(candidateCount: number | null): string {
+  if (candidateCount === null) return 'Everything sent to it is kept.';
+  if (candidateCount === 0) return 'No CVs have been sent to it yet.';
+  if (candidateCount === 1) return 'The one candidate sent to it is kept, with their CV.';
+  return `All ${candidateCount} candidates sent to it, their screenings and their CVs are kept.`;
+}
+
+/** What an archived opening says about itself, and the one way back. */
+function ArchivedBanner({ jobId, onRestored }: { jobId: string; onRestored: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
+
+  const restore = async () => {
+    setBusy(true);
+    setFailed(null);
+    try {
+      await restoreJob(jobId);
+      // Refetch rather than patch the job in place: the banner disappearing is
+      // the same fact as the cards coming back, and both read it from the job.
+      onRestored();
+    } catch (cause: unknown) {
+      setFailed(
+        cause instanceof ApiError ? cause.message : 'Could not restore this opening. Try again.',
+      );
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-md border border-line bg-surface-muted px-5 py-4">
+      <div className="min-w-0">
+        <div className="flex items-center gap-1.5 text-[14px] font-semibold text-ink">
+          <Archive size={14} strokeWidth={1.75} aria-hidden /> This opening is archived
+        </div>
+        <p className="mt-1 text-[13px] text-ink-muted">
+          It is out of your jobs list and takes no changes or CVs. Its candidates are all still
+          here.
+        </p>
+        {failed && (
+          <p role="alert" className="mt-2 text-[12px] text-reject">
+            {failed}
+          </p>
+        )}
+      </div>
+      <Button variant="ghost" disabled={busy} onClick={() => void restore()}>
+        <RotateCcw size={14} strokeWidth={1.75} aria-hidden /> {busy ? 'Restoring…' : 'Restore'}
+      </Button>
     </div>
   );
 }

@@ -21,6 +21,9 @@ export interface JobPage {
 export interface JobQuery {
   status?: JobStatus;
   search?: string;
+  /** Which list this is: the openings in play, or the ones put away. The API
+   * defaults to the live ones, and never mixes the two. */
+  archived?: boolean;
   /** `nextCursor` from the page before. */
   cursor?: string;
   /** How many rows to ask for. Left out for the server's own page size — set
@@ -42,6 +45,7 @@ export function fetchJobs(query: JobQuery = {}, signal?: AbortSignal): Promise<J
   // search, and the API validates what it is given.
   if (query.status) params.set('status', query.status);
   if (query.search) params.set('search', query.search);
+  if (query.archived) params.set('archived', 'true');
   if (query.cursor) params.set('cursor', query.cursor);
   if (query.limit !== undefined) params.set('limit', String(query.limit));
 
@@ -96,6 +100,32 @@ export interface NewJob {
  */
 export function createJob(job: NewJob): Promise<Job> {
   return request<Job>('/jobs', { method: 'POST', body: job });
+}
+
+/**
+ * Put an opening away — the product's answer to "delete this job".
+ *
+ * **Nothing is destroyed.** The candidates sent to it, their screenings and
+ * their files are all kept, which is what lets the confirmation promise that
+ * `restoreJob` brings the opening back whole. The API refuses a real delete on
+ * purpose: `applications.job_id` is `ON DELETE RESTRICT`, so tidying a list can
+ * never take a hundred CVs with it.
+ *
+ * Idempotent — archiving one that is already archived is the same job and the
+ * same answer, not an error.
+ *
+ * Rejects with `ApiError` and a 404 both for somebody else's opening and for
+ * one that never existed.
+ */
+export function archiveJob(jobId: string): Promise<Job> {
+  return request<Job>(`/jobs/${encodeURIComponent(jobId)}/archive`, { method: 'POST' });
+}
+
+/** Bring an archived opening back into the list, exactly as it was — including
+ * its status, since archiving is about the HR's screen and closing is about the
+ * hiring. Idempotent, like `archiveJob`. */
+export function restoreJob(jobId: string): Promise<Job> {
+  return request<Job>(`/jobs/${encodeURIComponent(jobId)}/restore`, { method: 'POST' });
 }
 
 /**

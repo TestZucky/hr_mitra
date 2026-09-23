@@ -86,7 +86,7 @@ async def upload_cvs(
     One status whatever the mix: what happened to each file is in the body, and
     a batch of a hundred CVs with one PNG in it is not a failed request. The
     refusals that *are* the request's — no files, too many, an opening that is
-    not the caller's or is closed, an exhausted free allowance — come back as
+    not the caller's or is archived or closed, an exhausted free allowance — come back as
     problem documents.
 
     413 is listed because a body over the limit is refused before this function
