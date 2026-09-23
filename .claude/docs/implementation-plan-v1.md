@@ -4115,9 +4115,12 @@ The headers the API sends on every response, including its own error responses.
   returns should ever load a script, and a JSON body a browser decides to
   render is the case this protects.
 - **HSTS is a setting, not an environment check.** Sent by default and turned
-  off in dev, because a laptop that receives it stops being able to reach
-  `http://localhost` at all — and that survives until the browser's cache is
-  cleared by hand. `prod_violations()` refuses it off in prod.
+  off in dev — but not for the reason that first suggests itself: a browser
+  *must ignore* an HSTS header that arrived over plain HTTP, so
+  `http://localhost` is unaffected either way. It is a setting so that
+  `prod_violations()` can refuse a prod that shipped without it, and so that a
+  dev stack somebody puts behind TLS does not start pinning a hostname it
+  shares with other work.
 - **`/docs` is the exception.** Swagger UI loads from a CDN, so `default-src
   'none'` would leave a blank page. Refused in prod anyway, so the exception
   cannot reach it.
