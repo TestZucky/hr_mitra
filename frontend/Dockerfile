@@ -78,7 +78,7 @@ RUN apk upgrade --no-cache
 # derived by the entrypoint script below from the values this image was built
 # with, so the policy cannot disagree with the URL the bundle calls.
 ENV PORT=8080 \
-    NGINX_ENVSUBST_FILTER="^(PORT|CSP_CONNECT_SRC)$"
+    NGINX_ENVSUBST_FILTER="^(PORT|CSP_CONNECT_SRC|API_UPSTREAM|NGINX_LOCAL_RESOLVERS)$"
 
 # The two build arguments the policy is derived from, carried into the runtime
 # stage as environment so the entrypoint can read them. Redeclared because an
@@ -88,6 +88,18 @@ ARG VITE_API_BASE_URL=""
 ARG VITE_SENTRY_DSN=""
 ENV VITE_API_BASE_URL=${VITE_API_BASE_URL} \
     VITE_SENTRY_DSN=${VITE_SENTRY_DSN}
+
+# Where `/api` goes (D11). A host and port rather than a URL, because it is
+# spliced into `proxy_pass` — and substituted at start-up, so one image can be
+# pointed at the API service of whichever environment runs it.
+ENV API_UPSTREAM=api:8000
+
+# Opts the base image into filling `NGINX_LOCAL_RESOLVERS` from the container's
+# own `/etc/resolv.conf`. Its `15-local-resolvers.envsh` returns immediately
+# without this, leaving the `resolver` line in nginx.conf unsubstituted and the
+# container refusing to boot — which is a clear failure and an easy one to
+# spend an hour on.
+ENV NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1
 
 # `.envsh` rather than `.sh`: nginx's entrypoint *sources* the first and
 # executes the second, and an export from a subprocess would not survive to

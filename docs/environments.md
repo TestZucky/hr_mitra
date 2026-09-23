@@ -36,6 +36,40 @@ both environments follow; where something is not built yet, it says so.
 | Secrets | Local values in `.env`, safe to read | Secret Manager. Nothing real is ever in a file |
 | Safety | Debug helpers allowed; DEV badge in the UI | Debug off; destructive commands refuse to run; refuses to boot with dev-style config |
 
+## One origin, and why
+
+**The browser talks to one host.** The web image's nginx serves the app and
+proxies `/api` to the API, stripping the prefix, so the application keeps its
+own paths and knows nothing about where it is mounted.
+
+That is not a deployment convenience — it is what makes signing in work. Two
+domains are two *sites*, and a `SameSite=Lax` cookie **is not sent on a
+cross-site `fetch` at all**: auth would have worked in dev, where
+`localhost:13000` and `localhost:8000` are the same site, and failed in prod
+(D11).
+
+The alternative — `SameSite=None; Secure`, defended by the CORS allow-list —
+was rejected on measurement. Three endpoints never trigger a preflight, so the
+allow-list never runs for them:
+
+| Endpoint | Why there is no preflight |
+| --- | --- |
+| `POST /jobs/{id}/applications` | `multipart/form-data` is a *simple* content type |
+| `POST /applications/{id}/screening/retry` | takes no body, so a plain form POST reaches it |
+| `POST /auth/logout` | the same |
+
+**`npm run dev` takes the same path.** Vite proxies `/api` to the API exactly as
+nginx does, so the URL the browser uses is identical in both and the dev server
+cannot be the only place something works.
+
+**A proxy changes who a request is from.** Every request now reaches the API
+from nginx, so `client_ip()` reads `X-Real-IP` — but only when the peer is
+inside `TRUSTED_PROXY_CIDRS`, because a header from anywhere else is whatever
+the caller typed. Unset means no header is believed. In the local stack the web
+container holds a fixed address for exactly this reason: a whole private range
+would also cover the host, and a forged header sent to the published API port
+would then be taken at its word. That was measured, not assumed.
+
 ## How the environment is chosen
 
 One setting decides, on each side:
