@@ -12,8 +12,8 @@ export const paths = {
    * `GET /applications/{id}` takes and the opening comes back with the answer
    * — a second id in the address would be one nothing verifies. */
   application: (applicationId: string) => `/applications/${applicationId}`,
-  settings: '/settings',
-  /** The HR's own history (T20a.3). Under settings because it is about the
-   * account rather than about the hiring work. */
-  activity: '/settings/activity',
+  /** The account, and the two things on it a person may change. Named for what
+   * it is: "settings" promised knobs this product does not have, and what the
+   * page actually holds is who you are. */
+  profile: '/profile',
 } as const;
