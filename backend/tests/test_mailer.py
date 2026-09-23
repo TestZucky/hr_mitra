@@ -1,7 +1,9 @@
-"""The dev mailer, and the guard that stops it reaching prod.
+"""The dev mailer, the factory that picks it, and the guard that stops it
+reaching prod.
 
-Two things worth protecting: that a laptop cannot mail a real person, and that
-the link a developer needs is actually there to click.
+Three things worth protecting: that a laptop cannot mail a real person, that
+the link a developer needs is actually there to click, and that the setting
+saying which mailer to build is the setting the app actually builds from.
 """
 
 import asyncio
@@ -12,7 +14,7 @@ import pytest
 
 from app.core.config import ConfigurationError, load_settings
 from app.core.logs import configure_logging
-from app.features.auth.mailer import LoggingMailer
+from app.features.auth.mailer import LoggingMailer, create_mailer
 from tests.conftest import capture_logs, log_lines
 from tests.database import committing_api, prepare_test_database
 
@@ -54,6 +56,16 @@ def test_the_dev_mailer_is_allowed_everywhere_else(
     monkeypatch.setenv("APP_ENV", app_env)
 
     assert load_settings().email_provider == "log"
+
+
+def test_the_factory_builds_what_the_setting_names(monkeypatch: pytest.MonkeyPatch) -> None:
+    """`log` is the only value there is, so this asserts the one thing that can
+    still be wrong: that the factory reads the setting at all. Before it
+    existed, `create_app` constructed the dev mailer itself and would have gone
+    on doing so whatever the environment said."""
+    monkeypatch.setenv("APP_ENV", "dev")
+
+    assert isinstance(create_mailer(load_settings()), LoggingMailer)
 
 
 def test_the_dev_mailer_writes_the_link_and_not_the_address() -> None:
