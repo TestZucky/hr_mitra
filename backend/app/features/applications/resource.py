@@ -5,17 +5,19 @@ from enum import StrEnum
 from typing import Any
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel
 
 from app.features.applications.model import Application
 from app.features.applications.service import (
     Accepted,
     ApplicationDetail,
+    Erased,
     HrVerdict,
     Rejected,
     Stats,
 )
+from app.features.auth.resource import MAX_EMAIL_LENGTH
 from app.features.cv_screenings.model import CvScreening
 
 # A page nobody asked to size. Twenty fills a screen and matches `GET /jobs`;
@@ -422,3 +424,41 @@ class HrDecision(BaseModel):
 
     decision: HrVerdict
     expected_updated_at: datetime
+
+
+# Long enough for any international number with spaces or punctuation in it,
+# short enough that nothing else fits. Its own constant rather than `jobs`',
+# which is about labels on a screen and means something different.
+MAX_PHONE_LENGTH = 32
+
+
+class CandidateErasure(BaseModel):
+    """Who to remove, by the identifier an erasure request arrives with.
+
+    **Either one, and at least one** — the service refuses a request with
+    neither rather than reading it as "every application with no address".
+    Both are matched exactly; nothing in this product normalises a phone
+    number, so the address is the identifier that reliably finds somebody.
+
+    A body rather than a query string, deliberately: a candidate's address is
+    personal data, and a URL is the one part of a request that ends up in an
+    access log, a proxy's history and a browser's.
+    """
+
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True, extra="forbid")
+
+    email: str | None = Field(default=None, min_length=1, max_length=MAX_EMAIL_LENGTH)
+    phone_number: str | None = Field(default=None, min_length=1, max_length=MAX_PHONE_LENGTH)
+
+
+class ErasureResult(BaseModel):
+    """What was removed, counted rather than named."""
+
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+
+    applications: int
+    files: int
+
+    @classmethod
+    def of(cls, erased: Erased) -> "ErasureResult":
+        return cls(applications=erased.applications, files=erased.files)

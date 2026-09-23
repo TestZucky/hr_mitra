@@ -8,9 +8,11 @@ HR's candidates.
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
+from typing import Any, cast
 from uuid import UUID
 
-from sqlalchemy import ColumnExpressionArgument, Select, column, func, or_, select
+from sqlalchemy import ColumnExpressionArgument, CursorResult, Select, column, func, or_, select
+from sqlalchemy import delete as sql_delete
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -306,3 +308,60 @@ async def due_for_purge(db: AsyncSession, cutoff: datetime, limit: int) -> Seque
         .limit(limit)
     )
     return rows.all()
+
+
+async def for_candidate(
+    scope: Scope, *, email: str | None, phone: str | None
+) -> Sequence[Application]:
+    """Every one of the caller's applications belonging to one person (T30.2).
+
+    **Through `Scope`, unlike the retention sweep above.** This one is reachable
+    from a request, so the owner filter has to be the structural one — an HR
+    erasing a candidate must not be able to reach into another HR's pipeline by
+    knowing an address.
+
+    Either identifier matches, and both are matched exactly. `candidate_email`
+    is `citext`, so case is already not a difference; a phone number is not
+    normalised anywhere in this product, so "+91 98765 43210" and
+    "+919876543210" are two different people to this query. The address is the
+    identifier an erasure request actually arrives with.
+
+    **A candidate already forgotten by retention cannot be found here**, because
+    the columns this matches on are null — which is right: there is nothing left
+    of them to erase.
+    """
+    matches = [
+        criterion
+        for criterion, value in (
+            (Application.candidate_email == email, email),
+            (Application.candidate_phone_number == phone, phone),
+        )
+        if value
+    ]
+    if not matches:
+        return []
+    return await scope.all(Application, or_(*matches))
+
+
+async def delete_by_ids(db: AsyncSession, application_ids: Sequence[UUID]) -> int:
+    """Remove these applications, and their screenings by cascade.
+
+    Takes ids rather than criteria, and a session rather than a `Scope`, because
+    **the ownership question was already answered**: every id here came out of
+    `for_candidate` above, which is owner-filtered by construction. A `DELETE`
+    built from criteria here would be a second place the filter could be
+    forgotten.
+
+    `cv_screenings.application_id` is `ON DELETE CASCADE` — checked against the
+    database, not the comment beside it — so the evidence quoted from the CV
+    goes with the row rather than being left behind the way retention once left
+    it.
+    """
+    if not application_ids:
+        return 0
+
+    removed: CursorResult[Any] = cast(
+        "CursorResult[Any]",
+        await db.execute(sql_delete(Application).where(Application.id.in_(application_ids))),
+    )
+    return removed.rowcount
