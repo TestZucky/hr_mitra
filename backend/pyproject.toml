@@ -9,6 +9,7 @@ dependencies = [
     "asyncpg>=0.31.0",
     "fastapi>=0.141.1",
     "google-cloud-storage>=3.14.1",
+    "httpx2>=2.13.0",
     "openai>=2.0.0",
     "pdfminer-six>=20250506",
     "prometheus-client>=0.26.0",

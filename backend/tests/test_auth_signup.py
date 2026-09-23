@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
 from app.features.audit_logs.model import AuditLog
+from app.features.auth.mailer import MailerError
 from app.features.auth.resource import MIN_PASSWORD_LENGTH
 from app.features.auth.service import SIGNED_UP, SIGNUP_DUPLICATE
 from app.features.hr_users.model import HrUser
@@ -30,6 +31,13 @@ PHRASE = "correct horse battery staple"
 def database() -> None:
     """Skips this module, with a reason, when the stack is not up."""
     prepare_test_database()
+
+
+class BrokenMailer:
+    """A provider having a bad minute."""
+
+    async def send_verification_link(self, *, email: str, link: str) -> None:
+        raise MailerError("the provider refused the send with HTTP 500")
 
 
 async def _register(client: AsyncClient, email: str = EMAIL, password: str = PHRASE) -> Response:
@@ -181,6 +189,33 @@ def test_a_new_account_starts_unverified_and_can_still_sign_in() -> None:
             hr_user = (await db.scalars(select(HrUser))).one()
             assert hr_user.email_verified_at is None
 
+            signed_in = await client.post("/auth/login", json={"email": EMAIL, "password": PHRASE})
+            assert signed_in.status_code == HTTPStatus.NO_CONTENT
+
+    asyncio.run(check())
+
+
+def test_a_provider_outage_does_not_cost_somebody_their_account() -> None:
+    """**The decision T34.2 made, and the reason it is not the obvious one.**
+
+    Letting a failed send reach the request would roll the whole signup back,
+    and the person on the form would be told to try again — against a provider
+    that is still down, having lost the account they just made. They can sign
+    in unverified and ask for the link again, which is a click. So the account
+    is kept, the answer is the same 202 as ever, and the trail says they
+    signed up, because they did.
+    """
+
+    async def check() -> None:
+        async with committing_api(mailer=BrokenMailer()) as (client, db):
+            response = await _register(client)
+
+            assert response.status_code == HTTPStatus.ACCEPTED
+            assert await _count(db, HrUser) == 1
+            assert await _count(db, AuditLog) == 1
+
+            # And it is a real account, not a husk: the recovery path is
+            # signing in and asking for the link again.
             signed_in = await client.post("/auth/login", json={"email": EMAIL, "password": PHRASE})
             assert signed_in.status_code == HTTPStatus.NO_CONTENT
 

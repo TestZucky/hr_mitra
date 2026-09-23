@@ -36,6 +36,7 @@ from app.core.db import Base
 from app.core.ownership import Scope
 from app.core.redis import create_redis_client
 from app.core.storage import InMemoryObjectStore, ObjectStore
+from app.features.auth.mailer import Mailer
 from app.features.hr_users import repository as hr_users
 from app.features.hr_users.passwords import hash_password
 from app.main import create_app
@@ -250,6 +251,7 @@ async def emptied_redis() -> Redis:
 async def committing_api(
     *,
     object_store: ObjectStore | None = None,
+    mailer: Mailer | None = None,
 ) -> AsyncIterator[tuple[AsyncClient, AsyncSession]]:
     """`api()`, but the writes are real, and the tables are emptied afterwards.
 
@@ -266,6 +268,10 @@ async def committing_api(
     a list of names, so a table added later is included without anyone
     remembering.
 
+    Pass `mailer` for the same reason in the other direction: the default one
+    always succeeds, so a test about what a *failed* send costs has to hand in
+    one that fails.
+
     The object store is always the fake, never the one `create_app` built, so
     nothing here reaches the emulator — `test_storage.py` is the only module that
     should depend on it being up. Pass `object_store` and keep the reference when
@@ -281,6 +287,8 @@ async def committing_api(
         await app.state.redis.aclose()
         app.state.redis = redis
         app.state.object_store = object_store or InMemoryObjectStore()
+        if mailer is not None:
+            app.state.mailer = mailer
 
         async with (
             AsyncClient(transport=ASGITransport(app=app), base_url="https://testserver") as client,

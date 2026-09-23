@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.logs import configure_logging
 from app.features.audit_logs.model import AuditLog
+from app.features.auth.mailer import MailerError
 from app.features.auth.rate_limit import MAX_RESENDS
 from app.features.auth.service import VERIFICATION_RESENT
 from app.features.hr_users.model import HrUser
@@ -220,5 +221,39 @@ def test_nothing_is_sent_twice_for_one_request() -> None:
                 .where(AuditLog.action == VERIFICATION_RESENT)
             )
             assert recorded == 2
+
+    asyncio.run(check())
+
+
+class BrokenMailer:
+    """A provider having a bad minute."""
+
+    async def send_verification_link(self, *, email: str, link: str) -> None:
+        raise MailerError("the provider refused the send with HTTP 500")
+
+
+def test_a_failed_send_is_said_out_loud_here() -> None:
+    """**The opposite decision to the one signup makes, for the opposite
+    reason.** There is no account to lose and nothing else this request was
+    for, so a 202 would be telling somebody a link is on its way when none is.
+    The request rolls back with it, which takes the "resent" trail entry that
+    never happened — the only honest record of a link that was not sent.
+    """
+
+    async def check() -> None:
+        async with committing_api(mailer=BrokenMailer()) as (client, db):
+            await _sign_in(client, db)
+
+            response = await client.post(RESEND)
+
+            assert response.status_code == HTTPStatus.SERVICE_UNAVAILABLE
+            assert response.json()["code"] == "SERVICE_UNAVAILABLE"
+            db.expire_all()
+            resent = await db.scalars(
+                select(func.count())
+                .select_from(AuditLog)
+                .where(AuditLog.action == VERIFICATION_RESENT)
+            )
+            assert resent.one() == 0
 
     asyncio.run(check())

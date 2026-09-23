@@ -12,7 +12,7 @@ from http import HTTPStatus
 
 import pytest
 
-from app.core.config import ConfigurationError, load_settings
+from app.core.config import AppEnv, ConfigurationError, Settings, load_settings, prod_violations
 from app.core.logs import configure_logging
 from app.features.auth.mailer import LoggingMailer, create_mailer
 from tests.conftest import capture_logs, log_lines
@@ -35,10 +35,6 @@ def test_prod_refuses_to_boot_with_a_mailer_that_delivers_nothing(
     """The whole point of the provider seam. An instance that cannot send the
     verification email is an instance where nobody can finish signing up, and
     refusing to boot is how that gets noticed on the deploy rather than later.
-
-    There is no passing prod configuration to assert against yet — `log` is the
-    only value there is — and that is the honest state of things until a real
-    provider has a story of its own.
     """
     monkeypatch.setenv("APP_ENV", "prod")
     monkeypatch.setenv("EMAIL_PROVIDER", "log")
@@ -47,6 +43,23 @@ def test_prod_refuses_to_boot_with_a_mailer_that_delivers_nothing(
         load_settings()
 
     assert "EMAIL_PROVIDER" in str(excinfo.value)
+
+
+def test_prod_is_happy_with_a_provider_that_delivers() -> None:
+    """The other half of the guard above, and the half that was missing until
+    T34.2: a rule nothing can satisfy is indistinguishable from a rule that is
+    simply always on."""
+    settings = Settings(
+        app_env=AppEnv.PROD,
+        email_provider="resend",
+        database_url="postgresql+asyncpg://u:p@localhost:5432/db",  # type: ignore[arg-type]
+        redis_url="redis://localhost:6379/0",  # type: ignore[arg-type]
+        secret_key="a" * 32,
+        public_base_url="https://app.test",
+        storage_bucket="bucket",
+    )
+
+    assert all("EMAIL_PROVIDER" not in problem for problem in prod_violations(settings))
 
 
 @pytest.mark.parametrize("app_env", ["dev", "test"])

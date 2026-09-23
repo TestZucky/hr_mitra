@@ -125,9 +125,23 @@ class Settings(BaseSettings):
 
     # Which mailer is wired in at startup. `log` writes the link to the log and
     # delivers nothing, which is right for dev and refused in prod below.
-    # **There is no valid prod value yet**: a story adding a real provider adds
-    # its name here, its credentials, and the cap on what it may spend.
-    email_provider: Literal["log"] = "log"
+    # `resend` is the real one (D15) and needs `RESEND_API_KEY` and
+    # `EMAIL_FROM` below; `create_mailer()` refuses to build it without them
+    # rather than failing on the first stranger who tries to sign up.
+    email_provider: Literal["log", "resend"] = "log"
+
+    # The Resend key (D15). Optional, because dev delivers nothing by default;
+    # `EMAIL_PROVIDER=resend` is what makes it required.
+    #
+    # `SecretStr` for the reason `OPENAI_API_KEY` is one: it is handed to a
+    # third party, and a credential in a traceback is a credential to rotate.
+    resend_api_key: SecretStr | None = None
+
+    # Who the verification email comes from — `HR Mitra <noreply@example.com>`,
+    # or a bare address. **Not defaulted**: it has to be an address on the
+    # domain whose DNS was set up for it (T34.3), and a default would be a
+    # guess that every environment inherited and the provider then rejected.
+    email_from: str | None = None
 
     # Which LLM client is wired in at startup. `fake` answers from a script and
     # calls nothing, which is right for dev and test and refused in prod below.

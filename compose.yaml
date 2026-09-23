@@ -42,9 +42,19 @@ services:
       SECRET_KEY: ${SECRET_KEY:-local-dev-only-not-a-real-secret-key}
       # The address the browser uses, so it must match WEB_PORT below.
       PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:13000}
-      # Writes the verification link to the log and sends nothing. Hardcoded
-      # like APP_ENV: a laptop must not be able to mail a real person.
-      EMAIL_PROVIDER: log
+      # `log` writes the verification link to the log and sends nothing, which
+      # is what a laptop should do: a message reaching a real inbox from here
+      # would be a bug. It is the default rather than hardcoded so that the
+      # real path can be exercised on purpose — put `EMAIL_PROVIDER=resend` and
+      # a key in the repo-root `.env` and send to Resend's test addresses,
+      # which reach nobody. Same shape as LLM_PROVIDER below, and the same
+      # rule: opting in is a line you had to type.
+      EMAIL_PROVIDER: ${EMAIL_PROVIDER:-log}
+      # Real credentials when they are set at all, so they come from the
+      # git-ignored `.env` and never from this file. Blank counts as no key,
+      # and `EMAIL_PROVIDER=resend` without one refuses to start.
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      EMAIL_FROM: ${EMAIL_FROM:-}
       # The bucket `gcs-init` creates below, in the emulator.
       STORAGE_BUCKET: ${STORAGE_BUCKET:-hr-mitra-dev}
       # `gcs:4443` is the emulator on this network — the address the API uploads
@@ -121,6 +131,9 @@ services:
       REDIS_URL: redis://redis:6379/0
       SECRET_KEY: ${SECRET_KEY:-local-dev-only-not-a-real-secret-key}
       PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:13000}
+      # Still hardcoded here, unlike the api service: **only the API sends**,
+      # so the key goes to the one process that needs it and no further. This
+      # value exists so the settings validate, not so anything is mailed.
       EMAIL_PROVIDER: log
       STORAGE_BUCKET: ${STORAGE_BUCKET:-hr-mitra-dev}
       STORAGE_API_ENDPOINT: http://gcs:4443
@@ -203,6 +216,9 @@ services:
       REDIS_URL: redis://redis:6379/0
       SECRET_KEY: ${SECRET_KEY:-local-dev-only-not-a-real-secret-key}
       PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:13000}
+      # Still hardcoded here, unlike the api service: **only the API sends**,
+      # so the key goes to the one process that needs it and no further. This
+      # value exists so the settings validate, not so anything is mailed.
       EMAIL_PROVIDER: log
       STORAGE_BUCKET: ${STORAGE_BUCKET:-hr-mitra-dev}
       STORAGE_API_ENDPOINT: http://gcs:4443
