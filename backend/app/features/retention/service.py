@@ -6,9 +6,16 @@ tables: what is past its time?
 **Sessions are deleted; candidates are forgotten.** An expired session is
 already useless to everybody, so the row goes. An application is not — the HR's
 record that they screened somebody, and what the engine concluded, is theirs
-and stays. What goes is the person: the CV file, and the fields that say who
-they were. After a purge the row still reads "a candidate was screened on this
-date and rejected", which is true, and says nothing about whom.
+and stays. What goes is the person: the CV file, the fields that say who they
+were, **and the CV's own words where the screening quoted them**. After a purge
+the row still reads "a candidate was screened on this date and rejected", which
+is true, and says nothing about whom.
+
+**The personal data is in two tables, not one.** `cv_screenings` holds the
+quotes the model copied out of the CV as its evidence, and a `reason` written
+about the person — so a purge that only touched `applications` would leave the
+candidate's own words behind in the row beside it. That is what this missed
+when it first shipped.
 
 **Neither sweep is scoped to an HR.** Retention is a fact about the system
 rather than an action on somebody's behalf, which is exactly why it runs on the
@@ -23,6 +30,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.storage import ObjectStore
 from app.features.applications import repository as applications
+from app.features.cv_screenings import repository as cv_screenings
 from app.features.sessions import repository as sessions
 
 logger = logging.getLogger(__name__)
@@ -80,6 +88,13 @@ async def _forget_candidates(db: AsyncSession, store: ObjectStore, cutoff: datet
     makes finishing the interrupted row cost nothing.
     """
     due = await applications.due_for_purge(db, cutoff, BATCH)
+
+    # **Before the rows are nulled, while they can still be found.** The
+    # screenings are reached through the application ids, and the ids do not
+    # change — but doing it first keeps the whole sweep in one direction: every
+    # step leaves less of the candidate than the last.
+    await cv_screenings.forget_candidate_in(db, [application.id for application in due])
+
     for application in due:
         # Narrowed for the type checker; `due_for_purge` selects on it being set.
         if application.cv_storage_uri is not None:

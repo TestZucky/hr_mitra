@@ -6,13 +6,20 @@ decisions by passing the wrong ids.
 """
 
 from collections.abc import Sequence
-from typing import Any
+from typing import Any, cast
 from uuid import UUID
 
-from sqlalchemy import Select, select
+from sqlalchemy import CursorResult, Select, select, update
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.ownership import Scope
 from app.features.cv_screenings.model import CvScreening, ScreeningDecision
+
+# What `reason` says once the candidate it was written about has been
+# forgotten. A sentence rather than an empty string: the column is not
+# nullable, the HR still sees this row, and "" would read as a screening that
+# explained nothing rather than one whose explanation was deliberately removed.
+PURGED_REASON = "Removed: this candidate's data has passed its retention period."
 
 
 async def newest_for(scope: Scope, application_ids: Sequence[UUID]) -> Sequence[CvScreening]:
@@ -130,3 +137,37 @@ async def all_for(scope: Scope, application_id: UUID) -> Sequence[CvScreening]:
         order_by=CvScreening.created_at.desc(),
         limit=MAX_HISTORY,
     )
+
+
+async def forget_candidate_in(db: AsyncSession, application_ids: Sequence[UUID]) -> int:
+    """Strip the candidate out of these applications' screenings (T30.1).
+
+    **`matched_requirements` quotes the CV verbatim** — the prompt tells the
+    model that evidence is "the words from the CV, copied exactly" — and
+    `reason` is a paragraph written about the person. Both are the candidate's
+    personal data living in a second table, and nulling the `applications` row
+    does not touch either.
+
+    `missing_requirements` and `uncertain_requirements` are left: they name
+    requirements from the *job description*, and carry no evidence, so they say
+    what the opening asked for rather than anything about who applied.
+
+    The decision, the model and the prompt version stay, which is the same
+    bargain the rest of retention makes — the HR keeps the record that a
+    screening happened and what it concluded.
+
+    Not scoped, like the rest of the purge: retention is a fact about the
+    system and is reachable from no request.
+    """
+    if not application_ids:
+        return 0
+
+    scrubbed: CursorResult[Any] = cast(
+        "CursorResult[Any]",
+        await db.execute(
+            update(CvScreening)
+            .where(CvScreening.application_id.in_(application_ids))
+            .values(matched_requirements=[], reason=PURGED_REASON)
+        ),
+    )
+    return scrubbed.rowcount

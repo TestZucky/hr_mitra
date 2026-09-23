@@ -93,7 +93,14 @@ async def _a_screened_candidate(
             hr_user_id=hr_user_id,
             application_id=application_id,
             decision=ScreeningDecision.REJECT,
-            reason="not enough Python",
+            # Verbatim from the CV: the prompt tells the model that evidence is
+            # "the words from the CV, copied exactly" (T17.2), so this is the
+            # candidate's own sentence about herself living in a second table.
+            matched_requirements=[
+                {"label": "Python", "evidence": "Priya Sharma — eight years of Python at Acme"}
+            ],
+            missing_requirements=[{"label": "Kubernetes"}],
+            reason="Priya has eight years of Python but has never run Kubernetes.",
         )
     )
     await db.commit()
@@ -291,3 +298,44 @@ def test_the_scheduler_fires_the_task_the_worker_registers() -> None:
 
     assert [job.task_name for job in scheduled] == [PURGE_TASK]
     assert all(job.cron for job in scheduled), "a schedule with no cron never fires"
+
+
+def test_the_purge_also_forgets_the_cv_the_screening_quoted() -> None:
+    """**What T30.1 shipped without.** The evidence behind a decision is the
+    CV's own words, copied exactly, and `reason` is a paragraph written about
+    the person — both in `cv_screenings`, neither touched by nulling the
+    `applications` row beside it. A purge that leaves them has not removed the
+    candidate; it has moved them one table over.
+
+    What stays is what the HR needs and nobody else's: the decision, and the
+    requirements the *job* asked for.
+    """
+
+    async def check() -> None:
+        async with committing_api() as (client, db):
+            hr_user_id = await _sign_in(client, db)
+            application_id = await _a_screened_candidate(
+                client, db, hr_user_id, uploaded_days_ago=RETENTION_DAYS + 1
+            )
+
+            await retention.purge(db, InMemoryObjectStore(), retention_days=RETENTION_DAYS)
+            await db.commit()
+
+            db.expire_all()
+            screenings = (
+                await db.scalars(
+                    select(CvScreening).where(CvScreening.application_id == application_id)
+                )
+            ).all()
+            (screening,) = screenings
+
+            left = f"{screening.matched_requirements}{screening.reason}"
+            assert "Priya" not in left
+            assert "Acme" not in left
+            assert screening.matched_requirements == []
+            # Kept: the decision, and what the opening asked for — neither says
+            # anything about who applied.
+            assert screening.decision == ScreeningDecision.REJECT
+            assert screening.missing_requirements == [{"label": "Kubernetes"}]
+
+    asyncio.run(check())
