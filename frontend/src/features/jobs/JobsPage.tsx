@@ -1,10 +1,9 @@
-import { Archive, ChevronRight, MapPin, Plus, Rocket, Search, TriangleAlert } from 'lucide-react';
+import { Archive, ChevronRight, MapPin, Plus, Search, TriangleAlert } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { buttonStyles } from '@/components/ui/buttonStyles';
-import { Card } from '@/components/ui/Card';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { FilterTabs } from '@/components/ui/FilterTabs';
 import { Input } from '@/components/ui/FormControls';
@@ -12,6 +11,7 @@ import { PageHeader } from '@/components/ui/PageHeader';
 import { Table, TableCell, TableMessageRow, TableRow } from '@/components/ui/Table';
 import { formatSalaryRange } from '@/lib/format';
 import { paths } from '@/routes/paths';
+import { FirstRun } from './components/FirstRun';
 import { LaunchToast } from './components/LaunchToast';
 import { JOB_STATUS_BY_FILTER, JOB_STATUS_FILTERS, type JobStatusFilter } from './constants';
 import { useJobCount } from './useJobCount';
@@ -58,14 +58,14 @@ export function JobsPage() {
     <div className="p-4 sm:p-6 lg:p-10">
       {launched && <LaunchToast title={launched} onDone={() => setLaunched(null)} />}
 
-      <PageHeader
-        title="Jobs"
-        subtitle="Every opening you have created"
-        action={
-          // Not offered twice. On a first run the empty state below is the
-          // call to action and carries the button; a second one up here would
-          // be the same button, said louder, on the emptiest screen in the app.
-          isFirstRun ? undefined : (
+      {/* No page header on a first run: `FirstRun` is a screen with its own,
+          not a hole in this list, and "Jobs / Every opening you have created"
+          above an account with none is a caption on an empty box. */}
+      {!isFirstRun && (
+        <PageHeader
+          title="Jobs"
+          subtitle="Every opening you have created"
+          action={
             <div className="flex items-center gap-2">
               {/* Quiet, and beside the primary action rather than in the nav:
                   the archive is somewhere an HR goes occasionally, to undo
@@ -78,24 +78,12 @@ export function JobsPage() {
                 <Plus size={15} strokeWidth={2} /> Create opening
               </Link>
             </div>
-          )
-        }
-      />
+          }
+        />
+      )}
 
       {isFirstRun ? (
-        <Card className="mt-2">
-          <EmptyState
-            size="lg"
-            icon={Rocket}
-            title="Post your first opening"
-            subtitle="Tell us what you are hiring for, then drop in the CVs. Every one of them gets read against the requirements and comes back with a decision you can see the reasoning for."
-            action={
-              <Link to={paths.createJob} className={buttonStyles({ size: 'md' })}>
-                <Plus size={15} strokeWidth={2} /> Create your first opening
-              </Link>
-            }
-          />
-        </Card>
+        <FirstRun />
       ) : (
         <>
           <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center">
