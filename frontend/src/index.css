@@ -211,7 +211,6 @@ body:has(dialog[open]) {
 @theme {
   --animate-drift: drift 24s ease-in-out infinite alternate;
   --animate-drift-slow: drift-slow 31s ease-in-out infinite alternate;
-  --animate-float: float 9s ease-in-out infinite;
   --animate-scan: scan 7s linear infinite;
   --animate-meter: meter 7s ease-in-out infinite;
   --animate-verdict: verdict 7s ease-in-out infinite;
@@ -238,18 +237,6 @@ body:has(dialog[open]) {
   }
   to {
     transform: translate3d(-7%, -5%, 0) scale(0.92);
-  }
-}
-
-/* The paper drifting behind the hero copy. `--tilt` keeps each sheet's own
-   rotation through a transform that would otherwise overwrite it. */
-@keyframes float {
-  0%,
-  100% {
-    transform: translateY(0) rotate(var(--tilt, 0deg));
-  }
-  50% {
-    transform: translateY(-13px) rotate(var(--tilt, 0deg));
   }
 }
 
