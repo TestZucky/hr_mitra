@@ -15,6 +15,14 @@
 #
 # `runbook` on every alert is a path under `ops/runbooks/`. An alert without one
 # is a page that starts with "what is this?" at three in the morning.
+#
+# Two checks, asking different questions, and neither covers the other:
+#
+#   backend/tests/test_alerts.py    do these rules watch metrics that exist?
+#   tools/check-alert-rules.sh      is this valid PromQL? (promtool; CI runs it)
+#
+# Run the second after editing an expression. A rule that does not parse is one
+# the server never loads, and an alert that never fires reads as health.
 
 groups:
   - name: hr-mitra
