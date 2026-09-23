@@ -2,6 +2,7 @@
 
 import logging
 from collections.abc import Sequence
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 from uuid import UUID
@@ -34,6 +35,8 @@ JOB_CREATED = "job.created"
 JOB_UPDATED = "job.updated"
 JOB_PUBLISHED = "job.published"
 JOB_CLOSED = "job.closed"
+JOB_ARCHIVED = "job.archived"
+JOB_RESTORED = "job.restored"
 JD_UPLOADED = "job.jd_uploaded"
 JD_DOWNLOADED = "job.jd_downloaded"
 REQUIREMENTS_CORRECTED = "job.requirements_corrected"
@@ -72,6 +75,8 @@ _UNVERIFIED_UPLOAD = "Confirm your email address before uploading a job descript
 _UNSUPPORTED_FILE = "A job description must be a PDF or a Word (.docx) document."
 _EMPTY_FILE = "That file is empty."
 _NO_JD = "This job has no job description file."
+_CLOSED = "This job is closed."
+_ARCHIVED = "This job is archived. Restore it to make changes."
 
 
 async def create(
@@ -163,17 +168,20 @@ async def list_page(
     *,
     status: JobStatus | None,
     search: str | None,
+    archived: bool,
     after: UUID | None,
     limit: int,
 ) -> tuple[Sequence[Job], UUID | None]:
     """A page of the caller's jobs, and the cursor for the next one.
+
+    `archived` chooses which list: the openings in play, or the ones put away.
 
     Asks for one more row than the page holds. That extra row is never
     returned — it is only how the answer to "is there more?" is obtained
     without counting the whole table to find out.
     """
     found = await repository.list_page(
-        scope, status=status, search=search, after=after, limit=limit + 1
+        scope, status=status, search=search, archived=archived, after=after, limit=limit + 1
     )
     page = found[:limit]
     next_cursor = page[-1].id if len(found) > limit else None
@@ -191,8 +199,9 @@ async def update(
     """Apply what the caller sent, and move the job if it asked to.
 
     Raises `NotFoundError` for a job that is not the caller's, `ConflictError`
-    for a move the job cannot make from where it is, and `UnprocessableError`
-    for a pay band the change would leave running backwards.
+    for one that is archived or closed and for a move the job cannot make from
+    where it is, and `UnprocessableError` for a pay band the change would leave
+    running backwards.
 
     Everything is checked before anything is applied. Writing an audit row
     flushes the session, so a check made afterwards is a check the database
@@ -207,9 +216,8 @@ async def update(
     moving_to = changes.pop("status", None)
     rewritten = "description" in changes and changes["description"] != job.description
 
-    if job.status == JobStatus.CLOSED and (changes or moving_to):
-        # A closed opening is a record of what happened, not a draft to revise.
-        raise ConflictError("This job is closed.", code="JOB_CLOSED")
+    if changes or moving_to:
+        _must_be_editable(job)
 
     if (
         moving_to is not None
@@ -241,6 +249,54 @@ async def update(
         job.requirements_status = RequirementsStatus.PENDING
         _queue_extraction(queue, scope, job)
 
+    await db.flush()
+    return job
+
+
+async def archive(db: AsyncSession, scope: Scope, ip: str, job_id: UUID) -> Job:
+    """Put an opening away: out of the list, and no longer taking changes.
+
+    **This is what "delete this job" means here.** Nothing is destroyed — the
+    candidates sent to it, their screenings and the files all stay exactly where
+    they are, which is deliberate rather than a shortcut: `applications.job_id`
+    is `ON DELETE RESTRICT` so that removing an opening cannot quietly take
+    every CV sent to it, and an HR tidying their list is not asking for that.
+    `restore` below undoes this, so the confirmation can honestly say so.
+
+    **Idempotent.** Archiving one that is already archived returns it and writes
+    nothing: a second click, or a retry of a request whose response was lost,
+    should not put a second line in the HR's own history saying they did it
+    twice.
+
+    Works from any status, including CLOSED — closing is about the hiring and
+    archiving is about the screen, and the openings most worth putting away are
+    exactly the ones that are finished.
+    """
+    job = await get(scope, job_id)
+    if job.archived_at is not None:
+        return job
+
+    job.archived_at = datetime.now(UTC)
+    await _record(db, scope, ip, job, JOB_ARCHIVED)
+    await db.flush()
+    return job
+
+
+async def restore(db: AsyncSession, scope: Scope, ip: str, job_id: UUID) -> Job:
+    """Bring an archived opening back into the list, exactly as it was.
+
+    The status is untouched: a closed job archived and restored is a closed job,
+    and inventing a move here would be the backwards transition `TRANSITIONS`
+    exists to refuse.
+
+    Idempotent for the same reason `archive` is.
+    """
+    job = await get(scope, job_id)
+    if job.archived_at is None:
+        return job
+
+    job.archived_at = None
+    await _record(db, scope, ip, job, JOB_RESTORED)
     await db.flush()
     return job
 
@@ -284,9 +340,7 @@ async def attach_jd(
         raise ForbiddenError(_UNVERIFIED_UPLOAD, code="EMAIL_NOT_VERIFIED")
 
     job = await get(scope, job_id)
-    if job.status == JobStatus.CLOSED:
-        # A closed opening is a record of what happened, not a draft to revise.
-        raise ConflictError("This job is closed.", code="JOB_CLOSED")
+    _must_be_editable(job)
 
     if not data:
         raise UnprocessableError(
@@ -479,8 +533,8 @@ async def correct_requirements(
     """Replace what a job asks for with what the HR says it asks for.
 
     Raises `NotFoundError` for a job that is not the caller's and
-    `ConflictError` for one that is closed — the same two answers editing a job
-    gives, for the same reasons.
+    `ConflictError` for one that is archived or closed — the same two answers
+    editing a job gives, for the same reasons.
 
     The list goes through `usable()`, the funnel a model's answer goes through,
     so the column holds one shape whoever wrote it. READY afterwards whatever
@@ -488,9 +542,7 @@ async def correct_requirements(
     in, and it is what stops an extraction still in flight from overwriting it.
     """
     job = await get(scope, job_id)
-    if job.status == JobStatus.CLOSED:
-        # A closed opening is a record of what happened, not a draft to revise.
-        raise ConflictError("This job is closed.", code="JOB_CLOSED")
+    _must_be_editable(job)
 
     job.requirements = requirements.usable(corrected)
     job.requirements_status = RequirementsStatus.READY
@@ -539,6 +591,21 @@ def _queue_extraction(queue: TaskQueue, scope: Scope, job: Job) -> None:
     queue.enqueue(
         requirements.EXTRACTION_TASK, job_id=str(job.id), hr_user_id=str(scope.hr_user_id)
     )
+
+
+def _must_be_editable(job: Job) -> None:
+    """Refuse a change to an opening that no longer takes them, and say which
+    kind of "no longer" this is.
+
+    Archived first, because it is the one the HR can undo in a click — being
+    told "this job is closed" about a job they archived a minute ago sends them
+    looking for the wrong thing.
+    """
+    if job.archived_at is not None:
+        raise ConflictError(_ARCHIVED, code="JOB_ARCHIVED")
+    if job.status == JobStatus.CLOSED:
+        # A closed opening is a record of what happened, not a draft to revise.
+        raise ConflictError(_CLOSED, code="JOB_CLOSED")
 
 
 def _check_band(job: Job, changes: dict[str, Any]) -> None:
