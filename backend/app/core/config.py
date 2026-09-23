@@ -1,4 +1,5 @@
 from enum import StrEnum
+from ipaddress import ip_network
 from typing import Annotated, Literal
 
 from fastapi import Request
@@ -126,6 +127,18 @@ class Settings(BaseSettings):
     # rather than an API the whole web can call.
     cors_allowed_origins: Annotated[list[str], NoDecode] = []
 
+    # Which hops in front of this service may be believed about who the caller
+    # is, comma-separated CIDRs (D11). **Empty by default, which believes
+    # nobody** — every environment until one puts a proxy in front, and the
+    # behaviour this had before the frontend began serving the API under its
+    # own origin.
+    #
+    # `X-Real-IP` from an untrusted peer is whatever the caller typed, and a
+    # rate-limit key the caller chooses is no limit at all. Naming the proxy's
+    # network is what makes the header worth reading: a caller cannot arrive
+    # from an address they do not have.
+    trusted_proxy_cidrs: Annotated[list[str], NoDecode] = []
+
     # The OpenAI key screening uses (D5). Optional, because dev runs against the
     # fake by default; a key is added here when prompt work needs a real one,
     # and `LLM_PROVIDER=openai` is what makes it required.
@@ -230,6 +243,28 @@ class Settings(BaseSettings):
     # through IAM against its Workload Identity service account, and T27 is
     # where that account, and this value, arrive.
     storage_signer: Literal["dev-key"] = "dev-key"
+
+    @field_validator("trusted_proxy_cidrs", mode="before")
+    @classmethod
+    def _split_cidrs(cls, value: object) -> object:
+        """`TRUSTED_PROXY_CIDRS=172.20.0.0/16,10.0.0.0/8`, for the reason
+        `cors_allowed_origins` below needs the same treatment."""
+        if isinstance(value, str):
+            return [cidr.strip() for cidr in value.split(",") if cidr.strip()]
+        return value
+
+    @field_validator("trusted_proxy_cidrs")
+    @classmethod
+    def _must_be_networks(cls, cidrs: list[str]) -> list[str]:
+        """Checked at startup, not at the first request. A typo here does not
+        fail loudly later — it silently trusts nothing, and every rate limit
+        quietly goes back to counting the proxy."""
+        for cidr in cidrs:
+            try:
+                ip_network(cidr)
+            except ValueError as exc:
+                raise ValueError(f"{cidr!r} is not a network: {exc}") from None
+        return cidrs
 
     @field_validator("cors_allowed_origins", mode="before")
     @classmethod
