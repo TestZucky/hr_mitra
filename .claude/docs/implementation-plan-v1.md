@@ -4174,7 +4174,7 @@ below.
 
 ##### T29.3a · Scanning the dependencies, not just the image
 
-**Status:** To do
+**Status:** **Done** 2026-09-23
 
 The half of "dependency and image scans gate the pipeline" that is missing.
 
