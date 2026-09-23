@@ -160,7 +160,7 @@ being arranged.
 | E3   | T20a  | Audit log                                     | 3 / 3     | Done        |
 | E5   | T27   | CI/CD                                         | 1 / 3     | In progress |
 | E5   | T28   | Observability                                 | 3 / 3     | Done        |
-| E5   | T29   | Security hardening                            | 3 / 6     | In progress |
+| E5   | T29   | Security hardening                            | 4 / 7     | In progress |
 | E5   | T30   | Data retention and deletion                   | 0 / 3     | To do       |
 | E5   | T34   | Transactional email                           | 4 / 4     | Done        |
 | —    | —     | **▶ Release 1 — everything but calling**      | —         | To do       |
@@ -4208,13 +4208,40 @@ The half of "dependency and image scans gate the pipeline" that is missing.
 
 #### T29.4 · Isolation and download review
 
+**Split into T29.4a and T29.4b, 2026-09-23.** The review can be done against
+the stack on a laptop; the drill needs a database somebody deploys and backs
+up, which is D7's.
+
+##### T29.4a · The cross-tenant sweep
+
 **Status:** To do
 
-A penetration-style pass over tenant isolation and file download paths, and a
-backup and restore drill run in dev.
+A penetration-style pass over tenant isolation and the file download paths —
+asked of the **API**, not of `Scope`. The existing isolation tests (T05.2, T10)
+check what the ownership layer does; an attacker only gets to send requests.
 
+- Every endpoint that takes an id, called by an HR who owns nothing, against
+  ids that really exist.
+- **404 everywhere, never 403.** "Not yours" confirms the row is there, so a
+  real-but-foreign id and an invented one must be indistinguishable — otherwise
+  the pair is an existence oracle.
+- **Both HRs verified first.** Four of these endpoints refuse an unconfirmed
+  address before they look at ownership at all, so without that half the sweep
+  would pass for the wrong reason and keep passing if the filter were removed.
+- **The sweep has to be shown to catch a leak.** A green isolation test is
+  worth nothing unless removing the owner filter turns it red.
 - Each finding is fixed in its own PR.
-- The restore drill is written up with how long it took.
+
+##### T29.4b · The backup and restore drill
+
+**Status:** Blocked · **Needs:** the GCP project from D7
+
+- A backup has been restored successfully, and the write-up says how long it
+  took.
+- **Nothing to drill against yet.** The compose database is thrown away by
+  `make dev-reset` and has no backups to restore; restoring one on a laptop
+  would rehearse a procedure prod will not use. T27.2 is where a database with
+  a backup schedule first exists.
 
 ### T30 · Data retention and deletion
 
