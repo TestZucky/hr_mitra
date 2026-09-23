@@ -112,6 +112,16 @@ jobs:
       - name: Build
         run: npm run build
 
+  ops:
+    name: Alert rules
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      # The same script a developer runs, for the reason at the top of this
+      # file. What it checks and what it deliberately does not is in the script.
+      - name: Check the alert rules parse
+        run: tools/check-alert-rules.sh
+
   hooks:
     name: Commit hooks
     runs-on: ubuntu-latest
