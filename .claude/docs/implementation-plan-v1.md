@@ -301,7 +301,7 @@ outcome here.
 | D6 | Voice / telephony        | Unknown — it is the outcome of the T21 spike. Must support calling from the HR's own verified number in India. **Deliberately deferred**; nothing before the pilot checkpoint depends on it | T21       | Deferred      |
 | D7 | Hosting / deploy target  | **GCP.** API and frontend both as containers on Cloud Run; Cloud SQL for PostgreSQL 16; GCS for files. Two isolated environments per D9. Frontend ships as a container, so T03.3 stays in scope | T27       | **Confirmed** 2026-09-21 |
 | D8 | Candidate identity       | **Closed by D10.** There is no `candidates` table: one uploaded CV is one `applications` row, owned by the HR. Nothing in V1 reads a candidate across jobs, and splitting `candidates` out later is one `INSERT … SELECT DISTINCT` | T10 | **Closed** 2026-09-21 |
-| D9 | Environments             | Exactly two: **dev** and **prod**, no staging. Dev has its own database, bucket, Redis and secrets, uses synthetic data and provider sandboxes, and can be wiped. Prod holds real data only; the pilot runs on prod | T04a | Agreed |
+| D9 | Environments             | Exactly two: **dev** and **prod**, no staging. Dev has its own database, bucket, Redis and secrets, uses synthetic data and provider sandboxes, and can be wiped. Prod holds real data only; the pilot runs on prod. **One exception, added 2026-09-23: email.** Dev sends nothing at all rather than sending to a sandbox — a mail sandbox still puts a working credential on a laptop, and one mistyped address reaches a real person. The real path is proved by a script run once, not by dev configuration (T34.3) | T04a | Agreed |
 | D10 | Account model           | **An HR registers independently.** No company account, no admin/HR/recruiter roles, no quota. The HR's own row is the tenant: `hr_user_id` is on every owned table, and the only permission check is "is this row yours?". Pricing is **per resume**, not a seat or a plan; payment is bypassed at first, with the first few CVs free and no column to store it (`count(applications)` against `FREE_CV_ALLOWANCE`). **Accepted trade-off:** if teams are ever wanted, tenancy must be re-keyed to a shared account id — mechanical, because every table uses the same column name, but it touches every table and query | T04.2 | **Confirmed** 2026-09-21 |
 | D11 | Frontend/API origins    | **Open.** Locally the two are `localhost:13000` and `localhost:8000` — different *origins*, so CORS is needed, but the same *site*, so the `SameSite=Lax` session cookie is still sent. In prod they are separate Cloud Run services on different domains, which is cross-*site*, and **Lax is not sent on a cross-site `fetch` at all**: auth would work in dev and fail in prod. Either put both behind one domain (path routing at a load balancer) or move the cookie to `SameSite=None; Secure` and rely on the CORS allow-list against CSRF. **Decide in T27**, before the first deploy | T27 | **Open** 2026-09-21 |
 | D12 | Work that happens later  | **A `taskiq` scheduler process**, a third always-on container beside the API and the worker, sharing the worker's image and config. It is the library's own answer, so the schedule source plugs straight into the existing broker, and it is one more compose service beside `api`/`worker`/`db`/`redis`/`gcs`, so dev keeps matching prod. **Cloud Scheduler was the alternative and was dropped**: it solves only the periodic half — a delayed retry needs a schedule source the broker can hand a message to, which a cron hitting an endpoint is not — so it would have meant solving D12 twice and losing the local emulator on the second one. **Accepted trade-off:** a third always-on Cloud Run container is billed by the hour whether or not anything is due | T11.2b, T30.1 | **Confirmed** 2026-09-22 |
@@ -4023,11 +4023,19 @@ that a person actually receives.
 - The records are verified in Resend and the domain passes all three. A domain
   that sends without them is a domain whose mail lands in spam, which looks
   exactly like a product that does not work.
-- **Dev is pointed at the real API** with Resend's test addresses
-  (`delivered@resend.dev`, `bounced@resend.dev`), which hit the real template
-  and reach nobody. D9 asks dev to use provider sandboxes; without this the
-  first real send is the one in prod, which is where you least want to find out
-  a DKIM record is wrong.
+- **Dev never sends, in any configuration** (decided 2026-09-23, replacing the
+  sandbox plan this sub-task was first written with). `EMAIL_PROVIDER=log` is
+  dev's value and compose hardcodes it, so a laptop cannot mail anybody by
+  accident or on purpose. A deliberate exception to D9's "dev uses provider
+  sandboxes": email is the one provider where the sandbox still leaves a
+  working credential on a laptop, and one mistyped address reaches a real
+  person.
+- **What replaces it is a proof run once, by hand**, against
+  `delivered@resend.dev` and `bounced@resend.dev` — the real API, the real
+  template, reaching nobody. Without it prod's first real send would also be
+  its first ever send, which is where you least want to find out a DKIM record
+  is wrong. A script that is run and thrown away, not something the dev stack
+  can do.
 - `.env.prod.example` and `docs/environments.md` grow the email row: the
   provider, where the key lives (Secret Manager), and **what it may spend** —
   3,000 a month and **100 a day** on the free tier, the daily one being the
