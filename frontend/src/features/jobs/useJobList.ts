@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ApiError } from '@/lib/api';
-import type { Job, JobStatus } from '@/types';
+import type { Job } from '@/types';
 import { fetchJobs } from './api';
 
 /**
@@ -33,10 +33,14 @@ export interface JobList {
  * flag that can be left switched on. */
 interface Question {
   search: string;
-  status: JobStatus | undefined;
   /** Which list: the openings in play, or the ones put away. Part of the
    * question rather than a filter on the answer, because the two are separate
-   * lists with separate cursors — paging one with the other's is nonsense. */
+   * lists with separate cursors — paging one with the other's is nonsense.
+   *
+   * **There is no status here any more.** The jobs screen listed all of them
+   * and let a badge on each row say which is which; a draft/open/closed tab
+   * strip was three ways to hide two thirds of a list somebody came to see. The
+   * API still takes `?status=`, and this can take it back when something asks. */
   archived: boolean;
   /** Bumped by `retry`, so the same question can be asked again. */
   attempt: number;
@@ -49,19 +53,15 @@ interface Answer {
   error: ApiError | null;
 }
 
-export function useJobList(
-  search: string,
-  status: JobStatus | undefined,
-  archived = false,
-): JobList {
+export function useJobList(search: string, archived = false): JobList {
   const [attempt, setAttempt] = useState(0);
   const [answer, setAnswer] = useState<Answer | null>(null);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
 
   const debouncedSearch = useDebounced(search, SEARCH_DEBOUNCE_MS);
   const question = useMemo<Question>(
-    () => ({ search: debouncedSearch, status, archived, attempt }),
-    [debouncedSearch, status, archived, attempt],
+    () => ({ search: debouncedSearch, archived, attempt }),
+    [debouncedSearch, archived, attempt],
   );
 
   // The first page, and a fresh one whenever the question changes. Nothing is
@@ -70,10 +70,7 @@ export function useJobList(
   useEffect(() => {
     const controller = new AbortController();
 
-    fetchJobs(
-      { search: question.search, status: question.status, archived: question.archived },
-      controller.signal,
-    )
+    fetchJobs({ search: question.search, archived: question.archived }, controller.signal)
       .then((page) => {
         setAnswer({ question, jobs: page.items, cursor: page.nextCursor, error: null });
       })
@@ -97,12 +94,7 @@ export function useJobList(
     if (!isCurrent || answer.cursor === null || isLoadingMore) return;
     setIsLoadingMore(true);
 
-    fetchJobs({
-      search: question.search,
-      status: question.status,
-      archived: question.archived,
-      cursor: answer.cursor,
-    })
+    fetchJobs({ search: question.search, archived: question.archived, cursor: answer.cursor })
       .then((page) => {
         setAnswer((previous) =>
           // Only if the question has not moved on underneath this: a page that

@@ -7,7 +7,7 @@ import type { Job } from '@/types';
 import { JobsPage } from './JobsPage';
 
 /**
- * Which of two screens this is.
+ * Which of two screens this is, and what the returning one holds.
  *
  * **An empty account and a filter that matched nothing are not the same
  * thing**, and only one of them is solved by setting up a first opening. Get
@@ -16,8 +16,8 @@ import { JobsPage } from './JobsPage';
  * product having lost their data.
  */
 
-const { fetchJobs } = vi.hoisted(() => ({ fetchJobs: vi.fn() }));
-vi.mock('./api', () => ({ fetchJobs }));
+const { fetchJobs, uploadCvs } = vi.hoisted(() => ({ fetchJobs: vi.fn(), uploadCvs: vi.fn() }));
+vi.mock('./api', () => ({ fetchJobs, uploadCvs }));
 
 function job(overrides: Partial<Job> = {}): Job {
   return {
@@ -83,5 +83,37 @@ describe('JobsPage', () => {
 
     expect(await screen.findByText('Senior Backend Engineer')).toBeVisible();
     expect(screen.queryByLabelText(/paste the job description/i)).not.toBeInTheDocument();
+  });
+  it('lists every opening, with no status tabs to hide two thirds of them', async () => {
+    fetchJobs.mockResolvedValue({
+      items: [
+        job({ id: 'a', title: 'A draft', status: 'DRAFT' }),
+        job({ id: 'b', title: 'An open one' }),
+      ],
+      nextCursor: null,
+    });
+
+    renderPage();
+    await screen.findByText('A draft');
+
+    // Draft / Open / Closed were three ways to hide most of a list somebody
+    // came to look at. The badge on each row says which is which instead.
+    expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
+    expect(screen.getByText('An open one')).toBeVisible();
+    // And the list is asked for without one, so nothing is filtered server-side
+    // either.
+    expect(fetchJobs).toHaveBeenCalledWith(
+      expect.not.objectContaining({ status: expect.anything() }),
+      expect.anything(),
+    );
+  });
+
+  it('offers the upload beside the list, so sending CVs is not four clicks down', async () => {
+    fetchJobs.mockResolvedValue({ items: [job()], nextCursor: null });
+
+    renderPage();
+
+    expect(await screen.findByLabelText(/uploading for/i)).toBeVisible();
+    expect(screen.getByLabelText(/choose cvs/i)).toBeInTheDocument();
   });
 });

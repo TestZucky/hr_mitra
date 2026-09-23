@@ -53,30 +53,17 @@ describe('useJobList', () => {
   it('asks for the first page straight away, with no filter', async () => {
     fetchJobs.mockResolvedValue(page(['a', 'b']));
 
-    const { result } = renderHook(() => useJobList('', undefined));
+    const { result } = renderHook(() => useJobList(''));
 
     expect(result.current.status).toBe('loading');
     await waitFor(() => expect(result.current.status).toBe('ready'));
     expect(result.current.jobs.map((found) => found.id)).toEqual(['a', 'b']);
     // No empty `search` and no `status`: "everything" is not a filter value.
-    expect(fetchJobs).toHaveBeenCalledWith(
-      { search: '', status: undefined, archived: false },
-      expect.anything(),
-    );
-  });
-
-  it('sends the status the API understands when one is chosen', async () => {
-    renderHook(() => useJobList('', 'DRAFT'));
-
-    await waitFor(() => expect(fetchJobs).toHaveBeenCalled());
-    expect(fetchJobs).toHaveBeenCalledWith(
-      { search: '', status: 'DRAFT', archived: false },
-      expect.anything(),
-    );
+    expect(fetchJobs).toHaveBeenCalledWith({ search: '', archived: false }, expect.anything());
   });
 
   it('does not ask again for every keystroke', async () => {
-    const { rerender } = renderHook(({ search }) => useJobList(search, undefined), {
+    const { rerender } = renderHook(({ search }) => useJobList(search), {
       initialProps: { search: '' },
     });
     await waitFor(() => expect(fetchJobs).toHaveBeenCalledTimes(1));
@@ -97,32 +84,34 @@ describe('useJobList', () => {
     // so the answer cannot be for "sen" arriving after the answer for "senior".
     await waitFor(() => expect(fetchJobs).toHaveBeenCalledTimes(2));
     expect(fetchJobs).toHaveBeenLastCalledWith(
-      { search: 'senior', status: undefined, archived: false },
+      { search: 'senior', archived: false },
       expect.anything(),
     );
   });
 
-  it('throws the old rows away when the filter changes', async () => {
+  it('throws the old rows away when the search changes', async () => {
     fetchJobs.mockResolvedValueOnce(page(['a', 'b']));
-    const { result, rerender } = renderHook(
-      ({ status }: { status: 'OPEN' | 'DRAFT' }) => useJobList('', status),
-      { initialProps: { status: 'OPEN' as 'OPEN' | 'DRAFT' } },
-    );
+    const { result, rerender } = renderHook(({ search }) => useJobList(search), {
+      initialProps: { search: 'senior' },
+    });
     await waitFor(() => expect(result.current.jobs).toHaveLength(2));
 
     // Never resolves, so the hook stays in the state it enters.
     fetchJobs.mockImplementationOnce(() => new Promise(() => {}));
-    rerender({ status: 'DRAFT' });
+    rerender({ search: 'analyst' });
+    await act(async () => {
+      vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS);
+    });
 
-    // Showing the open jobs under the "Draft" tab would be showing results that
-    // do not match the filter.
+    // Showing the results for "senior" under "analyst" would be showing rows
+    // that do not match what is in the box.
     await waitFor(() => expect(result.current.status).toBe('loading'));
     expect(result.current.jobs).toEqual([]);
   });
 
   it('appends the next page rather than replacing the list', async () => {
     fetchJobs.mockResolvedValueOnce(page(['a', 'b'], 'cursor-b'));
-    const { result } = renderHook(() => useJobList('', undefined));
+    const { result } = renderHook(() => useJobList(''));
     await waitFor(() => expect(result.current.hasMore).toBe(true));
 
     fetchJobs.mockResolvedValueOnce(page(['c'], null));
@@ -133,7 +122,6 @@ describe('useJobList', () => {
     // The cursor is the previous page's, and the filter travels with it.
     expect(fetchJobs).toHaveBeenLastCalledWith({
       search: '',
-      status: undefined,
       archived: false,
       cursor: 'cursor-b',
     });
@@ -142,7 +130,7 @@ describe('useJobList', () => {
 
   it('keeps the rows on screen when a further page fails', async () => {
     fetchJobs.mockResolvedValueOnce(page(['a', 'b'], 'cursor-b'));
-    const { result } = renderHook(() => useJobList('', undefined));
+    const { result } = renderHook(() => useJobList(''));
     await waitFor(() => expect(result.current.hasMore).toBe(true));
 
     fetchJobs.mockRejectedValueOnce(
@@ -165,7 +153,7 @@ describe('useJobList', () => {
       }),
     );
 
-    const { result } = renderHook(() => useJobList('', undefined));
+    const { result } = renderHook(() => useJobList(''));
 
     await waitFor(() => expect(result.current.status).toBe('error'));
     expect(result.current.error?.message).toBe('Temporarily unavailable.');
@@ -177,7 +165,7 @@ describe('useJobList', () => {
     fetchJobs.mockRejectedValueOnce(
       new ApiError({ status: 503, code: 'SERVICE_UNAVAILABLE', message: 'Down.' }),
     );
-    const { result } = renderHook(() => useJobList('', undefined));
+    const { result } = renderHook(() => useJobList(''));
     await waitFor(() => expect(result.current.status).toBe('error'));
 
     fetchJobs.mockResolvedValueOnce(page(['a']));
@@ -188,7 +176,7 @@ describe('useJobList', () => {
   });
 
   it('abandons a request when the question changes under it', async () => {
-    const { unmount } = renderHook(() => useJobList('', undefined));
+    const { unmount } = renderHook(() => useJobList(''));
     await waitFor(() => expect(fetchJobs).toHaveBeenCalled());
 
     const signal = fetchJobs.mock.calls[0][1] as AbortSignal;
