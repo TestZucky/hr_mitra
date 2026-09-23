@@ -130,15 +130,14 @@ COMPOSE_FILE = Path(__file__).resolve().parents[2] / "compose.yaml"
 
 
 def test_the_dev_stack_has_no_way_to_send() -> None:
-    """**The whole of D9's email exception, as a fact rather than a comment**
-    (T34.3). Every other provider gets a sandbox in dev; this one gets nothing,
-    because the distance between a sandbox address and a real person's is one
-    typo and there is no undoing that one.
+    """**The whole of D9's email exception, as a fact rather than a comment.**
+    Every other provider gets a sandbox in dev; this one gets nothing, because
+    the distance between a sandbox address and a real person's is one typo and
+    there is no undoing that one.
 
     So `EMAIL_PROVIDER` is hardcoded rather than defaulted, and no credential
-    is passed in at all — a `${EMAIL_PROVIDER:-log}` here would be a laptop one
-    `.env` line away from mailing a stranger, which is exactly how it was
-    written before this sub-task changed its mind.
+    is passed in at all: a `${EMAIL_PROVIDER:-log}` here would put a laptop one
+    `.env` line away from mailing a stranger.
     """
     services = yaml.safe_load(COMPOSE_FILE.read_text())["services"]
     configured = {
