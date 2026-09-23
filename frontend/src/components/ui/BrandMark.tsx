@@ -16,10 +16,14 @@ const SIZES = {
 
 interface BrandMarkProps {
   size?: keyof typeof SIZES;
+  /** Extra classes for the product name. The top bar hides it below `sm`,
+   * where the row has to hold two nav items and an account as well and the
+   * logo says the same thing in a quarter of the width. */
+  nameClassName?: string;
   className?: string;
 }
 
-export function BrandMark({ size = 'sm', className }: BrandMarkProps) {
+export function BrandMark({ size = 'sm', nameClassName, className }: BrandMarkProps) {
   const styles = SIZES[size];
 
   return (
@@ -27,7 +31,7 @@ export function BrandMark({ size = 'sm', className }: BrandMarkProps) {
       <div className={cn('flex items-center justify-center bg-primary shadow-xs', styles.logo)}>
         <span className="font-bold tracking-[-0.5px] text-white">H</span>
       </div>
-      <span className={cn('font-semibold text-ink', styles.name)}>HR Mitra</span>
+      <span className={cn('font-semibold text-ink', styles.name, nameClassName)}>HR Mitra</span>
       {/*
         Attached to the product name rather than to one screen, so it reaches
         the sidebar, the mobile top bar and the login page at once and no new

@@ -12,8 +12,3 @@ export function useMediaQuery(query: string): boolean {
 
   return useSyncExternalStore(subscribe, () => window.matchMedia(query).matches);
 }
-
-/** True from Tailwind's `lg` breakpoint up, where the fixed sidebar and side panels fit. */
-export function useIsDesktop(): boolean {
-  return useMediaQuery('(min-width: 64rem)');
-}

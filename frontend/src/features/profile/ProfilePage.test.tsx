@@ -1,12 +1,11 @@
 import { render, screen } from '@testing-library/react';
-import { MemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import { AuthContext, type AuthContextValue } from '@/features/auth/authContext';
 import type { User } from '@/types';
-import { SettingsPage } from './SettingsPage';
+import { ProfilePage } from './ProfilePage';
 
 /**
- * The settings screen shows the account and nothing else.
+ * The profile screen shows the account and nothing else.
  *
  * The rule worth holding: **nothing here is invented.** The page used to carry
  * a company, a contact, screening thresholds and notification preferences, none
@@ -30,17 +29,13 @@ function renderFor(user: User) {
     logout: vi.fn(),
   };
   render(
-    // The page links to the activity screen now, so it needs somewhere to
-    // link from.
-    <MemoryRouter>
-      <AuthContext value={value}>
-        <SettingsPage />
-      </AuthContext>
-    </MemoryRouter>,
+    <AuthContext value={value}>
+      <ProfilePage />
+    </AuthContext>,
   );
 }
 
-describe('SettingsPage', () => {
+describe('ProfilePage', () => {
   it('shows the signed-in account', () => {
     renderFor(A_USER);
 
