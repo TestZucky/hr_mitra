@@ -48,7 +48,7 @@ describe('ScreeningSummaryCard', () => {
     // with nothing behind it is the one thing this card must not show.
     render(<ScreeningSummaryCard screening={screening()} />);
 
-    const matched = section('Matched');
+    const matched = section('Met');
     expect(within(matched).getByText('Python')).toBeVisible();
     expect(within(matched).getByText('Python, Go, PostgreSQL')).toBeVisible();
   });
@@ -66,20 +66,28 @@ describe('ScreeningSummaryCard', () => {
       />,
     );
 
-    // "The CV does not have AWS" and "the CV does not say how long they have
-    // worked" are different answers, and only one of them is a shortfall.
-    expect(within(section('Missing')).getByText('AWS')).toBeVisible();
-    expect(within(section('Could not tell')).getByText('4 years experience')).toBeVisible();
+    // They share the "Not met" column, because the HR's question is "what is
+    // not settled" — but not the mark beside them. "The CV does not have AWS"
+    // and "the CV does not say how long they have worked" are different
+    // answers, and only one of them is a shortfall.
+    const notMet = section('Not met');
+    expect(within(notMet).getByText('AWS')).toBeVisible();
+    expect(within(notMet).getByText('Not in the CV.')).toBeVisible();
+    expect(within(notMet).getByText('4 years experience')).toBeVisible();
+    // The unsettled one keeps the CV's own words, which is what says it was
+    // mentioned and simply not settled.
+    expect(within(notMet).getByText('no dates given for earlier roles')).toBeVisible();
   });
 
-  it('leaves out a list with nothing in it', () => {
-    // A PASS with nothing missing is the ordinary case, and three headings with
-    // nothing under two of them says less than one heading that has something.
+  it('says an empty column is empty rather than leaving a hole in the pair', () => {
+    // A PASS with nothing missing is the ordinary case. Both columns stay —
+    // dropping one would leave a single list that could be read as either.
     render(<ScreeningSummaryCard screening={screening()} />);
 
-    expect(screen.getByRole('heading', { name: /Matched/ })).toBeVisible();
-    expect(screen.queryByRole('heading', { name: /Missing/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: /Could not tell/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /Met/ })).toBeVisible();
+    expect(
+      within(section('Not met')).getByText('Everything this opening asks for was found.'),
+    ).toBeVisible();
   });
 
   it('shows a rejection as its reason, even with nothing matched', () => {
@@ -121,6 +129,6 @@ describe('ScreeningSummaryCard', () => {
     render(<ScreeningSummaryCard screening={null} />);
 
     expect(screen.getByText('Screening in progress')).toBeVisible();
-    expect(screen.queryByRole('heading', { name: /Matched/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: /Met/ })).not.toBeInTheDocument();
   });
 });

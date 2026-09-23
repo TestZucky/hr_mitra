@@ -131,7 +131,7 @@ product name — on the login page, the sidebar and the mobile top bar.
 | `make db` | A psql shell on the dev database |
 | `make migrate-up` / `make migrate-down` | Apply / roll back one migration |
 | `make seed` | Add the demo data, idempotently |
-| `make dev-reset` | Drop the schema, migrate, seed |
+| `make dev-reset` | Drop the schema, migrate, restart the stack; no data |
 | `make test` | The test suite; `T=<file>` or `T=<file>::<test>` narrows it |
 
 ### Resetting dev
@@ -140,13 +140,24 @@ product name — on the login page, the sidebar and the mobile top bar.
 make dev-reset
 ```
 
-Drops the schema, migrates and seeds — dev rebuilt from nothing. It drops the
-schema rather than downgrading to base, so whatever a half-finished branch left
-behind goes too and what comes back is exactly what the migrations say.
+Drops the schema and migrates — dev rebuilt from nothing, and **empty**: no
+demo HR, no demo openings. Sign up through the product afterwards, which is the
+only way to know signup works; `make seed` is still there when the demo data is
+what you want. It drops the schema rather than downgrading to base, so whatever
+a half-finished branch left behind goes too and what comes back is exactly what
+the migrations say.
 
 It is **one command rather than a chain** on purpose: chaining `migrate-down`,
 `migrate-up` and `seed` would drop the schema before anything had checked which
 database it was talking to.
+
+It then **restarts the api, worker and scheduler**, and that step is not
+cosmetic. Each of them holds a pool of Postgres connections whose prepared
+statements are keyed to the tables that were just dropped, so the first request
+to reuse one fails with `InvalidCachedStatementError` — most visibly as a 500
+on the verification link you just pulled out of the logs, which then works when
+you click it again. SQLAlchemy clears the cache in response to that error, so it
+heals itself and reads like a flake. A fresh process never has it.
 
 `make down` keeps the volumes, so data survives a stop. `docker compose down -v`
 throws the volumes away, which is heavier than `dev-reset` and rarely what you

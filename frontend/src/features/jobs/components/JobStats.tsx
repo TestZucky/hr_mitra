@@ -1,4 +1,3 @@
-import { Card } from '@/components/ui/Card';
 import { cn } from '@/lib/cn';
 import type { ApplicationStats } from '@/types';
 
@@ -18,30 +17,61 @@ import type { ApplicationStats } from '@/types';
  * that could not be read. They are one number because the question the tile
  * answers is "how many do I not have an answer for", and the rows below say
  * which is which.
+ *
+ * **They are badges carrying a number, not cards.** Five white cards across
+ * the top read as five panels of content and took the weight of the page
+ * before anything had been screened; these are the same shape and the same
+ * colours as the status badge beside the job title, so a row of them reads as
+ * labels — which is what a count is. The tint is never alone: each carries the
+ * dot from `Badge`, because `pass-tint` and `review-tint` are a few points of
+ * hue apart and about one in twelve men cannot tell them from each other.
  */
 
-const TILES: { label: string; of: keyof ApplicationStats; tone: string }[] = [
-  { label: 'Total', of: 'total', tone: 'text-ink-muted' },
-  { label: 'Pass', of: 'passed', tone: 'text-pass' },
-  { label: 'Review', of: 'review', tone: 'text-review' },
-  { label: 'Reject', of: 'rejected', tone: 'text-reject' },
-  { label: 'Pending', of: 'pending', tone: 'text-ink-subtle' },
+type Tone = 'total' | 'pass' | 'review' | 'reject' | 'pending';
+
+const TONES: Record<Tone, string> = {
+  total: 'border-line bg-surface text-ink',
+  pass: 'border-pass-line bg-pass-tint text-pass',
+  review: 'border-review-line bg-review-tint text-review',
+  reject: 'border-reject-line bg-reject-tint text-reject',
+  pending: 'border-line bg-surface-muted text-ink-muted',
+};
+
+const DOTS: Record<Tone, string> = {
+  total: 'bg-ink-subtle',
+  pass: 'bg-pass',
+  review: 'bg-review',
+  reject: 'bg-reject',
+  pending: 'bg-ink-faint',
+};
+
+const TILES: { label: string; of: keyof ApplicationStats; tone: Tone }[] = [
+  { label: 'Total', of: 'total', tone: 'total' },
+  { label: 'Pass', of: 'passed', tone: 'pass' },
+  { label: 'Review', of: 'review', tone: 'review' },
+  { label: 'Reject', of: 'rejected', tone: 'reject' },
+  { label: 'Pending', of: 'pending', tone: 'pending' },
 ];
 
 export function JobStats({ stats }: { stats: ApplicationStats | null }) {
   return (
-    <div className="mb-6 grid grid-cols-3 gap-3 sm:flex">
-      {TILES.map((tile) => (
-        <Card key={tile.label} className="min-w-[90px] px-[18px] py-3">
-          <div
-            className={cn('text-[20px] font-semibold tracking-[-0.5px] tabular-nums', tile.tone)}
-          >
+    <div className="mb-6 flex flex-wrap gap-2.5">
+      {TILES.map(({ label, of, tone }) => (
+        <span
+          key={label}
+          className={cn(
+            'inline-flex items-center gap-2 rounded-md border px-3 py-1.5 whitespace-nowrap',
+            TONES[tone],
+          )}
+        >
+          <span aria-hidden className={cn('size-1.5 shrink-0 rounded-full', DOTS[tone])} />
+          <span className="text-[13px] font-medium">{label}</span>
+          <span className="text-[15px] font-semibold tracking-[-0.3px] tabular-nums">
             {/* An em dash until the first answer arrives. A zero would be a
                 number somebody could act on, and it would be a made-up one. */}
-            {stats === null ? <span className="text-ink-faint">—</span> : stats[tile.of]}
-          </div>
-          <div className="mt-0.5 text-[12px] text-ink-muted">{tile.label}</div>
-        </Card>
+            {stats === null ? <span className="text-ink-faint">—</span> : stats[of]}
+          </span>
+        </span>
       ))}
     </div>
   );

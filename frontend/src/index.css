@@ -448,7 +448,8 @@ body:has(dialog[open]) {
  */
 @theme {
   --animate-lift-in: lift-in 0.35s var(--ease-out-quint) both;
-  --animate-launch: launch 1.1s var(--ease-out-quint) both;
+  --animate-ascend: ascend 1.6s cubic-bezier(0.4, 0, 0.25, 1) both;
+  --animate-trail: trail 1.6s cubic-bezier(0.4, 0, 0.25, 1) both;
   --animate-spark: spark 1s var(--ease-out-quint) both;
   --animate-ring-out: ring-out 1.1s var(--ease-out-quint) both;
 }
@@ -467,26 +468,50 @@ body:has(dialog[open]) {
 }
 
 /*
- * Kicking off an opening.
+ * Kicking off an opening, up the whole screen.
  *
  * It squashes before it goes, which is the whole reason this reads as a launch
  * and not as a thing sliding off the top of the screen — the anticipation is
  * what the eye is actually reading. It leaves at the end and does not come
- * back, because the screen it leaves behind is the new opening.
+ * back, because the screen it leaves behind is the list with the new opening
+ * on it. Viewport units rather than pixels: it has to clear the top edge of a
+ * laptop and of a phone, and 190px did neither.
  */
-@keyframes launch {
+@keyframes ascend {
   0% {
+    opacity: 0;
     transform: translateY(0) scale(1);
   }
-  18% {
-    transform: translateY(6px) scale(0.86, 1.14);
+  10% {
+    opacity: 1;
   }
-  38% {
-    transform: translateY(-10px) scale(1.06, 0.94);
+  20% {
+    transform: translateY(2vh) scale(0.84, 1.16);
+  }
+  36% {
+    transform: translateY(-8vh) scale(1.08, 0.92);
   }
   100% {
-    transform: translateY(-190px) scale(0.5);
+    opacity: 0.9;
+    transform: translateY(-92vh) scale(0.55);
+  }
+}
+
+/* The exhaust behind it, drawn as one bar because eight more sparks up the
+   length of the screen is confetti. It stretches as the rocket accelerates. */
+@keyframes trail {
+  0%,
+  18% {
     opacity: 0;
+    transform: scaleY(0.1);
+  }
+  45% {
+    opacity: 1;
+    transform: scaleY(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scaleY(1.5);
   }
 }
 

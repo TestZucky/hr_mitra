@@ -1,10 +1,11 @@
-import { Check, CircleAlert, FileText, Loader, Trash2, Upload, X } from 'lucide-react';
+import { Check, CircleAlert, FileText, FolderOpen, Loader, Trash2, Upload, X } from 'lucide-react';
 import { useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { cn } from '@/lib/cn';
 import type { JobStatus } from '@/types';
 import { MAX_CV_FILES } from '../constants';
+import { cvsFromFolder, filesFromDrop } from '../filesFromDrop';
 import { useCvUpload, type CvState, type PickedCv } from '../useCvUpload';
 
 /**
@@ -28,6 +29,12 @@ import { useCvUpload, type CvState, type PickedCv } from '../useCvUpload';
  * PDF, a duplicate, too large — so sending it again is the same answer. A file
  * the request never came back about is different, and the upload button sends
  * exactly those: what has not landed, never the whole batch again.
+ *
+ * **A folder really is a folder.** The copy has promised one since this panel
+ * was built, and dropping one put a single row on screen called "Resumes" —
+ * `dataTransfer.files` holds the folder, never what is inside it. `filesFromDrop`
+ * walks in, and the second button picks one the same way for anybody who drags
+ * nothing.
  */
 
 const STATE_LABEL: Record<CvState, string> = {
@@ -53,11 +60,12 @@ interface CvUploadCardProps {
   /** Called once a batch has landed, so the list below shows the new rows as
    * the card says they were added rather than on its next poll. */
   onUploaded?: () => void;
-  /** Rendered inside the card, above the drop zone. The jobs list puts the
-   * "which opening is this for" picker here: on that screen the destination is
-   * a question, and it has to be answered before the files matter. On a job's
-   * own page there is nothing to ask. */
+  /** Rendered inside the card, above the drop zone. Nothing uses it today; it
+   * is the seam for anything that has to be said before the files matter. */
   above?: ReactNode;
+  /** Which opening these are going to, said rather than asked. Left out on an
+   * opening's own page, where the answer is the page. */
+  destination?: string;
   /** Rendered in the footer once a batch has landed. The jobs list puts a way
    * through to the opening here — the results are not on that screen, and an
    * HR who has just sent thirty CVs is going somewhere to look at them. */
@@ -71,6 +79,7 @@ export function CvUploadCard({
   archived = false,
   onUploaded,
   above,
+  destination,
   whenAdded,
   className,
 }: CvUploadCardProps) {
@@ -88,6 +97,7 @@ export function CvUploadCard({
   } = useCvUpload(jobId);
   const [dragging, setDragging] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const folderInputRef = useRef<HTMLInputElement | null>(null);
 
   // The API refuses CVs for either with a 409, so there is nothing to offer
   // here rather than a button that cannot work. Said in the words of whichever
@@ -122,7 +132,10 @@ export function CvUploadCard({
         onDrop={(event: DragEvent) => {
           event.preventDefault();
           setDragging(false);
-          add([...event.dataTransfer.files]);
+          // `filesFromDrop` reads the transfer synchronously and resolves
+          // later, which it has to: a `DataTransfer` is emptied the moment
+          // this handler returns.
+          void filesFromDrop(event.dataTransfer).then(add);
         }}
         className={cn(
           'm-3 rounded-control border border-dashed px-6 py-9 text-center transition-colors',
@@ -145,6 +158,24 @@ export function CvUploadCard({
             event.target.value = '';
           }}
         />
+        <input
+          // `webkitdirectory` is prefixed, unstandardised and what every
+          // browser implements — and unknown to React's prop types, so it goes
+          // on as an attribute. It hands over the folder's whole contents,
+          // flat, which is why the CVs are filtered back out of it.
+          ref={(node) => {
+            folderInputRef.current = node;
+            node?.setAttribute('webkitdirectory', '');
+          }}
+          type="file"
+          multiple
+          className="sr-only"
+          aria-label="Choose a folder of CVs"
+          onChange={(event) => {
+            add(cvsFromFolder([...(event.target.files ?? [])]));
+            event.target.value = '';
+          }}
+        />
 
         <span
           className={cn(
@@ -157,6 +188,12 @@ export function CvUploadCard({
         <div className="text-[15px] font-semibold tracking-[-0.1px] text-ink">
           {dragging ? 'Drop them here' : 'Add candidate CVs'}
         </div>
+        {/* The destination is stated, not chosen. There was a dropdown here
+            asking which opening to send to; it was answered by its own default
+            almost every time, which makes it a question nobody was asking. */}
+        {destination && (
+          <p className="mt-1 text-[13px] font-medium text-primary">For {destination}</p>
+        )}
         {/* One or a hundred: the old wording only ever described the bulk
             case, which made uploading a single CV feel like the wrong tool. */}
         <p className="mx-auto mt-1.5 max-w-[380px] text-[13px] leading-[1.6] text-ink-muted">
@@ -169,6 +206,15 @@ export function CvUploadCard({
             disabled={uploading}
           >
             <FileText size={14} strokeWidth={2} /> Choose files
+          </Button>
+          {/* Beside it rather than instead of it: the file dialog cannot pick
+              a folder, and the folder dialog cannot pick three CVs out of one. */}
+          <Button
+            variant="ghost"
+            onClick={() => folderInputRef.current?.click()}
+            disabled={uploading}
+          >
+            <FolderOpen size={14} strokeWidth={2} /> Choose a folder
           </Button>
           {/* Only while there is something to send. A batch that has all landed
               leaves nothing pending, and a full-strength "Upload 0 CVs" that

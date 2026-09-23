@@ -3,15 +3,13 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AuthContext, type AuthContextValue } from '@/features/auth/authContext';
-import { JobPresenceContext } from '@/features/jobs/jobPresenceContext';
 import type { User } from '@/types';
 import { TopBar } from './TopBar';
 
 /**
- * The shell, for what it decides: that the product is two destinations, that
- * the profile is reached through the account rather than through a nav item,
- * that signing out asks first, and that Candidates does not pretend to lead
- * anywhere when there are no openings.
+ * The shell, for what it decides: that there is no nav row at all, that the
+ * profile is reached through the account rather than through a tab, and that
+ * signing out asks first.
  */
 
 const A_USER: User = {
@@ -25,7 +23,7 @@ const logout = vi.fn();
 
 afterEach(() => logout.mockReset());
 
-function renderTopBar({ hasJobs = true }: { hasJobs?: boolean } = {}) {
+function renderTopBar() {
   const auth: AuthContextValue = {
     user: A_USER,
     status: 'authenticated',
@@ -37,25 +35,30 @@ function renderTopBar({ hasJobs = true }: { hasJobs?: boolean } = {}) {
   render(
     <MemoryRouter>
       <AuthContext value={auth}>
-        <JobPresenceContext value={{ hasJobs, report: vi.fn() }}>
-          <TopBar />
-        </JobPresenceContext>
+        <TopBar />
       </AuthContext>
     </MemoryRouter>,
   );
 }
 
 describe('TopBar', () => {
-  it('navigates to two places and no more', () => {
-    // Jobs and Candidates are the product. Anything else in this row — a
-    // profile tab, an archive tab — says that thing is a section of the
-    // product rather than a page about you or a drawer you occasionally open.
+  it('carries no nav row', () => {
+    // Neither link was a destination: Jobs was the page you were already on,
+    // and Candidates linked to that same page because candidates only exist
+    // inside an opening. A tab that takes you where you are is furniture.
     renderTopBar();
 
-    const nav = screen.getByRole('navigation', { name: 'Main' });
-    expect(nav).toHaveTextContent('Jobs');
-    expect(nav).toHaveTextContent('Candidates');
-    expect(nav.textContent).toBe('JobsCandidates');
+    expect(screen.queryByRole('navigation', { name: 'Main' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Jobs')).not.toBeInTheDocument();
+    expect(screen.queryByText('Candidates')).not.toBeInTheDocument();
+  });
+
+  it('keeps the brand mark as the way back to the openings', () => {
+    // With the nav gone this is the only way home, so it is the one link in
+    // this row that has to keep working.
+    renderTopBar();
+
+    expect(screen.getByRole('link', { name: /go to jobs/i })).toHaveAttribute('href', '/jobs');
   });
 
   it('reaches the profile through the account, and calls it what it is', async () => {
@@ -105,21 +108,5 @@ describe('TopBar', () => {
     await user.click(screen.getByRole('button', { name: /cancel/i }));
 
     expect(logout).not.toHaveBeenCalled();
-  });
-
-  it('does not offer candidates when there are no openings', () => {
-    // It links to the jobs list underneath, which is a nav item that silently
-    // does something other than what it says. Candidates only exist inside an
-    // opening, so with none there is genuinely nowhere for it to go.
-    renderTopBar({ hasJobs: false });
-
-    expect(screen.queryByRole('link', { name: /candidates/i })).not.toBeInTheDocument();
-    expect(screen.getByText('Candidates')).toHaveAttribute('aria-disabled', 'true');
-  });
-
-  it('offers candidates once there is one', () => {
-    renderTopBar({ hasJobs: true });
-
-    expect(screen.getByRole('link', { name: /candidates/i })).toBeInTheDocument();
   });
 });

@@ -45,19 +45,17 @@ afterEach(() => {
   navigate.mockReset();
 });
 
-function renderForm({ handedOver }: { handedOver?: string } = {}) {
+function renderForm() {
   render(
-    // `initialEntries` carries navigation state, which is how `FirstRun` hands
-    // over the job description somebody already typed on the empty screen.
-    <MemoryRouter
-      initialEntries={[
-        { pathname: paths.createJob, state: handedOver ? { description: handedOver } : null },
-      ]}
-    >
+    <MemoryRouter initialEntries={[paths.createJob]}>
       <CreateJobPage />
     </MemoryRouter>,
   );
 }
+
+/** The launch plays before the list appears, so anything asserting on the
+ * navigation has to outlast it. */
+const AFTER_LAUNCH = { timeout: 4000 };
 
 /**
  * Fill the form and press the button.
@@ -105,19 +103,18 @@ describe('CreateJobPage', () => {
     expect(sent).not.toHaveProperty('status');
   });
 
-  it('goes back to the list, which fetches and so shows the new draft', async () => {
+  it('launches, then goes to the list, which fetches and so shows the new draft', async () => {
     createJob.mockResolvedValue(SAVED);
     renderForm();
 
     await fillAndSubmit();
 
-    // With the opening's title, so the list can play the launch on the screen
-    // the new row actually appears on.
-    await waitFor(() =>
-      expect(navigate).toHaveBeenCalledWith('/jobs', {
-        state: { launched: 'Senior Backend Engineer' },
-      }),
-    );
+    // The celebration comes first and the list replaces it. Navigating
+    // immediately would play the launch over a screen already moving.
+    expect(await screen.findByText(/your opening is live/i)).toBeVisible();
+    expect(navigate).not.toHaveBeenCalled();
+
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/jobs'), AFTER_LAUNCH);
   });
 
   it('puts a refused field next to the field that was refused', async () => {
@@ -170,7 +167,7 @@ describe('CreateJobPage', () => {
     await waitFor(() => expect(uploadJd).toHaveBeenCalled());
     expect(uploadJd.mock.calls[0][0]).toBe('job-1');
     expect((uploadJd.mock.calls[0][1] as File).name).toBe('jd.pdf');
-    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/jobs', expect.anything()));
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/jobs'), AFTER_LAUNCH);
   });
 
   it('keeps the saved opening when the file is refused, and says so', async () => {
@@ -302,30 +299,5 @@ describe('CreateJobPage', () => {
     const button = screen.getByRole('button', { name: /saving/i });
     expect(button).toBeDisabled();
     expect(createJob).toHaveBeenCalledTimes(1);
-  });
-
-  it('arrives with the description already filled in when one was handed over', async () => {
-    // `FirstRun` takes the JD on the screen a new account lands on. If this
-    // stops working the screen still looks right and quietly makes people type
-    // the job description a second time.
-    createJob.mockResolvedValue(SAVED);
-    renderForm({ handedOver: 'Python and PostgreSQL, five years or more.' });
-
-    expect(screen.getByLabelText(/^job description$/i)).toHaveValue(
-      'Python and PostgreSQL, five years or more.',
-    );
-
-    const user = userEvent.setup();
-    await user.type(screen.getByLabelText(/job title/i), 'Senior Backend Engineer');
-    await user.type(screen.getByLabelText(/department/i), 'Engineering');
-    await user.type(screen.getByLabelText(/salary from/i), '18');
-    await user.type(screen.getByLabelText(/salary to/i), '24');
-    await user.click(screen.getByRole('button', { name: /save as draft/i }));
-
-    await waitFor(() =>
-      expect(createJob).toHaveBeenCalledWith(
-        expect.objectContaining({ description: 'Python and PostgreSQL, five years or more.' }),
-      ),
-    );
   });
 });

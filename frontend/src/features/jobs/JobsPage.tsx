@@ -1,6 +1,6 @@
 import { Archive, ChevronRight, MapPin, Plus, Search, TriangleAlert } from 'lucide-react';
-import { useEffect, useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router';
+import { useCallback, useState } from 'react';
+import { Link, useNavigate } from 'react-router';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { buttonStyles } from '@/components/ui/buttonStyles';
@@ -10,9 +10,7 @@ import { PageHeader } from '@/components/ui/PageHeader';
 import { Table, TableCell, TableMessageRow, TableRow } from '@/components/ui/Table';
 import { paths } from '@/routes/paths';
 import { FirstRun } from './components/FirstRun';
-import { LaunchToast } from './components/LaunchToast';
 import { UploadPanel } from './components/UploadPanel';
-import { useJobCount } from './useJobCount';
 import { useJobList } from './useJobList';
 import { useUploadTargets } from './useUploadTargets';
 
@@ -26,40 +24,32 @@ const HEADERS = ['Job title', 'Department', 'Location', 'Status', ''];
 
 export function JobsPage() {
   const navigate = useNavigate();
-  const location = useLocation();
-  const { report } = useJobCount();
   const [search, setSearch] = useState('');
-  // Handed over by `CreateJobPage` through the navigation, so the celebration
-  // plays on the screen the new opening actually appears on rather than on the
-  // form that is about to be replaced.
-  const [launched, setLaunched] = useState<string | null>(
-    () => (location.state as { launched?: string } | null)?.launched ?? null,
-  );
 
   // Searching and filtering are the server's, so the page never holds a
   // half-filtered list — and so "load more" pages through the same question
   // the rows on screen answered.
   const { jobs, status, error, hasMore, isLoadingMore, loadMore, retry } = useJobList(search);
-  // The picker's own list, not this page's: a search that narrows what is on
+  // The upload's own list, not this page's: a search that narrows what is on
   // screen must not narrow where a CV can be sent.
   const targets = useUploadTargets();
+  const refreshTargets = targets.refresh;
+
+  // An opening created on the first-run screen is news to **both** lists. The
+  // upload panel kept its own answer from before the opening existed, so it
+  // said "Nowhere to send CVs yet" with the new opening in the table below it.
+  const handleCreated = useCallback(() => {
+    retry();
+    refreshTargets();
+  }, [retry, refreshTargets]);
 
   // A search narrowing to nothing and having nothing at all are different
   // situations, and only one of them is solved by creating a job.
   const isFiltered = search.trim() !== '';
   const isFirstRun = status === 'ready' && jobs.length === 0 && !isFiltered;
 
-  // The shell needs to know whether Candidates leads anywhere, and this page
-  // has just found out for free. Only from an unfiltered list: an empty page
-  // under a filter says nothing about whether the account has openings.
-  useEffect(() => {
-    if (status === 'ready' && !isFiltered) report(jobs.length > 0);
-  }, [status, isFiltered, jobs.length, report]);
-
   return (
     <div className="p-4 sm:p-6 lg:p-10">
-      {launched && <LaunchToast title={launched} onDone={() => setLaunched(null)} />}
-
       {/* No page header on a first run: `FirstRun` is a screen with its own,
           not a hole in this list, and "Jobs / Every opening you have created"
           above an account with none is a caption on an empty box. */}
@@ -85,15 +75,21 @@ export function JobsPage() {
       )}
 
       {isFirstRun ? (
-        <FirstRun />
+        // Asked again rather than navigated to: this screen is `/jobs`, so
+        // there is nowhere for it to go.
+        <FirstRun onCreated={handleCreated} />
       ) : (
-        /* **The list and the upload, side by side.** Sending CVs is the thing
-           an HR does most often and it used to be four clicks down — open the
-           list, find the opening, click in, scroll past the requirements. Half
-           the screen each, from `lg`; stacked below it, list first, because
-           that is the screen they came to. */
-        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] xl:gap-8">
-          <div className="min-w-0">
+        /* **The upload first, the list under it.** Sending CVs is the thing an
+           HR does most often and it used to be four clicks down — open the
+           list, find the opening, click in, scroll past the requirements. It
+           was beside the list for a while, which was better and still made the
+           first thing on the screen the thing you do least: an opening is
+           created once and then fed CVs for weeks. So it leads, and the list
+           of openings is the reference underneath it. */
+        <>
+          <UploadPanel targets={targets} />
+
+          <div className="mt-8 min-w-0">
             <div className="relative mb-4 sm:w-[280px]">
               <Search
                 size={15}
@@ -186,13 +182,7 @@ export function JobsPage() {
               </div>
             )}
           </div>
-
-          {/* Sticky, so it is still there after scrolling a long list — which
-              is the whole reason it is on this screen. */}
-          <div className="min-w-0 lg:sticky lg:top-[72px]">
-            <UploadPanel targets={targets} />
-          </div>
-        </div>
+        </>
       )}
     </div>
   );

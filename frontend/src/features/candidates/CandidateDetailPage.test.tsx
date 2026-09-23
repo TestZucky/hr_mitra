@@ -141,8 +141,10 @@ describe('CandidateDetailPage', () => {
     expect(screen.getByText('This PDF has no text in it — it may be a scan.')).toBeVisible();
     // The screening card's empty state would be a lie that never resolves.
     expect(screen.queryByText('Screening in progress')).not.toBeInTheDocument();
-    // The file is still there to read by hand.
-    expect(screen.getByRole('button', { name: /download cv/i })).toBeVisible();
+    // The file is still there to read by hand — and the one button that
+    // offers it is at the top, not under three panels about a CV nothing
+    // could read.
+    expect(screen.getByRole('button', { name: /^Download / })).toBeVisible();
   });
 
   it('keeps every screening the CV has had, and says what produced each', async () => {
@@ -222,8 +224,13 @@ describe('CandidateDetailPage', () => {
     // What the other tab left behind arrives underneath the message.
     await act(async () => landed(detail({ status: 'SHORTLISTED' })));
 
+    // The badge beside the name is what says where the candidate now is; the
+    // sentence that used to say it lived in a panel this page no longer has.
     expect(await screen.findByText('Shortlisted')).toBeVisible();
-    expect(screen.getByText('Moved to interview. You can change this.')).toBeVisible();
+    expect(screen.getByRole('button', { name: /move to interview/i })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
     expect(screen.getByRole('alert')).toHaveTextContent(
       'Someone else already updated this candidate.',
     );

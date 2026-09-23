@@ -26,7 +26,7 @@ import { ApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { formatSalaryRange } from '@/lib/format';
 import { paths } from '@/routes/paths';
-import type { ApplicationStatus } from '@/types';
+import type { ApplicationStats, ApplicationStatus } from '@/types';
 import { archiveJob, restoreJob } from './api';
 import { CandidatesTable } from './components/CandidatesTable';
 import { CvUploadCard } from './components/CvUploadCard';
@@ -189,18 +189,34 @@ export function JobDetailPage() {
       {archived && <ArchivedBanner jobId={job.id} onRestored={retry} />}
 
       <JobStats stats={stats} />
-      {/* Above the upload on purpose: this list is what every CV is screened
-          against, so it is the thing to check before sending any (T13.3). */}
-      <RequirementsCard jobId={job.id} jobStatus={job.status} archived={archived} />
-      {/* The upload tells the list when CVs have landed, rather than the list
-          finding out on its next poll — the rows should appear as the card
-          says they were added, not four seconds later. */}
-      <CvUploadCard
-        jobId={job.id}
-        jobStatus={job.status}
-        archived={archived}
-        onUploaded={applications.refresh}
-      />
+
+      {/* **Side by side, and requirements on the left.** They were stacked,
+          which put a full-width drop zone between the list a CV is judged
+          against and the candidates it produced — so checking the requirements
+          against a decision meant scrolling past the thing you had already
+          used. Two thirds and one third rather than half each: the drop zone
+          is the same size whatever width it is given, and the requirements are
+          the list that has to be read. Reading order still holds at every
+          width: on a phone they stack in the same order, requirements first
+          (T13.3). */}
+      <div className="mb-5 grid items-start gap-5 lg:grid-cols-3">
+        <RequirementsCard
+          jobId={job.id}
+          jobStatus={job.status}
+          archived={archived}
+          className="mb-0 min-w-0 lg:col-span-2"
+        />
+        {/* The upload tells the list when CVs have landed, rather than the list
+            finding out on its next poll — the rows should appear as the card
+            says they were added, not four seconds later. */}
+        <CvUploadCard
+          jobId={job.id}
+          jobStatus={job.status}
+          archived={archived}
+          onUploaded={applications.refresh}
+          className="mb-0 min-w-0"
+        />
+      </div>
 
       {/* Every control writes to the address bar and nothing else: the list is
           the server's answer to what is in it, so there is no second copy of
@@ -253,7 +269,7 @@ export function JobDetailPage() {
             ))}
           </Select>
         </div>
-        <ListNote applications={applications} />
+        <ListNote applications={applications} stats={stats} />
       </div>
 
       <CandidatesTable applications={applications.applications} isFiltered={isFiltered} />
@@ -403,7 +419,13 @@ function ArchivedBanner({ jobId, onRestored }: { jobId: string; onRestored: () =
  * list looks finished, and the rest because the HR would be reading something
  * out of date without knowing it.
  */
-function ListNote({ applications }: { applications: ApplicationsState }) {
+function ListNote({
+  applications,
+  stats,
+}: {
+  applications: ApplicationsState;
+  stats: ApplicationStats | null;
+}) {
   if (applications.status === 'error') {
     return (
       <Note tone="warning">
@@ -413,24 +435,84 @@ function ListNote({ applications }: { applications: ApplicationsState }) {
     );
   }
   if (applications.watching) {
-    return (
-      <Note>
-        <Loader size={12} strokeWidth={2} className="inline animate-spin" /> Screening in progress —
-        this updates itself.
-      </Note>
-    );
+    return <ScreeningProgress stats={stats} />;
   }
   if (applications.gaveUp) {
     return (
-      <Note>
-        Still waiting on some CVs. <RefreshLink onClick={applications.refresh} />
-      </Note>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+        <ScreeningProgress stats={stats} live={false} />
+        <Note>
+          Still waiting on some CVs. <RefreshLink onClick={applications.refresh} />
+        </Note>
+      </div>
     );
   }
   if (applications.hasMore) {
     return <Note>Showing the most recent CVs on this opening.</Note>;
   }
   return null;
+}
+
+/**
+ * How far through the batch the screening is.
+ *
+ * It was a sentence — "Screening in progress, this updates itself" — which is
+ * true of every second of a five-minute wait and says the same thing at the
+ * first CV as at the ninety-ninth. Somebody who has just dropped a folder is
+ * asking *how long*, and the only honest answer the page has is how many of
+ * them are done.
+ *
+ * The bar is the same fraction as the number beside it, so neither is load
+ * bearing on its own; `role="progressbar"` carries it to a screen reader as a
+ * value rather than as a coloured box. It falls back to the sentence while the
+ * counts are still on their way, because a bar at 0% would be a claim.
+ */
+function ScreeningProgress({
+  stats,
+  live = true,
+}: {
+  stats: ApplicationStats | null;
+  live?: boolean;
+}) {
+  if (stats === null || stats.total === 0) {
+    return (
+      <Note>
+        {live && <Loader size={12} strokeWidth={2} className="inline animate-spin" />}
+        Screening in progress. This page updates itself.
+      </Note>
+    );
+  }
+
+  const done = stats.total - stats.pending;
+  const percent = Math.round((done / stats.total) * 100);
+
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5" role="status">
+      {live && (
+        <Loader size={12} strokeWidth={2} aria-hidden className="animate-spin text-ink-faint" />
+      )}
+      <div
+        role="progressbar"
+        aria-label="Screening progress"
+        aria-valuenow={percent}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        className="h-1.5 w-[140px] overflow-hidden rounded-full bg-surface-active"
+      >
+        <div
+          className="h-full rounded-full bg-primary transition-[width] duration-500 ease-out-quint"
+          style={{ width: `${percent}%` }}
+        />
+      </div>
+      <span className="text-[12px] text-ink-muted">
+        <span className="font-semibold text-ink tabular-nums">{percent}%</span>{' '}
+        <span className="tabular-nums">
+          {done} of {stats.total}
+        </span>{' '}
+        screened
+      </span>
+    </div>
+  );
 }
 
 function Note({ children, tone = 'muted' }: { children: ReactNode; tone?: 'muted' | 'warning' }) {

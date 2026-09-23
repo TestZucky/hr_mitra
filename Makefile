@@ -104,8 +104,23 @@ migrate-down: ## Roll back the last migration (alembic downgrade -1)
 seed: ## Add the demo HRs and jobs to the dev database (idempotent)
 	cd $(BACKEND) && uv run python -m app.seed
 
+# **The restart is part of the reset, not a nicety.** Dropping the schema leaves
+# the api, worker and scheduler each holding a pool of asyncpg connections whose
+# prepared statements are keyed to the tables that have just gone, so the first
+# request to reuse one dies with `InvalidCachedStatementError` — a 500 on the
+# verification link you just pulled out of the logs, which then works on a
+# second click. SQLAlchemy clears the cache in response to that error, so it
+# heals itself and looks like a flake; a fresh process never has it. `restart`
+# exits 0 with the stack down or never started, so this is safe either way.
+#
+# `restart` returns the moment the containers are started, not when they are
+# serving — so the `up --wait` behind it is what makes the command finish at a
+# point where signing up actually works. Without it, `make dev-reset && curl`
+# is a connection refused.
 dev-reset: ## Rebuild the dev database from nothing: drop and migrate, no data
 	cd $(BACKEND) && uv run python -m app.dev_reset
+	$(COMPOSE) restart api worker scheduler
+	$(COMPOSE) up --detach --wait --no-deps api worker scheduler
 
 # T takes anything pytest takes, so one file, one case or a name filter:
 #

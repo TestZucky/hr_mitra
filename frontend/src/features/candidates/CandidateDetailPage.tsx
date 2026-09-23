@@ -8,11 +8,13 @@ import { Card } from '@/components/ui/Card';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { cn } from '@/lib/cn';
 import { paths } from '@/routes/paths';
+import { useRequirements } from '@/features/jobs/useRequirements';
 import { CandidateProfileCard } from './components/CandidateProfileCard';
 import { DecisionPanel } from './components/DecisionPanel';
-import { ResumeCard } from './components/ResumeCard';
+import { DownloadCvButton } from './components/DownloadCvButton';
 import { ScreeningHistoryCard } from './components/ScreeningHistoryCard';
 import { ScreeningSummaryCard } from './components/ScreeningSummaryCard';
+import { WhatToCheckCard } from './components/WhatToCheckCard';
 import { useApplication, type ApplicationState } from './useApplication';
 
 /**
@@ -31,6 +33,12 @@ export function CandidateDetailPage() {
   const { applicationId = '' } = useParams();
   const state = useApplication(applicationId);
   const { application } = state;
+  // The opening's own list, for the *kind* of each requirement — which is what
+  // makes "what to check" ask about a certification differently from a
+  // location. The screening carries labels only. Empty until it arrives, and
+  // after a failure: the questions fall back to wording that is true of any
+  // requirement rather than the card disappearing.
+  const { answer: jobRequirements } = useRequirements(application?.job.id ?? '');
 
   // Only when there is nothing to show. A refresh — after a decision conflict,
   // or from the note above — keeps the candidate on screen and updates
@@ -124,21 +132,47 @@ export function CandidateDetailPage() {
             {name}
           </span>
         </nav>
+        {/* One button, at the top. The CV used to have a card of its own at the
+            bottom of the page, which was a heading, a file name and an icon
+            wrapped around the only thing on it anybody pressed — and it sat
+            below three panels of analysis of the very file it offered. */}
+        <DownloadCvButton
+          applicationId={application.id}
+          fileName={application.cvFileName}
+          className="ml-auto shrink-0"
+        />
       </div>
 
       <PageNote state={state} />
-      <CandidateProfileCard application={application} />
-      {/* Above the screening rather than below it. The HR has usually read the
-          CV before they get here, and burying the two buttons under three
-          lists would make the machine's opinion the thing to scroll past. */}
-      <DecisionPanel application={application} onDecided={state.apply} onStale={state.refresh} />
+
+      {/* The decision belongs to this person, so it is in their card rather
+          than in a panel under it. */}
+      <CandidateProfileCard
+        application={application}
+        decision={
+          <DecisionPanel
+            application={application}
+            onDecided={state.apply}
+            onStale={state.refresh}
+            bare
+          />
+        }
+      />
+
       {application.status === 'FAILED' ? (
         <UnreadableCvCard reason={application.failureReason} />
       ) : (
-        <ScreeningSummaryCard screening={application.screening} />
+        <>
+          <ScreeningSummaryCard screening={application.screening} />
+          {/* After the findings, because it is made of them: what the CV left
+              open, turned round to face whoever has to talk to this person. */}
+          <WhatToCheckCard
+            screening={application.screening}
+            requirements={jobRequirements?.requirements}
+          />
+        </>
       )}
       <ScreeningHistoryCard runs={application.history} />
-      <ResumeCard applicationId={application.id} fileName={application.cvFileName} />
     </div>
   );
 }

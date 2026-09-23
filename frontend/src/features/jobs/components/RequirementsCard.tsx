@@ -1,4 +1,15 @@
-import { Loader, Pencil, Plus, TriangleAlert, X } from 'lucide-react';
+import {
+  Award,
+  Clock,
+  Loader,
+  MapPin,
+  Pencil,
+  Plus,
+  TriangleAlert,
+  Wrench,
+  X,
+  type LucideIcon,
+} from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { Card, CardHeader } from '@/components/ui/Card';
@@ -28,6 +39,16 @@ const KIND_LABEL: Record<RequirementKind, string> = {
   EXPERIENCE: 'Experience',
   LOCATION: 'Location',
   CERTIFICATION: 'Certification',
+};
+
+/** One per kind, so a list of twelve can be read by shape before it is read by
+ * word. The grey word was doing this job on its own and every row looked the
+ * same from more than a foot away. */
+const KIND_ICON: Record<RequirementKind, LucideIcon> = {
+  SKILL: Wrench,
+  EXPERIENCE: Clock,
+  LOCATION: MapPin,
+  CERTIFICATION: Award,
 };
 
 const NECESSITIES: Necessity[] = ['REQUIRED', 'PREFERRED'];
@@ -104,11 +125,13 @@ export function RequirementsCard({
   jobId,
   jobStatus,
   archived = false,
+  className,
 }: {
   jobId: string;
   jobStatus: JobStatus;
   /** Whether the opening has been put away — not a status, so not one of them. */
   archived?: boolean;
+  className?: string;
 }) {
   const { answer, status, error, retry, save, saving } = useRequirements(jobId);
   const [drafts, setDrafts] = useState<Draft[] | null>(null);
@@ -158,7 +181,7 @@ export function RequirementsCard({
   };
 
   return (
-    <Card className="mb-5">
+    <Card className={cn('mb-5', className)}>
       {/* "Requirements", not "What this opening asks for". A heading that is a
           whole clause reads as a caption somebody wrote in a hurry and wraps
           onto two lines next to its button; the sentence it was trying to say
@@ -268,51 +291,117 @@ function Reading({
   const required = answer.requirements.filter((item) => item.necessity === 'REQUIRED');
   const preferred = answer.requirements.filter((item) => item.necessity === 'PREFERRED');
 
+  // Stacked, not side by side. They were two columns when this card had the
+  // width of the page; beside the CV upload it has half of it, and two columns
+  // of requirement rows in 300px is a column of wrapped words.
   return (
-    <div className="flex flex-col gap-4 sm:flex-row sm:gap-8">
+    <div className="flex flex-col gap-5">
       <Group
         title="Required"
         subtitle="Missing one of these can reject a candidate."
+        tone="required"
         items={required}
       />
-      <Group title="Preferred" subtitle="Only ever shown as missing." items={preferred} />
+      <Group
+        title="Preferred"
+        subtitle="Only ever shown as missing."
+        tone="preferred"
+        items={preferred}
+      />
     </div>
   );
 }
 
+/** The two groups differ by what a miss *costs*, so that is what the colour
+ * says: the required list carries the reject tint down its edge, the preferred
+ * one a plain rule. Neither relies on the colour alone — each is titled. */
+const GROUP_TONE = {
+  required: { rule: 'bg-reject/45', count: 'bg-reject-tint text-reject' },
+  preferred: { rule: 'bg-line-strong', count: 'bg-neutral-tint text-ink-muted' },
+} as const;
+
 function Group({
   title,
   subtitle,
+  tone,
   items,
 }: {
   title: string;
   subtitle: string;
+  tone: keyof typeof GROUP_TONE;
   items: Requirement[];
 }) {
   return (
-    <section className="min-w-0 flex-1">
-      <h3 className="text-[12px] font-medium tracking-[0.3px] text-ink-muted uppercase">{title}</h3>
-      <p className="mt-0.5 text-[12px] text-ink-faint">{subtitle}</p>
+    <section className="min-w-0">
+      <div className="mb-2 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+        <h3 className="text-[13px] font-semibold text-ink">{title}</h3>
+        <span
+          className={cn(
+            'rounded-sm px-1.5 py-0.5 text-[11px] font-semibold tabular-nums',
+            GROUP_TONE[tone].count,
+          )}
+        >
+          {items.length}
+        </span>
+        {/* Its own line on a phone, and never `truncate`: `white-space: nowrap`
+            makes this sentence's min-content the whole sentence, which is
+            enough to push the grid track it sits in wider than the screen. */}
+        <p className="basis-full text-[12px] text-ink-subtle sm:min-w-0 sm:flex-1 sm:basis-auto">
+          {subtitle}
+        </p>
+      </div>
+
       {items.length === 0 ? (
-        <p className="mt-2 text-[13px] text-ink-faint">Nothing here.</p>
+        <p className="text-[13px] text-ink-faint">Nothing here.</p>
       ) : (
-        <ul className="mt-2 flex flex-col gap-1.5">
+        // Two across once there is room. This card has two thirds of the page
+        // and a dozen requirements down one column made it twice the height of
+        // the drop zone beside it, for a list nobody reads top to bottom.
+        <ul className="grid gap-1.5 lg:grid-cols-2">
           {items.map((item) => (
-            <li key={`${item.kind}-${item.label}`} className="text-[13px] text-ink">
-              <span className="mr-2 rounded-sm bg-neutral-tint px-1.5 py-0.5 text-[11px] text-ink-muted">
-                {KIND_LABEL[item.kind]}
-              </span>
-              {item.label}
-              {item.alternatives.length > 0 && (
-                <span className="block text-[12px] text-ink-faint">
-                  Any one of: {item.alternatives.join(', ')}
-                </span>
-              )}
-            </li>
+            <RequirementRow key={`${item.kind}-${item.label}`} item={item} tone={tone} />
           ))}
         </ul>
       )}
     </section>
+  );
+}
+
+function RequirementRow({ item, tone }: { item: Requirement; tone: keyof typeof GROUP_TONE }) {
+  const Icon = KIND_ICON[item.kind];
+
+  return (
+    <li className="flex items-start gap-3 overflow-hidden rounded-control border border-line-soft bg-surface-muted py-2.5 pr-3.5 pl-0">
+      {/* The edge, which is what carries "required" down a list without a word
+          on every row. */}
+      <span aria-hidden className={cn('w-[3px] shrink-0 self-stretch', GROUP_TONE[tone].rule)} />
+      <Icon
+        size={14}
+        strokeWidth={1.75}
+        aria-hidden
+        className="mt-[3px] ml-0.5 shrink-0 text-ink-subtle"
+      />
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+          <span className="text-[13px] font-medium text-ink">{item.label}</span>
+          {/* The years were held on the requirement, used by the screening and
+              shown nowhere — you could only find them by pressing Edit. */}
+          {item.minimumYears !== null && (
+            <span className="text-[12px] font-medium text-ink-muted tabular-nums">
+              {item.minimumYears}+ yrs
+            </span>
+          )}
+          <span className="text-[11px] font-medium tracking-[0.2px] text-ink-subtle uppercase">
+            {KIND_LABEL[item.kind]}
+          </span>
+        </div>
+        {item.alternatives.length > 0 && (
+          <p className="mt-0.5 text-[12px] leading-[1.5] text-ink-muted">
+            Any one of: {item.alternatives.join(', ')}
+          </p>
+        )}
+      </div>
+    </li>
   );
 }
 

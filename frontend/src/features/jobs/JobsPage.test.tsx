@@ -2,7 +2,6 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { JobPresenceContext } from '@/features/jobs/jobPresenceContext';
 import type { Job } from '@/types';
 import { JobsPage } from './JobsPage';
 
@@ -16,8 +15,13 @@ import { JobsPage } from './JobsPage';
  * product having lost their data.
  */
 
-const { fetchJobs, uploadCvs } = vi.hoisted(() => ({ fetchJobs: vi.fn(), uploadCvs: vi.fn() }));
-vi.mock('./api', () => ({ fetchJobs, uploadCvs }));
+const { fetchJobs, uploadCvs, createJob, uploadJd } = vi.hoisted(() => ({
+  fetchJobs: vi.fn(),
+  uploadCvs: vi.fn(),
+  createJob: vi.fn(),
+  uploadJd: vi.fn(),
+}));
+vi.mock('./api', () => ({ fetchJobs, uploadCvs, createJob, uploadJd }));
 
 function job(overrides: Partial<Job> = {}): Job {
   return {
@@ -41,15 +45,14 @@ function job(overrides: Partial<Job> = {}): Job {
 function renderPage() {
   render(
     <MemoryRouter>
-      <JobPresenceContext value={{ hasJobs: true, report: vi.fn() }}>
-        <JobsPage />
-      </JobPresenceContext>
+      <JobsPage />
     </MemoryRouter>,
   );
 }
 
 beforeEach(() => {
   fetchJobs.mockReset();
+  createJob.mockReset();
   fetchJobs.mockResolvedValue({ items: [], nextCursor: null });
 });
 
@@ -57,7 +60,7 @@ describe('JobsPage', () => {
   it('sets up the first opening when the account has none', async () => {
     renderPage();
 
-    expect(await screen.findByLabelText(/paste the job description/i)).toBeVisible();
+    expect(await screen.findByRole('heading', { name: /create opening/i })).toBeVisible();
     // No list chrome over a screen that is not a list.
     expect(screen.queryByRole('heading', { name: 'Jobs' })).not.toBeInTheDocument();
   });
@@ -108,12 +111,44 @@ describe('JobsPage', () => {
     );
   });
 
-  it('offers the upload beside the list, so sending CVs is not four clicks down', async () => {
+  it('leads with the upload, so sending CVs is not four clicks down', async () => {
     fetchJobs.mockResolvedValue({ items: [job()], nextCursor: null });
 
     renderPage();
 
-    expect(await screen.findByLabelText(/uploading for/i)).toBeVisible();
-    expect(screen.getByLabelText(/choose cvs/i)).toBeInTheDocument();
+    // An opening is created once and then fed CVs for weeks, so the drop zone
+    // comes before the list of openings rather than beside or below it.
+    const dropZone = await screen.findByLabelText(/choose cvs/i);
+    const table = screen.getByRole('table');
+    expect(dropZone.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('offers the first opening as somewhere to send CVs the moment it exists', async () => {
+    // The upload keeps its own list of openings, asked for once. On a first
+    // run that answer is "none", and nothing used to ask again — so creating
+    // the first opening left "Nowhere to send CVs yet" sitting above a table
+    // with that very opening in it.
+    const created = job({ id: 'job-1', title: 'Staff Platform Engineer', status: 'DRAFT' });
+    createJob.mockResolvedValue(created);
+    renderPage();
+
+    await screen.findByRole('heading', { name: 'Create opening' });
+    fetchJobs.mockResolvedValue({ items: [created], nextCursor: null });
+
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText(/job title/i), 'Staff Platform Engineer');
+    await user.type(screen.getByLabelText(/department/i), 'Engineering');
+    await user.type(screen.getByLabelText(/salary from/i), '30');
+    await user.type(screen.getByLabelText(/salary to/i), '44');
+    await user.upload(
+      screen.getByLabelText(/job description document/i),
+      new File(['%PDF-1.7'], 'jd.pdf', { type: 'application/pdf' }),
+    );
+    await user.click(screen.getByRole('button', { name: /continue/i }));
+
+    expect(
+      await screen.findByText(/for Staff Platform Engineer/i, undefined, { timeout: 4000 }),
+    ).toBeVisible();
+    expect(screen.queryByText('Nowhere to send CVs yet')).not.toBeInTheDocument();
   });
 });
