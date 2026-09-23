@@ -29,6 +29,12 @@ import { decide } from '../api';
  * **Any status can be decided on**, including one still being screened. An HR
  * who has read the CV should not have to wait for the machine; the screening in
  * flight becomes moot rather than wrong.
+ *
+ * **`bare` drops the card and the heading.** It sits in the candidate's own
+ * name area now rather than in a panel of its own: "Your decision" over two
+ * buttons beside the verdict badge is a title for something that is already
+ * obvious, and the badge above the buttons says what the decision currently
+ * is better than a sentence under them did.
  */
 
 interface Choice {
@@ -67,6 +73,9 @@ const CHOICES: Choice[] = [
 
 interface DecisionPanelProps {
   application: ApplicationDetail;
+  className?: string;
+  /** Just the buttons: no card, no heading. */
+  bare?: boolean;
   /** The application as it stands after a decision — the server sends the whole
    * thing back, so nothing here has to guess what changed. */
   onDecided: (application: ApplicationDetail) => void;
@@ -75,7 +84,13 @@ interface DecisionPanelProps {
   onStale: () => void;
 }
 
-export function DecisionPanel({ application, onDecided, onStale }: DecisionPanelProps) {
+export function DecisionPanel({
+  application,
+  onDecided,
+  onStale,
+  className,
+  bare = false,
+}: DecisionPanelProps) {
   // Which verdict is in flight, so only the button that was pressed spins.
   const [deciding, setDeciding] = useState<HrVerdict | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -100,16 +115,9 @@ export function DecisionPanel({ application, onDecided, onStale }: DecisionPanel
       .finally(() => setDeciding(null));
   };
 
-  return (
-    <Card className="mb-4 p-4 sm:p-5">
-      <h2 className="text-[13px] font-medium text-ink">Your decision</h2>
-      <p className="mt-0.5 text-[12px] text-ink-muted">
-        {current
-          ? `${current.done}. You can change this.`
-          : 'The screening is advice. This is the part that counts.'}
-      </p>
-
-      <div className="mt-3 flex flex-wrap gap-2">
+  const buttons = (
+    <>
+      <div className={cn('flex flex-wrap gap-2', bare && 'justify-end')}>
         {CHOICES.map((choice) => {
           const stands = application.status === choice.verdict;
           const Icon = choice.icon;
@@ -140,10 +148,27 @@ export function DecisionPanel({ application, onDecided, onStale }: DecisionPanel
       </div>
 
       {error !== null && (
-        <p role="alert" className="mt-3 text-[12px] leading-[1.6] text-review">
+        <p
+          role="alert"
+          className={cn('mt-3 text-[12px] leading-[1.6] text-review', bare && 'text-right')}
+        >
           {error}
         </p>
       )}
+    </>
+  );
+
+  if (bare) return <div className={className}>{buttons}</div>;
+
+  return (
+    <Card className={cn('mb-4 p-4 sm:p-5', className)}>
+      <h2 className="text-[13px] font-medium text-ink">Your decision</h2>
+      <p className="mt-0.5 mb-3 text-[12px] text-ink-muted">
+        {current
+          ? `${current.done}. You can change this.`
+          : 'The screening is advice. This is the part that counts.'}
+      </p>
+      {buttons}
     </Card>
   );
 }

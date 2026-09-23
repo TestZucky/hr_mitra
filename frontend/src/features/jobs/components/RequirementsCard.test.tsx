@@ -39,6 +39,14 @@ const FRAMEWORK: Requirement = {
 
 const AWS: Requirement = { ...PYTHON, label: 'AWS', necessity: 'PREFERRED' };
 
+const FIVE_YEARS: Requirement = {
+  kind: 'EXPERIENCE',
+  label: 'Building HTTP APIs in Python',
+  necessity: 'REQUIRED',
+  alternatives: [],
+  minimumYears: 5,
+};
+
 function answering(answer: JobRequirements) {
   fetchRequirements.mockResolvedValue(answer);
 }
@@ -93,6 +101,28 @@ describe('RequirementsCard', () => {
     expect(preferred).toHaveTextContent('AWS');
     // The one the shape exists for: three ways to meet one requirement.
     expect(required).toHaveTextContent('Any one of: FastAPI, Flask, Django');
+  });
+
+  it('shows the years a requirement asks for, which decide the screening', async () => {
+    // They were stored, used by T17 and shown nowhere — the only way to find
+    // out an opening wanted five years was to press Edit.
+    answering({ status: 'READY', requirements: [FIVE_YEARS] });
+
+    showCard();
+
+    expect(await screen.findByText('Building HTTP APIs in Python')).toBeInTheDocument();
+    expect(screen.getByText('5+ yrs')).toBeInTheDocument();
+  });
+
+  it('counts each group, so a list of twenty says how many must be met', async () => {
+    answering({ status: 'READY', requirements: [PYTHON, FRAMEWORK, AWS] });
+
+    showCard();
+
+    const required = (await screen.findByRole('heading', { name: 'Required' })).closest('section');
+    const preferred = screen.getByRole('heading', { name: 'Preferred' }).closest('section');
+    expect(required).toHaveTextContent('2');
+    expect(preferred).toHaveTextContent('1');
   });
 
   it('saves what the HR wrote, as the whole list', async () => {

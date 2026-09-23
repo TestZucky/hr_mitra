@@ -1,80 +1,127 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
-import { describe, expect, it } from 'vitest';
+import { MemoryRouter } from 'react-router';
+import type * as ReactRouter from 'react-router';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { paths } from '@/routes/paths';
+import type { Job } from '@/types';
 import { FirstRun } from './FirstRun';
 
 /**
  * The screen an account sees exactly once.
  *
- * The thing worth protecting is the **handoff**: this screen exists to do the
- * first step rather than point at it, and that is only true if what somebody
- * types here arrives in the form. Break the navigation state and the screen
- * still looks right while quietly making people type the job description twice
- * — which is worse than the button it replaced.
+ * The form itself is `OpeningForm`, tested through `CreateJobPage` — what is
+ * worth protecting here is that this screen **is** that form. It used to take
+ * half an answer and hand it to a form on another page, and the way that broke
+ * was silent: the screen still looked right while making people describe the
+ * role twice.
  */
 
-/** Stands in for the create form, showing what was handed to it. */
-function CreateJobStub() {
-  const location = useLocation();
-  const handedOver = (location.state as { description?: string } | null)?.description;
-  return <div>form got: {handedOver ?? '(nothing)'}</div>;
-}
+const { createJob, uploadJd } = vi.hoisted(() => ({ createJob: vi.fn(), uploadJd: vi.fn() }));
+vi.mock('../api', () => ({ createJob, uploadJd }));
+
+const navigate = vi.fn();
+vi.mock('react-router', async () => ({
+  ...(await vi.importActual<typeof ReactRouter>('react-router')),
+  useNavigate: () => navigate,
+}));
+
+const SAVED: Job = {
+  id: 'job-1',
+  title: 'Senior Backend Engineer',
+  description: 'Python and PostgreSQL.',
+  department: 'Engineering',
+  location: 'Pune',
+  salaryMinLpa: '18.00',
+  salaryMaxLpa: '24.00',
+  experience: null,
+  noticePeriod: '30 days',
+  jdFileName: null,
+  status: 'DRAFT',
+  requirementsStatus: 'PENDING',
+  archivedAt: null,
+};
+
+afterEach(() => {
+  createJob.mockReset();
+  uploadJd.mockReset();
+  navigate.mockReset();
+  onCreated.mockReset();
+});
+
+const onCreated = vi.fn();
 
 function renderFirstRun() {
   render(
     <MemoryRouter initialEntries={[paths.jobs]}>
-      <Routes>
-        <Route path={paths.jobs} element={<FirstRun />} />
-        <Route path={paths.createJob} element={<CreateJobStub />} />
-      </Routes>
+      <FirstRun onCreated={onCreated} />
     </MemoryRouter>,
   );
 }
 
 describe('FirstRun', () => {
-  it('carries the pasted description into the form', async () => {
+  it('creates the opening without leaving the screen', async () => {
+    createJob.mockResolvedValue(SAVED);
     renderFirstRun();
 
-    await userEvent.type(
-      screen.getByLabelText(/paste the job description/i),
-      'Python and Postgres',
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText(/job title/i), 'Senior Backend Engineer');
+    await user.type(screen.getByLabelText(/department/i), 'Engineering');
+    await user.type(screen.getByLabelText(/salary from/i), '18');
+    await user.type(screen.getByLabelText(/salary to/i), '24');
+    await user.upload(
+      screen.getByLabelText(/job description document/i),
+      new File(['%PDF-1.7'], 'jd.pdf', { type: 'application/pdf' }),
     );
-    await userEvent.click(screen.getByRole('button', { name: /continue/i }));
+    await user.click(screen.getByRole('button', { name: /continue/i }));
 
-    // The whole point of taking the JD here: nobody types it twice.
-    expect(await screen.findByText(/form got: Python and Postgres/)).toBeVisible();
+    // No handoff to a second form: the opening exists by the time this screen
+    // is done with.
+    await waitFor(() =>
+      expect(createJob).toHaveBeenCalledWith(
+        expect.objectContaining({ title: 'Senior Backend Engineer' }),
+      ),
+    );
+    expect(await screen.findByText(/your opening is live/i)).toBeVisible();
+
+    // The list is asked again rather than navigated to. This screen *is*
+    // `/jobs`, so a navigation there changes nothing and the first-run box
+    // stays on screen with the opening already created behind it.
+    await waitFor(() => expect(onCreated).toHaveBeenCalled(), { timeout: 4000 });
+    expect(navigate).not.toHaveBeenCalled();
   });
 
-  it('will not continue with nothing, or with only spaces', async () => {
+  it('is one box with one thing to do in it', () => {
     renderFirstRun();
 
-    expect(screen.getByRole('button', { name: /continue/i })).toBeDisabled();
-
-    await userEvent.type(screen.getByLabelText(/paste the job description/i), '   ');
-
-    expect(screen.getByRole('button', { name: /continue/i })).toBeDisabled();
+    expect(screen.getByRole('heading', { name: 'Create opening' })).toBeVisible();
+    // One button and no links. A second way to start, on the screen where
+    // somebody has not yet made the first, is a choice nobody asked for.
+    expect(screen.getAllByRole('button', { name: /continue/i })).toHaveLength(1);
+    expect(screen.queryAllByRole('link')).toHaveLength(0);
   });
 
-  it('offers exactly one way out, to the form that takes a file', async () => {
+  it('takes the job description as a document and nothing else', () => {
     renderFirstRun();
 
-    // One action and one escape hatch. A third choice on the screen where
-    // somebody has not yet made the first is a choice nobody asked for.
-    const links = screen.getAllByRole('link');
-    expect(links).toHaveLength(1);
-
-    await userEvent.click(links[0]);
-
-    expect(await screen.findByText(/form got: \(nothing\)/)).toBeVisible();
+    // No paste box and no "or" beside it: one field, one answer. `/jobs/new`
+    // is where the pasted half still lives.
+    expect(screen.getByLabelText(/job description document/i)).toBeInTheDocument();
+    expect(screen.queryByLabelText(/^job description$/i)).toBeNull();
   });
 
-  it('keeps the example rows out of the accessible tree', () => {
-    // They are three people who do not exist. Shown as a drawing of the
-    // output, and read to nobody as though they were this account's.
+  it('says which half is missing when nothing is attached', async () => {
     renderFirstRun();
 
-    expect(screen.queryByText('Karan Mehta', { ignore: '[aria-hidden] *' })).toBeNull();
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText(/job title/i), 'Senior Backend Engineer');
+    await user.type(screen.getByLabelText(/department/i), 'Engineering');
+    await user.type(screen.getByLabelText(/salary from/i), '18');
+    await user.type(screen.getByLabelText(/salary to/i), '24');
+    await user.click(screen.getByRole('button', { name: /continue/i }));
+
+    // Not "paste it, or attach it" — there is nothing here to paste into.
+    expect(await screen.findByText(/attach the job description document/i)).toBeInTheDocument();
+    expect(createJob).not.toHaveBeenCalled();
   });
 });

@@ -1,9 +1,11 @@
+import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { Avatar } from '@/components/ui/Avatar';
 import { Badge } from '@/components/ui/Badge';
 import { Card } from '@/components/ui/Card';
 import { LabeledValue } from '@/components/ui/LabeledValue';
 import { paths } from '@/routes/paths';
+import { cn } from '@/lib/cn';
 import type { ApplicationDetail } from '@/types';
 
 /**
@@ -34,11 +36,27 @@ function formatYears(years: number | null): string | null {
  * them; nothing parses them, and a field filled with "—" for every candidate
  * is a promise the product does not keep (T14.4 made the same cut on the list).
  *
+ * **The decision is in here, not in a panel of its own.** Moving somebody on
+ * is a thing you do *to this person*, and it read as another section of the
+ * page when it had its own card and its own heading. It sits at the right-hand
+ * end of the name, under the verdict badge, so what the decision currently is
+ * and how to change it are one block in one place.
+ *
  * The badge is the HR's own verdict and appears only once there is one. What
  * the engine decided is the screening card's to show, with the reasons — a
  * second badge up here would be two answers to one question.
  */
-export function CandidateProfileCard({ application }: { application: ApplicationDetail }) {
+export function CandidateProfileCard({
+  application,
+  className,
+  decision,
+}: {
+  application: ApplicationDetail;
+  className?: string;
+  /** The two buttons, rendered under the badge. A slot rather than a prop of
+   * its own, so this card never has to know what deciding involves. */
+  decision?: ReactNode;
+}) {
   const { candidate } = application;
   // The file names the row until a model has read it — the same handle the
   // list uses, and usually the candidate's name anyway.
@@ -58,14 +76,11 @@ export function CandidateProfileCard({ application }: { application: Application
   ];
 
   return (
-    <Card className="mb-4 p-4 sm:p-6">
-      <div className="mb-5 flex items-start gap-4">
+    <Card className={cn('mb-4 p-4 sm:p-6', className)}>
+      <div className="mb-5 flex flex-wrap items-start gap-4">
         <Avatar name={name} size="lg" />
-        <div className="min-w-0 flex-1">
-          <div className="mb-1 flex flex-wrap items-center gap-x-2.5 gap-y-1">
-            <h1 className="text-[17px] font-semibold wrap-anywhere text-ink">{name}</h1>
-            {verdict !== null && <Badge status={verdict} />}
-          </div>
+        <div className="min-w-[14rem] flex-1">
+          <h1 className="mb-1 text-[17px] font-semibold wrap-anywhere text-ink">{name}</h1>
           {candidate.currentRole !== null && (
             <div className="text-[13px] text-ink-muted">{candidate.currentRole}</div>
           )}
@@ -83,6 +98,18 @@ export function CandidateProfileCard({ application }: { application: Application
               {application.job.title}
             </Link>
           </div>
+        </div>
+
+        {/* The verdict and the two buttons that set it, stacked at the
+            right-hand end of the name. On a phone the whole block wraps under
+            the name rather than squeezing the contact details to nothing. */}
+        <div className="flex shrink-0 flex-col items-end gap-2.5 max-sm:w-full max-sm:items-stretch">
+          {verdict !== null && (
+            <span className="max-sm:self-start">
+              <Badge status={verdict} />
+            </span>
+          )}
+          {decision}
         </div>
       </div>
 

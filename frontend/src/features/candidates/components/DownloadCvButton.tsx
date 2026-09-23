@@ -1,12 +1,17 @@
-import { Download, FileText, Loader } from 'lucide-react';
+import { Download, Loader } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/Button';
-import { Card } from '@/components/ui/Card';
 import { ApiError } from '@/lib/api';
+import { cn } from '@/lib/cn';
 import { fetchCvDownload } from '../api';
 
 /**
- * The CV itself.
+ * The CV itself — one button, at the top of the page.
+ *
+ * **It was a card at the bottom.** A heading, a grey panel, a file icon and
+ * the file's name, wrapped around the only thing on it anybody ever pressed —
+ * and it sat *below* three panels analysing the very file it was offering, so
+ * the one place you could read the original was the last place you reached.
  *
  * **The link is asked for on the click, not with the page.** It is signed and
  * lasts minutes, while a tab can sit open for hours — one minted at page load
@@ -31,13 +36,21 @@ import { fetchCvDownload } from '../api';
  * suite navigating away from itself. */
 export type GoTo = (url: string) => void;
 
-interface ResumeCardProps {
+interface DownloadCvButtonProps {
   applicationId: string;
+  /** Named on the button's accessible label, so a screen reader hears which
+   * file is coming — the visible label has room for two words. */
   fileName: string;
+  className?: string;
   goTo?: GoTo;
 }
 
-export function ResumeCard({ applicationId, fileName, goTo = defaultGoTo }: ResumeCardProps) {
+export function DownloadCvButton({
+  applicationId,
+  fileName,
+  className,
+  goTo = defaultGoTo,
+}: DownloadCvButtonProps) {
   const [working, setWorking] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -55,30 +68,26 @@ export function ResumeCard({ applicationId, fileName, goTo = defaultGoTo }: Resu
   };
 
   return (
-    <Card className="overflow-hidden">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-5 py-3.5">
-        <h2 className="text-[13px] font-medium text-ink">Resume</h2>
-        <Button variant="ghost" onClick={download} disabled={working}>
-          {working ? (
-            <Loader size={13} strokeWidth={1.75} className="animate-spin" />
-          ) : (
-            <Download size={13} strokeWidth={1.75} />
-          )}
-          {working ? 'Preparing…' : 'Download CV'}
-        </Button>
-      </div>
-      <div className="flex min-h-[120px] items-center justify-center bg-surface-muted p-6 text-center">
-        <div>
-          <FileText size={28} strokeWidth={1.25} className="mx-auto mb-2 text-ink-faint" />
-          <div className="text-[13px] wrap-anywhere text-ink-muted">{fileName}</div>
-          {error !== null && (
-            <div role="alert" className="mt-2 text-[12px] text-reject">
-              {error}
-            </div>
-          )}
-        </div>
-      </div>
-    </Card>
+    <div className={cn('text-right', className)}>
+      <Button
+        variant="ghost"
+        onClick={download}
+        disabled={working}
+        aria-label={`Download ${fileName}`}
+      >
+        {working ? (
+          <Loader size={13} strokeWidth={1.75} className="animate-spin" />
+        ) : (
+          <Download size={13} strokeWidth={1.75} />
+        )}
+        {working ? 'Preparing…' : 'Download CV'}
+      </Button>
+      {error !== null && (
+        <p role="alert" className="mt-1.5 text-[12px] text-reject">
+          {error}
+        </p>
+      )}
+    </div>
   );
 }
 

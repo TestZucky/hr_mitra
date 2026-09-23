@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/lib/api';
-import { ResumeCard } from './ResumeCard';
+import { DownloadCvButton } from './DownloadCvButton';
 
 /**
  * The CV download.
@@ -21,15 +21,17 @@ vi.mock('../api', () => ({ fetchCvDownload }));
 afterEach(() => fetchCvDownload.mockReset());
 
 function renderCard(goTo = vi.fn()) {
-  render(<ResumeCard applicationId="app-1" fileName="priya-sharma-cv.pdf" goTo={goTo} />);
+  render(<DownloadCvButton applicationId="app-1" fileName="priya-sharma-cv.pdf" goTo={goTo} />);
   return goTo;
 }
 
-describe('ResumeCard', () => {
+describe('DownloadCvButton', () => {
   it('asks for the link only when the CV is actually wanted', () => {
     renderCard();
 
-    expect(screen.getByText('priya-sharma-cv.pdf')).toBeVisible();
+    // The file is named to a screen reader even though the button has room
+    // for two words.
+    expect(screen.getByRole('button', { name: 'Download priya-sharma-cv.pdf' })).toBeVisible();
     // Nothing yet: minting one here would be a URL that expires while the tab
     // sits open, and an audit entry for a download nobody performed.
     expect(fetchCvDownload).not.toHaveBeenCalled();
@@ -39,7 +41,7 @@ describe('ResumeCard', () => {
     fetchCvDownload.mockResolvedValue({ url: 'https://storage.test/signed', fileName: 'cv.pdf' });
     const goTo = renderCard();
 
-    await userEvent.click(screen.getByRole('button', { name: /download cv/i }));
+    await userEvent.click(screen.getByRole('button', { name: /download/i }));
 
     expect(fetchCvDownload).toHaveBeenCalledWith('app-1');
     // Assigned rather than opened in a window: the URL only exists after a
@@ -54,10 +56,10 @@ describe('ResumeCard', () => {
     );
     const goTo = renderCard();
 
-    await userEvent.click(screen.getByRole('button', { name: /download cv/i }));
+    await userEvent.click(screen.getByRole('button', { name: /download/i }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Could not reach the server.');
     expect(goTo).not.toHaveBeenCalled();
-    expect(screen.getByRole('button', { name: /download cv/i })).toBeEnabled();
+    expect(screen.getByRole('button', { name: /download/i })).toBeEnabled();
   });
 });

@@ -26,8 +26,7 @@ export interface JobQuery {
   archived?: boolean;
   /** `nextCursor` from the page before. */
   cursor?: string;
-  /** How many rows to ask for. Left out for the server's own page size — set
-   * only by `hasAnyJob`, which needs one row and not twenty. */
+  /** How many rows to ask for. Left out for the server's own page size. */
   limit?: number;
 }
 
@@ -51,19 +50,6 @@ export function fetchJobs(query: JobQuery = {}, signal?: AbortSignal): Promise<J
 
   const queryString = params.toString();
   return request<JobPage>(`/jobs${queryString ? `?${queryString}` : ''}`, { signal });
-}
-
-/**
- * Whether this HR has created anything at all.
- *
- * One row, because that is the whole question: the shell asks it to decide
- * whether Candidates leads anywhere, and the jobs list asks a different
- * question — twenty rows, filtered — that cannot answer it. A filtered list
- * that comes back empty does not mean the account is empty.
- */
-export async function hasAnyJob(signal?: AbortSignal): Promise<boolean> {
-  const page = await fetchJobs({ limit: 1 }, signal);
-  return page.items.length > 0;
 }
 
 /**

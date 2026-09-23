@@ -9,12 +9,11 @@ import { UploadPanel } from './UploadPanel';
 /**
  * Sending CVs from the jobs list, without opening an opening first.
  *
- * Two things earn a test. **The batch goes to the opening that is showing** —
- * a picker that sends a folder of CVs somewhere other than the name on it is
- * the worst bug this screen could have, and it would look like nothing went
- * wrong. And **changing the opening keeps the files**: they are the HR's, the
- * destination is a separate decision, and a dropdown that emptied the list
- * would punish getting it wrong once.
+ * One thing earns a test above all: **the batch goes to the opening the card
+ * names.** There is no picker any more — it is always the newest opening — so
+ * the name in the card and the id in the request are two separate pieces of
+ * code saying the same thing, and a folder of CVs landing on the wrong opening
+ * would look like nothing went wrong at all.
  */
 
 const { uploadCvs } = vi.hoisted(() => ({ uploadCvs: vi.fn() }));
@@ -55,51 +54,42 @@ beforeEach(() => {
 });
 
 describe('UploadPanel', () => {
-  it('sends the batch to the opening that is showing', async () => {
-    renderPanel({
-      jobs: [
-        job({ id: 'job-1', title: 'Senior Backend Engineer' }),
-        job({ id: 'job-2', title: 'Data Analyst' }),
-      ],
-    });
-
-    await userEvent.selectOptions(screen.getByLabelText(/uploading for/i), 'job-2');
-    await userEvent.upload(screen.getByLabelText(/choose cvs/i), A_CV());
-    await userEvent.click(screen.getByRole('button', { name: /upload 1 cv/i }));
-
-    // A folder of CVs landing on the wrong opening looks like nothing went
-    // wrong at all, which is what makes it worth a test.
-    expect(uploadCvs).toHaveBeenCalledWith('job-2', [expect.any(File)]);
-  });
-
-  it('starts on the newest opening, so the usual case is no clicks', () => {
+  it('sends the batch to the newest opening, which is the one it names', async () => {
     // `useUploadTargets` keeps the API's order, newest first, and the opening
     // somebody is hiring for is nearly always the one they just made.
     renderPanel({
-      jobs: [job({ id: 'newest', title: 'Newest' }), job({ id: 'older', title: 'Older' })],
+      jobs: [
+        job({ id: 'newest', title: 'Staff Platform Engineer' }),
+        job({ id: 'older', title: 'Data Analyst' }),
+      ],
     });
 
-    expect(screen.getByLabelText(/uploading for/i)).toHaveValue('newest');
-  });
-
-  it('keeps the chosen files when the opening changes', async () => {
-    renderPanel({ jobs: [job({ id: 'job-1' }), job({ id: 'job-2', title: 'Data Analyst' })] });
+    expect(screen.getByText(/for Staff Platform Engineer/i)).toBeVisible();
 
     await userEvent.upload(screen.getByLabelText(/choose cvs/i), A_CV());
-    expect(screen.getByText('priya.pdf')).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: /upload 1 cv/i }));
 
-    await userEvent.selectOptions(screen.getByLabelText(/uploading for/i), 'job-2');
-
-    expect(screen.getByText('priya.pdf')).toBeVisible();
+    // The name on the card and the id in the request have to be the same
+    // opening: a folder landing on the wrong one looks like nothing happened.
+    expect(uploadCvs).toHaveBeenCalledWith('newest', [expect.any(File)]);
   });
 
-  it('says there is nowhere to send them rather than offering a dead dropdown', () => {
+  it('asks nothing about where the CVs are going', () => {
+    renderPanel({ jobs: [job({ id: 'job-1' }), job({ id: 'job-2', title: 'Data Analyst' })] });
+
+    // The dropdown's own default was right nearly every time, which makes it a
+    // question nobody was asking. An older opening is loaded from its own page.
+    expect(screen.queryByLabelText(/uploading for/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+  });
+
+  it('says there is nowhere to send them rather than offering a dead drop zone', () => {
     // Closed and archived openings are refused by the API with a 409, so
     // listing them would be a choice whose only outcome is a refusal.
     renderPanel({ jobs: [] });
 
     expect(screen.getByText('Nowhere to send CVs yet')).toBeVisible();
-    expect(screen.queryByLabelText(/uploading for/i)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/choose cvs/i)).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: /create opening/i })).toBeVisible();
   });
 

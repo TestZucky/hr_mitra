@@ -1,9 +1,7 @@
 import { ArrowRight, Plus } from 'lucide-react';
-import { useState } from 'react';
 import { Link } from 'react-router';
 import { buttonStyles } from '@/components/ui/buttonStyles';
 import { Card } from '@/components/ui/Card';
-import { FormField, Select } from '@/components/ui/FormControls';
 import { paths } from '@/routes/paths';
 import type { UploadTargets } from '../useUploadTargets';
 import { CvUploadCard } from './CvUploadCard';
@@ -17,13 +15,12 @@ import { CvUploadCard } from './CvUploadCard';
  * files and one dropdown — and the dropdown is usually already right, because
  * the opening somebody is hiring for is almost always the one they made last.
  *
- * **The picker is above the drop zone, not below it.** "Which opening is this
- * for" has to be answered before the files matter, and a selector under a pile
- * of chosen files is one somebody scrolls past and then wonders about.
- *
- * Changing the opening does **not** clear what has been picked: the files are
- * the HR's, the destination is a separate decision, and a dropdown that emptied
- * the list would punish getting it wrong the first time.
+ * **There is no picker.** There was one — "Uploading for", above the drop zone
+ * — and its default was right nearly every time, because the opening somebody
+ * is hiring for is almost always the one they made last. A question whose
+ * answer is already known is a click charged for nothing. The destination is
+ * named inside the card instead, and an opening that is not the newest is
+ * loaded from its own page, where the answer cannot be in doubt.
  */
 export function UploadPanel({
   targets,
@@ -34,14 +31,10 @@ export function UploadPanel({
    * nothing about them, but the candidate counts inside them do move. */
   onUploaded?: () => void;
 }) {
-  const [chosenId, setChosenId] = useState<string | null>(null);
-
-  // The newest opening unless somebody says otherwise. `useUploadTargets` keeps
-  // the API's order, which is newest first, and the one you are hiring for is
-  // nearly always the one you just created — so the common case is no clicks.
-  // Derived rather than seeded into state by an effect, which would leave a
-  // frame with nothing chosen and could overwrite a choice on a refresh.
-  const chosen = targets.jobs.find((job) => job.id === chosenId) ?? targets.jobs[0];
+  // The newest opening. `useUploadTargets` keeps the API's order, which is
+  // newest first, and the one you are hiring for is almost always the one you
+  // just created.
+  const chosen = targets.jobs[0];
 
   if (targets.isLoading) {
     return (
@@ -80,23 +73,7 @@ export function UploadPanel({
           See candidates <ArrowRight size={13} strokeWidth={2} aria-hidden />
         </Link>
       }
-      above={
-        <FormField label="Uploading for" className="px-5 pt-5">
-          <Select
-            value={chosen.id}
-            onChange={(event) => setChosenId(event.target.value)}
-            disabled={targets.jobs.length === 1}
-          >
-            {targets.jobs.map((job) => (
-              <option key={job.id} value={job.id}>
-                {job.title}
-                {job.department ? ` · ${job.department}` : ''}
-                {job.status === 'DRAFT' ? ' (draft)' : ''}
-              </option>
-            ))}
-          </Select>
-        </FormField>
-      }
+      destination={chosen.title}
     />
   );
 }
