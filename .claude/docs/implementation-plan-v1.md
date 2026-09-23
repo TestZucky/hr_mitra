@@ -157,7 +157,7 @@ project is being arranged.
 | E5   | T28   | Observability                                 | 3 / 3     | Done        |
 | E5   | T29   | Security hardening                            | 0 / 4     | To do       |
 | E5   | T30   | Data retention and deletion                   | 0 / 3     | To do       |
-| E5   | T34   | Transactional email                           | —         | To do       |
+| E5   | T34   | Transactional email                           | 0 / 4     | To do       |
 | —    | —     | **▶ Release 1 — everything but calling**      | —         | To do       |
 | E5   | T33   | Billing: pay per resume                       | —         | Blocked · after Release 1 |
 | —    | —     | **Pilot checkpoint** (go / no-go for calling) | —         | To do       |
@@ -301,7 +301,7 @@ outcome here.
 | D6 | Voice / telephony        | Unknown — it is the outcome of the T21 spike. Must support calling from the HR's own verified number in India. **Deliberately deferred**; nothing before the pilot checkpoint depends on it | T21       | Deferred      |
 | D7 | Hosting / deploy target  | **GCP.** API and frontend both as containers on Cloud Run; Cloud SQL for PostgreSQL 16; GCS for files. Two isolated environments per D9. Frontend ships as a container, so T03.3 stays in scope | T27       | **Confirmed** 2026-09-21 |
 | D8 | Candidate identity       | **Closed by D10.** There is no `candidates` table: one uploaded CV is one `applications` row, owned by the HR. Nothing in V1 reads a candidate across jobs, and splitting `candidates` out later is one `INSERT … SELECT DISTINCT` | T10 | **Closed** 2026-09-21 |
-| D9 | Environments             | Exactly two: **dev** and **prod**, no staging. Dev has its own database, bucket, Redis and secrets, uses synthetic data and provider sandboxes, and can be wiped. Prod holds real data only; the pilot runs on prod | T04a | Agreed |
+| D9 | Environments             | Exactly two: **dev** and **prod**, no staging. Dev has its own database, bucket, Redis and secrets, uses synthetic data and provider sandboxes, and can be wiped. Prod holds real data only; the pilot runs on prod. **One exception, added 2026-09-23: email.** Dev sends nothing at all rather than sending to a sandbox — a mail sandbox still puts a working credential on a laptop, and one mistyped address reaches a real person. The real path is proved by a script run once, not by dev configuration (T34.3) | T04a | Agreed |
 | D10 | Account model           | **An HR registers independently.** No company account, no admin/HR/recruiter roles, no quota. The HR's own row is the tenant: `hr_user_id` is on every owned table, and the only permission check is "is this row yours?". Pricing is **per resume**, not a seat or a plan; payment is bypassed at first, with the first few CVs free and no column to store it (`count(applications)` against `FREE_CV_ALLOWANCE`). **Accepted trade-off:** if teams are ever wanted, tenancy must be re-keyed to a shared account id — mechanical, because every table uses the same column name, but it touches every table and query | T04.2 | **Confirmed** 2026-09-21 |
 | D11 | Frontend/API origins    | **Open.** Locally the two are `localhost:13000` and `localhost:8000` — different *origins*, so CORS is needed, but the same *site*, so the `SameSite=Lax` session cookie is still sent. In prod they are separate Cloud Run services on different domains, which is cross-*site*, and **Lax is not sent on a cross-site `fetch` at all**: auth would work in dev and fail in prod. Either put both behind one domain (path routing at a load balancer) or move the cookie to `SameSite=None; Secure` and rely on the CORS allow-list against CSRF. **Decide in T27**, before the first deploy | T27 | **Open** 2026-09-21 |
 | D12 | Work that happens later  | **A `taskiq` scheduler process**, a third always-on container beside the API and the worker, sharing the worker's image and config. It is the library's own answer, so the schedule source plugs straight into the existing broker, and it is one more compose service beside `api`/`worker`/`db`/`redis`/`gcs`, so dev keeps matching prod. **Cloud Scheduler was the alternative and was dropped**: it solves only the periodic half — a delayed retry needs a schedule source the broker can hand a message to, which a cron hitting an endpoint is not — so it would have meant solving D12 twice and losing the local emulator on the second one. **Accepted trade-off:** a third always-on Cloud Run container is billed by the hour whether or not anything is due | T11.2b, T30.1 | **Confirmed** 2026-09-22 |
@@ -3971,6 +3971,98 @@ gives that setting a second valid value.
   with the same shape.
 - The number is simply the next free one. **Where it sits on the board is what
   says when it is done** — before the release, after T30.
+
+#### T34.1 · The mailer factory
+
+**Status:** To do
+
+`create_mailer(settings)` in `app/features/auth/mailer.py`, and `main.py`
+calling it instead of constructing `LoggingMailer()` itself. **No new provider**:
+`log` is still the only value, and prod still refuses to boot on it.
+
+- The setting is what chooses the mailer. Today that is one branch with one arm,
+  which is exactly the point — after this, adding a provider is adding an arm,
+  rather than changing the shape of the composition root.
+- Same shape as `create_llm_client(settings)`, so the two places this
+  application picks a provider from configuration read the same way.
+
+#### T34.2 · The Resend mailer
+
+**Status:** To do
+
+`EMAIL_PROVIDER=resend`, the credentials it needs, the client that calls the
+API, and the verification email itself — subject, text and HTML.
+
+- `RESEND_API_KEY` and `EMAIL_FROM` are required when the provider is `resend`,
+  and **an empty key counts as no key** — checked in `create_mailer()`, so a
+  blank variable stops the deploy rather than the first signup. This is the
+  third place with that shape, after the LLM key and the Sentry DSN, and the
+  first two both got there by being read as configured when they were blank.
+- The call carries an explicit timeout: a slow provider must not be able to
+  hold a signup request open. `httpx` becomes a real dependency rather than a
+  dev-only one.
+- **A failed send does not cost somebody their account** (decided 2026-09-23).
+  The signup is committed, the failure is a log line and a metric, and the
+  caller still gets its 202. The HR signs in unverified and uses the resend
+  banner from T09a.5b — which is already built, so a provider blip is a click
+  rather than a lost signup. The alternative, rolling the signup back, turns
+  every provider blip into a stranger deciding we are broken.
+- **The address stays out of the logs**, as it does for `LoggingMailer`: a
+  failed send records the provider's error and the account id, never who it was
+  to.
+- Tests run against a stubbed transport, so the suite makes no network call and
+  needs no key.
+
+#### T34.3 · The domain, and the first real send
+
+**Status:** To do · **Needs:** DNS access to the sending domain
+
+SPF, DKIM and DMARC on the sending domain, prod's configuration, and a send
+that a person actually receives.
+
+- The records are verified in Resend and the domain passes all three. A domain
+  that sends without them is a domain whose mail lands in spam, which looks
+  exactly like a product that does not work.
+- **Dev never sends, in any configuration** (decided 2026-09-23, replacing the
+  sandbox plan this sub-task was first written with). `EMAIL_PROVIDER=log` is
+  dev's value and compose hardcodes it, so a laptop cannot mail anybody by
+  accident or on purpose. A deliberate exception to D9's "dev uses provider
+  sandboxes": email is the one provider where the sandbox still leaves a
+  working credential on a laptop, and one mistyped address reaches a real
+  person.
+- **What replaces it is a proof run once, by hand**, against
+  `delivered@resend.dev` and `bounced@resend.dev` — the real API, the real
+  template, reaching nobody. Without it prod's first real send would also be
+  its first ever send, which is where you least want to find out a DKIM record
+  is wrong. A script that is run and thrown away, not something the dev stack
+  can do.
+- `.env.prod.example` and `docs/environments.md` grow the email row: the
+  provider, where the key lives (Secret Manager), and **what it may spend** —
+  3,000 a month and **100 a day** on the free tier, the daily one being the
+  limit that actually bites.
+- Prod's key is its own, so a key that leaks from a laptop cannot send as the
+  product.
+
+#### T34.4 · The alert on the front door
+
+**Status:** To do
+
+`emails_total` arrived in T34.2 with nothing watching it. An alert on it, and
+the runbook that alert points at.
+
+- **Nothing else notices.** A failed send costs no error an HR can see, fails
+  no task and leaves the API answering 202 — signup looks like it is working
+  while nobody new can finish it. That is precisely the shape T28.3 says an
+  alert is for.
+- **Counted, not rated.** Email volume is at most a hundred a day, so a failure
+  *ratio* divides by a denominator that is usually zero. Three failures in half
+  an hour is the signal, because at this volume three is never a normal rate.
+- **The likely cause is the cap**, not a bug: 100 a day on the free tier comes
+  back as a 429. The runbook leads with that, and says what can and cannot be
+  done about it — the answer is billing, not a deploy.
+- **`page`, not `ticket`.** Unlike the model and the queue, this has no
+  degraded mode to fall back to: the link either arrives or the account is
+  stuck.
 
 ### T29 · Security hardening
 
