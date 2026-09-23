@@ -114,15 +114,20 @@ make install      # once: backend and frontend dependencies, plus commit hooks
 make up           # the whole stack, waits until every service is healthy
 make migrate-up   # apply migrations
 make seed         # demo HRs and jobs; safe to run repeatedly
+make links        # where everything is listening
 ```
 
-The app is then on <http://localhost:13000>, the API on
-<http://localhost:8000>, and the UI carries a **DEV** badge next to the product
-name — on the login page, the sidebar and the mobile top bar.
+The app is then on <http://localhost:13000>, and **the API is under `/api` on
+that same origin** — one site, which is what keeps the session cookie working
+(see *One origin, and why* above). Its own port, <http://localhost:8000>, stays
+published for `curl` and the tests. The UI carries a **DEV** badge next to the
+product name — on the login page, the sidebar and the mobile top bar.
 
 | Command | What it does |
 | --- | --- |
-| `make up` / `make down` / `make logs` | Start, stop, follow the stack |
+| `make up` / `make down` | Start and stop the stack |
+| `make links` | The addresses it is serving on |
+| `make logs` | Follow it, one pane per container |
 | `make db` | A psql shell on the dev database |
 | `make migrate-up` / `make migrate-down` | Apply / roll back one migration |
 | `make seed` | Add the demo data, idempotently |
