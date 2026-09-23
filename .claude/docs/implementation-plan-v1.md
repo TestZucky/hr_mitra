@@ -160,7 +160,7 @@ being arranged.
 | E3   | T20a  | Audit log                                     | 3 / 3     | Done        |
 | E5   | T27   | CI/CD                                         | 1 / 3     | In progress |
 | E5   | T28   | Observability                                 | 3 / 3     | Done        |
-| E5   | T29   | Security hardening                            | 0 / 5     | To do       |
+| E5   | T29   | Security hardening                            | 3 / 6     | In progress |
 | E5   | T30   | Data retention and deletion                   | 0 / 3     | To do       |
 | E5   | T34   | Transactional email                           | 4 / 4     | Done        |
 | —    | —     | **▶ Release 1 — everything but calling**      | —         | To do       |
@@ -4105,7 +4105,7 @@ amount of hardening here substitutes for it.
 
 ##### T29.1a · Security headers on the API
 
-**Status:** To do
+**Status:** **Done** 2026-09-23
 
 The headers the API sends on every response, including its own error responses.
 
@@ -4127,7 +4127,7 @@ The headers the API sends on every response, including its own error responses.
 
 ##### T29.1b · The frontend's content security policy
 
-**Status:** To do
+**Status:** **Done** 2026-09-23
 
 The CSP on the SPA, and the headers `nginx.conf` is still missing.
 
@@ -4151,7 +4151,7 @@ The CSP on the SPA, and the headers `nginx.conf` is still missing.
 
 #### T29.2 · Rate limits
 
-**Status:** To do
+**Status:** **Done** 2026-09-23
 
 Rate limits on upload, screening retry and start call (signup and login were
 done in T06.3).
@@ -4162,12 +4162,49 @@ done in T06.3).
 
 #### T29.3 · Supply chain and secrets
 
+**Split into T29.3a and T29.3b, 2026-09-23**, on the same line T29.1 split:
+what can be done on a laptop today, and what cannot exist until there is a GCP
+project (D7). Keeping them together would park a finished change behind a
+blocked one.
+
+**Image scanning is already done** and was done in T27.1: Trivy gates every
+pull request on HIGH and CRITICAL, with `vuln,secret`, `ignore-unfixed`, and a
+`.trivyignore.yaml` that names each exception. What it does *not* cover is
+below.
+
+##### T29.3a · Scanning the dependencies, not just the image
+
 **Status:** To do
 
-Scanning gates, a secret manager and a least-privilege database user.
+The half of "dependency and image scans gate the pipeline" that is missing.
 
-- Dependency and image scans gate the pipeline.
-- No secret is in an environment file on a server.
+- **Every JavaScript dependency is invisible today.** The web image is nginx
+  plus compiled static files — `node_modules` never ships — so scanning that
+  image finds Alpine packages and nothing else. Measured, not assumed: a scan
+  of `hr-mitra-web` reports one target, `alpine`, and no npm packages at all.
+- Python is partly covered by accident: the API image ships `/app/.venv`, so
+  the scanner reads the runtime packages from it. **Dev dependencies are in
+  neither image** and so are scanned nowhere, and they run in CI with the
+  repository checked out.
+- The fix is a scan of the lockfiles rather than of the images —
+  `backend/uv.lock` and `frontend/package-lock.json` — which covers both
+  ecosystems and both dependency groups with the tool already in use.
+- **It must be shown to bite.** A scanner that reports nothing because it read
+  nothing looks exactly like a clean project, which is the failure this whole
+  story is about.
+
+##### T29.3b · Secret manager and the least-privilege database user
+
+**Status:** Blocked · **Needs:** the GCP project from D7
+
+- No secret is in an environment file on a server; prod reads every credential
+  from Secret Manager at deploy time.
+- The application's database user cannot drop tables, and migrations run as a
+  different one that can.
+- **Neither can be done or checked on a laptop.** Dev's secrets are local
+  values in a git-ignored file by design (D9), and the compose database has one
+  superuser because it is thrown away. Writing the grants without a database to
+  apply them to would be writing a document, not a change.
 
 #### T29.4 · Isolation and download review
 
