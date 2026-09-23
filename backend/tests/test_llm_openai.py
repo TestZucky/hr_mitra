@@ -437,3 +437,31 @@ def _usage_lines(client: OpenAiLlmClient, *, prompt: str = "ask") -> list[dict[s
         asyncio.run(client.complete(prompt=prompt, prompt_version="v1", expecting=Requirements))
 
     return [line for line in log_lines(buffer) if line.get("event") == "llm.call"]
+
+
+def test_the_cv_is_not_left_stored_at_the_provider() -> None:
+    """**`store` defaults to true on the Responses API.** Omitting it keeps the
+    request and the answer at OpenAI for at least thirty days, retrievable
+    through their API and visible in their dashboard — and the request is a
+    stranger's CV in full.
+
+    Asserted on the body that actually goes over the wire, not on the argument
+    passed in: the whole failure this prevents was a default applied by
+    somebody else's code, and only the request shows what was really sent.
+    """
+    sent: list[dict[str, Any]] = []
+
+    def respond(request: httpx2.Request) -> httpx2.Response:
+        sent.append(json.loads(request.content))
+        return _answer({"must_have": ["Python"]})
+
+    client, _ = _client(respond)
+
+    asyncio.run(
+        client.complete(
+            prompt="the rules", prompt_version="v1", expecting=Requirements, data="a CV"
+        )
+    )
+
+    assert sent, "nothing reached the transport"
+    assert sent[0]["store"] is False
