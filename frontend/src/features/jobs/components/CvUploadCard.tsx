@@ -1,5 +1,5 @@
 import { Check, CircleAlert, FileText, Loader, Trash2, Upload, X } from 'lucide-react';
-import { useRef, useState, type DragEvent } from 'react';
+import { useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { cn } from '@/lib/cn';
@@ -53,6 +53,16 @@ interface CvUploadCardProps {
   /** Called once a batch has landed, so the list below shows the new rows as
    * the card says they were added rather than on its next poll. */
   onUploaded?: () => void;
+  /** Rendered inside the card, above the drop zone. The jobs list puts the
+   * "which opening is this for" picker here: on that screen the destination is
+   * a question, and it has to be answered before the files matter. On a job's
+   * own page there is nothing to ask. */
+  above?: ReactNode;
+  /** Rendered in the footer once a batch has landed. The jobs list puts a way
+   * through to the opening here — the results are not on that screen, and an
+   * HR who has just sent thirty CVs is going somewhere to look at them. */
+  whenAdded?: ReactNode;
+  className?: string;
 }
 
 export function CvUploadCard({
@@ -60,6 +70,9 @@ export function CvUploadCard({
   jobStatus,
   archived = false,
   onUploaded,
+  above,
+  whenAdded,
+  className,
 }: CvUploadCardProps) {
   const {
     files,
@@ -88,7 +101,7 @@ export function CvUploadCard({
 
   if (shut) {
     return (
-      <Card className="mb-5 px-5 py-4">
+      <Card className={cn('mb-5 px-5 py-4', className)}>
         <div className="text-[14px] font-semibold text-ink">Candidate CVs</div>
         <p className="mt-1 text-[13px] text-ink-muted">{shut}</p>
       </Card>
@@ -96,7 +109,8 @@ export function CvUploadCard({
   }
 
   return (
-    <Card className="mb-5 overflow-hidden">
+    <Card className={cn('mb-5 overflow-hidden', className)}>
+      {above}
       <div
         onDragOver={(event: DragEvent) => {
           // Without this the browser opens the file instead of letting the page
@@ -207,14 +221,19 @@ export function CvUploadCard({
             ))}
           </ul>
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line-soft bg-surface-muted px-5 py-3">
+            {/* Not "results appear below": this card is on two screens now,
+                and the candidate list is under it on only one of them. */}
             <p className="text-[12px] text-ink-muted" role="status">
               {addedCount > 0
-                ? `${addedCount} of ${files.length} added — results appear below as screening completes.`
+                ? `${addedCount} of ${files.length} added — screening has started.`
                 : `${files.length} ${files.length === 1 ? 'file' : 'files'} chosen.`}
             </p>
-            <Button variant="quiet" size="sm" onClick={reset} disabled={uploading}>
-              <Trash2 size={13} strokeWidth={2} /> Clear list
-            </Button>
+            <div className="flex items-center gap-1.5">
+              {addedCount > 0 && whenAdded}
+              <Button variant="quiet" size="sm" onClick={reset} disabled={uploading}>
+                <Trash2 size={13} strokeWidth={2} /> Clear list
+              </Button>
+            </div>
           </div>
         </>
       )}

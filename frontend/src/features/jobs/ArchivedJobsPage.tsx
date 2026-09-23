@@ -32,11 +32,7 @@ export function ArchivedJobsPage() {
   const [restoring, setRestoring] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
 
-  const { jobs, status, error, hasMore, isLoadingMore, loadMore, retry } = useJobList(
-    search,
-    undefined,
-    true,
-  );
+  const { jobs, status, error, hasMore, isLoadingMore, loadMore, retry } = useJobList(search, true);
 
   const restore = async (jobId: string) => {
     setRestoring(jobId);
