@@ -9,14 +9,14 @@ from uuid import UUID
 
 import pytest
 from httpx import AsyncClient
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.features.audit_logs.model import AuditLog
 from app.features.auth import tokens
 from app.features.auth.service import VERIFIED
 from app.features.hr_users.model import HrUser
-from tests.database import PHRASE, committing_api, prepare_test_database
+from tests.database import PHRASE, committing_api, prepare_test_database, register_hr
 
 EMAIL = "asha@northwind.test"
 
@@ -179,3 +179,41 @@ def test_verifying_is_recorded_in_the_trail() -> None:
             assert actions[-1] == VERIFIED
 
     asyncio.run(check())
+
+
+def test_a_link_whose_account_has_gone_is_refused_like_any_other_bad_one() -> None:
+    """**The signature can be good and the row still be missing.** The token is
+    valid for hours and carries an id; the account it names can be deleted
+    inside that window — by retention (T30), or by a developer clearing a test
+    account. The link is worth nothing either way.
+
+    Checked before anything is written, because the audit row's foreign key
+    would otherwise turn a dead link into a 500 — which is what it did.
+    """
+
+    async def check() -> None:
+        async with committing_api() as (client, db):
+            hr_user_id = await register_hr(db, EMAIL, PHRASE, verified=False)
+            token = _token_for(hr_user_id)
+            await db.execute(delete(HrUser).where(HrUser.id == hr_user_id))
+            await db.commit()
+
+            response = await client.post("/auth/verify", json={"token": token})
+
+            assert response.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
+            body = response.json()
+            assert body["code"] == "INVALID_TOKEN"
+            # The same sentence a forged or expired one gets: saying which
+            # would be saying whether the account exists.
+            assert body["detail"] == "This verification link is invalid or has expired."
+
+    asyncio.run(check())
+
+
+def _token_for(hr_user_id: UUID) -> str:
+    """The token out of a real link, built from the same parts the mailer's is."""
+    return (
+        tokens.Verification(SIGNING_KEY, "https://testserver")
+        .link_for(hr_user_id)
+        .split("token=")[1]
+    )

@@ -51,7 +51,23 @@ describe('VerifyPage', () => {
     renderAt('?token=expired-or-forged-or-used');
 
     expect(await screen.findByText(/this link did not work/i)).toBeInTheDocument();
-    expect(screen.getByText(/invalid or has expired.*send you another one/i)).toBeInTheDocument();
+    expect(screen.getByText(/invalid or has expired/i)).toBeInTheDocument();
+  });
+
+  it('sends you somewhere that can actually give you a new link', async () => {
+    // It used to say "sign in and we can send you another one", which stopped
+    // being true the day signing in started requiring a confirmed address: the
+    // sentence described a screen you could no longer reach. Signing in with
+    // the right password now lands on "Confirm your email first", which has
+    // the button.
+    verifyEmail.mockRejectedValue(
+      new ApiError({ status: 422, code: 'INVALID_TOKEN', message: 'Invalid.' }),
+    );
+
+    renderAt('?token=expired');
+
+    expect(await screen.findByText(/we'll offer you a fresh one/i)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /go to sign in/i })).toHaveAttribute('href', '/login');
   });
 
   it('does not ask the API about a link with no token in it', async () => {

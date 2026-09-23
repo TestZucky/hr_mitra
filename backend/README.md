@@ -250,8 +250,11 @@ it.
 - **No table.** A token is used once, within a day, by somebody who already has
   the account — not worth a row, a write on every signup and a sweep to clean
   up after. It carries nothing secret and proves nothing on its own.
-- Unknown, tampered with and expired are **one refusal**; the holder of a bad
-  token has nothing to do with the difference.
+- Unknown, tampered with, expired, and **pointing at an account that has since
+  been deleted** are one refusal; the holder of a bad token has nothing to do
+  with the difference. That last one is checked before anything is written —
+  the signature can be good and the row gone (T30, or a cleared test account),
+  and the audit row's foreign key would otherwise turn a dead link into a 500.
 - **Verifying twice is a 204** and keeps the first timestamp. A mail client
   that prefetches links must not turn one click into an error.
 - The endpoint is **not authenticated**: holding the link is the proof being
@@ -277,6 +280,37 @@ The implementation chosen at startup is picked from `EMAIL_PROVIDER`, once, in
 - The address is **not logged, even in dev**. The rule against personal data in
   logs has no dev exemption, and a dev log is the one most likely to be pasted
   into a chat.
+
+### Confirming an address on a laptop
+
+Signing in is refused until the address is confirmed (T06.4c), and in dev
+nothing is delivered — so every account made on a laptop needs the link out of
+the log. `make seed`'s two demo HRs come confirmed and need none of this.
+
+Print the newest link and open it:
+
+```sh
+docker compose logs api --since 5m | grep auth.verification_link | tail -1 | sed 's/.*"link": "//; s/".*//'
+```
+
+Or spend it without a browser, which is what a script wants:
+
+```sh
+TOKEN=$(docker compose logs api --since 5m | grep auth.verification_link | tail -1 | sed 's/.*token=//; s/".*//')
+curl -X POST http://localhost:8000/auth/verify -H 'content-type: application/json' -d "{\"token\": \"$TOKEN\"}"
+```
+
+Or skip the path entirely when the test is not about it:
+
+```sh
+docker compose exec db psql -U hr_mitra -d hr_mitra \
+  -c "update hr_users set email_verified_at = now() where email = 'you@example.test';"
+```
+
+Widen `--since` for an older signup. A token lasts hours, not days, so for an
+account made yesterday use **Send the link again** on the sign-in screen —
+which needs no session, because being refused one is exactly when you have
+none — and then read the log.
 
 ### Rate limiting
 
