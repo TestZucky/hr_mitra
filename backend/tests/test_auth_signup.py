@@ -7,6 +7,7 @@ not abstract — it tells you who is hiring.
 
 import asyncio
 import time
+from datetime import UTC, datetime
 from http import HTTPStatus
 
 import pytest
@@ -17,14 +18,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import Settings
 from app.features.audit_logs.model import AuditLog
 from app.features.auth.mailer import MailerError
-from app.features.auth.resource import MIN_PASSWORD_LENGTH
 from app.features.auth.service import SIGNED_UP, SIGNUP_DUPLICATE
 from app.features.hr_users.model import HrUser
-from tests.database import committing_api, prepare_test_database, register_hr
+from app.features.hr_users.passwords import MIN_PASSWORD_LENGTH, PASSWORD_RULES
+from tests.database import PHRASE, committing_api, prepare_test_database, register_hr
 
 EMAIL = "asha@northwind.test"
-# Not named for what it is: ruff reads that as a credential left in the source.
-PHRASE = "correct horse battery staple"
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -40,10 +39,25 @@ class BrokenMailer:
         raise MailerError("the provider refused the send with HTTP 500")
 
 
-async def _register(client: AsyncClient, email: str = EMAIL, password: str = PHRASE) -> Response:
-    return await client.post(
-        "/auth/register", json={"name": "Asha Menon", "email": email, "password": password}
-    )
+async def _register(
+    client: AsyncClient,
+    email: str = EMAIL,
+    password: str = PHRASE,
+    company_name: str | None = None,
+) -> Response:
+    body: dict[str, object] = {"name": "Asha Menon", "email": email, "password": password}
+    if company_name is not None:
+        body["companyName"] = company_name
+    return await client.post("/auth/register", json=body)
+
+
+async def _verify(db: AsyncSession, email: str) -> None:
+    """Confirm the address the way clicking the link does, so the account can
+    sign in — which is what most of these then go on to check."""
+    db.expire_all()
+    hr_user = (await db.scalars(select(HrUser).where(HrUser.email == email))).one()
+    hr_user.email_verified_at = datetime.now(UTC)
+    await db.commit()
 
 
 async def _count(db: AsyncSession, model: type[HrUser] | type[AuditLog]) -> int:
@@ -60,6 +74,7 @@ def test_registering_creates_an_account_that_can_sign_in() -> None:
             assert (await _register(client)).status_code == HTTPStatus.ACCEPTED
 
             assert await _count(db, HrUser) == 1
+            await _verify(db, EMAIL)
             signed_in = await client.post("/auth/login", json={"email": EMAIL, "password": PHRASE})
             assert signed_in.status_code == HTTPStatus.NO_CONTENT
 
@@ -157,10 +172,18 @@ def test_signing_up_too_often_from_one_address_is_refused() -> None:
         {"name": "Asha", "email": EMAIL},
         {"name": "Asha", "password": PHRASE},
         {"email": EMAIL, "password": PHRASE},
-        {"name": "Asha", "email": EMAIL, "password": "x" * (MIN_PASSWORD_LENGTH - 1)},
+        {"name": "Asha", "email": EMAIL, "password": "Ab1!" * ((MIN_PASSWORD_LENGTH - 1) // 4)},
+        {"name": "Asha", "email": EMAIL, "password": "onlylowercaseletters"},
         {"name": "Asha", "email": EMAIL, "password": PHRASE, "role": "ADMIN"},
     ],
-    ids=["no password", "no email", "no name", "short password", "unknown field"],
+    ids=[
+        "no password",
+        "no email",
+        "no name",
+        "short password",
+        "password missing most of the rules",
+        "unknown field",
+    ],
 )
 def test_a_malformed_request_creates_nothing(body: dict[str, object]) -> None:
     """The unknown field matters most here: silently ignoring `role` would let
@@ -176,10 +199,14 @@ def test_a_malformed_request_creates_nothing(body: dict[str, object]) -> None:
     asyncio.run(check())
 
 
-def test_a_new_account_starts_unverified_and_can_still_sign_in() -> None:
-    """D4: an open signup has to treat the address as a claim. Signing in is
-    allowed; what an unverified account may *do* is fenced off where those
-    actions are — T08 for jobs, T14 for CVs."""
+def test_a_new_account_starts_unverified_and_cannot_sign_in_yet() -> None:
+    """D4: an open signup has to treat the address as a claim, and T06.4c makes
+    proving it the price of the first sign-in.
+
+    The refusal says so — `EMAIL_NOT_VERIFIED` rather than the one message
+    every other failure gets — because it is only reachable by somebody who
+    already typed the right password, so it gives nothing away.
+    """
 
     async def check() -> None:
         async with committing_api() as (client, db):
@@ -189,8 +216,51 @@ def test_a_new_account_starts_unverified_and_can_still_sign_in() -> None:
             hr_user = (await db.scalars(select(HrUser))).one()
             assert hr_user.email_verified_at is None
 
+            refused = await client.post("/auth/login", json={"email": EMAIL, "password": PHRASE})
+            assert refused.status_code == HTTPStatus.FORBIDDEN
+            assert refused.json()["code"] == "EMAIL_NOT_VERIFIED"
+
+            await _verify(db, EMAIL)
             signed_in = await client.post("/auth/login", json={"email": EMAIL, "password": PHRASE})
             assert signed_in.status_code == HTTPStatus.NO_CONTENT
+
+    asyncio.run(check())
+
+
+def test_the_company_is_optional_and_kept_when_it_is_given() -> None:
+    """Asked for on the form because most people will already be typing; not
+    required, because nothing about screening a CV needs to know it."""
+
+    async def check() -> None:
+        async with committing_api() as (client, db):
+            assert (await _register(client, company_name="Northwind")).status_code == (
+                HTTPStatus.ACCEPTED
+            )
+            assert (
+                await _register(client, email="no.company@northwind.test")
+            ).status_code == HTTPStatus.ACCEPTED
+
+            db.expire_all()
+            by_email = {
+                hr_user.email: hr_user.company_name
+                for hr_user in (await db.scalars(select(HrUser))).all()
+            }
+            assert by_email[EMAIL] == "Northwind"
+            assert by_email["no.company@northwind.test"] is None
+
+    asyncio.run(check())
+
+
+def test_a_blank_company_is_nobody_rather_than_a_company_called_nothing() -> None:
+    """A form posts what is in the box, and an empty box is somebody who did
+    not answer."""
+
+    async def check() -> None:
+        async with committing_api() as (client, db):
+            await _register(client, company_name="   ")
+
+            db.expire_all()
+            assert (await db.scalars(select(HrUser))).one().company_name is None
 
     asyncio.run(check())
 
@@ -214,9 +284,47 @@ def test_a_provider_outage_does_not_cost_somebody_their_account() -> None:
             assert await _count(db, HrUser) == 1
             assert await _count(db, AuditLog) == 1
 
-            # And it is a real account, not a husk: the recovery path is
-            # signing in and asking for the link again.
-            signed_in = await client.post("/auth/login", json={"email": EMAIL, "password": PHRASE})
-            assert signed_in.status_code == HTTPStatus.NO_CONTENT
+            # And it is a real account, not a husk: the recovery path is asking
+            # for the link again from the sign-in screen, which needs no
+            # session. It is honest about the provider still being down —
+            # unlike the signup, there is nothing here to lose by failing.
+            again = await client.post("/auth/resend-verification", json={"email": EMAIL})
+            assert again.status_code == HTTPStatus.SERVICE_UNAVAILABLE
+
+    asyncio.run(check())
+
+
+def test_the_form_can_ask_for_the_rules_before_anybody_has_an_account() -> None:
+    """One list, in `hr_users.passwords`, published so the checklist somebody
+    reads as they type and the rule that actually decides cannot drift."""
+
+    async def check() -> None:
+        async with committing_api() as (client, _):
+            response = await client.get("/auth/password-rules")
+
+            assert response.status_code == HTTPStatus.OK
+            assert response.json()["rules"] == [rule.label for rule in PASSWORD_RULES]
+
+    asyncio.run(check())
+
+
+def test_a_password_is_told_every_rule_it_fails_at_once() -> None:
+    """Not the first one. A form that reveals one requirement per attempt is a
+    form somebody submits five times."""
+
+    # Not spelled inline: ruff reads a literal in that argument as a
+    # credential left in the source, which here it very deliberately is not.
+    lowercase_only = "lowercaseonly"
+
+    async def check() -> None:
+        async with committing_api() as (client, db):
+            response = await _register(client, password=lowercase_only)
+
+            assert response.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
+            (error,) = response.json()["errors"]
+            assert error["field"] == "password"
+            for expected in ("uppercase letter", "number", "symbol"):
+                assert expected in error["message"]
+            assert await _count(db, HrUser) == 0
 
     asyncio.run(check())

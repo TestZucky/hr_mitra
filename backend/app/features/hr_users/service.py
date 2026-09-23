@@ -23,13 +23,18 @@ class Credentials(NamedTuple):
     identity provider (D4). That is not a login failure to report differently —
     it is simply a password that will never match.
 
-    `locked_until` comes along because the caller needs it in the same breath;
-    fetching it separately would be a second query for a column already read.
+    `locked_until` and `email_verified` come along because the caller needs
+    them in the same breath; fetching either separately would be a second query
+    for a column already read.
     """
 
     hr_user_id: UUID
     password_hash: str | None
     locked_until: datetime | None
+    # Signing in is refused until the address is confirmed (D4), so this is
+    # part of what it takes to decide a login rather than something looked up
+    # afterwards.
+    email_verified: bool
 
 
 async def credentials_for(db: AsyncSession, email: str) -> Credentials | None:
@@ -39,7 +44,12 @@ async def credentials_for(db: AsyncSession, email: str) -> Credentials | None:
     hr_user = await repository.get_by_email(db, email)
     if hr_user is None:
         return None
-    return Credentials(hr_user.id, hr_user.password_hash, hr_user.locked_until)
+    return Credentials(
+        hr_user.id,
+        hr_user.password_hash,
+        hr_user.locked_until,
+        hr_user.email_verified_at is not None,
+    )
 
 
 class Profile(NamedTuple):
@@ -81,7 +91,14 @@ async def lock(db: AsyncSession, hr_user_id: UUID, until: datetime) -> None:
     await repository.set_locked_until(db, hr_user_id, until)
 
 
-async def create(db: AsyncSession, *, name: str, email: str, password_hash: str) -> UUID | None:
+async def create(
+    db: AsyncSession,
+    *,
+    name: str,
+    email: str,
+    password_hash: str,
+    company_name: str | None = None,
+) -> UUID | None:
     """Register an HR, or `None` when the address is already taken.
 
     `None` rather than an exception, because the caller does not treat a taken
@@ -94,7 +111,11 @@ async def create(db: AsyncSession, *, name: str, email: str, password_hash: str)
     try:
         async with db.begin_nested():
             hr_user = await repository.insert(
-                db, name=name, email=email, password_hash=password_hash
+                db,
+                name=name,
+                email=email,
+                company_name=company_name,
+                password_hash=password_hash,
             )
     except IntegrityError:
         return None

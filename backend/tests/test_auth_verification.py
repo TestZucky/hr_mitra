@@ -16,11 +16,9 @@ from app.features.audit_logs.model import AuditLog
 from app.features.auth import tokens
 from app.features.auth.service import VERIFIED
 from app.features.hr_users.model import HrUser
-from tests.database import committing_api, prepare_test_database
+from tests.database import PHRASE, committing_api, prepare_test_database
 
 EMAIL = "asha@northwind.test"
-# Not named for what it is: ruff reads that as a credential left in the source.
-PHRASE = "correct horse battery staple"
 
 # Not named for what they are, for the same reason as above. The first matches
 # the one `conftest.py` puts in the environment, so a token minted here is one

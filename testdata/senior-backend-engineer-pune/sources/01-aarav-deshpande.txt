@@ -1,0 +1,31 @@
+# Aarav Deshpande
+Backend Engineer | Pune, Maharashtra | aarav.deshpande@example.com | +91 98230 11245 | github.com/aaravdeshpande
+
+## Summary
+Backend engineer with four and a half years of experience building Python services for payments and logistics products. I work mostly in FastAPI and PostgreSQL, own what I ship end to end, and have been on call for production services for the last three years.
+
+## Skills
+- Languages: Python, SQL, a little Go
+- Frameworks: FastAPI, Flask, SQLAlchemy, Pydantic
+- Data: PostgreSQL, Redis, Elasticsearch
+- Infrastructure: Docker, Kubernetes, AWS (ECS, RDS, S3, Lambda, CloudWatch), Terraform
+- Practice: REST API design, Celery, pytest, Git, GitHub Actions, structured logging, Prometheus
+
+## Experience
+### Backend Engineer, Zeta Systems - Pune (January 2022 - Present)
+- Build and maintain eleven Python microservices behind the merchant settlement platform, all FastAPI on PostgreSQL.
+- Designed and versioned the public REST API that four partner banks integrate against; wrote the OpenAPI contract and the deprecation policy behind it.
+- Moved the nightly reconciliation job onto Celery with Redis as the broker, cutting the run from 90 minutes to 12.
+- Tuned the ledger schema and its indexes so the balance query stayed under 40 ms as the table crossed 200 million rows.
+- Containerised every service with Docker and deployed them to Amazon EKS through GitHub Actions.
+- Raised unit and integration coverage from 34% to 81% with pytest, and made the suite a merge gate.
+
+### Software Engineer, Trinetra Logistics - Pune (July 2021 - December 2021)
+- Wrote Flask services for shipment tracking and the courier partner webhook handlers.
+- Built the ETL that loaded carrier CSV feeds into PostgreSQL every hour.
+
+## Certifications
+- AWS Certified Developer - Associate (issued March 2024, valid to March 2027)
+
+## Education
+- B.E. Computer Engineering, College of Engineering Pune, 2021. CGPA 8.6/10.

@@ -1,0 +1,29 @@
+# Devansh Gupta
+Junior Python Developer | New Delhi | devansh.gupta@example.com | +91 98110 34526
+
+## Objective
+Python developer with just over a year of professional experience, looking for a role where I can work on production backend systems and learn from senior engineers.
+
+## Skills
+- Python, Flask, Jinja2
+- SQLite, MySQL basics
+- HTML, CSS, Bootstrap
+- Git, GitHub
+- Currently learning: Docker, FastAPI, AWS
+
+## Experience
+### Python Developer, Webcraft Solutions - New Delhi (July 2025 - Present)
+- Build internal Flask tools for the operations team, backed by MySQL.
+- Wrote the script that generates the monthly invoice PDFs.
+- Fix bugs in the client-facing admin panel and add small features.
+
+### Intern, Technova Systems - New Delhi (January 2025 - June 2025)
+- Six month internship writing Python scripts for data cleanup.
+- Helped test a Flask application before its release.
+
+## Projects
+- Expense tracker: Flask, SQLite, Bootstrap. Deployed on PythonAnywhere.
+- Weather CLI: Python, requests, a public weather API.
+
+## Education
+- B.C.A., Guru Gobind Singh Indraprastha University, Delhi, 2024.

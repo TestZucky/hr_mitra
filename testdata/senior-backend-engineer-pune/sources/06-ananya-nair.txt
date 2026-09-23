@@ -1,0 +1,26 @@
+# Ananya Nair
+Backend Engineer (Java) | Pune, Maharashtra | ananya.nair@example.com | +91 99871 55203
+
+## Summary
+Four years building backend services in Java and Spring Boot for retail and supply chain products. Strong on REST API design and relational data modelling, and looking for a senior backend role in Pune.
+
+## Skills
+- Languages: Java 17, Kotlin, SQL. Python for automation and build scripts.
+- Frameworks: Spring Boot, Spring Data JPA, Hibernate, JUnit 5, Mockito
+- Data: MySQL, PostgreSQL, Redis, MongoDB
+- Infrastructure: Docker, Kubernetes, AWS (EC2, ECS, RDS, S3), Jenkins
+- Practice: REST API design, microservices, Git, code review, TDD
+
+## Experience
+### Senior Software Engineer, RetailEdge Solutions - Pune (September 2023 - Present)
+- Own three Spring Boot microservices in the order management domain, running on PostgreSQL.
+- Designed the REST API the store terminals use; it now handles 4,000 requests per minute.
+- Containerised the services with Docker and deployed them to Amazon EKS via Jenkins.
+- Wrote Python scripts that automate the nightly catalogue import and the release notes.
+
+### Software Engineer, Supplylink Technologies - Pune (August 2022 - August 2023)
+- Built warehouse inventory REST APIs with Spring Boot and MySQL.
+- Added Redis caching to the stock availability endpoint.
+
+## Education
+- B.E. Information Technology, Pune Institute of Computer Technology, 2022.

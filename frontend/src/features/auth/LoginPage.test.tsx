@@ -48,7 +48,9 @@ function renderLogin(login: AuthContextValue['login']) {
 async function signIn(password = 'whatever-they-typed') {
   const user = userEvent.setup();
   const email = screen.getByLabelText(/work email/i);
-  const secret = screen.getByLabelText(/password/i);
+  // Exact, not `/password/i`: the reveal button beside the input is labelled
+  // "Show password", so a loose match now finds two things.
+  const secret = screen.getByLabelText('Password');
   await user.clear(email);
   await user.type(email, 'asha@northwind.test');
   await user.clear(secret);
@@ -178,6 +180,40 @@ describe('LoginPage', () => {
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent('Something went wrong. Please try again.');
     expect(alert).not.toHaveTextContent('map');
+  });
+
+  it('lets you look at what you typed', async () => {
+    // The reveal is on sign-in and not only on signup: a wrong password and a
+    // mistyped one are refused with the same sentence, so checking it is the
+    // difference between one attempt and three.
+    renderLogin(vi.fn());
+    const user = userEvent.setup();
+
+    expect(screen.getByLabelText('Password')).toHaveAttribute('type', 'password');
+    await user.click(screen.getByRole('button', { name: /show password/i }));
+
+    expect(screen.getByLabelText('Password')).toHaveAttribute('type', 'text');
+  });
+
+  it('offers the link again when the address was never confirmed', async () => {
+    // The one refusal with something to do about it, so it gets a screen and a
+    // button rather than a red line under the form.
+    renderLogin(
+      refusedWith(
+        new ApiError({
+          status: 403,
+          code: 'EMAIL_NOT_VERIFIED',
+          message: 'Confirm your email address to sign in.',
+        }),
+      ),
+    );
+
+    await signIn('the-right-password');
+
+    expect(await screen.findByText(/confirm your email first/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /send the link again/i })).toBeInTheDocument();
+    // And the address they typed, so they can see which inbox to open.
+    expect(screen.getByText('asha@northwind.test')).toBeInTheDocument();
   });
 
   it('clears the previous message when the next attempt is made', async () => {

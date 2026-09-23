@@ -8,30 +8,43 @@
 @theme {
   --font-sans: 'Inter', system-ui, sans-serif;
 
-  /* Surfaces */
-  --color-canvas: #fafaf8;
+  /*
+   * Surfaces, as layers rather than as one flat page.
+   *
+   * The old palette drew every boundary with a hairline and never lifted
+   * anything off the page, which is the look of an internal admin tool: cards,
+   * tables and the sidebar all read as regions of the same sheet. These are
+   * arranged so depth comes from the surface first and the border second —
+   * `canvas` sits back, `surface` sits on it, and the shadows below do the
+   * separating that a 1px line used to do alone.
+   */
+  --color-canvas: #f6f6f3;
   --color-surface: #ffffff;
-  --color-surface-muted: #f7f7f5;
-  --color-surface-hover: #f3f3f0;
-  --color-surface-active: #efeee9;
+  --color-surface-muted: #faf9f7;
+  --color-surface-hover: #f2f1ed;
+  --color-surface-active: #eceae5;
+  /* Behind the sidebar, so the shell reads as frame and the page as content. */
+  --color-surface-sunken: #f1f0ec;
 
-  /* Borders */
-  --color-line: #e5e4e0;
-  --color-line-soft: #f3f3f0;
-  --color-line-strong: #d4d3ce;
+  /* Borders. Softer than they were: with elevation carrying the separation, a
+     line only has to suggest the edge rather than draw it. */
+  --color-line: #e7e5e0;
+  --color-line-soft: #f1efeb;
+  --color-line-strong: #d6d3cc;
 
   /* Text */
-  --color-ink: #1a1a1a;
+  --color-ink: #17171a;
   --color-ink-body: #3a3a36;
-  --color-ink-muted: #6b6b66;
-  --color-ink-subtle: #a8a8a3;
-  --color-ink-faint: #d4d3ce;
+  --color-ink-muted: #6a6a64;
+  --color-ink-subtle: #9c9c96;
+  --color-ink-faint: #c9c7c1;
 
   /* Brand */
-  --color-primary: #1a6b4a;
-  --color-primary-tint: #e7f2ec;
-  --color-primary-soft: #d4eae0;
-  --color-primary-line: #b8d9c9;
+  --color-primary: #17624a;
+  --color-primary-hover: #114e3a;
+  --color-primary-tint: #e8f2ed;
+  --color-primary-soft: #d2e8dd;
+  --color-primary-line: #b4d7c7;
 
   /* Status */
   --color-pass: #1a6b4a;
@@ -75,9 +88,36 @@
    */
   --ease-reveal: cubic-bezier(0.16, 1, 0.3, 1);
 
-  --radius-sm: 4px;
-  --radius-control: 5px;
-  --radius-md: 6px;
+  /*
+   * Elevation.
+   *
+   * Two layers each: a tight, nearly opaque one that reads as the edge of the
+   * surface, and a wide soft one that reads as the space under it. A single
+   * blurred shadow at this opacity looks like a smudge; the pair is what makes
+   * a card look like a card. Warm-tinted rather than neutral black, because
+   * the canvas is warm and a grey shadow on it reads as dirt.
+   */
+  --shadow-xs: 0 1px 2px rgb(24 22 18 / 0.05);
+  --shadow-sm: 0 1px 2px rgb(24 22 18 / 0.05), 0 2px 6px -1px rgb(24 22 18 / 0.05);
+  --shadow-md: 0 2px 4px -1px rgb(24 22 18 / 0.06), 0 8px 20px -4px rgb(24 22 18 / 0.1);
+  --shadow-lg: 0 4px 8px -2px rgb(24 22 18 / 0.06), 0 20px 40px -8px rgb(24 22 18 / 0.14);
+
+  /*
+   * Radii, roughly doubled.
+   *
+   * 4px on a 36px control is the tell of a 2015 admin theme — it is a
+   * rectangle with the corners filed off rather than a shape. These are picked
+   * so a control inside a card looks concentric with it: 10 inside 14 inside
+   * 18 leaves the same 4px of padding all the way round.
+   */
+  --radius-sm: 6px;
+  --radius-control: 10px;
+  --radius-md: 14px;
+  --radius-lg: 18px;
+
+  /* One curve for every hover, press and open in the product. Short, because
+     an interface responding to a click is not an animation to watch. */
+  --ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 /*
@@ -97,6 +137,25 @@ body {
   color: var(--color-ink);
   background: var(--color-canvas);
   -webkit-font-smoothing: antialiased;
+  /* `cv11` disambiguates the single-storey shapes Inter defaults to — the
+     lowercase l in a CV filename next to a capital I is otherwise a guess.
+     `ss01` gives the flat-top 1 and 7 that keep a salary column even. */
+  font-feature-settings: 'cv11', 'ss01';
+}
+
+/*
+ * One focus ring, everywhere.
+ *
+ * `:focus-visible` rather than `:focus`, so a mouse click does not ring the
+ * thing it clicked; the outline offset is what keeps it legible against both a
+ * white card and the canvas. Declared once here rather than per component,
+ * because a control that forgets it is a control somebody cannot see with a
+ * keyboard — and the browser default it replaces is invisible on this palette.
+ */
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
 }
 
 input,
@@ -389,5 +448,90 @@ body:has(dialog[open]) {
   100% {
     opacity: 0.4;
     transform: scale(1);
+  }
+}
+
+/*
+ * Product motion.
+ *
+ * Separate from the landing page's loops above: these all run once, in
+ * response to something the person did, and every call site pairs them with a
+ * `motion-reduce:` escape. Nothing they carry is information — the screen says
+ * the same thing with every frame of this removed.
+ */
+@theme {
+  --animate-lift-in: lift-in 0.35s var(--ease-out-quint) both;
+  --animate-launch: launch 1.1s var(--ease-out-quint) both;
+  --animate-spark: spark 1s var(--ease-out-quint) both;
+  --animate-ring-out: ring-out 1.1s var(--ease-out-quint) both;
+}
+
+/* The ordinary entrance: a card or a panel arriving. Six pixels, because the
+   point is that it settled rather than that it moved. */
+@keyframes lift-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/*
+ * Kicking off an opening.
+ *
+ * It squashes before it goes, which is the whole reason this reads as a launch
+ * and not as a thing sliding off the top of the screen — the anticipation is
+ * what the eye is actually reading. It leaves at the end and does not come
+ * back, because the screen it leaves behind is the new opening.
+ */
+@keyframes launch {
+  0% {
+    transform: translateY(0) scale(1);
+  }
+  18% {
+    transform: translateY(6px) scale(0.86, 1.14);
+  }
+  38% {
+    transform: translateY(-10px) scale(1.06, 0.94);
+  }
+  100% {
+    transform: translateY(-190px) scale(0.5);
+    opacity: 0;
+  }
+}
+
+/* The exhaust: sparks thrown outward along whatever angle each one is given.
+   `--fly` is set per spark inline, so one keyframe serves all of them. */
+@keyframes spark {
+  0%,
+  22% {
+    opacity: 0;
+    transform: translate(0, 0) scale(0.4);
+  }
+  40% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: var(--fly) scale(0.2);
+  }
+}
+
+/* The shockwave under it, which is what gives the launch a floor to push off. */
+@keyframes ring-out {
+  0%,
+  20% {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+  38% {
+    opacity: 0.5;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(2.6);
   }
 }

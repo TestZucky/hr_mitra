@@ -50,7 +50,7 @@ export function ActivityPage() {
   );
 
   return (
-    <div className="max-w-[720px] p-4 sm:p-6 lg:p-8">
+    <div className="mx-auto max-w-[760px] p-4 sm:p-6 lg:p-10">
       <PageHeader
         title="Account activity"
         subtitle="What has been done with your account, newest first. Only you can see this."

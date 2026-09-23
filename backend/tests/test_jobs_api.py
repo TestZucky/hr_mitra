@@ -7,7 +7,6 @@ trail.
 """
 
 import asyncio
-from datetime import UTC, datetime
 from http import HTTPStatus
 from typing import Any
 
@@ -21,11 +20,9 @@ from app.features.audit_logs.model import AuditLog
 from app.features.hr_users.model import HrUser
 from app.features.jobs.model import Job, JobStatus
 from app.features.jobs.service import JOB_CREATED
-from tests.database import committing_api, prepare_test_database, register_hr
+from tests.database import PHRASE, committing_api, prepare_test_database, register_hr
 
 EMAIL = "asha@northwind.test"
-# Not named for what it is: ruff reads that as a credential left in the source.
-PHRASE = "correct horse battery staple"
 
 A_JOB: dict[str, Any] = {
     "title": "Senior Backend Engineer",
@@ -49,11 +46,21 @@ async def _sign_in(client: AsyncClient, db: AsyncSession, *, verified: bool = Tr
     """An HR with a confirmed address, signed in. Committed, because the
     requests run on another connection and would otherwise see no account."""
     hr_user_id = await register_hr(db, EMAIL, PHRASE)
-    if verified:
+    await db.commit()
+
+    if not verified:
+        # Signing in is refused for an unconfirmed address (T06.4c), so a test
+        # about what an unverified account may *do* has to open the session
+        # first and take the confirmation away afterwards. What it is proving
+        # is the second fence: the endpoints check for themselves rather than
+        # trusting that nobody unverified could ever hold a session.
+        signed_in = await client.post("/auth/login", json={"email": EMAIL, "password": PHRASE})
+        assert signed_in.status_code == HTTPStatus.NO_CONTENT
         hr_user = await db.get(HrUser, hr_user_id)
         assert hr_user is not None
-        hr_user.email_verified_at = datetime.now(UTC)
-    await db.commit()
+        hr_user.email_verified_at = None
+        await db.commit()
+        return
 
     signed_in = await client.post("/auth/login", json={"email": EMAIL, "password": PHRASE})
     assert signed_in.status_code == HTTPStatus.NO_CONTENT
@@ -182,12 +189,11 @@ def test_a_pay_band_that_runs_backwards_names_the_field() -> None:
     ("overrides", "expected_field"),
     [
         ({"title": ""}, "title"),
-        ({"description": ""}, "description"),
         ({"salaryMinLpa": "-1"}, "salaryMinLpa"),
         ({"salaryMaxLpa": "10000"}, "salaryMaxLpa"),
         ({"salaryMinLpa": "not a number"}, "salaryMinLpa"),
     ],
-    ids=["empty title", "empty description", "negative pay", "absurd pay", "pay not a number"],
+    ids=["empty title", "negative pay", "absurd pay", "pay not a number"],
 )
 def test_an_invalid_field_is_rejected_and_named(
     overrides: dict[str, Any], expected_field: str

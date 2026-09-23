@@ -15,7 +15,7 @@ export function MobileNav() {
 
   return (
     <>
-      <header className="sticky top-0 z-10 flex h-14 items-center gap-1 border-b border-line bg-canvas px-2">
+      <header className="sticky top-0 z-10 flex h-14 items-center gap-1 border-b border-line/70 bg-surface-sunken px-2">
         <button
           type="button"
           onClick={() => setIsOpen(true)}
@@ -32,7 +32,7 @@ export function MobileNav() {
         open={isOpen}
         onClose={close}
         aria-label="Menu"
-        className="h-dvh w-[220px] border-r border-line"
+        className="h-dvh w-[232px] border-r border-line/70 shadow-lg"
       >
         <Sidebar onNavigate={close} className="h-full" />
         <button

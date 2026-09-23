@@ -19,7 +19,12 @@ from app.features.audit_logs import service as audit_logs
 from app.features.hr_users import service as hr_users
 from app.features.jobs import rate_limit as limits
 from app.features.jobs import repository, requirements
-from app.features.jobs.model import Job, JobStatus, RequirementsStatus
+from app.features.jobs.model import (
+    MAX_DESCRIPTION_LENGTH,
+    Job,
+    JobStatus,
+    RequirementsStatus,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -86,6 +91,10 @@ async def create(
 ) -> Job:
     """Open a job, as a draft.
 
+    `description` may be empty: the JD arrives either as pasted text here or as
+    a file on `attach_jd`, and the file is a second request. The one that
+    brings the text is the one that queues the extraction.
+
     **Refused until the address is confirmed** (D4). Signup is open, so an
     unverified account is somebody who typed an address, not somebody who has
     one — and everything a job leads to costs money or reaches a candidate.
@@ -126,10 +135,13 @@ async def create(
         "job created",
         extra={"event": JOB_CREATED, "hrUserId": str(scope.hr_user_id), "jobId": str(job.id)},
     )
-    # Every job is created with a description, so every job has requirements to
-    # read out of it. The row is already PENDING by default, which is what the
-    # HR sees until the worker answers.
-    _queue_extraction(queue, scope, job)
+    # Only when there is something to read. An opening created with the JD as a
+    # file instead has an empty description, and `attach_jd` — which is the
+    # request that brings the text — queues the extraction once it has it.
+    # Queueing here regardless would hand the model an empty description and
+    # flag the job FAILED a second before the file arrived.
+    if job.description.strip():
+        _queue_extraction(queue, scope, job)
     return job
 
 
@@ -237,6 +249,7 @@ async def attach_jd(
     db: AsyncSession,
     scope: Scope,
     client: Redis,
+    queue: TaskQueue,
     store: ObjectStore,
     ip: str,
     job_id: UUID,
@@ -301,9 +314,47 @@ async def attach_jd(
     # recordings and transcripts.
     job.jd_storage_uri = name
     job.jd_file_name = documents.clean_file_name(file_name)
+
+    # **The file becomes the description when there is not one already.** The
+    # form offers pasting the text *or* attaching the document, and the
+    # requirements are read out of `description` — so without this, an opening
+    # whose JD is a file would have nothing to screen candidates against.
+    # Pasted text wins over a file: somebody who typed it meant it, and a
+    # replacement JD uploaded later must not silently rewrite what they wrote.
+    if not job.description.strip():
+        text = await _read_jd_text(job, data, content_type)
+        if text:
+            job.description = text[:MAX_DESCRIPTION_LENGTH]
+            job.requirements_status = RequirementsStatus.PENDING
+            _queue_extraction(queue, scope, job)
+
     await _record(db, scope, ip, job, JD_UPLOADED)
     await db.flush()
     return job
+
+
+async def _read_jd_text(job: Job, data: bytes, content_type: str) -> str:
+    """The words in the uploaded job description, or `""` if they cannot be had.
+
+    **Never raises.** The upload itself succeeded — the file is stored and the
+    HR can download it — so a document the parser cannot open is a job with no
+    extracted requirements, which is a state the screen already shows and the
+    HR can answer by writing them out. Failing the request instead would throw
+    away a file that is perfectly fine to keep.
+    """
+    try:
+        return (await documents.extract_text(data, content_type)).strip()
+    except documents.UnreadableDocument as exc:
+        logger.info(
+            "could not read the uploaded job description",
+            extra={
+                "event": REQUIREMENTS_FAILED,
+                "hrUserId": str(job.hr_user_id),
+                "jobId": str(job.id),
+                "reason": exc.reason,
+            },
+        )
+        return ""
 
 
 async def jd_download_url(

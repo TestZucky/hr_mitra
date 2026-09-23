@@ -15,11 +15,9 @@ from sqlalchemy import select
 
 from app.features.auth.resource import SESSION_COOKIE
 from app.features.sessions.model import Session
-from tests.database import api, prepare_test_database, register_hr
+from tests.database import PHRASE, api, prepare_test_database, register_hr
 
 EMAIL = "asha@northwind.test"
-# Not named for what it is: ruff reads that as a credential left in the source.
-PHRASE = "correct horse battery staple"
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -49,9 +47,9 @@ def test_the_cookie_says_who_the_caller_is() -> None:
                 "email": EMAIL,
                 # camelCase, like every other field this API emits.
                 "companyName": "Demo Company",
-                # False: `register_hr` makes an account, and confirming the
-                # address is a separate thing that has not happened here.
-                "emailVerified": False,
+                # True: signing in is refused until the address is confirmed
+                # (T06.4c), so every caller `/auth/me` ever answers for is.
+                "emailVerified": True,
             }
 
     asyncio.run(check())

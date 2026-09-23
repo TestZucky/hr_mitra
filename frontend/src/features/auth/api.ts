@@ -9,9 +9,21 @@ import type { User } from '@/types';
  * without a tour of the whole client.
  */
 
-/** The backend's own `MIN_PASSWORD_LENGTH`. Here so the form can say so before
- * the first submit rather than after the server refuses. */
-export const MIN_PASSWORD_LENGTH = 8;
+/**
+ * What a new password must have, in the words the signup form shows.
+ *
+ * **Fetched, not written out here.** The rules are enforced in
+ * `hr_users/passwords.py`, and a checklist typed out in the client is a second
+ * copy that drifts the first time one of them changes — somebody would be
+ * ticking off a rule the server had stopped applying, or failing one it had
+ * added. This asks.
+ *
+ * Unauthenticated, because it is needed on the signup page before anybody has
+ * an account.
+ */
+export function fetchPasswordRules(signal?: AbortSignal): Promise<{ rules: string[] }> {
+  return request<{ rules: string[] }>('/auth/password-rules', { signal });
+}
 
 /**
  * Register an HR.
@@ -21,11 +33,21 @@ export const MIN_PASSWORD_LENGTH = 8;
  * the answer is the same either way and the person finds out by email. Nothing
  * that calls this may claim an account was made.
  *
- * Rejects with 422 for a password or address the API will not take, and 429 when
+ * Rejects with 422 for a password or address the API will not take — the
+ * password's message names every rule it failed, not the first — and 429 when
  * the address has been tried too often.
  */
-export async function register(name: string, email: string, password: string): Promise<void> {
-  await request<void>('/auth/register', { method: 'POST', body: { name, email, password } });
+export async function register(details: Registration): Promise<void> {
+  await request<void>('/auth/register', { method: 'POST', body: details });
+}
+
+/** What `POST /auth/register` accepts. `companyName` is left out entirely when
+ * it was not filled in — the API reads a blank string as an answer. */
+export interface Registration {
+  name: string;
+  email: string;
+  password: string;
+  companyName?: string;
 }
 
 /**
@@ -49,8 +71,10 @@ export async function verifyEmail(token: string): Promise<void> {
  * only way to learn who is now signed in is to ask — which is what
  * `fetchCurrentUser` is for.
  *
- * Rejects with `ApiError`: 401 for a refusal, 429 when the address has made too
- * many attempts.
+ * Rejects with `ApiError`: 401 for a refusal, **403 `EMAIL_NOT_VERIFIED` when
+ * the password was right but the address has never been confirmed** (T06.4c),
+ * and 429 when the address has made too many attempts. The 403 is the only one
+ * of those that names a way forward, which is why it is worth telling apart.
  */
 export async function signIn(email: string, password: string): Promise<void> {
   await request<void>('/auth/login', { method: 'POST', body: { email, password } });
@@ -77,16 +101,23 @@ export async function signOut(): Promise<void> {
 }
 
 /**
- * Send the verification link again, to the address on the signed-in account.
+ * Send the verification link again.
  *
- * Takes no address: the session says whose link this is, so there is nothing to
- * mistype. **202 whether a link went out or the address was already
- * confirmed** — the screen has one answer to handle, and the two mean the same
- * thing to whoever is reading it.
+ * With an `email` for somebody who has no session — which is everybody who
+ * needs this, since sign-in is what refused them. Without one for a caller who
+ * is signed in, where the session says whose link it is and there is nothing
+ * to mistype.
+ *
+ * **202 whether a link went out, the address was already confirmed, or nobody
+ * has it.** The screen has one answer to handle, and the alternative would be
+ * a way to ask the API who has an account here.
  *
  * Rejects with 429 when it has been asked too often; `retryAfterSeconds` says
  * for how long.
  */
-export async function resendVerification(): Promise<void> {
-  await request<void>('/auth/resend-verification', { method: 'POST' });
+export async function resendVerification(email?: string): Promise<void> {
+  await request<void>('/auth/resend-verification', {
+    method: 'POST',
+    ...(email ? { body: { email } } : {}),
+  });
 }

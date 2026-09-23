@@ -1,16 +1,25 @@
-import { Upload } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { Button } from '@/components/ui/Button';
 import { buttonStyles } from '@/components/ui/buttonStyles';
 import { Card, CardHeader } from '@/components/ui/Card';
-import { FormField, Input, Select, Textarea } from '@/components/ui/FormControls';
+import { ComboBox, FormField, NumberField, Select } from '@/components/ui/FormControls';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { ApiError } from '@/lib/api';
 import { paths } from '@/routes/paths';
 import type { Job } from '@/types';
 import { createJob, uploadJd, type NewJob } from './api';
-import { JOB_LOCATIONS, NOTICE_PERIODS } from './constants';
+import { JdInput } from './components/JdInput';
+import {
+  COMMON_DEPARTMENTS,
+  COMMON_JOB_TITLES,
+  EXPERIENCE_BANDS,
+  JOB_LOCATIONS,
+  MAX_SALARY_LPA,
+  NOTICE_PERIODS,
+  SALARY_DECIMALS,
+} from './constants';
+import { useJobCount } from './useJobCount';
 
 interface JobForm {
   title: string;
@@ -40,6 +49,8 @@ const INITIAL_FORM: JobForm = {
 function toNewJob(form: JobForm): NewJob {
   return {
     title: form.title.trim(),
+    // May be empty, and legitimately is when the JD was attached as a file
+    // instead — `PUT /jobs/{id}/jd` reads the document's text into it.
     description: form.jd.trim(),
     department: form.department.trim(),
     location: form.location,
@@ -72,8 +83,33 @@ function fileMessage(error: ApiError): string {
   return error.fieldError('file') ?? error.message;
 }
 
+/**
+ * What this form can answer before asking the server.
+ *
+ * Only the things the server would refuse and the form already knows: a
+ * description that is neither typed nor attached, and a pay band that runs
+ * backwards. Everything else is the API's to judge — duplicating its rules here
+ * is how the two drift apart.
+ */
+function localProblems(form: JobForm, jdFile: File | null): Record<string, string> {
+  const problems: Record<string, string> = {};
+
+  if (form.jd.trim() === '' && jdFile === null) {
+    problems.description = 'Paste the job description, or attach the document.';
+  }
+
+  const min = Number(form.salaryMin);
+  const max = Number(form.salaryMax);
+  if (form.salaryMin !== '' && form.salaryMax !== '' && max < min) {
+    problems.salaryMaxLpa = 'The top of the band cannot be below the bottom.';
+  }
+
+  return problems;
+}
+
 export function CreateJobPage() {
   const navigate = useNavigate();
+  const { report } = useJobCount();
   const [form, setForm] = useState<JobForm>(INITIAL_FORM);
   const [jdFile, setJdFile] = useState<File | null>(null);
   const [isSaving, setIsSaving] = useState(false);
@@ -85,6 +121,18 @@ export function CreateJobPage() {
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
+
+    const problems = localProblems(form, jdFile);
+    if (Object.keys(problems).length > 0) {
+      setFieldErrors(problems);
+      setFormError(
+        `Check ${Object.keys(problems)
+          .map((key) => FIELD_LABELS[key])
+          .join(', ')}.`,
+      );
+      return;
+    }
+
     setIsSaving(true);
     setFieldErrors({});
     setFormError(null);
@@ -126,40 +174,55 @@ export function CreateJobPage() {
       }
     }
 
-    // The list fetches on mount, so the new draft is there without a reload.
-    navigate(paths.jobs);
+    // The shell's Candidates link turns on the moment there is an opening, and
+    // it has no other way to find out without asking.
+    report(true);
+    // The list fetches on mount, so the new draft is there without a reload —
+    // and it is the list that plays the launch, because that is the screen the
+    // opening actually appears on.
+    navigate(paths.jobs, { state: { launched: job.title } });
   };
 
   return (
-    <div className="max-w-[720px] p-4 sm:p-6 lg:p-8">
+    <div className="mx-auto max-w-[760px] p-4 sm:p-6 lg:p-10">
       <PageHeader
-        title="Create Opening"
-        subtitle="Fill in the details to create a new job opening."
+        title="Create an opening"
+        subtitle="Two minutes now, and every CV that arrives is screened against it."
         backTo={paths.jobs}
         className="mb-7"
       />
 
-      <form onSubmit={handleSubmit}>
+      <form onSubmit={handleSubmit} noValidate>
         <Card>
-          <CardHeader className="px-4 py-5 sm:px-6">Job details</CardHeader>
-          <div className="grid grid-cols-1 gap-4 px-4 py-5 sm:grid-cols-2 sm:px-6">
-            <FormField label="Job title *" className="col-span-full" error={fieldErrors.title}>
-              <Input
+          <CardHeader>The role</CardHeader>
+          <div className="grid grid-cols-1 gap-5 px-5 py-6 sm:grid-cols-2 sm:px-7">
+            <FormField
+              label="Job title"
+              className="col-span-full"
+              error={fieldErrors.title}
+              hint="Pick one of the usual titles, or type your own."
+              required
+            >
+              <ComboBox
+                suggestions={COMMON_JOB_TITLES}
                 value={form.title}
                 onChange={(event) => setField('title', event.target.value)}
                 placeholder="e.g. Senior Backend Engineer"
+                aria-invalid={fieldErrors.title ? true : undefined}
                 required
               />
             </FormField>
-            <FormField label="Department *" error={fieldErrors.department}>
-              <Input
+            <FormField label="Department" error={fieldErrors.department} required>
+              <ComboBox
+                suggestions={COMMON_DEPARTMENTS}
                 value={form.department}
                 onChange={(event) => setField('department', event.target.value)}
                 placeholder="e.g. Engineering"
+                aria-invalid={fieldErrors.department ? true : undefined}
                 required
               />
             </FormField>
-            <FormField label="Location *" error={fieldErrors.location}>
+            <FormField label="Location" error={fieldErrors.location} required>
               <Select
                 value={form.location}
                 onChange={(event) => setField('location', event.target.value)}
@@ -169,32 +232,46 @@ export function CreateJobPage() {
                 ))}
               </Select>
             </FormField>
-            <FormField label="Salary min (LPA) *" error={fieldErrors.salaryMinLpa}>
-              <Input
-                type="number"
-                min={0}
+            {/* `NumberField`, not `type="number"`: that accepts `e`, `+`, `-`
+                and a second point, so the old form took `-5` and `1e9` and
+                sent both. There is no negative to reject here because there is
+                no way to type one. */}
+            <FormField label="Salary from (LPA)" error={fieldErrors.salaryMinLpa} required>
+              <NumberField
                 value={form.salaryMin}
-                onChange={(event) => setField('salaryMin', event.target.value)}
-                placeholder="e.g. 18"
+                onValueChange={(value) => setField('salaryMin', value)}
+                max={MAX_SALARY_LPA}
+                decimals={SALARY_DECIMALS}
+                placeholder="18"
+                aria-invalid={fieldErrors.salaryMinLpa ? true : undefined}
                 required
               />
             </FormField>
-            <FormField label="Salary max (LPA) *" error={fieldErrors.salaryMaxLpa}>
-              <Input
-                type="number"
-                min={0}
+            <FormField label="Salary to (LPA)" error={fieldErrors.salaryMaxLpa} required>
+              <NumberField
                 value={form.salaryMax}
-                onChange={(event) => setField('salaryMax', event.target.value)}
-                placeholder="e.g. 24"
+                onValueChange={(value) => setField('salaryMax', value)}
+                max={MAX_SALARY_LPA}
+                decimals={SALARY_DECIMALS}
+                placeholder="24"
+                aria-invalid={fieldErrors.salaryMaxLpa ? true : undefined}
                 required
               />
             </FormField>
-            <FormField label="Experience required" error={fieldErrors.experience}>
-              <Input
+            {/* A band rather than free text. The column is still a string —
+                "3-5 years" is what T13 reads — but a text field here took
+                "-5 years" and "abcd" and sent both. */}
+            <FormField label="Experience" error={fieldErrors.experience}>
+              <Select
                 value={form.experience}
                 onChange={(event) => setField('experience', event.target.value)}
-                placeholder="e.g. 4–7 years"
-              />
+              >
+                {EXPERIENCE_BANDS.map((band) => (
+                  <option key={band || 'any'} value={band}>
+                    {band || 'Any experience'}
+                  </option>
+                ))}
+              </Select>
             </FormField>
             <FormField label="Notice period accepted" error={fieldErrors.noticePeriod}>
               <Select
@@ -209,58 +286,40 @@ export function CreateJobPage() {
           </div>
         </Card>
 
-        <Card className="mt-4">
-          <CardHeader className="px-4 py-5 sm:px-6">Job description</CardHeader>
-          <div className="px-4 py-5 sm:px-6">
-            <label className="mb-4 block cursor-pointer rounded-control border border-dashed border-line-strong bg-canvas px-5 py-6 text-center">
-              <input
-                type="file"
-                accept=".pdf,.docx"
-                className="sr-only"
-                // The file itself, not its name: the name is for showing, and
-                // the server decides what the file is by reading it.
-                onChange={(event) => setJdFile(event.target.files?.[0] ?? null)}
-              />
-              <Upload size={20} strokeWidth={1.5} className="mx-auto mb-2 text-ink-subtle" />
-              <div className="text-[13px] font-medium text-ink-muted">
-                {jdFile?.name ?? 'Upload JD document'}
-              </div>
-              <div className="mt-1 text-[12px] text-ink-subtle">PDF or DOCX, up to 5 MB</div>
-            </label>
-            <div className="mb-3 text-center text-[12px] text-ink-subtle">or paste below</div>
-            <Textarea
-              aria-label="Job description"
-              value={form.jd}
-              onChange={(event) => setField('jd', event.target.value)}
-              placeholder="Paste the full job description here…"
-              className="h-40"
+        <Card className="mt-5">
+          <CardHeader>
+            Job description
+            <p className="mt-1 text-[13px] font-normal text-ink-muted">
+              Attach the document or paste the text — either one. This is what the requirements are
+              read out of.
+            </p>
+          </CardHeader>
+          <div className="px-5 py-6 sm:px-7">
+            <JdInput
+              file={jdFile}
+              onFileChange={setJdFile}
+              text={form.jd}
+              onTextChange={(value) => setField('jd', value)}
+              error={fieldErrors.description}
             />
-            {fieldErrors.description && (
-              <p role="alert" className="mt-1 text-[12px] text-reject">
-                {fieldErrors.description}
-              </p>
-            )}
           </div>
         </Card>
 
         {formError && (
           <p
             role="alert"
-            className="mt-4 rounded-md border border-reject-line bg-reject-tint px-3 py-2.5 text-[13px] text-reject"
+            className="mt-5 rounded-control border border-reject-line bg-reject-tint px-3.5 py-3 text-[13px] text-reject"
           >
             {formError}
           </p>
         )}
 
-        <div className="mt-5 flex justify-end gap-2.5 max-sm:flex-col-reverse">
-          <Link
-            to={paths.jobs}
-            className={buttonStyles({ variant: 'ghost', className: 'max-sm:justify-center' })}
-          >
+        <div className="mt-6 flex justify-end gap-2.5 max-sm:flex-col-reverse">
+          <Link to={paths.jobs} className={buttonStyles({ variant: 'ghost' })}>
             Cancel
           </Link>
-          <Button type="submit" className="max-sm:justify-center" disabled={isSaving}>
-            {isSaving ? 'Saving…' : 'Save as Draft'}
+          <Button type="submit" disabled={isSaving}>
+            {isSaving ? 'Saving…' : 'Save as draft'}
           </Button>
         </div>
       </form>

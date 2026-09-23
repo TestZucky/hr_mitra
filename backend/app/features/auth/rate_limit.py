@@ -45,6 +45,14 @@ SIGNUP_WINDOW = timedelta(hours=1)
 MAX_RESENDS = 3
 RESEND_WINDOW = timedelta(hours=1)
 
+# Asking for the link **without** being signed in — the state somebody is left
+# in when sign-in is refused for an unconfirmed address (T06.4c). There is no
+# account to count against until the address is looked up, and the answer is
+# the same 202 whether or not one is found, so the caller is what is counted.
+# Higher than `MAX_RESENDS` because one address can legitimately be tried from
+# an office that shares an IP; the per-account limit still applies underneath.
+MAX_ANONYMOUS_RESENDS = 10
+
 _REFUSED = "Too many attempts. Try again shortly."
 
 # What the caller is told when the counters cannot be read. Deliberately the
@@ -62,6 +70,10 @@ def _signup_key(ip: str) -> str:
 
 def _resend_key(hr_user_id: UUID) -> str:
     return f"verification:resends:{hr_user_id}"
+
+
+def _anonymous_resend_key(ip: str) -> str:
+    return f"verification:resends:ip:{ip}"
 
 
 async def guard(client: Redis, ip: str) -> None:
@@ -124,3 +136,25 @@ async def record_signup(client: Redis, ip: str) -> None:
     same enumeration the silent response exists to prevent.
     """
     await count(client, _signup_key(ip), SIGNUP_WINDOW)
+
+
+async def guard_anonymous_resend(client: Redis, ip: str) -> None:
+    """Refuse before an address is even looked up.
+
+    Keyed on the caller rather than on what they typed: counting per address
+    would make "is this one limited yet?" a way to ask whether it has an
+    account, which is the whole thing the 202 exists to hide.
+    """
+    await check(
+        client,
+        _anonymous_resend_key(ip),
+        MAX_ANONYMOUS_RESENDS,
+        "auth.resend_rate_limited",
+        refused=_REFUSED,
+        unavailable=_CANNOT_CHECK,
+    )
+
+
+async def record_anonymous_resend(client: Redis, ip: str) -> None:
+    """Count one request, whether or not the address turned out to exist."""
+    await count(client, _anonymous_resend_key(ip), RESEND_WINDOW)

@@ -12,7 +12,13 @@ from uuid import UUID
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.core.errors import ServiceUnavailableError, UnauthenticatedError, UnprocessableError
+from app.core.errors import (
+    ForbiddenError,
+    ServiceUnavailableError,
+    TooManyRequestsError,
+    UnauthenticatedError,
+    UnprocessableError,
+)
 from app.features.audit_logs import service as audit_logs
 from app.features.auth import lockout, rate_limit, tokens
 from app.features.auth.mailer import Mailer, MailerError
@@ -33,11 +39,21 @@ _NO_SUCH_PASSWORD = hash_password(secrets.token_urlsafe(32))
 # to find out which addresses have accounts.
 _REFUSED = "Email or password is incorrect."
 
+# The one refusal that is *not* that message, and the one time saying more is
+# safe: it is reached only by somebody who has already produced the right
+# password, so it tells them nothing about the account they did not know.
+_UNVERIFIED = "Confirm your email address to sign in. Check your inbox for the link we sent."
+UNVERIFIED_CODE = "EMAIL_NOT_VERIFIED"
+
 # What these events are called in `audit_logs`. Never reword one in use: the
 # trail is read by matching on it.
 SIGNED_IN = "auth.signed_in"
 SIGNED_OUT = "auth.signed_out"
 SIGN_IN_FAILED = "auth.sign_in_failed"
+# The right password against an address nobody has confirmed. Its own event
+# rather than `SIGN_IN_FAILED`: nothing was guessed wrong, and a rate of these
+# is people not finding the email — which is a product problem, not an attack.
+SIGN_IN_UNVERIFIED = "auth.sign_in_unverified"
 SIGNED_UP = "auth.signed_up"
 SIGNUP_DUPLICATE = "auth.signup_duplicate"
 VERIFIED = "auth.verified"
@@ -64,6 +80,11 @@ async def sign_in(
     lockout into a way to ask whether an address has an account — lock it, and
     read the answer off the response — so it is refused in the same words as a
     wrong password.
+
+    **An unconfirmed address is not.** It raises `ForbiddenError` with
+    `EMAIL_NOT_VERIFIED`, and it is checked only once the password has already
+    matched — so the one refusal that says something specific is reachable only
+    by somebody who could have signed in anyway (D4, T06.4c).
     """
     await rate_limit.guard(client, ip)
 
@@ -96,6 +117,27 @@ async def sign_in(
         raise UnauthenticatedError(_REFUSED)
 
     await lockout.clear(client, credentials.hr_user_id)
+
+    # **After the password, never before.** Refusing an unconfirmed address is
+    # the one answer here that is not `_REFUSED`, and it is only reachable by
+    # somebody who already knows the password — so it cannot be used to ask
+    # whether an address has an account. Checking it first would hand that
+    # question to anybody.
+    if not credentials.email_verified:
+        await audit_logs.record_regardless(
+            session_factory,
+            action=SIGN_IN_UNVERIFIED,
+            hr_user_id=credentials.hr_user_id,
+            ip_address=ip,
+        )
+        logger.info(
+            "sign-in refused, address not confirmed",
+            extra={
+                "event": SIGN_IN_UNVERIFIED,
+                "hrUserId": str(credentials.hr_user_id),
+            },
+        )
+        raise ForbiddenError(_UNVERIFIED, code=UNVERIFIED_CODE)
 
     token = await sessions.start(db, credentials.hr_user_id)
     # The caller's transaction: this row and the session it records commit
@@ -140,6 +182,7 @@ async def sign_up(
     email: str,
     password: str,
     max_attempts: int,
+    company_name: str | None = None,
 ) -> None:
     """Register an HR — or do nothing, if the address is already taken.
 
@@ -160,7 +203,9 @@ async def sign_up(
 
     # Before the lookup, so a taken address costs exactly what a free one does.
     password_hash = hash_password(password)
-    hr_user_id = await hr_users.create(db, name=name, email=email, password_hash=password_hash)
+    hr_user_id = await hr_users.create(
+        db, name=name, email=email, password_hash=password_hash, company_name=company_name
+    )
 
     if hr_user_id is None:
         taken = await hr_users.credentials_for(db, email)
@@ -205,21 +250,52 @@ async def resend_verification(
     mailer: Mailer,
     verification: tokens.Verification,
     ip: str,
-    hr_user_id: UUID,
+    *,
+    hr_user_id: UUID | None = None,
+    email: str | None = None,
 ) -> None:
-    """Send the verification link again, to the address on the caller's account.
+    """Send the verification link again.
 
-    **Takes no address.** The caller is signed in — an unverified HR can sign in,
-    they simply cannot spend anything — so the address comes from the session and
-    there is no address to mistype and nobody to enumerate. That also means this
-    can say nothing a signed-in person does not already know.
+    **Two callers, one answer.** A signed-in HR passes `hr_user_id` and the
+    address comes from their session — nothing to mistype and nobody to
+    enumerate. Somebody refused a sign-in for an unconfirmed address has no
+    session yet, so they pass the `email` they just typed; that path answers
+    the same 202 whatever the address turns out to be, because saying
+    otherwise would make this a way to ask who has an account here.
 
-    Does nothing for an account that is already verified, and says nothing about
-    it either: a link is pointless there, and the answer is the same 202 so the
-    screen has one thing to handle. It still costs an attempt — free retries
-    against a verified account is a limit worth nothing.
+    Does nothing for an account that is already verified, and says nothing
+    about it either: a link is pointless there, and the answer is the same 202
+    so the screen has one thing to handle. It still costs an attempt — free
+    retries against a verified account is a limit worth nothing.
     """
-    await rate_limit.guard_resend(client, hr_user_id)
+    if hr_user_id is None:
+        # The caller, not the address: counting per address would make "is this
+        # one limited yet?" a way to ask whether it has an account.
+        await rate_limit.guard_anonymous_resend(client, ip)
+        await rate_limit.record_anonymous_resend(client, ip)
+        credentials = await hr_users.credentials_for(db, email) if email else None
+        if credentials is None:
+            return
+        hr_user_id = credentials.hr_user_id
+        try:
+            # The per-account limit applies underneath, so one address cannot be
+            # mailed from a hundred callers. Swallowed rather than raised: a 429
+            # here and a 202 there is the difference this endpoint must not show.
+            await rate_limit.guard_resend(client, hr_user_id)
+        except TooManyRequestsError:
+            # Silent to the caller, not to us — a refusal that leaves no trace
+            # anywhere is one nobody can explain when somebody writes in to say
+            # the link never arrived.
+            logger.info(
+                "verification link not resent, the account is over its allowance",
+                extra={
+                    "event": "auth.resend_rate_limited",
+                    "hrUserId": str(hr_user_id),
+                },
+            )
+            return
+    else:
+        await rate_limit.guard_resend(client, hr_user_id)
     await rate_limit.record_resend(client, hr_user_id)
 
     profile = await hr_users.profile_for(db, hr_user_id)

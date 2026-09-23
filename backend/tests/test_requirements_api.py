@@ -23,10 +23,9 @@ from app.features.jobs.model import JobStatus, RequirementsStatus
 from app.features.jobs.requirements import MAX_REQUIREMENTS
 from app.features.jobs.resource import MAX_ALTERNATIVES
 from app.features.jobs.service import REQUIREMENTS_CORRECTED
-from tests.database import committing_api, prepare_test_database, register_hr
+from tests.database import PHRASE, committing_api, prepare_test_database, register_hr
 
 EMAIL = "asha@northwind.test"
-PHRASE = "correct horse battery staple"
 
 A_JOB: dict[str, Any] = {
     "title": "Python Developer",

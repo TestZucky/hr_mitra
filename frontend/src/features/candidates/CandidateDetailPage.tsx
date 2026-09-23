@@ -92,7 +92,7 @@ export function CandidateDetailPage() {
   const name = application.candidateName ?? application.cvFileName;
 
   return (
-    <div className="max-w-[900px] p-4 sm:p-6 lg:p-8">
+    <div className="mx-auto max-w-[940px] p-4 sm:p-6 lg:p-10">
       <div className="mb-6 flex items-center gap-2">
         <BackButton
           to={paths.jobDetail(application.job.id)}
@@ -148,7 +148,7 @@ export function CandidateDetailPage() {
  * way back is the list of openings. */
 function Shell({ children }: { children: ReactNode }) {
   return (
-    <div className="max-w-[900px] p-4 sm:p-6 lg:p-8">
+    <div className="mx-auto max-w-[940px] p-4 sm:p-6 lg:p-10">
       <div className="mb-6 flex items-start gap-3">
         <BackButton to={paths.jobs} label="Back to jobs" className="mt-0.5" />
       </div>

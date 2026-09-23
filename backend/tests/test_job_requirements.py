@@ -13,6 +13,7 @@ what comes back out of the column — not what a fake session was handed.
 """
 
 import asyncio
+import io
 from datetime import UTC, datetime
 from decimal import Decimal
 from http import HTTPStatus
@@ -20,6 +21,7 @@ from typing import Any, cast
 from uuid import UUID
 
 import pytest
+from docx import Document
 from fastapi import BackgroundTasks
 from httpx import AsyncClient
 from pydantic import BaseModel
@@ -29,6 +31,7 @@ from app.core.llm import Completion, FakeLlmClient, LlmError, PromptNotFoundErro
 from app.core.ownership import Scope
 from app.core.queue import STREAM_NAME, TaskQueue, create_broker
 from app.core.redis import create_redis_client
+from app.core.storage import InMemoryObjectStore
 from app.features.hr_users.model import HrUser
 from app.features.jobs import repository as jobs
 from app.features.jobs import requirements, service
@@ -40,16 +43,16 @@ from app.features.jobs.requirements import (
     RequirementKind,
 )
 from tests.database import (
+    PHRASE,
     TEST_REDIS_URL,
     committing_api,
+    emptied_redis,
     prepare_test_database,
     register_hr,
     transaction,
 )
 
 EMAIL = "asha@northwind.test"
-# Not named for what it is: ruff reads that as a credential left in the source.
-PHRASE = "correct horse battery staple"
 
 # The job description from the TDD's V1 journey, as the HR types it.
 SAMPLE_JD = """4+ years experience
@@ -559,6 +562,145 @@ def test_a_prompt_that_is_not_in_the_release_is_not_a_model_failure() -> None:
         load_prompt(requirements.PROMPT_NAME, "v99")
 
     assert not issubclass(PromptNotFoundError, LlmError)
+
+
+def test_a_job_created_with_no_description_waits_for_the_file() -> None:
+    """The form offers pasting the text *or* attaching the document, and the
+    document is a second request. Queueing the extraction here anyway would
+    hand the model an empty description and flag the job FAILED a second
+    before the file arrived."""
+
+    async def check() -> None:
+        async with transaction() as db:
+            hr_user_id = await register_hr(db, EMAIL)
+            scope = Scope(db, hr_user_id)
+            after_response = BackgroundTasks()
+
+            job = await service.create(
+                db,
+                scope,
+                TaskQueue(create_broker(TEST_REDIS_URL), after_response),
+                "203.0.113.5",
+                title="Python Developer",
+                description="",
+                department="Engineering",
+                location="Pune",
+                salary_min_lpa=Decimal("18.00"),
+                salary_max_lpa=Decimal("24.00"),
+                experience=None,
+                notice_period=None,
+            )
+
+            assert job.requirements_status == RequirementsStatus.PENDING
+            assert _queued(after_response) == []
+
+    asyncio.run(check())
+
+
+def test_an_uploaded_file_becomes_the_description_when_there_is_not_one() -> None:
+    """What makes "paste the text or attach the document" true rather than a
+    sentence over two fields that both turn out to be needed: the requirements
+    are read out of `description`, so the file has to end up there."""
+
+    async def check() -> None:
+        async with transaction() as db:
+            hr_user_id = await register_hr(db, EMAIL)
+            scope = Scope(db, hr_user_id)
+            after_response = BackgroundTasks()
+            job = await _a_job(db, scope, description="")
+
+            await service.attach_jd(
+                db,
+                scope,
+                await emptied_redis(),
+                TaskQueue(create_broker(TEST_REDIS_URL), after_response),
+                InMemoryObjectStore(),
+                "203.0.113.5",
+                job.id,
+                file_name="jd.docx",
+                data=_docx_saying(SAMPLE_JD),
+            )
+
+            assert SAMPLE_JD.split("\n")[0] in job.description
+            assert job.requirements_status == RequirementsStatus.PENDING
+            assert _queued(after_response) == [
+                (
+                    requirements.EXTRACTION_TASK,
+                    {"job_id": str(job.id), "hr_user_id": str(hr_user_id)},
+                )
+            ]
+
+    asyncio.run(check())
+
+
+def test_a_pasted_description_is_not_overwritten_by_an_uploaded_file() -> None:
+    """Somebody who typed it meant it, and a replacement JD uploaded later must
+    not silently rewrite what they wrote."""
+
+    async def check() -> None:
+        async with transaction() as db:
+            scope = Scope(db, await register_hr(db, EMAIL))
+            after_response = BackgroundTasks()
+            job = await _a_job(db, scope)
+            typed = job.description
+
+            await service.attach_jd(
+                db,
+                scope,
+                await emptied_redis(),
+                TaskQueue(create_broker(TEST_REDIS_URL), after_response),
+                InMemoryObjectStore(),
+                "203.0.113.5",
+                job.id,
+                file_name="jd.docx",
+                data=_docx_saying("something else entirely"),
+            )
+
+            assert job.description == typed
+            assert _queued(after_response) == []
+
+    asyncio.run(check())
+
+
+def test_a_file_nothing_can_read_still_attaches() -> None:
+    """The upload succeeded — the file is stored and the HR can download it —
+    so a document the parser cannot open is a job with no extracted
+    requirements, which is a state the screen already shows. Failing the
+    request instead would throw away a file that is perfectly fine to keep."""
+
+    async def check() -> None:
+        async with transaction() as db:
+            scope = Scope(db, await register_hr(db, EMAIL))
+            after_response = BackgroundTasks()
+            job = await _a_job(db, scope, description="")
+
+            await service.attach_jd(
+                db,
+                scope,
+                await emptied_redis(),
+                TaskQueue(create_broker(TEST_REDIS_URL), after_response),
+                InMemoryObjectStore(),
+                "203.0.113.5",
+                job.id,
+                file_name="jd.pdf",
+                data=b"%PDF-1.7\nnot really a pdf\n%%EOF",
+            )
+
+            assert job.jd_file_name == "jd.pdf"
+            assert job.description == ""
+            assert _queued(after_response) == []
+
+    asyncio.run(check())
+
+
+def _docx_saying(text: str) -> bytes:
+    """A Word document with one paragraph in it, which is all `extract_text`
+    needs to find to prove the file reached the parser."""
+    buffer = io.BytesIO()
+    document = Document()
+    document.add_paragraph(text)
+    document.save(buffer)
+    return buffer.getvalue()
 
 
 def _queued(after_response: BackgroundTasks) -> list[tuple[str, dict[str, Any]]]:

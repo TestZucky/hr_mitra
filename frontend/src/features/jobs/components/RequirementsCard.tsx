@@ -2,10 +2,11 @@ import { Loader, Pencil, Plus, TriangleAlert, X } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { Card, CardHeader } from '@/components/ui/Card';
-import { Input, Select } from '@/components/ui/FormControls';
+import { Input, NumberField, Select } from '@/components/ui/FormControls';
 import { ApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import type { JobStatus, Necessity, Requirement, RequirementKind } from '@/types';
+import { MAX_REQUIREMENT_YEARS } from '../constants';
 import { useRequirements } from '../useRequirements';
 
 /**
@@ -142,8 +143,17 @@ export function RequirementsCard({ jobId, jobStatus }: { jobId: string; jobStatu
 
   return (
     <Card className="mb-5">
-      <CardHeader className="flex items-center justify-between gap-3">
-        <span>What this opening asks for</span>
+      {/* "Requirements", not "What this opening asks for". A heading that is a
+          whole clause reads as a caption somebody wrote in a hurry and wraps
+          onto two lines next to its button; the sentence it was trying to say
+          belongs under it, where it explains what the list is *for*. */}
+      <CardHeader className="flex items-start justify-between gap-3">
+        <span className="min-w-0">
+          Requirements
+          <span className="mt-1 block text-[13px] font-normal text-ink-muted">
+            What a candidate is screened against.
+          </span>
+        </span>
         {drafts === null && status === 'ready' && editable && (
           <Button variant="ghost" size="sm" onClick={startEditing}>
             <Pencil size={12} strokeWidth={2} />
@@ -152,7 +162,7 @@ export function RequirementsCard({ jobId, jobStatus }: { jobId: string; jobStatu
         )}
       </CardHeader>
 
-      <div className="px-5 py-4 max-sm:px-4">
+      <div className="px-5 py-5">
         {status === 'loading' && <Note>Loading requirements…</Note>}
 
         {status === 'error' && (
@@ -327,7 +337,7 @@ function Editor({
             <div className="flex flex-wrap items-start gap-2">
               <Select
                 aria-label={`Kind of requirement ${index + 1}`}
-                className="w-auto min-w-[8rem] flex-none"
+                containerClassName="w-auto min-w-[9rem] flex-none"
                 value={draft.kind}
                 onChange={(event) => update(index, { kind: event.target.value as RequirementKind })}
               >
@@ -348,7 +358,7 @@ function Editor({
 
               <Select
                 aria-label={`Whether requirement ${index + 1} is required`}
-                className="w-auto min-w-[8rem] flex-none"
+                containerClassName="w-auto min-w-[9rem] flex-none"
                 value={draft.necessity}
                 onChange={(event) => update(index, { necessity: event.target.value as Necessity })}
               >
@@ -360,13 +370,16 @@ function Editor({
               </Select>
 
               {draft.kind === 'EXPERIENCE' && (
-                <Input
+                // Digits only, like the salary fields: `-3` and `abc` were
+                // both accepted here and then refused by the server.
+                <NumberField
                   aria-label={`Minimum years for requirement ${index + 1}`}
                   className="w-24 flex-none"
-                  inputMode="decimal"
+                  decimals={1}
+                  max={MAX_REQUIREMENT_YEARS}
                   placeholder="Years"
                   value={draft.minimumYearsText}
-                  onChange={(event) => update(index, { minimumYearsText: event.target.value })}
+                  onValueChange={(value) => update(index, { minimumYearsText: value })}
                 />
               )}
 

@@ -10,6 +10,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.core.errors import AppError, FieldError
 from app.core.logs import trace_id_var
+from app.core.validation_messages import field_message
 
 logger = logging.getLogger(__name__)
 
@@ -43,21 +44,6 @@ def problem_response(
     )
 
 
-# What pydantic puts in front of a message raised by a custom validator:
-# "Value error, must be at least the minimum salary". The first half names the
-# kind of error for a developer; the second half is the sentence a form shows
-# next to the field, and it is the whole message the client should get.
-_VALIDATOR_PREFIXES = ("Value error, ", "Assertion error, ")
-
-
-def field_message(message: str) -> str:
-    """The part of a validation message written for the person filling the form."""
-    for prefix in _VALIDATOR_PREFIXES:
-        if message.startswith(prefix):
-            return message.removeprefix(prefix)
-    return message
-
-
 def _rejected(status: int, code: str) -> None:
     # Expected client mistakes are not errors; the access line carries the rest.
     logger.info(
@@ -82,11 +68,13 @@ def register_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(RequestValidationError)
     async def invalid_request(request: Request, exc: RequestValidationError) -> JSONResponse:
         _rejected(422, "VALIDATION_ERROR")
-        # Only the location and message: pydantic's `input` would echo what the client sent.
+        # Only the location and message: pydantic's `input` would echo what the
+        # client sent. The message is rewritten for the person filling the form
+        # — pydantic's own is written for whoever is holding the schema.
         errors: list[FieldError] = [
             {
                 "field": ".".join(str(part) for part in error["loc"][1:]) or str(error["loc"][0]),
-                "message": field_message(error["msg"]),
+                "message": field_message(error),
             }
             for error in exc.errors()
         ]

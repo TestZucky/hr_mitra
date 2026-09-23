@@ -27,12 +27,10 @@ from app.features.applications.model import Application, ApplicationStatus
 from app.features.applications.resource import DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE
 from app.features.cv_screenings.model import CvScreening, ScreeningDecision
 from app.features.hr_users.model import HrUser
-from tests.database import committing_api, prepare_test_database, register_hr
+from tests.database import PHRASE, committing_api, prepare_test_database, register_hr
 
 EMAIL = "asha@northwind.test"
 OTHER_EMAIL = "raj@bluepeak.test"
-# Not named for what it is: ruff reads that as a credential left in the source.
-PHRASE = "correct horse battery staple"
 
 A_JOB: dict[str, Any] = {
     "title": "Senior Backend Engineer",

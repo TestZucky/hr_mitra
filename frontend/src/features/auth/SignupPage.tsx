@@ -1,13 +1,15 @@
-import { useId, useState, type FormEvent } from 'react';
-import { Eye, EyeOff, MailCheck } from 'lucide-react';
+import { MailCheck } from 'lucide-react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Link, Navigate } from 'react-router';
 import { BrandMark } from '@/components/ui/BrandMark';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { FormField, Input } from '@/components/ui/FormControls';
+import { PasswordField } from '@/components/ui/PasswordField';
 import { ApiError } from '@/lib/api';
 import { paths } from '@/routes/paths';
-import { MIN_PASSWORD_LENGTH, register } from './api';
+import { fetchPasswordRules, register } from './api';
+import { PasswordRules } from './components/PasswordRules';
 import { useAuth } from './useAuth';
 
 /** The fields the API names, in the words this form uses for them. */
@@ -15,20 +17,31 @@ const FIELD_LABELS: Record<string, string> = {
   name: 'Your name',
   email: 'Work email',
   password: 'Password',
+  companyName: 'Company',
 };
 
 export function SignupPage() {
   const { isAuthenticated } = useAuth();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
+  const [company, setCompany] = useState('');
   const [password, setPassword] = useState('');
-  const [revealPassword, setRevealPassword] = useState(false);
+  const [rules, setRules] = useState<string[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submittedTo, setSubmittedTo] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
-  const passwordId = useId();
-  const passwordHintId = useId();
+
+  // The rules the server actually applies, so the checklist below cannot drift
+  // from them. Silent on failure: the form still works, the server still
+  // decides, and the person simply does not get the live ticks.
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchPasswordRules(controller.signal)
+      .then((answer) => setRules(answer.rules))
+      .catch(() => {});
+    return () => controller.abort();
+  }, []);
 
   if (isAuthenticated) {
     return <Navigate to={paths.jobs} replace />;
@@ -41,7 +54,14 @@ export function SignupPage() {
     setFormError(null);
 
     try {
-      await register(name, email, password);
+      await register({
+        name,
+        email,
+        password,
+        // Left out rather than sent empty: the API reads a blank string as an
+        // answer somebody gave.
+        ...(company.trim() ? { companyName: company.trim() } : {}),
+      });
       // 202 with no body and no session, which is why this ends on a
       // confirmation rather than signing anybody in.
       setSubmittedTo(email);
@@ -62,21 +82,18 @@ export function SignupPage() {
   };
 
   return (
-    <div className="flex min-h-dvh items-center justify-center bg-canvas px-4 py-8">
-      <div className="w-full max-w-[360px]">
-        <Link to={paths.landing} className="mb-10 flex justify-center">
+    <div className="flex min-h-dvh items-center justify-center bg-canvas px-4 py-10">
+      <div className="w-full max-w-[400px] motion-safe:animate-lift-in">
+        <Link to={paths.landing} className="mb-8 flex justify-center">
           <BrandMark size="lg" />
         </Link>
 
         {submittedTo ? (
-          <Card className="p-6 text-center sm:p-8">
-            <MailCheck
-              size={28}
-              strokeWidth={1.5}
-              className="mx-auto mb-4 text-primary"
-              aria-hidden
-            />
-            <h1 className="mb-1.5 text-[18px] font-semibold tracking-[-0.3px] text-ink">
+          <Card className="p-7 text-center sm:p-9">
+            <span className="mx-auto mb-5 flex size-12 items-center justify-center rounded-full bg-primary-tint">
+              <MailCheck size={22} strokeWidth={1.75} className="text-primary" aria-hidden />
+            </span>
+            <h1 className="mb-2 text-[19px] font-semibold tracking-[-0.3px] text-ink">
               Check your inbox
             </h1>
             {/*
@@ -85,104 +102,84 @@ export function SignupPage() {
               telling the caller which would be a way to ask who has an account
               here — so this must not claim more than that.
             */}
-            <p className="text-[13px] leading-[1.6] text-ink-muted">
+            <p className="text-[13px] leading-[1.65] text-ink-muted">
               If <span className="font-medium text-ink">{submittedTo}</span> doesn't already have an
-              account, a verification link is on its way to it.
+              account, a verification link is on its way to it. You'll need to open that link before
+              you can sign in.
             </p>
             <Link
               to={paths.login}
-              className="mt-6 inline-block text-[13px] font-medium text-primary"
+              className="mt-6 inline-block text-[13px] font-medium text-primary hover:underline"
             >
               Back to sign in
             </Link>
           </Card>
         ) : (
-          <Card className="p-6 sm:p-8">
-            <h1 className="mb-1.5 text-[18px] font-semibold tracking-[-0.3px] text-ink">
+          <Card className="p-7 sm:p-9">
+            <h1 className="text-[19px] font-semibold tracking-[-0.3px] text-ink">
               Create your account
             </h1>
-            <p className="mb-6 text-[13px] text-ink-muted">
-              Your first 5 resumes are free. No credit card.
+            <p className="mt-1.5 mb-7 text-[13px] text-ink-muted">
+              Set up an account and start screening CVs against your openings.
             </p>
 
             <form onSubmit={handleSubmit}>
-              <FormField label="Your name" className="mb-4" error={fieldErrors.name}>
+              <FormField label="Your name" className="mb-4" error={fieldErrors.name} required>
                 <Input
                   autoComplete="name"
                   value={name}
                   onChange={(event) => setName(event.target.value)}
                   placeholder="Priya Nair"
+                  aria-invalid={fieldErrors.name ? true : undefined}
                   required
                 />
               </FormField>
-              <FormField label="Work email" className="mb-4" error={fieldErrors.email}>
+              <FormField label="Work email" className="mb-4" error={fieldErrors.email} required>
                 <Input
                   type="email"
                   autoComplete="email"
                   value={email}
                   onChange={(event) => setEmail(event.target.value)}
                   placeholder="you@company.com"
+                  aria-invalid={fieldErrors.email ? true : undefined}
                   required
                 />
               </FormField>
-              {/*
-                Not `FormField`, which wraps its children in the `<label>`: the
-                reveal button would then be inside it, and the input announces
-                as "Password Show password". The label points at the input by
-                id instead, so the button is its sibling.
-              */}
-              <div className="mb-6">
-                <label
-                  htmlFor={passwordId}
-                  className="mb-1.5 block text-[13px] font-medium text-ink"
-                >
-                  Password
-                </label>
-                <div className="relative">
-                  <Input
-                    id={passwordId}
-                    type={revealPassword ? 'text' : 'password'}
-                    autoComplete="new-password"
-                    value={password}
-                    onChange={(event) => setPassword(event.target.value)}
-                    placeholder="At least 8 characters"
-                    minLength={MIN_PASSWORD_LENGTH}
-                    aria-describedby={passwordHintId}
-                    className="pr-10"
-                    required
-                  />
-                  {/*
-                    A reveal rather than a second "confirm" field: it catches
-                    the same typo, and there is no password reset yet to
-                    recover from one that gets through.
-                  */}
-                  <button
-                    type="button"
-                    onClick={() => setRevealPassword((shown) => !shown)}
-                    aria-label={revealPassword ? 'Hide password' : 'Show password'}
-                    aria-controls={passwordId}
-                    className="absolute inset-y-0 right-0 flex w-10 cursor-pointer items-center justify-center text-ink-subtle hover:text-ink-muted"
-                  >
-                    {revealPassword ? <EyeOff size={16} /> : <Eye size={16} />}
-                  </button>
-                </div>
-                {/* Under the field, not only in the placeholder: a placeholder
-                    is gone the moment somebody starts typing, which is exactly
-                    when the rule is worth reading. */}
-                <p id={passwordHintId} className="mt-1.5 text-[12px] text-ink-muted">
-                  At least {MIN_PASSWORD_LENGTH} characters. Longer is better than complicated.
-                </p>
-                {fieldErrors.password && (
-                  <p role="alert" className="mt-1 text-[12px] text-reject">
-                    {fieldErrors.password}
-                  </p>
-                )}
-              </div>
+              {/* Optional, and said so on the caption rather than only by the
+                  absence of an asterisk — most people will type it while they
+                  are already filling a form, and nothing about screening a CV
+                  needs to know it. */}
+              <FormField
+                label="Company (optional)"
+                className="mb-4"
+                error={fieldErrors.companyName}
+                hint="Shown in the app, so you know whose account you are in."
+              >
+                <Input
+                  autoComplete="organization"
+                  value={company}
+                  onChange={(event) => setCompany(event.target.value)}
+                  placeholder="Northwind Technologies"
+                  aria-invalid={fieldErrors.companyName ? true : undefined}
+                />
+              </FormField>
+              <PasswordField
+                label="Password"
+                className="mb-7"
+                autoComplete="new-password"
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                placeholder="Something only you would type"
+                error={fieldErrors.password}
+                required
+              >
+                <PasswordRules rules={rules} password={password} started={password.length > 0} />
+              </PasswordField>
 
               {formError && (
                 <p
                   role="alert"
-                  className="mb-4 rounded-md border border-reject-line bg-reject-tint px-3 py-2.5 text-[13px] text-reject"
+                  className="mb-4 rounded-control border border-reject-line bg-reject-tint px-3.5 py-3 text-[13px] text-reject"
                 >
                   {formError}
                 </p>
@@ -195,9 +192,9 @@ export function SignupPage() {
           </Card>
         )}
 
-        <p className="mt-5 text-center text-[13px] text-ink-muted">
+        <p className="mt-6 text-center text-[13px] text-ink-muted">
           Already have an account?{' '}
-          <Link to={paths.login} className="font-medium text-primary">
+          <Link to={paths.login} className="font-medium text-primary hover:underline">
             Sign in
           </Link>
         </p>

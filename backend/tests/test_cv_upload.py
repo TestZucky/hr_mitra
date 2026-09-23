@@ -34,12 +34,10 @@ from app.features.applications.service import CV_FOLDER, CV_UPLOADED, MAX_CV_BYT
 from app.features.audit_logs.model import AuditLog
 from app.features.hr_users.model import HrUser
 from app.features.jobs.model import JobStatus
-from tests.database import committing_api, prepare_test_database, register_hr
+from tests.database import PHRASE, committing_api, prepare_test_database, register_hr
 
 EMAIL = "asha@northwind.test"
 OTHER_EMAIL = "raj@bluepeak.test"
-# Not named for what it is: ruff reads that as a credential left in the source.
-PHRASE = "correct horse battery staple"
 
 # What `conftest.py` pins `FREE_CV_ALLOWANCE` to, so the allowance can be
 # exhausted in a handful of files rather than twenty-five.

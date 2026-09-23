@@ -1,0 +1,31 @@
+# Priya Kulkarni
+Senior Software Engineer, Backend | Pune, Maharashtra | priya.kulkarni@example.com | +91 99225 60318
+
+## Profile
+Four years of backend work in Python, most of it on Django REST Framework services for healthcare and insurance clients. Comfortable owning a service from schema to dashboard.
+
+## Technical skills
+- Python, Django, Django REST Framework, Celery
+- PostgreSQL, Redis, Apache Kafka
+- Docker, Docker Compose, Google Cloud Platform (Cloud Run, GKE, Cloud SQL, Pub/Sub)
+- pytest, factory_boy, Git, GitLab CI
+- REST API design, OAuth2, JWT authentication
+
+## Work experience
+### Senior Software Engineer, Aarogya Health Tech - Pune (March 2024 - Present)
+- Own the claims service: Django REST Framework, PostgreSQL, about 900 requests per second at peak.
+- Split the claims monolith's billing module into its own service and kept both running side by side through the migration.
+- Publish claim lifecycle events to Kafka; three downstream teams consume them.
+- Run the service on GKE, packaged with Docker, deployed by GitLab CI on every merge to main.
+- Wrote the query tuning guide the team still uses after cutting the claims search from 4.2 s to 300 ms.
+
+### Software Engineer, Nexus Insure - Pune (July 2022 - February 2024)
+- Built policy issuance and renewal REST APIs in Django, backed by PostgreSQL.
+- Added Celery workers for document generation and the renewal reminder mailers.
+- Set up the pytest suite from nothing and got the team to 70% coverage.
+
+## Education
+- B.Tech Information Technology, Vishwakarma Institute of Technology, Pune, 2022.
+
+## Other
+- Speaker, PyCon India 2025 lightning talk on Django query performance.

@@ -76,6 +76,78 @@ export const APPLICATION_SORTS = {
   oldest: 'Oldest first',
 } as const satisfies Record<ApplicationSort, string>;
 
+/**
+ * The job titles a dropdown can save somebody typing.
+ *
+ * **Suggestions, not a list to choose from** — see `ComboBox`. Most openings
+ * are one of these and some are "Staff SRE, Platform (Contract)", so a closed
+ * list would be wrong exactly where it matters and a bare text field makes
+ * everybody type the common case.
+ */
+export const COMMON_JOB_TITLES = [
+  'Software Engineer',
+  'Senior Software Engineer',
+  'Backend Engineer',
+  'Frontend Engineer',
+  'Full Stack Engineer',
+  'Engineering Manager',
+  'QA Engineer',
+  'DevOps Engineer',
+  'Data Engineer',
+  'Data Analyst',
+  'Data Scientist',
+  'Product Manager',
+  'Product Designer',
+  'UI/UX Designer',
+  'Business Analyst',
+  'Project Manager',
+  'Sales Executive',
+  'Account Manager',
+  'Customer Success Manager',
+  'Marketing Manager',
+  'Content Writer',
+  'HR Executive',
+  'Talent Acquisition Specialist',
+  'Finance Analyst',
+  'Operations Manager',
+] as const;
+
+/** The same idea for departments, which repeat far more than titles do. */
+export const COMMON_DEPARTMENTS = [
+  'Engineering',
+  'Product',
+  'Design',
+  'Data',
+  'Quality Assurance',
+  'IT & Infrastructure',
+  'Sales',
+  'Marketing',
+  'Customer Success',
+  'Human Resources',
+  'Finance',
+  'Legal',
+  'Operations',
+] as const;
+
+/**
+ * Experience, as bands rather than as free text.
+ *
+ * The column is a string and stays one — "4-7 years" is what an HR writes and
+ * what T13 reads. What changed is how it is *entered*: a text field took
+ * "-5 years" and "abcd" and sent both, and every real answer is one of these.
+ * The empty string is the first option because the field is optional.
+ */
+export const EXPERIENCE_BANDS = [
+  '',
+  'Fresher',
+  '0-1 years',
+  '1-3 years',
+  '3-5 years',
+  '5-8 years',
+  '8-12 years',
+  '12+ years',
+] as const;
+
 export const JOB_LOCATIONS = [
   'Pune',
   'Mumbai',
@@ -85,6 +157,23 @@ export const JOB_LOCATIONS = [
   'Delhi',
   'Remote',
 ] as const;
+
+/**
+ * What the pay band may hold, mirroring `jobs/resource.py`.
+ *
+ * Copied, not fetched, for the same reason as the CV limits below: the server
+ * enforces it whatever the browser believes, and this exists so a typo is
+ * refused as it is typed rather than after a round trip. `numeric(5, 2)` is
+ * where 999.99 comes from.
+ */
+export const MAX_SALARY_LPA = 999.99;
+
+/** A working life, not a career, mirroring `MAX_YEARS` in `jobs/resource.py`.
+ * Anything past it is a typo the form can refuse as it is typed. */
+export const MAX_REQUIREMENT_YEARS = 60;
+
+/** Lakhs per annum, to two places — which is what the column holds. */
+export const SALARY_DECIMALS = 2;
 
 export const NOTICE_PERIODS = [
   'Immediate',

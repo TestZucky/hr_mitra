@@ -49,7 +49,7 @@ function MetaItem({ icon: Icon, children }: { icon: LucideIcon; children: ReactN
 /** The page's own chrome, so every state keeps the way back to the list. */
 function DetailShell({ children }: { children: ReactNode }) {
   return (
-    <div className="p-4 sm:p-6 lg:p-8">
+    <div className="p-4 sm:p-6 lg:p-10">
       <div className="mb-6 flex items-start gap-3">
         <BackButton to={paths.jobs} label="Back to jobs" className="mt-0.5" />
       </div>
@@ -157,7 +157,7 @@ export function JobDetailPage() {
   }
 
   return (
-    <div className="p-4 sm:p-6 lg:p-8">
+    <div className="p-4 sm:p-6 lg:p-10">
       <header className="mb-6 flex items-start gap-3">
         <BackButton to={paths.jobs} label="Back to jobs" className="mt-0.5" />
         <div className="min-w-0 flex-1">

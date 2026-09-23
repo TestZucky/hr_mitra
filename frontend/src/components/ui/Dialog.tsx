@@ -32,7 +32,12 @@ export function Dialog({ open, onClose, className, children, ...props }: DialogP
       ref={dialogRef}
       onClose={onClose}
       onClick={handleClick}
-      className={cn('m-0 max-h-none max-w-none bg-canvas text-ink backdrop:bg-ink/40', className)}
+      className={cn(
+        'm-0 max-h-none max-w-none bg-canvas text-ink',
+        'backdrop:bg-ink/30 backdrop:backdrop-blur-[2px]',
+        'motion-safe:open:animate-lift-in',
+        className,
+      )}
       {...props}
     >
       {children}

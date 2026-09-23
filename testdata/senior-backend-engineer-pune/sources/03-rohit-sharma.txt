@@ -1,0 +1,28 @@
+# Rohit Sharma
+Backend Engineer | Mumbai, Maharashtra - open to relocating to Pune | rohit.sharma@example.com | +91 98192 44507
+
+## Summary
+Five years building Python backends for e-commerce and travel platforms. I have taken two Flask monoliths through a migration to FastAPI without downtime, and I am looking for a senior backend role in Pune, where my family is based. Available at 30 days' notice.
+
+## Skills
+- Python 3.12, FastAPI, Flask, SQLAlchemy, asyncio
+- PostgreSQL, MySQL, Redis, RabbitMQ, Celery
+- Docker, Kubernetes (EKS), AWS (EC2, Lambda, RDS, S3, SQS, CloudFront)
+- REST API design, GraphQL, OpenAPI
+- Git, Jenkins, GitHub Actions, pytest, Sentry
+
+## Experience
+### Senior Backend Developer, VoyageHub - Mumbai (April 2023 - Present)
+- Lead developer on the booking service: FastAPI, PostgreSQL, roughly 2 million bookings a month.
+- Migrated the legacy Flask monolith to FastAPI service by service over eight months, with no customer-visible downtime.
+- Designed the REST API the mobile apps and three OTA partners use, including its versioning scheme.
+- Run 14 services on Amazon EKS; wrote the Helm charts and the Docker build pipeline.
+- Cut p99 search latency from 1.8 s to 420 ms by reworking the itinerary query and its indexes.
+
+### Backend Developer, Kartify Commerce - Mumbai (August 2021 - March 2023)
+- Built inventory and order management REST APIs in Flask on PostgreSQL.
+- Moved order confirmation emails and invoice generation onto Celery with RabbitMQ.
+- Containerised the stack with Docker and set up the Jenkins CI pipeline.
+
+## Education
+- B.Tech Computer Science and Engineering, Veermata Jijabai Technological Institute, Mumbai, 2021.
