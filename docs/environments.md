@@ -255,6 +255,8 @@ the sandbox later", because there is no safe way to develop in between.
 
 ## Related
 
+- [`data-processing.md`](data-processing.md) — the four companies that process
+  data on this product's behalf, and what each of them keeps
 - [`backend/README.md`](../backend/README.md) — configuration, the prod guards,
   migrations, dev data
 - [`frontend/README.md`](../frontend/README.md) — `VITE_APP_ENV` and the DEV
