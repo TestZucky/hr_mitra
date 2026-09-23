@@ -7,6 +7,7 @@ is unknown, the password is wrong, or the account has no password at all.
 
 import logging
 import secrets
+from typing import Any
 from uuid import UUID
 
 from redis.asyncio import Redis
@@ -58,6 +59,7 @@ SIGNED_UP = "auth.signed_up"
 SIGNUP_DUPLICATE = "auth.signup_duplicate"
 VERIFIED = "auth.verified"
 VERIFICATION_RESENT = "auth.verification_resent"
+PROFILE_UPDATED = "auth.profile_updated"
 
 
 async def sign_in(
@@ -326,6 +328,53 @@ async def resend_verification(
 # of a bad token has nothing to do with the difference between them, and
 # telling them apart would say whether an account exists.
 _BAD_LINK = "This verification link is invalid or has expired."
+
+
+_SIGN_IN = "Sign in to continue."
+
+
+async def update_profile(
+    db: AsyncSession, hr_user_id: UUID, ip: str, changes: dict[str, Any]
+) -> hr_users.Profile:
+    """Change what the signed-in HR says about themselves.
+
+    Here rather than in `hr_users` for the reason every write in this file is:
+    `hr_users` owns the account and this feature owns what a *request* may do
+    to it — which includes writing the trail entry, in the caller's own
+    transaction, so a row saying the profile changed cannot outlive the change
+    itself.
+
+    Raises `UnauthenticatedError` when the account has gone under a live
+    session, which is what `GET /auth/me` answers in the same situation:
+    cascades make it unreachable, and it should read as signed out rather than
+    as a crash.
+
+    **Nothing is recorded when nothing was sent.** An empty PATCH is a no-op,
+    and a line in somebody's history saying they changed their profile when
+    they did not is worse than no line.
+    """
+    if not changes:
+        profile = await hr_users.profile_for(db, hr_user_id)
+        if profile is None:
+            raise UnauthenticatedError(_SIGN_IN)
+        return profile
+
+    profile = await hr_users.update_profile(db, hr_user_id, changes)
+    if profile is None:
+        raise UnauthenticatedError(_SIGN_IN)
+
+    await audit_logs.record(db, action=PROFILE_UPDATED, hr_user_id=hr_user_id, ip_address=ip)
+    # The fields that changed, never their values: a name and a company are the
+    # customer's own, and logs are not where a person's details belong.
+    logger.info(
+        "profile updated",
+        extra={
+            "event": PROFILE_UPDATED,
+            "hrUserId": str(hr_user_id),
+            "fields": sorted(changes),
+        },
+    )
+    return profile
 
 
 async def verify(db: AsyncSession, verification: tokens.Verification, token: str) -> None:

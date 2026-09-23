@@ -35,6 +35,7 @@ from app.features.applications.service import (
 from app.features.audit_logs.model import AuditLog
 from app.features.auth.resource import SESSION_COOKIE
 from app.features.auth.service import (
+    PROFILE_UPDATED,
     SIGNED_IN,
     SIGNED_OUT,
     SIGNED_UP,
@@ -74,6 +75,7 @@ AUDITED: dict[tuple[str, str], str] = {
     ("POST", "/auth/resend-verification"): VERIFICATION_RESENT,
     ("POST", "/auth/login"): SIGNED_IN,
     ("POST", "/auth/logout"): SIGNED_OUT,
+    ("PATCH", "/auth/me"): PROFILE_UPDATED,
     ("POST", "/jobs"): JOB_CREATED,
     ("PATCH", "/jobs/{job_id}"): JOB_UPDATED,
     ("POST", "/jobs/{job_id}/archive"): JOB_ARCHIVED,

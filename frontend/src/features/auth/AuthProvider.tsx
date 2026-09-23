@@ -68,9 +68,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  // Not a setter handed out raw: this takes a whole `User`, which is what the
+  // server answered, so a screen cannot leave the app holding half an account.
+  const applyUser = useCallback((updated: User) => setUser(updated), []);
+
   const value = useMemo<AuthContextValue>(
-    () => ({ user, status, isAuthenticated: status === 'authenticated', login, logout }),
-    [user, status, login, logout],
+    () => ({
+      user,
+      status,
+      isAuthenticated: status === 'authenticated',
+      login,
+      logout,
+      applyUser,
+    }),
+    [user, status, login, logout, applyUser],
   );
 
   return <AuthContext value={value}>{children}</AuthContext>;
