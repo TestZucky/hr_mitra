@@ -27,6 +27,7 @@ const A_JOB: Job = {
   jdFileName: null,
   status: 'OPEN',
   requirementsStatus: 'PENDING',
+  archivedAt: null,
 };
 
 function refused(status: number, code: string, message = 'Refused.') {

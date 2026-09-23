@@ -34,6 +34,8 @@ export const ACTION_SENTENCES: Record<string, string> = {
   'job.updated': 'You edited an opening',
   'job.published': 'You opened it for applications',
   'job.closed': 'You closed an opening',
+  'job.archived': 'You archived an opening',
+  'job.restored': 'You restored an archived opening',
   'job.jd_uploaded': 'You uploaded a job description',
   'job.jd_downloaded': 'You downloaded a job description',
   'job.requirements_corrected': 'You corrected an opening’s requirements',
@@ -49,7 +51,7 @@ export const ACTION_SENTENCES: Record<string, string> = {
  * The sentence for an action, or the action itself.
  *
  * A new action from a newer server has no sentence here, and showing the raw
- * `job.archived` is better than hiding the entry or saying "unknown activity":
+ * action string is better than hiding the entry or saying "unknown activity":
  * the trail's whole job is to be complete, and a line somebody can search for
  * beats one that is not there.
  */

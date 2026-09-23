@@ -81,7 +81,7 @@ describe('ActivityPage', () => {
 
   it('shows an action it has no sentence for rather than dropping the line', async () => {
     fetchAuditLog.mockResolvedValue({
-      items: [entry({ action: 'job.archived' })],
+      items: [entry({ action: 'job.reposted' })],
       nextCursor: null,
     });
 
@@ -90,7 +90,7 @@ describe('ActivityPage', () => {
     // A newer server writing an action this build has never heard of. The
     // trail's whole job is to be complete — a raw string somebody can search
     // for beats a line that is not there.
-    expect(await screen.findByText('job.archived')).toBeVisible();
+    expect(await screen.findByText('job.reposted')).toBeVisible();
   });
 
   it('links an entry to the thing it was about', async () => {

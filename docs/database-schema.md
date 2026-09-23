@@ -115,6 +115,7 @@ erDiagram
         jsonb requirements "extracted by T13, editable by HR"
         text requirements_status "CHECK: PENDING, READY, FAILED"
         text status "CHECK: DRAFT, OPEN, CLOSED"
+        timestamptz archived_at "null while in the HR's list; the soft delete"
         timestamptz created_at
         timestamptz updated_at
     }
@@ -210,6 +211,23 @@ Salary is `numeric`, never a float, and carries its unit in the column name:
 `ck_jobs_salary_range` keeps a band from running backwards for every writer,
 not only the API; `NULL` on either side makes it unknown rather than false,
 which is what allows a band open at one end.
+
+### `jobs.archived_at` — the soft delete
+
+There is no hard delete for an opening, and there is not meant to be.
+`applications.job_id` is `ON DELETE RESTRICT` precisely so that removing a job
+cannot destroy every CV sent to it from one statement, so "delete this job" is
+recorded as a timestamp instead: the row, its candidates, their screenings and
+the files all stay, the opening leaves `GET /jobs`, and
+`POST /jobs/{id}/restore` puts it back.
+
+A timestamp rather than a boolean — both say whether, only one says when, for
+the same eight bytes. Not indexed: the list narrows by `hr_user_id` first, which
+`Owned` already indexes, and one HR's openings are tens of rows.
+
+Separate from `status`, which it is deliberately **not** a fourth value of:
+closing is something that happened to the hiring and archiving is a decision
+about the HR's own screen, and either can be true without the other.
 
 ## What was removed, and why
 

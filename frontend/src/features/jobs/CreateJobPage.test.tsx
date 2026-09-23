@@ -35,6 +35,7 @@ const SAVED: Job = {
   jdFileName: null,
   status: 'DRAFT',
   requirementsStatus: 'PENDING',
+  archivedAt: null,
 };
 
 afterEach(() => {

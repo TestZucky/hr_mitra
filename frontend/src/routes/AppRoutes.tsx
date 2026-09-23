@@ -4,6 +4,7 @@ import { RequireAuth } from '@/features/auth/RequireAuth';
 import { SignupPage } from '@/features/auth/SignupPage';
 import { VerifyPage } from '@/features/auth/VerifyPage';
 import { CandidateDetailPage } from '@/features/candidates/CandidateDetailPage';
+import { ArchivedJobsPage } from '@/features/jobs/ArchivedJobsPage';
 import { CreateJobPage } from '@/features/jobs/CreateJobPage';
 import { JobDetailPage } from '@/features/jobs/JobDetailPage';
 import { JobsPage } from '@/features/jobs/JobsPage';
@@ -25,6 +26,9 @@ export function AppRoutes() {
       <Route element={<RequireAuth />}>
         <Route element={<AppLayout />}>
           <Route path={paths.jobs} element={<JobsPage />} />
+          {/* Before the `:jobId` route in the file, though the router ranks a
+              static segment above a dynamic one whatever the order. */}
+          <Route path={paths.archivedJobs} element={<ArchivedJobsPage />} />
           <Route path={paths.createJob} element={<CreateJobPage />} />
           <Route path={paths.jobDetail(':jobId')} element={<JobDetailPage />} />
           <Route path={paths.application(':applicationId')} element={<CandidateDetailPage />} />

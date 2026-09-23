@@ -100,15 +100,31 @@ function problemsByRow(error: ApiError): Record<number, string> {
   return byRow;
 }
 
-export function RequirementsCard({ jobId, jobStatus }: { jobId: string; jobStatus: JobStatus }) {
+export function RequirementsCard({
+  jobId,
+  jobStatus,
+  archived = false,
+}: {
+  jobId: string;
+  jobStatus: JobStatus;
+  /** Whether the opening has been put away — not a status, so not one of them. */
+  archived?: boolean;
+}) {
   const { answer, status, error, retry, save, saving } = useRequirements(jobId);
   const [drafts, setDrafts] = useState<Draft[] | null>(null);
   const [problems, setProblems] = useState<Record<number, string>>({});
   const [saveError, setSaveError] = useState<ApiError | null>(null);
 
   // A closed opening is a record of what happened, and the API refuses to
-  // rewrite what its candidates were judged against. Nothing to offer here.
-  const editable = jobStatus !== 'CLOSED';
+  // rewrite what its candidates were judged against; an archived one is refused
+  // for a reason the HR can undo. The sentence says which, and being able to
+  // edit is the absence of one.
+  const frozen = archived
+    ? 'This opening is archived, so they can no longer be changed.'
+    : jobStatus === 'CLOSED'
+      ? 'This opening is closed, so they can no longer be changed.'
+      : null;
+  const editable = frozen === null;
 
   const startEditing = () => {
     setDrafts((answer?.requirements ?? []).map(toDraft));
@@ -175,7 +191,7 @@ export function RequirementsCard({ jobId, jobStatus }: { jobId: string; jobStatu
         )}
 
         {status === 'ready' && answer !== null && drafts === null && (
-          <Reading answer={answer} editable={editable} />
+          <Reading answer={answer} frozen={frozen} />
         )}
 
         {drafts !== null && (
@@ -216,10 +232,10 @@ function Note({
  * three as "no requirements" would be lying about two of them. */
 function Reading({
   answer,
-  editable,
+  frozen,
 }: {
   answer: { status: string; requirements: Requirement[] };
-  editable: boolean;
+  frozen: string | null;
 }) {
   if (answer.status === 'PENDING') {
     return (
@@ -239,9 +255,7 @@ function Reading({
         <TriangleAlert size={14} strokeWidth={2} className="mt-0.5 shrink-0 text-review" />
         <Note tone="warning">
           We could not read the requirements from this description.{' '}
-          {editable
-            ? 'Write them yourself, or edit the description to have another go.'
-            : 'This opening is closed, so they can no longer be changed.'}
+          {frozen ?? 'Write them yourself, or edit the description to have another go.'}
         </Note>
       </div>
     );

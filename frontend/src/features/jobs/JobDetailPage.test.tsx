@@ -20,19 +20,21 @@ import { JobDetailPage } from './JobDetailPage';
  * second copy of the filter state to keep in step.
  */
 
-const { fetchJob, fetchApplications, fetchApplicationStats, fetchRequirements } = vi.hoisted(
-  () => ({
+const { fetchJob, fetchApplications, fetchApplicationStats, fetchRequirements, archiveJob } =
+  vi.hoisted(() => ({
     fetchJob: vi.fn(),
     fetchApplications: vi.fn(),
     fetchApplicationStats: vi.fn(),
     fetchRequirements: vi.fn(),
-  }),
-);
+    archiveJob: vi.fn(),
+  }));
 vi.mock('./api', () => ({
   fetchJob,
   fetchApplications,
   fetchApplicationStats,
   fetchRequirements,
+  archiveJob,
+  restoreJob: vi.fn(),
   saveRequirements: vi.fn(),
   uploadCvs: vi.fn(),
 }));
@@ -50,6 +52,7 @@ const JOB: Job = {
   jdFileName: null,
   status: 'OPEN',
   requirementsStatus: 'READY',
+  archivedAt: null,
 };
 
 function application(overrides: Partial<ApplicationSummary> = {}): ApplicationSummary {
@@ -94,9 +97,16 @@ function renderPage(query = '') {
  * A test that cares about a particular answer overrides it below.
  */
 beforeEach(() => {
-  for (const mock of [fetchJob, fetchRequirements, fetchApplications, fetchApplicationStats]) {
+  for (const mock of [
+    fetchJob,
+    fetchRequirements,
+    fetchApplications,
+    fetchApplicationStats,
+    archiveJob,
+  ]) {
     mock.mockReset();
   }
+  archiveJob.mockResolvedValue({ ...JOB, archivedAt: '2026-09-23T10:00:00Z' });
   fetchJob.mockResolvedValue(JOB);
   fetchRequirements.mockResolvedValue({ status: 'READY', requirements: [] });
   fetchApplications.mockResolvedValue({ items: [], nextCursor: null });
@@ -222,5 +232,44 @@ describe('JobDetailPage', () => {
     // Only one of those two situations is solved by uploading a CV.
     expect(await screen.findByText('No candidates match these filters')).toBeVisible();
     expect(screen.queryByText('No candidates yet')).not.toBeInTheDocument();
+  });
+
+  it('asks before archiving, and says what is being kept rather than lost', async () => {
+    // The whole reason archiving can be offered as "delete this job": the CVs
+    // survive it. A dialog saying "this cannot be undone" would be frightening
+    // and false, and one saying nothing leaves the HR to guess.
+    fetchApplicationStats.mockResolvedValue({
+      total: 47,
+      passed: 12,
+      review: 5,
+      rejected: 30,
+      pending: 0,
+    });
+
+    renderPage();
+    await userEvent.click(await screen.findByRole('button', { name: 'Archive' }));
+
+    expect(await screen.findByText('Archive this opening?')).toBeVisible();
+    expect(screen.getByText(/All 47 candidates sent to it/)).toBeVisible();
+    expect(archiveJob).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Archive it' }));
+
+    await vi.waitFor(() => expect(archiveJob).toHaveBeenCalledWith('job-1'));
+  });
+
+  it('offers an archived opening its way back, and nothing to upload to', async () => {
+    fetchJob.mockResolvedValue({ ...JOB, archivedAt: '2026-09-23T10:00:00Z' });
+
+    renderPage();
+
+    expect(await screen.findByText('This opening is archived')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Restore' })).toBeVisible();
+    // The API refuses CVs for an archived opening, so a drop zone here would be
+    // a control that cannot work.
+    expect(
+      screen.getByText('This opening is archived. Restore it to send more CVs.'),
+    ).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Archive' })).not.toBeInTheDocument();
   });
 });

@@ -46,12 +46,21 @@ function megabytes(bytes: number): string {
 interface CvUploadCardProps {
   jobId: string;
   jobStatus: JobStatus;
+  /** Whether the opening has been put away. Its own prop rather than a fourth
+   * status, because archiving is not one: a draft, an open and a closed
+   * opening can each be archived. */
+  archived?: boolean;
   /** Called once a batch has landed, so the list below shows the new rows as
    * the card says they were added rather than on its next poll. */
   onUploaded?: () => void;
 }
 
-export function CvUploadCard({ jobId, jobStatus, onUploaded }: CvUploadCardProps) {
+export function CvUploadCard({
+  jobId,
+  jobStatus,
+  archived = false,
+  onUploaded,
+}: CvUploadCardProps) {
   const {
     files,
     pendingCount,
@@ -67,17 +76,21 @@ export function CvUploadCard({ jobId, jobStatus, onUploaded }: CvUploadCardProps
   const [dragging, setDragging] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // A closed opening is a record of what happened; the API refuses CVs for one
-  // with a 409. Nothing to offer here rather than a button that cannot work.
-  const open = jobStatus !== 'CLOSED';
+  // The API refuses CVs for either with a 409, so there is nothing to offer
+  // here rather than a button that cannot work. Said in the words of whichever
+  // one it is: an HR told "closed" about an opening they archived a minute ago
+  // goes looking for the wrong thing.
+  const shut = archived
+    ? 'This opening is archived. Restore it to send more CVs.'
+    : jobStatus === 'CLOSED'
+      ? 'This opening is closed, so it takes no more CVs.'
+      : null;
 
-  if (!open) {
+  if (shut) {
     return (
       <Card className="mb-5 px-5 py-4">
         <div className="text-[14px] font-semibold text-ink">Candidate CVs</div>
-        <p className="mt-1 text-[13px] text-ink-muted">
-          This opening is closed, so it takes no more CVs.
-        </p>
+        <p className="mt-1 text-[13px] text-ink-muted">{shut}</p>
       </Card>
     );
   }

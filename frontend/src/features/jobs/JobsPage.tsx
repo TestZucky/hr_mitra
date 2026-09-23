@@ -1,4 +1,4 @@
-import { ChevronRight, MapPin, Plus, Rocket, Search, TriangleAlert } from 'lucide-react';
+import { Archive, ChevronRight, MapPin, Plus, Rocket, Search, TriangleAlert } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { Badge } from '@/components/ui/Badge';
@@ -66,9 +66,18 @@ export function JobsPage() {
           // call to action and carries the button; a second one up here would
           // be the same button, said louder, on the emptiest screen in the app.
           isFirstRun ? undefined : (
-            <Link to={paths.createJob} className={buttonStyles()}>
-              <Plus size={15} strokeWidth={2} /> Create opening
-            </Link>
+            <div className="flex items-center gap-2">
+              {/* Quiet, and beside the primary action rather than in the nav:
+                  the archive is somewhere an HR goes occasionally, to undo
+                  something, and a permanent menu entry for it would weigh as
+                  much as Jobs itself. */}
+              <Link to={paths.archivedJobs} className={buttonStyles({ variant: 'quiet' })}>
+                <Archive size={15} strokeWidth={1.75} /> Archived
+              </Link>
+              <Link to={paths.createJob} className={buttonStyles()}>
+                <Plus size={15} strokeWidth={2} /> Create opening
+              </Link>
+            </div>
           )
         }
       />

@@ -45,8 +45,10 @@ from app.features.hr_users.model import HrUser
 from app.features.jobs.service import (
     JD_DOWNLOADED,
     JD_UPLOADED,
+    JOB_ARCHIVED,
     JOB_CREATED,
     JOB_PUBLISHED,
+    JOB_RESTORED,
     JOB_UPDATED,
     REQUIREMENTS_CORRECTED,
 )
@@ -74,6 +76,8 @@ AUDITED: dict[tuple[str, str], str] = {
     ("POST", "/auth/logout"): SIGNED_OUT,
     ("POST", "/jobs"): JOB_CREATED,
     ("PATCH", "/jobs/{job_id}"): JOB_UPDATED,
+    ("POST", "/jobs/{job_id}/archive"): JOB_ARCHIVED,
+    ("POST", "/jobs/{job_id}/restore"): JOB_RESTORED,
     ("PUT", "/jobs/{job_id}/jd"): JD_UPLOADED,
     ("PUT", "/jobs/{job_id}/requirements"): REQUIREMENTS_CORRECTED,
     ("POST", "/jobs/{job_id}/applications"): CV_UPLOADED,
