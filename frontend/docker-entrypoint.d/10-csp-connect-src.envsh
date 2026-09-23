@@ -13,10 +13,13 @@
 # impossible.
 csp="'self'"
 
-# Empty means the app calls its own origin, which `'self'` already covers.
-if [ -n "${VITE_API_BASE_URL:-}" ]; then
-    csp="$csp ${VITE_API_BASE_URL}"
-fi
+# Only an absolute origin belongs in `connect-src`. Since D11 the app calls
+# `/api` on its own origin, which `'self'` already covers — and adding a
+# relative path here would be a directive the browser discards, taking the
+# whole policy with it in some parsers.
+case "${VITE_API_BASE_URL:-}" in
+    http://* | https://*) csp="$csp ${VITE_API_BASE_URL}" ;;
+esac
 
 # Sentry posts crash reports to the host inside its DSN. Without this the
 # reports are blocked and the only sign is a console warning in somebody

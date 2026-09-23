@@ -28,6 +28,18 @@ services:
       # Hardcoded, not taken from .env: this stack is the local form of dev, and
       # a laptop must never be able to claim it is prod.
       APP_ENV: dev
+      # The web container and nothing else (D11) — one address, not a range.
+      #
+      # **A range would include the host.** Requests published to the API's own
+      # port arrive from this network's gateway, which any private-pool CIDR
+      # also covers — so the API would believe an `X-Real-IP` sent by anyone on
+      # the laptop, and the guard would read as working while proving nothing.
+      # Measured, not assumed: with `172.16.0.0/12` here, a forged header sent
+      # to the published port was counted against the address it claimed.
+      #
+      # Pinning the address means the local stack demonstrates the property
+      # prod depends on, which is the point of testing here first.
+      TRUSTED_PROXY_CIDRS: ${TRUSTED_PROXY_CIDRS:-172.31.71.10/32}
       DOCS_ENABLED: ${DOCS_ENABLED:-true}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       # Hardcoded like APP_ENV: this stack is dev, served over plain HTTP, and
@@ -274,7 +286,11 @@ services:
         # Compiled into the bundle, so it is the URL the *browser* uses: the
         # API published on the host, not the `api` name on this network, which
         # nothing outside these containers can resolve.
-        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:8000}
+        # `/api` on the web container's own origin (D11): its nginx proxies
+        # that to the api service, so the browser sees one site and the session
+        # cookie keeps working. The API's own port stays published for curl,
+        # the tests and `npm run dev`'s proxy target.
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-/api}
         # Off unless somebody sets it: a tracker reporting a developer's own
         # typos buries the crashes that happened to a real person (T28.2).
         VITE_SENTRY_DSN: ${VITE_SENTRY_DSN:-}
@@ -282,6 +298,17 @@ services:
         # Hardcoded like the API's APP_ENV: this stack is the local form of dev,
         # so the built bundle carries the DEV badge.
         VITE_APP_ENV: dev
+    environment:
+      # Where `/api` goes. Substituted into `proxy_pass` at start-up, so this
+      # image is the same one a deployment points at its own API service.
+      API_UPSTREAM: api:8000
+    networks:
+      default:
+        # Fixed, because the API trusts this one address to say who the caller
+        # is and an address Docker picks afresh each `up` cannot be trusted by
+        # name. Deployments have a real proxy with a real address; this is the
+        # local stand-in for one.
+        ipv4_address: 172.31.71.10
     ports:
       - '127.0.0.1:${WEB_PORT:-13000}:8080'
     # No depends_on: nginx serves files off its own disk and has nothing to say
@@ -390,3 +417,14 @@ volumes:
   db-data:
   redis-data:
   gcs-data:
+
+
+# Declared so the web container can hold a fixed address (see TRUSTED_PROXY_CIDRS
+# on the api service). An unusual range on purpose: Docker's default pools start
+# at 172.17, and a stack that collides with another project's network is a
+# morning nobody gets back.
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 172.31.71.0/24
