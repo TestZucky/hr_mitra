@@ -1,16 +1,19 @@
 """The dev mailer, the factory that picks it, and the guard that stops it
 reaching prod.
 
-Three things worth protecting: that a laptop cannot mail a real person, that
-the link a developer needs is actually there to click, and that the setting
-saying which mailer to build is the setting the app actually builds from.
+Four things worth protecting: that a laptop cannot mail a real person, that
+the link a developer needs is actually there to click, that the setting saying
+which mailer to build is the setting the app actually builds from, and that the
+dev stack has no way to send even if somebody wants it to.
 """
 
 import asyncio
 import json
 from http import HTTPStatus
+from pathlib import Path
 
 import pytest
+import yaml
 
 from app.core.config import AppEnv, ConfigurationError, Settings, load_settings, prod_violations
 from app.core.logs import configure_logging
@@ -121,3 +124,32 @@ def test_signing_up_hands_the_link_to_the_mailer() -> None:
             assert links[0].startswith("https://testserver/verify?token=")
 
     asyncio.run(check())
+
+
+COMPOSE_FILE = Path(__file__).resolve().parents[2] / "compose.yaml"
+
+
+def test_the_dev_stack_has_no_way_to_send() -> None:
+    """**The whole of D9's email exception, as a fact rather than a comment**
+    (T34.3). Every other provider gets a sandbox in dev; this one gets nothing,
+    because the distance between a sandbox address and a real person's is one
+    typo and there is no undoing that one.
+
+    So `EMAIL_PROVIDER` is hardcoded rather than defaulted, and no credential
+    is passed in at all — a `${EMAIL_PROVIDER:-log}` here would be a laptop one
+    `.env` line away from mailing a stranger, which is exactly how it was
+    written before this sub-task changed its mind.
+    """
+    services = yaml.safe_load(COMPOSE_FILE.read_text())["services"]
+    configured = {
+        name: service["environment"]
+        for name, service in services.items()
+        if "EMAIL_PROVIDER" in service.get("environment", {})
+    }
+
+    # Every service that says anything about email says the same thing.
+    assert configured, "no service configures EMAIL_PROVIDER — has it been renamed?"
+    for name, environment in configured.items():
+        assert environment["EMAIL_PROVIDER"] == "log", name
+        assert "RESEND_API_KEY" not in environment, name
+        assert "EMAIL_FROM" not in environment, name

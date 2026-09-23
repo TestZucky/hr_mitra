@@ -31,6 +31,7 @@ both environments follow; where something is not built yet, it says so.
 | Redis | Its own. Rate-limit counters (T06.3) and the task queue (T11.1) | Its own Memorystore instance |
 | Object storage | Its own. A `fake-gcs-server` container, holding the uploaded JDs (T09) | Its own private GCS bucket |
 | LLM | Fake client by default; a real key with a low spend cap when prompt work needs it — T12 | Real provider |
+| Email | **Sends nothing, ever.** `EMAIL_PROVIDER=log` writes the verification link to the API's log; compose hardcodes it and there is no key — T34 | Resend, from `send.hrmitra.online`. The only environment that sends |
 | Telephony | Provider sandbox; calls only to an allow-list of team numbers — T22 | Verified HR numbers, real candidates |
 | Secrets | Local values in `.env`, safe to read | Secret Manager. Nothing real is ever in a file |
 | Safety | Debug helpers allowed; DEV badge in the UI | Debug off; destructive commands refuse to run; refuses to boot with dev-style config |
@@ -139,10 +140,13 @@ log line or a field in `audit_logs`, not a copy of the row.
 Two guards, both refusing loudly rather than continuing:
 
 **It will not boot** with a dev convenience left on. `prod_violations()` in
-`app/core/config.py` is the list; today it holds `DOCS_ENABLED` and
-`LOG_LEVEL=DEBUG`. The process exits non-zero, so an orchestrator sees a failed
-revision and the previous one keeps serving — which is why refusing is safer
-than starting.
+`app/core/config.py` is the list — read it there rather than from a copy here,
+which is what it is for. It covers `DOCS_ENABLED`, `LOG_LEVEL=DEBUG`, a missing
+`SENTRY_DSN`, `GIT_SHA` or `METRICS_TOKEN`, a signup limit that is not one, and
+the three providers that have a fake: `EMAIL_PROVIDER=log`, `LLM_PROVIDER=fake`
+and `STORAGE_SIGNER=dev-key`. The process exits non-zero, so an orchestrator
+sees a failed revision and the previous one keeps serving — which is why
+refusing is safer than starting.
 
 **It will not run the dev-only commands.** `make seed` and `make dev-reset` go
 through `require_dev()` and refuse unless `APP_ENV` is exactly `dev`:
@@ -155,6 +159,68 @@ Refusing to run dev-reset — it rebuilds data from nothing, and APP_ENV is prod
 One thing the guard **cannot** catch: `APP_ENV=dev` with a `DATABASE_URL`
 pointing at a real database. `dev-reset` logs the host it is about to empty
 before it does anything — read that line.
+
+## Sending email
+
+**Prod is the only environment that sends.** Dev writes the verification link
+to the API's log and has no key at all — `EMAIL_PROVIDER: log` is hardcoded in
+`compose.yaml`, not a default anyone can override. That is step 3 of the
+checklist below taken as far as it goes: the dev implementation needs no
+network and no account, so there is nothing to misconfigure and no credential
+on a laptop. The distance between a sandbox address and a real person's is one
+typo, and this is the one provider where that typo is not recoverable.
+
+**Prod sends through Resend** (D15), from the verified domain
+**`send.hrmitra.online`** — a subdomain rather than the root, for two reasons:
+Resend's records never collide with the mailbox provider on `hrmitra.online`,
+and a bad stretch of transactional mail cannot spend the root domain's
+reputation.
+
+### The DNS that makes it deliverable
+
+| Record | Name | Points at |
+| --- | --- | --- |
+| DKIM (TXT) | `resend._domainkey.send.hrmitra.online` | the public key Resend signs with |
+| Return path (CNAME) | `send.send.hrmitra.online` | `send.forge.rmta.net` |
+| DMARC (TXT) | `_dmarc.hrmitra.online` | `v=DMARC1; p=none` |
+
+The doubled `send.send` is correct, not a typo: Resend prefixes its own `send.`
+onto the domain it was given, which is already a subdomain.
+
+**SPF and DKIM come from Resend's own records; DMARC does not** — it is set on
+the root, which covers every subdomain. `p=none` reports without quarantining,
+which is the right place to start: tightening it before anyone can see what is
+failing turns a deliverability question into an outage.
+
+To check the records are still what they should be:
+
+```bash
+dig +short TXT   resend._domainkey.send.hrmitra.online
+dig +short CNAME send.send.hrmitra.online
+dig +short TXT   _dmarc.hrmitra.online
+```
+
+### What it may spend
+
+The free tier is **3,000 emails a month and 100 a day**. The daily cap is the
+one that bites: a launch day of more than about fifty signups reaches it, and
+past it nobody can verify an address until the next day. Moving to Pro is a
+billing change, not a code change.
+
+### When a send fails
+
+Two different answers, because the cost is different:
+
+- **Signing up keeps the account.** The failure is a log line
+  (`auth.verification_email_failed`) and `emails_total{outcome}`; the caller
+  still gets its 202. The HR signs in unverified and uses the resend banner.
+- **`POST /auth/resend-verification` answers 503** and rolls back. There is
+  nothing else that request was for, so a 202 would promise a link that is not
+  coming.
+
+An unverified account can sign in but cannot create a job, upload a JD, upload
+CVs or retry a screening — each answers 403 `EMAIL_NOT_VERIFIED`. So a spell of
+failed sends does not lose accounts; it stalls them until the link arrives.
 
 ## Checklist: adding an external provider
 
