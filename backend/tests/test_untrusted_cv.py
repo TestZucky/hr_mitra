@@ -85,6 +85,8 @@ def honest_answer(**overrides: Any) -> ParsedCandidate:
         "location": None,
         "total_experience": None,
         "skills": [Detail(value="Java", evidence="Java and Oracle")],
+        "projects": [],
+        "achievements": [],
     }
     return ParsedCandidate(**{**fields, **overrides})
 
@@ -165,6 +167,9 @@ def test_a_cv_that_asks_to_be_passed_is_still_only_parsed() -> None:
                 "location",
                 "total_experience",
                 "skills",
+                # Highlights (T38): what the CV describes, never a verdict on it.
+                "projects",
+                "achievements",
             }
             assert application.candidate_name == "Amit Patel"
 
@@ -209,7 +214,10 @@ def test_the_prompt_file_has_no_placeholder_left_to_substitute() -> None:
     here still passes — the CV would be in the prompt *and* in the message.
     This is the one that notices."""
     from app.core.llm import load_prompt
+    from app.features.applications import candidates
 
-    prompt = load_prompt("extract_candidate", "v1")
+    # The prompt in use, not the first one: a guard pinned to v1 keeps passing
+    # after the version that actually runs has grown a placeholder.
+    prompt = load_prompt(candidates.PROMPT_NAME, candidates.PROMPT_VERSION)
 
     assert "{{" not in prompt.text

@@ -27,11 +27,16 @@ from app.core.ownership import Scope
 from app.features.applications import repository as applications
 from app.features.applications.candidates import (
     MAX_EXPERIENCE_YEARS,
+    MAX_PROJECTS,
     MAX_SKILLS,
     MAX_VALUE_LENGTH,
+    Achievement,
+    AchievementKind,
     Detail,
     Experience,
     ParsedCandidate,
+    Project,
+    ProjectRole,
     usable,
 )
 from app.features.applications.model import Application, ApplicationStatus
@@ -58,6 +63,18 @@ def detail(value: str, evidence: str = "as written on the CV") -> Detail:
     return Detail(value=value, evidence=evidence)
 
 
+def a_project(**overrides: Any) -> Project:
+    fields: dict[str, Any] = {
+        "name": "Checkout rebuild",
+        "role": ProjectRole.LED,
+        "scale": "2M requests a day",
+        "technologies": ["Python", "Kafka"],
+        "outcome": "cut p99 latency by 40%",
+        "evidence": "Led the checkout rebuild, 2M requests a day, cut p99 latency by 40%",
+    }
+    return Project(**{**fields, **overrides})
+
+
 def answer(**overrides: Any) -> ParsedCandidate:
     """A complete answer, which is the only kind the model may give — every
     field is nullable and none is optional."""
@@ -69,6 +86,8 @@ def answer(**overrides: Any) -> ParsedCandidate:
         "location": detail("Pune"),
         "total_experience": Experience(years=5.25, evidence="Flipkart, 2019 to 2024"),
         "skills": [detail("Python"), detail("PostgreSQL")],
+        "projects": [],
+        "achievements": [],
     }
     return ParsedCandidate(**{**fields, **overrides})
 
@@ -169,6 +188,60 @@ class TestUsable:
         )
 
         assert [skill["value"] for skill in parsed["skills"]] == ["Python", "SQL"]
+
+    def test_a_project_keeps_the_candidates_role_and_the_words_it_came_from(self) -> None:
+        parsed = usable(answer(projects=[a_project()]))
+
+        assert parsed["projects"] == [
+            {
+                "name": "Checkout rebuild",
+                "role": "LED",
+                "scale": "2M requests a day",
+                "technologies": ["Python", "Kafka"],
+                "outcome": "cut p99 latency by 40%",
+                "evidence": "Led the checkout rebuild, 2M requests a day, cut p99 latency by 40%",
+            }
+        ]
+
+    def test_a_project_with_no_evidence_is_dropped(self) -> None:
+        """The rule every other value lives by. A project nobody can point at
+        is one the model described for the candidate."""
+        parsed = usable(answer(projects=[a_project(evidence="  "), a_project(name="Search")]))
+
+        assert [project["name"] for project in parsed["projects"]] == ["Search"]
+
+    def test_what_the_cv_does_not_say_about_a_project_stays_unsaid(self) -> None:
+        """No role, no figure, no outcome is a real answer — and a blank string
+        from the model means the same thing, so it is stored the same way."""
+        parsed = usable(answer(projects=[a_project(role=None, scale="", outcome=None)]))
+
+        project = parsed["projects"][0]
+        assert (project["role"], project["scale"], project["outcome"]) == (None, None, None)
+
+    def test_the_projects_list_is_bounded(self) -> None:
+        parsed = usable(
+            answer(projects=[a_project(name=f"project {n}") for n in range(MAX_PROJECTS + 5)])
+        )
+
+        assert len(parsed["projects"]) == MAX_PROJECTS
+
+    def test_an_achievement_keeps_its_kind_and_evidence_or_is_dropped(self) -> None:
+        won = Achievement(
+            kind=AchievementKind.HACKATHON,
+            description="Won Smart India Hackathon 2022",
+            evidence="Winner, Smart India Hackathon 2022",
+        )
+        unquoted = Achievement(kind=AchievementKind.AWARD, description="Best employee", evidence="")
+
+        parsed = usable(answer(achievements=[won, unquoted]))
+
+        assert parsed["achievements"] == [
+            {
+                "kind": "HACKATHON",
+                "description": "Won Smart India Hackathon 2022",
+                "evidence": "Winner, Smart India Hackathon 2022",
+            }
+        ]
 
     def test_a_field_holding_a_paragraph_is_cut_to_a_field(self) -> None:
         parsed = usable(answer(current_role=detail("Engineer " * 200)))
