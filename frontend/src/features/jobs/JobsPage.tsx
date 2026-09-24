@@ -70,17 +70,18 @@ export function JobsPage() {
         // there is nowhere for it to go.
         <FirstRun onCreated={handleCreated} />
       ) : (
-        /* **The upload first, the list under it.** Sending CVs is the thing an
-           HR does most often and it used to be four clicks down — open the
-           list, find the opening, click in, scroll past the requirements. It
-           was beside the list for a while, which was better and still made the
-           first thing on the screen the thing you do least: an opening is
-           created once and then fed CVs for weeks. So it leads, and the list
-           of openings is the reference underneath it. */
-        <>
-          <UploadPanel targets={targets} />
+        /* **The list in two thirds, the upload in the last one.** Sending CVs
+           is the thing an HR does most often, so it is on this screen rather
+           than four clicks down, and it is the same card an opening's own page
+           shows. First in the markup, so a phone leads with it; from `lg` the
+           grid moves it to the right-hand column and keeps it in view while
+           the list scrolls. */
+        <div className="grid items-start gap-6 lg:grid-cols-3 xl:gap-8">
+          <aside className="min-w-0 lg:sticky lg:top-20 lg:col-start-3 lg:row-start-1">
+            <UploadPanel targets={targets} />
+          </aside>
 
-          <div className="mt-8 min-w-0">
+          <div className="min-w-0 lg:col-span-2 lg:col-start-1 lg:row-start-1">
             <div className="relative mb-4 sm:w-[280px]">
               <Search
                 size={15}
@@ -173,7 +174,7 @@ export function JobsPage() {
               </div>
             )}
           </div>
-        </>
+        </div>
       )}
     </div>
   );
