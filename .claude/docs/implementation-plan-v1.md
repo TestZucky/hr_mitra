@@ -58,8 +58,10 @@ from D7 — as do the two sub-tasks parked behind it, T29.3b (Secret Manager and
 the least-privilege database user) and T29.4b (the restore drill). There is no
 next story to pick up; there is a project to create.
 
-**T35 is next** (added 2026-09-24): CVs uploaded from the jobs list are matched
-to an opening by the product instead of going to the newest one.
+**T35 is done** (2026-09-24, PRs #211–#213). CVs uploaded from the jobs list
+are matched to the opening they fit best instead of going to the newest one,
+and the ones that fit none are listed at `/jobs/unmatched`. Matching includes
+drafts, because nothing in the product publishes an opening yet.
 
 **T30 is done** (2026-09-23, PRs #186, #188, #190) and **T29 is done as far as
 it can go** (5 of 7, the other two blocked). Retention forgets a candidate on a
@@ -4353,7 +4355,7 @@ A document per external provider.
 
 ### T35 · Upload CVs without choosing an opening
 
-**Status:** To do · added 2026-09-24 at the user's request.
+**Status: Done** 2026-09-24 (PRs #212, #213) · added the same day at the user's request.
 
 **Description.** There are two places to upload CVs. On an opening's own page
 (`/jobs/:id`) every CV goes to that opening, and that does not change. On the
@@ -4397,6 +4399,8 @@ reported the way the opening's own upload reports one.
 
 #### T35.1 · CVs without an opening, matched on the worker
 
+**Status: Done** (#212).
+
 `applications.job_id` becomes nullable, and the duplicate rule (`job_id`,
 `cv_content_hash`) keeps holding for CVs that have one. A new
 `POST /applications` takes a batch with no opening, and a worker step between
@@ -4411,6 +4415,8 @@ worker cannot finish is half a feature on `main` — they sit claimable forever
 and the stuck-work alert fires on them. Neither is useful without the other.
 
 #### T35.2 · Upload from the jobs list
+
+**Status: Done** (#213).
 
 The `/jobs` card calls `POST /applications`, drops the "For …" line and the
 newest-opening guess, and `/jobs` gets the "Didn't match any opening" link and
