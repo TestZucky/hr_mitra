@@ -20,10 +20,18 @@ MAX_DESCRIPTION_LENGTH = 20_000
 
 class JobStatus(StrEnum):
     """Where an opening is in its life. A row in `jobs` is a job; work on the
-    Redis queue is always a task, never a job."""
+    Redis queue is always a task, never a job.
+
+    What each takes (T36): a DRAFT takes no CVs until it is published; OPEN is
+    recruiting, and is what a CV from the jobs list is matched to; HOLD is
+    recruiting paused — CVs sent to it directly are taken, but none are matched
+    to it; CLOSED takes nothing. Archived is not a status: it is `archived_at`,
+    so a restore puts back whichever of these it was.
+    """
 
     DRAFT = "DRAFT"
     OPEN = "OPEN"
+    HOLD = "HOLD"
     CLOSED = "CLOSED"
 
 

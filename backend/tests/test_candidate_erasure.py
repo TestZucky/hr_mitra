@@ -29,7 +29,7 @@ from app.features.applications.service import CANDIDATE_ERASED
 from app.features.audit_logs.model import AuditLog
 from app.features.cv_screenings.model import CvScreening, ScreeningDecision
 from app.features.hr_users.model import HrUser
-from tests.database import PHRASE, committing_api, prepare_test_database, register_hr
+from tests.database import PHRASE, committing_api, post_open_job, prepare_test_database, register_hr
 
 OWNER = "asha@northwind.test"
 OTHER_HR = "raj@bluepeak.test"
@@ -75,7 +75,7 @@ async def _an_application(
     store: InMemoryObjectStore,
 ) -> UUID:
     """One application for our candidate, with a screening quoting her CV."""
-    created = await client.post("/jobs", json=A_JOB)
+    created = await post_open_job(client, A_JOB)
     assert created.status_code == HTTPStatus.CREATED
 
     uploaded = await client.post(

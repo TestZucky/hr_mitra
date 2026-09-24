@@ -33,7 +33,14 @@ from app.features.applications.model import Application, ApplicationStatus
 from app.features.applications.rate_limit import SCREENING_RETRY
 from app.features.audit_logs.model import AuditLog
 from app.features.hr_users.model import HrUser
-from tests.database import PHRASE, committing_api, emptied_redis, prepare_test_database, register_hr
+from tests.database import (
+    PHRASE,
+    committing_api,
+    emptied_redis,
+    post_open_job,
+    prepare_test_database,
+    register_hr,
+)
 
 EMAIL = "asha@northwind.test"
 
@@ -66,7 +73,7 @@ async def _sign_in(client: AsyncClient, db: AsyncSession) -> UUID:
 
 
 async def _a_screened_cv(client: AsyncClient, db: AsyncSession) -> UUID:
-    created = await client.post("/jobs", json=A_JOB)
+    created = await post_open_job(client, A_JOB)
     assert created.status_code == HTTPStatus.CREATED
 
     uploaded = await client.post(

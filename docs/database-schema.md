@@ -114,7 +114,7 @@ erDiagram
         text jd_file_name "T09.2b, as uploaded, shown to HR"
         jsonb requirements "extracted by T13, editable by HR"
         text requirements_status "CHECK: PENDING, READY, FAILED"
-        text status "CHECK: DRAFT, OPEN, CLOSED"
+        text status "CHECK: DRAFT, OPEN, HOLD, CLOSED (T36: HOLD is paused)"
         timestamptz archived_at "null while in the HR's list; the soft delete"
         timestamptz created_at
         timestamptz updated_at

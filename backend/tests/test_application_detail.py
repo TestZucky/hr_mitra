@@ -30,7 +30,7 @@ from app.features.applications.service import CV_DOWNLOADED
 from app.features.audit_logs.model import AuditLog
 from app.features.cv_screenings.model import CvScreening, ScreeningDecision
 from app.features.hr_users.model import HrUser
-from tests.database import PHRASE, committing_api, prepare_test_database, register_hr
+from tests.database import PHRASE, committing_api, post_open_job, prepare_test_database, register_hr
 
 EMAIL = "asha@northwind.test"
 OTHER_EMAIL = "raj@bluepeak.test"
@@ -106,7 +106,7 @@ async def _an_application(
     what a request wrote, and an expired ORM object refreshes itself on the
     next attribute read — which in async SQLAlchemy has no greenlet to run in.
     """
-    created = await client.post("/jobs", json=A_JOB)
+    created = await post_open_job(client, A_JOB)
     assert created.status_code == HTTPStatus.CREATED
 
     uploaded = await client.post(

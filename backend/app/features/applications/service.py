@@ -237,6 +237,11 @@ async def upload_cvs(
             # reason: a closed opening is a record of what happened, not one to
             # keep sending candidates to.
             raise ConflictError("This job is closed.", code="JOB_CLOSED")
+        if job.status == JobStatus.DRAFT:
+            # Reviewed and published first (T36): a draft's requirements are
+            # the ones nobody has looked at yet, and screening against them is
+            # screening against a guess.
+            raise ConflictError("Publish this opening before sending CVs to it.", code="JOB_DRAFT")
 
     # Before the allowance and before a byte is stored, so a refused caller
     # costs nothing — the same order as the login guard, and the reason it works.
@@ -805,7 +810,7 @@ async def match_opening(db: AsyncSession, scope: Scope, application_id: UUID) ->
     every CV uploaded on an opening's own page: for those this is a read and a
     return.
 
-    Every opening that takes CVs is scored by `cv_screenings.fit` — the rules only, no
+    Every opening that is recruiting (OPEN) is scored by `cv_screenings.fit` — the rules only, no
     model — and the highest score wins; ties go to the newest opening, which is
     the order they arrive in. The CV is then screened against the winner by
     `screen_cv` exactly as if it had been uploaded there.
@@ -815,7 +820,7 @@ async def match_opening(db: AsyncSession, scope: Scope, application_id: UUID) ->
 
     - **Nothing could be read out of it** — REVIEW, because a model that failed
       to read a candidate is not evidence against them.
-    - **It scores 0 everywhere**, or no opening takes CVs — REJECT with
+    - **It scores 0 everywhere**, or no opening is recruiting — REJECT with
       `NO_MATCH_REASON`. Kept and listed, not deleted.
     - **The winner already has this file** — FAILED with a sentence naming the
       opening, the way an upload there would have called it a duplicate.

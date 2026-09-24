@@ -35,6 +35,8 @@ JOB_CREATED = "job.created"
 JOB_UPDATED = "job.updated"
 JOB_PUBLISHED = "job.published"
 JOB_CLOSED = "job.closed"
+JOB_PAUSED = "job.paused"
+JOB_RESUMED = "job.resumed"
 JOB_ARCHIVED = "job.archived"
 JOB_RESTORED = "job.restored"
 JD_UPLOADED = "job.jd_uploaded"
@@ -51,18 +53,31 @@ REQUIREMENTS_FAILED = "job.requirements_failed"
 # of these is people not waiting, which is worth knowing and is not a failure.
 REQUIREMENTS_SUPERSEDED = "job.requirements_superseded"
 
-# Where a job can go from where it is. Forwards only: applications accumulate
-# against an opening, so reopening one makes "which round was this"
-# unanswerable. Reopening is a new opening.
+# Where a job can go from where it is. Forwards only, with one exception:
+# applications accumulate against an opening, so reopening a closed one makes
+# "which round was this" unanswerable — reopening is a new opening. **Pausing is
+# not closing** (T36): OPEN and HOLD go back and forth, because a paused round
+# is the same round.
 TRANSITIONS: dict[str, frozenset[str]] = {
     JobStatus.DRAFT: frozenset({JobStatus.OPEN, JobStatus.CLOSED}),
-    JobStatus.OPEN: frozenset({JobStatus.CLOSED}),
+    JobStatus.OPEN: frozenset({JobStatus.HOLD, JobStatus.CLOSED}),
+    JobStatus.HOLD: frozenset({JobStatus.OPEN, JobStatus.CLOSED}),
     JobStatus.CLOSED: frozenset(),
 }
 
+
 # The audit action a move deserves. "Updated" tells nobody that a role went
 # live, which is the event somebody will one day need to find.
-_TRANSITION_ACTIONS = {JobStatus.OPEN: JOB_PUBLISHED, JobStatus.CLOSED: JOB_CLOSED}
+#
+# Keyed by where it went *and* where it came from, because OPEN is reached two
+# ways and "published" is only one of them.
+def _transition_action(came_from: str, went_to: str) -> str:
+    if went_to == JobStatus.CLOSED:
+        return JOB_CLOSED
+    if went_to == JobStatus.HOLD:
+        return JOB_PAUSED
+    return JOB_RESUMED if came_from == JobStatus.HOLD else JOB_PUBLISHED
+
 
 ENTITY = "job"
 
@@ -166,13 +181,13 @@ async def get(scope: Scope, job_id: UUID) -> Job:
 async def open_for_matching(scope: Scope) -> Sequence[Job]:
     """The openings a CV uploaded without one may be matched to (T35.1).
 
-    **Every opening that takes CVs** — the same rule an upload on the opening's
-    own page follows: drafts included, closed and archived not. Drafts count
-    because nothing in the product publishes an opening yet, so every opening
-    an HR has made is one. Newest first, which is also the tie-break: of two
-    openings a CV fits equally, the newer is the one being hired for.
+    **OPEN only, and not archived** (T36). A draft takes no CVs at all until it
+    is published, a paused opening is one the HR has said not to send more to
+    unless they choose it themselves, and a closed one takes none. Newest
+    first, which is also the tie-break: of two openings a CV fits equally, the
+    newer is the one being hired for.
     """
-    return await repository.taking_cvs(scope)
+    return await repository.recruiting(scope)
 
 
 async def list_page(
@@ -246,8 +261,9 @@ async def update(
     _check_band(job, changes)
 
     if moving_to is not None and moving_to != job.status:
+        action = _transition_action(job.status, moving_to)
         job.status = moving_to
-        await _record(db, scope, ip, job, _TRANSITION_ACTIONS[moving_to])
+        await _record(db, scope, ip, job, action)
 
     if changes:
         for field, value in changes.items():
