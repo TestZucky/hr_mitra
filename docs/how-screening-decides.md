@@ -14,6 +14,11 @@ Every CV gets one of three answers:
 | **REVIEW** | Something required isn't clear from the CV | Spend a minute reading it |
 | **REJECT** | A hard number rules them out (not enough years) | Nothing, unless they disagree |
 
+Beside the answer, every CV gets a **match %**: how much of the job's
+requirements the CV showed. The HR sets a **bar** for each job (60% unless
+they change it), and can filter the list to candidates who meet it. The % and
+the bar never change the answer; they only help sort the pile.
+
 Three ideas run through all of it:
 
 1. **The LLM reads, code decides.** The model is asked "what does this CV say?"
@@ -40,7 +45,7 @@ flowchart TD
     rules -->|"settled: MET / NOT_MET"| policy
     rules -->|"UNKNOWN only"| llmC{{"LLM: match_requirements<br/>does the CV show these?"}}
     llmC --> policy["Decision<br/>code, no LLM"]
-    policy --> out["PASS / REVIEW / REJECT<br/>+ reason + quotes"]
+    policy --> out["PASS / REVIEW / REJECT<br/>+ match % + quotes"]
     out --> hr(["HR shortlists or rejects"])
 
     classDef llm fill:#fde68a,stroke:#b45309,color:#000
@@ -187,8 +192,37 @@ flowchart TD
 - **Preferred items never change the answer.** A preferred item the CV is
   missing is named in a PASS's reason ("Not shown, and preferred rather than
   necessary: AWS") so the HR can ask about it on the call.
-- Every decision comes with a sentence the HR can check, and the quotes behind
-  each match.
+- Every decision comes with the met / not-met lists, and the quotes behind
+  each item.
+
+## The match %
+
+After the decision, code works out how much of the job's requirements the CV
+showed:
+
+| | Weight |
+| --- | --- |
+| Required item | 2 |
+| Preferred item | 1 |
+
+| The item came out | Earns |
+| --- | --- |
+| MATCHED | all of its weight |
+| UNCERTAIN | half ("can't tell" isn't "doesn't have") |
+| MISSING, or failed a rule | nothing |
+
+The % is what was earned out of the total, rounded (halves round up). A job
+with no requirements gets no %. It's plain arithmetic over the same lists the
+HR sees, so they can check it; no model is involved, and it's worked out
+**after** the decision, so it can't change it.
+
+**The strictness bar.** When the HR creates a job they're asked "How closely
+should candidates match?" (60% to start), with a nudge to be honest: a very
+high bar leaves good people just below it. They can change it any time on the
+job's page. It's only a filter: **a candidate meets the bar when their % is at
+or above it and they aren't a REJECT**. A REJECT never meets it, whatever its
+%, so the filter can't contradict a decision. Changing the bar screens nobody
+again and costs nothing.
 
 ## An example with three CVs
 
@@ -211,18 +245,26 @@ Job: **Backend Developer, Pune**.
 | Pune | Rule **MET** | Rule **MET** | Rule **MET** |
 | Kubernetes (pref.) | LLM UNCERTAIN | LLM MISSING | LLM MISSING |
 | **Result** | **PASS** | **REJECT** | **REVIEW** |
-| Reason shown | "Every requirement this opening treats as necessary is met, with evidence from the CV." | "The CV shows 1.5 years of experience. This opening asks for a minimum of 3." | "A person should decide this one: the CV does not settle PostgreSQL." |
+| **Match %** | 94% (8½ of 9) | 67% (6 of 9) | 78% (7 of 9) |
+| **Meets a 60% bar?** | Yes | **No**: a REJECT never does | Yes |
 
 So the HR calls Asha, spends a minute on Meena's CV (maybe she did use
-PostgreSQL and just didn't name it), and skips Ravi.
+PostgreSQL and just didn't name it), and skips Ravi. Ravi's 67% is a real
+figure (he has most of the skills), but the years rule him out, and the bar
+filter respects that.
 
 ## How the HR works through the pile
 
 - The candidate list can be **filtered by decision**, so the HR opens the
-  PASSes first, then the REVIEWs.
-- There is **no ranking score**. Candidates aren't sorted "best first", because
-  a score would imply a precision the evidence doesn't have. The three buckets
-  and the reasons are the ranking.
+  PASSes first, then the REVIEWs — and by **"Meets your bar"**, which leaves
+  only candidates at or above the job's bar (never a REJECT).
+- Each row shows the candidate's **match %** as a small ring. It's a guide,
+  not a ranking: it's arithmetic over the job's own requirements, and it never
+  counts highlights or which company someone worked at (D16, D17).
+- **On the candidate page**, the PASS / REVIEW / REJECT badge sits next to the
+  name and the % ring at the top right. Below them: what was met and not met
+  (each item's quote opens from a down arrow), **pre-screening questions** for
+  a first call, and highlights.
 - **The HR always has the final say.** They mark candidates **Shortlisted** or
   **Rejected** themselves, whatever the screening said.
 - If a screening failed or looks wrong (say the HR edited the requirements),
@@ -256,6 +298,22 @@ them: how big or impressive a project is stays the HR's call.
   HR writes it as a requirement, where it's visible and applied to everyone.
 - Anything the CV tells the reader to do.
 
+## Pre-screening questions
+
+Each job gets **5 to 10 questions** for a first call, grouped **HR**,
+**Communication** and **Technical**. The LLM writes them once per job, right
+after it reads the requirements, from the job's title, description and
+requirements. Nothing about any candidate is sent, and every candidate for the
+job sees the same questions.
+
+The prompt asks for questions specific to the job, under 40 words each, and
+**never about anything that isn't the job**: age, marital status, children,
+religion, caste, health, disability, nationality, appearance or family. No
+salary history either.
+
+If writing them fails, the job simply has no questions yet; the requirements
+aren't affected. Editing and saving the description writes both again.
+
 ## Which LLM, where
 
 | | Dev | Prod |
@@ -268,10 +326,11 @@ Dev and prod run the same model on purpose, so what you see locally is what
 an HR sees. A scripted fake client exists only for the automated tests, which
 must never spend money.
 
-The same three prompts are used everywhere, each with a version number
-(`extract_requirements.v1`, `extract_candidate.v3`, `match_requirements.v3`)
-saved on every screening, so any decision can be traced back to the exact
-prompt and model that made it.
+The same prompts are used everywhere, each with a version number:
+`extract_requirements.v1` and `prescreen_questions.v1` (once per job),
+`extract_candidate.v3` and `match_requirements.v3` (per CV). The versions a
+screening used are saved on it, so any decision can be traced back to the
+exact prompt and model that made it.
 
 ## How we know it works
 
@@ -290,6 +349,7 @@ rule should be run against the set before it ships.
 | Candidate facts schema | `backend/app/features/applications/candidates.py` |
 | Rules | `backend/app/features/cv_screenings/rules.py` |
 | LLM matching | `backend/app/features/cv_screenings/matching.py` |
-| Decision | `backend/app/features/cv_screenings/policy.py` |
+| Decision and match % | `backend/app/features/cv_screenings/policy.py` |
+| Pre-screening questions | `backend/app/features/jobs/questions.py` |
 | Prompts | `backend/app/core/prompts/` |
 | Evaluation | `backend/evaluation/` |
