@@ -137,6 +137,9 @@ _EMPTY_FILE = "This file is empty."
 _UNSUPPORTED_FILE = "A CV must be a PDF or a Word (.docx) document."
 _FILE_TOO_LARGE = f"This file is larger than the {MAX_CV_BYTES // (1024 * 1024)} MB limit."
 _DUPLICATE = "This CV has already been sent to this opening."
+_NOTHING_RECRUITING = (
+    "None of your openings is taking CVs. Publish one, or resume a paused one, then send CVs to it."
+)
 _UNNAMED_FILE = "cv"
 
 
@@ -257,6 +260,18 @@ async def upload_cvs(
             # the ones nobody has looked at yet, and screening against them is
             # screening against a guess.
             raise ConflictError("Publish this opening before sending CVs to it.", code="JOB_DRAFT")
+        if job.status == JobStatus.HOLD:
+            # Paused is the HR saying the opening is not recruiting right now,
+            # so it takes no CVs until they resume it — the same rule the jobs
+            # list's upload follows, which only places CVs in OPEN ones.
+            raise ConflictError(
+                "This opening is paused. Resume it before sending more CVs.", code="JOB_ON_HOLD"
+            )
+    elif not await jobs.open_for_matching(scope):
+        # A CV sent without an opening is placed in one that is recruiting.
+        # With none, every CV in the batch would be read, paid for and filed
+        # as matching nothing — so the batch is refused before any of that.
+        raise ConflictError(_NOTHING_RECRUITING, code="NO_OPEN_JOBS")
 
     # Before the allowance and before a byte is stored, so a refused caller
     # costs nothing — the same order as the login guard, and the reason it works.
@@ -1072,6 +1087,7 @@ def _log_not_matched(scope: Scope, application: Application, cause: str) -> None
 RETRYABLE = (ApplicationStatus.SCREENED, ApplicationStatus.FAILED)
 
 _ALREADY_SCREENING = "This CV is already being screened."
+_STILL_SCREENING = "This CV is still being screened. Decide once it has finished."
 _ALREADY_DECIDED = (
     "You have already decided about this candidate. Screening it again would undo that."
 )
@@ -1415,14 +1431,17 @@ async def decide(
     point the screening history is still intact and only the pipeline's own
     state was ever lost.
 
-    Any status may be decided on, including one still being screened. An HR who
-    has read the CV does not have to wait for the machine, and the screening in
-    flight becomes moot rather than wrong: its later steps find a row they
-    cannot claim and do nothing (T17.3).
+    **Not while the CV is still being screened.** Until the worker has read it
+    there is no name, no screening and nothing on the page to decide from — a
+    verdict then is a guess the HR did not mean to make. 409, and the page
+    hides the buttons for the same reason.
     """
     application = await repository.get_by_id(scope, application_id)
     if application is None:
         raise NotFoundError("No such application.")
+
+    if application.status in (ApplicationStatus.UPLOADED, ApplicationStatus.PROCESSING):
+        raise ConflictError(_STILL_SCREENING, code="ALREADY_SCREENING")
 
     if application.updated_at != expected_updated_at:
         raise ConflictError(_STALE, code="STALE_APPLICATION")

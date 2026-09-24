@@ -26,9 +26,9 @@ import { decide } from '../api';
  * where the candidate now actually is — being told you were out of date is
  * only useful if you are then shown what is true.
  *
- * **Any status can be decided on**, including one still being screened. An HR
- * who has read the CV should not have to wait for the machine; the screening in
- * flight becomes moot rather than wrong.
+ * **Not while the CV is still being screened** — the page does not show these
+ * buttons then, and the API refuses a decision with a 409: until the worker has
+ * read the CV there is nothing on the page to decide from.
  *
  * **`bare` drops the card and the heading.** It sits in the candidate's own
  * name area now rather than in a panel of its own: "Your decision" over two

@@ -200,8 +200,8 @@ async def open_for_matching(scope: Scope) -> Sequence[Job]:
     """The openings a CV uploaded without one may be matched to (T35.1).
 
     **OPEN only, and not archived** (T36). A draft takes no CVs at all until it
-    is published, a paused opening is one the HR has said not to send more to
-    unless they choose it themselves, and a closed one takes none. Newest
+    is published, a paused one takes none until it is resumed, and a closed one
+    takes none. Newest
     first, which is also the tie-break: of two openings a CV fits equally, the
     newer is the one being hired for.
     """

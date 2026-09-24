@@ -149,8 +149,11 @@ describe('CandidateDetailPage', () => {
     expect(screen.getByText('No contact details were found in the CV')).toBeVisible();
     expect(screen.getByText('Screening in progress')).toBeVisible();
     expect(screen.getAllByText('Not stated').length).toBeGreaterThan(0);
-    // Nothing to write questions from until the screening has finished.
+    // Nothing to write questions from until the screening has finished —
+    // and nothing to decide from either.
     expect(screen.queryByText('Pre-screening questions')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /move to interview/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^reject/i })).not.toBeInTheDocument();
   });
 
   it('explains a CV that could not be read instead of saying it is still being screened', async () => {

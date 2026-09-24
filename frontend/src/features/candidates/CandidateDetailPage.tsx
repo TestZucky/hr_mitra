@@ -143,16 +143,20 @@ export function CandidateDetailPage() {
       <PageNote state={state} />
 
       {/* The decision belongs to this person, so it is in their card rather
-          than in a panel under it. */}
+          than in a panel under it — and only once the screening has finished:
+          until then there is nothing on this page to decide from, and the API
+          refuses a decision too. */}
       <CandidateProfileCard
         application={application}
         decision={
-          <DecisionPanel
-            application={application}
-            onDecided={state.apply}
-            onStale={state.refresh}
-            bare
-          />
+          inFlight(application) ? undefined : (
+            <DecisionPanel
+              application={application}
+              onDecided={state.apply}
+              onStale={state.refresh}
+              bare
+            />
+          )
         }
       />
 
