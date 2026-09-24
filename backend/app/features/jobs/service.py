@@ -8,6 +8,7 @@ from typing import Any
 from uuid import UUID
 
 from redis.asyncio import Redis
+from sqlalchemy import Select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import documents, rate_limit
@@ -21,6 +22,7 @@ from app.features.hr_users import service as hr_users
 from app.features.jobs import rate_limit as limits
 from app.features.jobs import repository, requirements
 from app.features.jobs.model import (
+    DEFAULT_MIN_MATCH_PERCENT,
     MAX_DESCRIPTION_LENGTH,
     Job,
     JobStatus,
@@ -108,6 +110,7 @@ async def create(
     salary_max_lpa: Decimal,
     experience: str | None,
     notice_period: str | None,
+    min_match_percent: int = DEFAULT_MIN_MATCH_PERCENT,
 ) -> Job:
     """Open a job, as a draft.
 
@@ -137,6 +140,7 @@ async def create(
         salary_max_lpa=salary_max_lpa,
         experience=experience,
         notice_period=notice_period,
+        min_match_percent=min_match_percent,
     )
 
     # The caller's transaction: the row and the record of it being written
@@ -163,6 +167,13 @@ async def create(
     if job.description.strip():
         _queue_extraction(queue, scope, job)
     return job
+
+
+def bars(scope: Scope) -> Select[tuple[UUID, int]]:
+    """Every opening's strictness bar, for `applications` to filter with
+    (T39.2). A subquery, like `cv_screenings.decided`, so the list stays one
+    query however many openings there are."""
+    return repository.bars(scope)
 
 
 async def get(scope: Scope, job_id: UUID) -> Job:

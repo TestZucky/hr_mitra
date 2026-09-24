@@ -11,7 +11,16 @@ from datetime import datetime
 from typing import Any, cast
 from uuid import UUID
 
-from sqlalchemy import ColumnExpressionArgument, CursorResult, Select, column, func, or_, select
+from sqlalchemy import (
+    ColumnExpressionArgument,
+    CursorResult,
+    Select,
+    column,
+    exists,
+    func,
+    or_,
+    select,
+)
 from sqlalchemy import delete as sql_delete
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -168,6 +177,27 @@ def last_decided(decided: Select[tuple[UUID]]) -> ColumnExpressionArgument[bool]
     """Applications in the set this subquery names — built by `cv_screenings`,
     because which screening counts is that feature's rule (T20.1)."""
     return Application.id.in_(decided)
+
+
+def meeting_bar(
+    scored: Select[tuple[UUID, int]], bars: Select[tuple[UUID, int]]
+) -> ColumnExpressionArgument[bool]:
+    """Applications whose standing % reaches their own opening's bar (T39.2).
+
+    Both halves are built by the features that own them — the % by
+    `cv_screenings`, the bar by `jobs` — and put together here, against each
+    row's own `job_id`, so an opening's bar only ever applies to its own CVs.
+    A CV with no opening has no bar, so it never meets one.
+    """
+    score = scored.subquery()
+    bar = bars.subquery()
+    return exists(
+        select(1).where(
+            score.c.application_id == Application.id,
+            bar.c.id == Application.job_id,
+            score.c.match_percent >= bar.c.min_match_percent,
+        )
+    )
 
 
 def not_in(screened: Select[tuple[UUID]]) -> ColumnExpressionArgument[bool]:

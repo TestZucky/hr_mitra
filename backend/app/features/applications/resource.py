@@ -216,6 +216,8 @@ class ApplicationStats(BaseModel):
     review: int
     rejected: int
     pending: int
+    # Those at or above the opening's strictness bar, never a REJECT (T39.2).
+    meets_bar: int
 
     @classmethod
     def of(cls, stats: Stats) -> "ApplicationStats":
@@ -225,6 +227,7 @@ class ApplicationStats(BaseModel):
             review=stats.review,
             rejected=stats.rejected,
             pending=stats.pending,
+            meets_bar=stats.meets_bar,
         )
 
 

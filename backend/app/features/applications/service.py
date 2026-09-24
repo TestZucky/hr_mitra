@@ -309,6 +309,9 @@ class Filters:
     status: ApplicationStatus | None = None
     # One term over the candidate, the file name and the parsed skills.
     search: str | None = None
+    # Only candidates at or above their opening's strictness bar, never a
+    # REJECT (T39.2, D17).
+    meets_bar: bool = False
 
     def criteria(self, scope: Scope) -> list[Any]:
         """As predicates on `applications`.
@@ -331,6 +334,8 @@ class Filters:
             found.append(repository.with_status(self.status))
         if self.search:
             found.append(repository.matching_text(self.search))
+        if self.meets_bar:
+            found.append(repository.meeting_bar(cv_screenings.scored(scope), jobs.bars(scope)))
         return found
 
 
@@ -354,6 +359,8 @@ class Stats:
     review: int
     rejected: int
     pending: int
+    # How many meet the opening's strictness bar (T39.2).
+    meets_bar: int
 
 
 async def list_page(
@@ -491,11 +498,11 @@ async def _page(
 async def stats(scope: Scope, job_id: UUID) -> Stats:
     """How this opening's CVs are doing, counted in the database.
 
-    Five counts rather than one grouped query. A single statement would need a
+    Six counts rather than one grouped query. A single statement would need a
     join `Scope` does not build, and `Scope` building every statement itself is
-    what makes the owner filter impossible to leave off — five scoped counts of
+    what makes the owner filter impossible to leave off — six scoped counts of
     an indexed column is a cheap price for not opening that door. They are also
-    five counts an HR reads once per page, not per row.
+    six counts an HR reads once per page, not per row.
 
     Raises `NotFoundError` for an opening that is not the caller's, like the
     list it sits above.
@@ -503,9 +510,9 @@ async def stats(scope: Scope, job_id: UUID) -> Stats:
     await jobs.get(scope, job_id)
     mine = repository.of_job(job_id)
 
-    async def counted(narrowing: Narrowing | None = None) -> int:
+    async def counted(narrowing: Narrowing | None = None, *, meets_bar: bool = False) -> int:
         return await repository.count_matching(
-            scope, mine, *Filters(decision=narrowing).criteria(scope)
+            scope, mine, *Filters(decision=narrowing, meets_bar=meets_bar).criteria(scope)
         )
 
     return Stats(
@@ -514,6 +521,7 @@ async def stats(scope: Scope, job_id: UUID) -> Stats:
         review=await counted(Narrowing.REVIEW),
         rejected=await counted(Narrowing.REJECT),
         pending=await counted(Narrowing.PENDING),
+        meets_bar=await counted(meets_bar=True),
     )
 
 

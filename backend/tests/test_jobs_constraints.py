@@ -39,6 +39,25 @@ def test_a_pay_band_that_runs_backwards_is_refused() -> None:
     asyncio.run(check())
 
 
+def test_a_strictness_bar_outside_nought_to_a_hundred_is_refused() -> None:
+    """T39.2. A bar of 120 would hide every candidate and one of -5 none, for
+    any writer — the API validates it too, but this is the one place that
+    holds for all of them."""
+
+    async def check() -> None:
+        async with two_hrs() as (mine, _):
+            with pytest.raises(IntegrityError, match="ck_jobs_min_match_percent_range"):
+                await jobs.insert(
+                    mine,
+                    title="Too strict",
+                    description="Nobody could meet it.",
+                    status=JobStatus.DRAFT,
+                    min_match_percent=120,
+                )
+
+    asyncio.run(check())
+
+
 def test_a_band_open_at_one_end_is_allowed() -> None:
     """`NULL` on either side makes the check unknown rather than false, which
     is what lets an HR post "from 20 LPA" without naming a ceiling."""

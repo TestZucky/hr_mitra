@@ -9,10 +9,10 @@ from collections.abc import Collection, Sequence
 from decimal import Decimal
 from uuid import UUID
 
-from sqlalchemy import ColumnExpressionArgument
+from sqlalchemy import ColumnExpressionArgument, Select, select
 
 from app.core.ownership import Scope
-from app.features.jobs.model import Job, JobStatus
+from app.features.jobs.model import DEFAULT_MIN_MATCH_PERCENT, Job, JobStatus
 
 # The most openings one CV is matched against — the newest ones, if an HR ever
 # has more open at once.
@@ -106,6 +106,7 @@ async def insert(
     salary_max_lpa: Decimal | None = None,
     experience: str | None = None,
     notice_period: str | None = None,
+    min_match_percent: int = DEFAULT_MIN_MATCH_PERCENT,
 ) -> Job:
     """The detail fields default to `None` because the rows that existed before
     those columns did have none, and a caller that does not know them should
@@ -121,5 +122,13 @@ async def insert(
             salary_max_lpa=salary_max_lpa,
             experience=experience,
             notice_period=notice_period,
+            min_match_percent=min_match_percent,
         )
     )
+
+
+def bars(scope: Scope) -> Select[tuple[UUID, int]]:
+    """Each of the caller's openings and its strictness bar, as a subquery for
+    the candidate lists to filter against (T39.2). Owner-filtered like every
+    statement here: a bar is only ever compared with the caller's own CVs."""
+    return select(Job.id, Job.min_match_percent).where(Job.hr_user_id == scope.hr_user_id)
