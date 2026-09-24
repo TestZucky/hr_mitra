@@ -8,6 +8,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel
 
+from app.features.applications.candidates import AchievementKind, ProjectRole
 from app.features.applications.model import Application
 from app.features.applications.service import (
     Accepted,
@@ -290,13 +291,41 @@ def _items(stored: list[dict[str, Any]]) -> list[ScreenedRequirement]:
     ]
 
 
+class ProjectHighlight(BaseModel):
+    """One project the CV describes (T38), with the words it was read from."""
+
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+
+    name: str
+    # Null where the CV does not say what the candidate's part was.
+    role: ProjectRole | None
+    scale: str | None
+    technologies: list[str]
+    outcome: str | None
+    evidence: str
+
+
+class AchievementHighlight(BaseModel):
+    """One achievement beyond the job (T38), with the words it was read from."""
+
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+
+    kind: AchievementKind
+    description: str
+    evidence: str
+
+
 class ParsedCandidate(BaseModel):
     """What the CV said about the candidate, for the profile card.
 
-    Values only. The evidence each was taken from is on the row
-    (`cv_parsed_data`, T16.1) and is what makes a wrong answer checkable — but
-    the profile shows facts, and the place evidence earns its keep on screen is
-    beside a screening decision (T14.5).
+    Values only for the profile fields. The evidence each was taken from is on
+    the row (`cv_parsed_data`, T16.1) and is what makes a wrong answer
+    checkable — but the profile shows facts, and the place evidence earns its
+    keep on screen is beside a screening decision (T14.5).
+
+    **Highlights carry theirs** (T38). "Led the checkout rebuild" is a claim an
+    HR weighs rather than a fact they read off, and the quote is how they check
+    the model did not promote "part of the team" to "led".
     """
 
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
@@ -305,6 +334,10 @@ class ParsedCandidate(BaseModel):
     location: str | None
     total_experience_years: float | None
     skills: list[str]
+    # Empty for a CV read before T38, which is a real state rather than a
+    # candidate with nothing to show: a retry reads it again with v3.
+    projects: list[ProjectHighlight]
+    achievements: list[AchievementHighlight]
 
     @classmethod
     def of(cls, parsed: dict[str, Any] | None) -> "ParsedCandidate":
@@ -321,11 +354,60 @@ class ParsedCandidate(BaseModel):
             skills=[
                 value for value in (_value(item) for item in data.get("skills", []) or []) if value
             ],
+            projects=[
+                project
+                for project in (_project(item) for item in data.get("projects", []) or [])
+                if project
+            ],
+            achievements=[
+                achievement
+                for achievement in (
+                    _achievement(item) for item in data.get("achievements", []) or []
+                )
+                if achievement
+            ],
         )
 
 
 def _value(detail: Any) -> str | None:
     return detail.get("value") if isinstance(detail, dict) else None
+
+
+def _project(item: Any) -> ProjectHighlight | None:
+    """One stored project, or nothing. By hand, like the rest of this column:
+    an item an earlier release wrote differently costs that item, not the page."""
+    if not isinstance(item, dict) or not _text(item.get("name")) or not _text(item.get("evidence")):
+        return None
+    role = item.get("role")
+    return ProjectHighlight(
+        name=item["name"],
+        role=ProjectRole(role)
+        if isinstance(role, str) and role in ProjectRole.__members__
+        else None,
+        scale=_text(item.get("scale")),
+        technologies=[tech for tech in item.get("technologies", []) or [] if _text(tech)],
+        outcome=_text(item.get("outcome")),
+        evidence=item["evidence"],
+    )
+
+
+def _achievement(item: Any) -> AchievementHighlight | None:
+    if (
+        not isinstance(item, dict)
+        or item.get("kind") not in AchievementKind.__members__
+        or not _text(item.get("description"))
+        or not _text(item.get("evidence"))
+    ):
+        return None
+    return AchievementHighlight(
+        kind=AchievementKind(item["kind"]),
+        description=item["description"],
+        evidence=item["evidence"],
+    )
+
+
+def _text(value: Any) -> str | None:
+    return value if isinstance(value, str) and value.strip() else None
 
 
 class JobBrief(BaseModel):
