@@ -40,6 +40,20 @@ DESCRIPTION_PLACEHOLDER = "{{description}}"
 # hand anyway (T13.3).
 MAX_REQUIREMENTS = 40
 
+# A label is a line on a screen. Here rather than on the HTTP contract that
+# enforces it because `usable()` has to hold a model's answer to it too: a
+# stored label the contract would refuse is a job whose requirements cannot be
+# read back.
+MAX_LABEL_LENGTH = 100
+
+# How many ways one requirement may be met — a field that is otherwise a list
+# somebody could send a thousand of.
+MAX_ALTERNATIVES = 10
+
+# A working life, not a career: anything past this is a typo, and the column is
+# read by T17.1 as a number of years a candidate must have.
+MAX_YEARS = 60.0
+
 
 class RequirementKind(StrEnum):
     """Which of T17.1's checks decides this one."""
@@ -109,9 +123,39 @@ def usable(extracted: ExtractedRequirements) -> list[dict[str, Any]]:
     left here is what a valid answer can still get wrong — an item with no
     label is a row in the HR's list with nothing written on it, and a list
     longer than any opening has is an answer that stopped being one.
+
+    The schema says nothing about length, so a model can also write a whole
+    sentence where a label goes — "Bachelor's degree in Computer Science,
+    Information Technology, …". That is still a real requirement, so it is
+    shortened rather than dropped: the HR sees it and can reword it, where a
+    missing degree would go unnoticed.
     """
-    kept = [item for item in extracted.requirements if item.label.strip()]
+    kept = [_bounded(item) for item in extracted.requirements if item.label.strip()]
     # `mode="json"` so the enums go in as their values: the column is JSONB and
     # what comes back out of it has to be readable by anything, not only by
     # code holding these classes.
     return [item.model_dump(mode="json") for item in kept[:MAX_REQUIREMENTS]]
+
+
+def _bounded(item: Requirement) -> Requirement:
+    """This item inside the limits the HTTP contract reads it back with."""
+    alternatives = [_shortened(a) for a in item.alternatives if a.strip()]
+    years = item.minimum_years
+    return item.model_copy(
+        update={
+            "label": _shortened(item.label),
+            "alternatives": alternatives[:MAX_ALTERNATIVES],
+            "minimum_years": years if years is None or 0 <= years <= MAX_YEARS else None,
+        }
+    )
+
+
+def _shortened(text: str) -> str:
+    """At most `MAX_LABEL_LENGTH` characters, cut at a word where there is one."""
+    text = text.strip()
+    if len(text) <= MAX_LABEL_LENGTH:
+        return text
+    cut = text[: MAX_LABEL_LENGTH - 1]
+    if " " in cut:
+        cut = cut[: cut.rindex(" ")]
+    return cut.rstrip(" ,;") + "…"

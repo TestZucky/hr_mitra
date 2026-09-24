@@ -42,6 +42,7 @@ from app.features.jobs.requirements import (
     Requirement,
     RequirementKind,
 )
+from app.features.jobs.resource import RequirementBody
 from tests.database import (
     PHRASE,
     TEST_REDIS_URL,
@@ -556,6 +557,30 @@ def test_a_runaway_answer_cannot_fill_the_column() -> None:
     answered = ExtractedRequirements(requirements=[one] * (requirements.MAX_REQUIREMENTS + 10))
 
     assert len(requirements.usable(answered)) == requirements.MAX_REQUIREMENTS
+
+
+def test_a_wordy_answer_is_still_readable_back_through_the_api() -> None:
+    """A model can write a sentence where a label goes, and the contract the
+    requirements are read back with refuses one — so without a bound on the way
+    in, every read of that job failed."""
+    wordy = Requirement(
+        kind=RequirementKind.SKILL,
+        label=(
+            "Bachelor's degree in Computer Science, Information Technology, "
+            "Engineering, Mathematics, Statistics or a related field"
+        ),
+        necessity=Necessity.REQUIRED,
+        alternatives=["", "x" * 150, *[f"Tool {n}" for n in range(15)]],
+        minimum_years=200,
+    )
+
+    stored = requirements.usable(ExtractedRequirements(requirements=[wordy]))
+    read_back = RequirementBody.of(stored[0])
+
+    assert read_back.label.startswith("Bachelor's degree in Computer Science")
+    assert read_back.label.endswith("…")
+    assert len(read_back.alternatives) == requirements.MAX_ALTERNATIVES
+    assert read_back.minimum_years is None
 
 
 def test_a_prompt_that_is_not_in_the_release_is_not_a_model_failure() -> None:

@@ -16,7 +16,10 @@ from app.features.jobs.model import (
 )
 from app.features.jobs.questions import QuestionCategory
 from app.features.jobs.requirements import (
+    MAX_ALTERNATIVES,
+    MAX_LABEL_LENGTH,
     MAX_REQUIREMENTS,
+    MAX_YEARS,
     ExtractedRequirements,
     Necessity,
     Requirement,
@@ -31,16 +34,6 @@ MAX_SHORT_TEXT_LENGTH = 100
 # 999.99 LPA, the most `numeric(5, 2)` holds. Nobody is hiring above it, and a
 # figure that large is a typo worth rejecting rather than storing.
 MAX_SALARY_LPA = Decimal("999.99")
-
-# How many ways one requirement may be met. `MAX_REQUIREMENTS` comes from the
-# extractor above, so a handwritten list is held to the ceiling a model's
-# answer is; this bounds a field that is otherwise a list somebody could send a
-# thousand of.
-MAX_ALTERNATIVES = 10
-
-# A working life, not a career: anything past this is a typo, and the column is
-# read by T17.1 as a number of years a candidate must have.
-MAX_YEARS = 60.0
 
 
 class NewJob(BaseModel):
@@ -235,7 +228,7 @@ class RequirementBody(BaseModel):
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True, extra="forbid")
 
     kind: RequirementKind
-    label: str = Field(min_length=1, max_length=MAX_SHORT_TEXT_LENGTH)
+    label: str = Field(min_length=1, max_length=MAX_LABEL_LENGTH)
     necessity: Necessity
     # Defaulted, unlike the extractor's copy: a model answering must say what
     # it found for every field, but a person editing one line of a list should
@@ -252,8 +245,8 @@ class RequirementBody(BaseModel):
         for alternative in alternatives:
             if not alternative.strip():
                 raise ValueError("must not be blank")
-            if len(alternative) > MAX_SHORT_TEXT_LENGTH:
-                raise ValueError(f"must be at most {MAX_SHORT_TEXT_LENGTH} characters")
+            if len(alternative) > MAX_LABEL_LENGTH:
+                raise ValueError(f"must be at most {MAX_LABEL_LENGTH} characters")
         return alternatives
 
     @classmethod
