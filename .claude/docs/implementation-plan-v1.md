@@ -58,6 +58,9 @@ from D7 — as do the two sub-tasks parked behind it, T29.3b (Secret Manager and
 the least-privilege database user) and T29.4b (the restore drill). There is no
 next story to pick up; there is a project to create.
 
+**T35 is next** (added 2026-09-24): CVs uploaded from the jobs list are matched
+to an opening by the product instead of going to the newest one.
+
 **T30 is done** (2026-09-23, PRs #186, #188, #190) and **T29 is done as far as
 it can go** (5 of 7, the other two blocked). Retention forgets a candidate on a
 timer, an erasure request removes them immediately, and
@@ -4347,6 +4350,71 @@ A document per external provider.
   from the API, the worker and the browser (T28.2). Telephony arrives with Epic
   4 or not at all. The answers are in
   [`docs/data-processing.md`](../../docs/data-processing.md).
+
+### T35 · Upload CVs without choosing an opening
+
+**Status:** To do · added 2026-09-24 at the user's request.
+
+**Description.** There are two places to upload CVs. On an opening's own page
+(`/jobs/:id`) every CV goes to that opening, and that does not change. On the
+jobs list (`/jobs`) the card used to send CVs silently to the newest opening
+and said so in one line ("For DevOps Engineer"). With several openings that
+guess is wrong as often as it is right, so the list's upload stops naming an
+opening at all: **the product works out which opening each CV belongs to.**
+
+The worker already reads each CV into skills, experience and location (T16).
+A new step between that and the screening scores the CV against every opening
+the HR has that takes CVs — not closed, not archived — using the existing
+rule layer (T17.1): each requirement the rules find `MET` scores 2 if it is
+required and 1 if it is preferred. The highest score wins, and the CV is then
+screened against that opening exactly as if it had been uploaded there. **No
+model call is spent on the choice**; the one screening that follows is the
+only one.
+
+**Drafts included** (corrected 2026-09-24). The first version of this story
+said OPEN only, so a CV would not land in an opening still being written — but
+nothing in the product publishes an opening, so every one an HR has made is a
+draft and that rule would match nothing. It is now the rule an upload on the
+opening's own page already follows.
+
+A CV that scores 0 against every opening, or arrives when none takes CVs,
+belongs to none. It is kept — the HR paid for it and may open a matching role
+next week — as a REJECT screening with the reason "Didn't match any of your
+openings", and it is listed from a link on `/jobs` ("Didn't match any opening
+(3)") until the all-candidates page takes it over.
+
+A CV matched to an opening that already holds the same file is a duplicate,
+reported the way the opening's own upload reports one.
+
+**Acceptance criteria**
+
+- Uploading on `/jobs/:id` still sends every CV to that opening.
+- Uploading on `/jobs` asks for no opening and shows none on the card.
+- Each CV from `/jobs` is screened against the opening it scores highest on, and its screening is indistinguishable from an upload on that opening.
+- A CV that matches no opening is kept, marked REJECT with a reason, and
+  reachable from `/jobs`.
+- The free allowance (T14.1) counts these CVs like any other.
+
+#### T35.1 · CVs without an opening, matched on the worker
+
+`applications.job_id` becomes nullable, and the duplicate rule (`job_id`,
+`cv_content_hash`) keeps holding for CVs that have one. A new
+`POST /applications` takes a batch with no opening, and a worker step between
+reading the candidate and screening them scores the CV against the HR's
+openings, assigns the winner and screens it; a CV that wins nothing gets its
+REJECT screening. `GET /applications/unmatched` and its count list what
+matched nothing.
+
+**One sub-task, not two** (decided while scoping, 2026-09-24). The endpoint and
+the matching step were planned apart, but an endpoint that creates CVs the
+worker cannot finish is half a feature on `main` — they sit claimable forever
+and the stuck-work alert fires on them. Neither is useful without the other.
+
+#### T35.2 · Upload from the jobs list
+
+The `/jobs` card calls `POST /applications`, drops the "For …" line and the
+newest-opening guess, and `/jobs` gets the "Didn't match any opening" link and
+its list.
 
 ### T31 · ~~Usage limits~~
 
