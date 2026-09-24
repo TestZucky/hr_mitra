@@ -297,6 +297,9 @@ export interface Job {
   /** The strictness bar (T39.2): the match % a candidate needs to meet it. A
    * filter only — changing it screens nothing again. */
   minMatchPercent: number;
+  /** 5 to 10 questions for a first call (T39.4), or null until they have been
+   * written — which happens when the description is read. */
+  prescreenQuestions: PrescreenQuestion[] | null;
   /** The uploaded JD's name, or null when none was uploaded (T09.2b). */
   jdFileName: string | null;
   status: JobStatus;
@@ -310,6 +313,14 @@ export interface Job {
    * when each one left.
    */
   archivedAt: string | null;
+}
+
+export type QuestionCategory = 'HR' | 'COMMUNICATION' | 'TECHNICAL';
+
+/** One question for a first call, and which part of it it is for (T39.4). */
+export interface PrescreenQuestion {
+  category: QuestionCategory;
+  text: string;
 }
 
 /** The signed-in HR, as `GET /auth/me` returns them. No role: there are none

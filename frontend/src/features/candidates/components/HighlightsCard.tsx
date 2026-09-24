@@ -1,5 +1,6 @@
 import { Sparkles } from 'lucide-react';
 import { Card } from '@/components/ui/Card';
+import { Revealable } from '@/components/ui/Revealable';
 import type { AchievementKind, ParsedCandidate, ProjectRole } from '@/types';
 
 /**
@@ -61,27 +62,31 @@ export function HighlightsCard({ candidate }: { candidate: ParsedCandidate }) {
           <ul className="flex flex-col gap-4">
             {projects.map((project) => (
               <li key={`${project.name}-${project.evidence}`} className="min-w-0">
-                <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-                  <span className="text-[13px] font-medium text-ink">{project.name}</span>
-                  {project.role && (
-                    <span className="rounded-sm bg-surface-muted px-1.5 py-0.5 text-[11px] text-ink-body">
-                      {ROLE_LABEL[project.role]}
+                {/* The CV's words behind the arrow on the name (T39.5). */}
+                <Revealable
+                  detail={quoted(project.evidence)}
+                  label={
+                    <span>
+                      <span className="text-[13px] font-medium text-ink">{project.name}</span>
+                      {project.role && (
+                        <span className="ml-2 rounded-sm bg-surface-muted px-1.5 py-0.5 text-[11px] whitespace-nowrap text-ink-body">
+                          {ROLE_LABEL[project.role]}
+                        </span>
+                      )}
                     </span>
+                  }
+                >
+                  {(project.scale || project.outcome) && (
+                    <p className="mt-0.5 text-[12.5px] leading-[1.55] text-ink-body">
+                      {[project.scale, project.outcome].filter(Boolean).join(' · ')}
+                    </p>
                   )}
-                </div>
-                {(project.scale || project.outcome) && (
-                  <p className="mt-0.5 text-[12.5px] leading-[1.55] text-ink-body">
-                    {[project.scale, project.outcome].filter(Boolean).join(' · ')}
-                  </p>
-                )}
-                {project.technologies.length > 0 && (
-                  <p className="mt-0.5 text-[12px] text-ink-subtle">
-                    {project.technologies.join(', ')}
-                  </p>
-                )}
-                <q className="mt-1 block border-l-2 border-line pl-2 text-[12px] leading-[1.55] text-ink-muted">
-                  {quoted(project.evidence)}
-                </q>
+                  {project.technologies.length > 0 && (
+                    <p className="mt-0.5 text-[12px] text-ink-subtle">
+                      {project.technologies.join(', ')}
+                    </p>
+                  )}
+                </Revealable>
               </li>
             ))}
           </ul>
@@ -96,19 +101,23 @@ export function HighlightsCard({ candidate }: { candidate: ParsedCandidate }) {
           <ul className="flex flex-col gap-3">
             {achievements.map((achievement) => (
               <li key={`${achievement.kind}-${achievement.evidence}`} className="min-w-0">
-                <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-                  <span className="rounded-sm bg-surface-muted px-1.5 py-0.5 text-[11px] text-ink-body">
-                    {KIND_LABEL[achievement.kind]}
-                  </span>
-                  <span className="text-[13px] text-ink">{achievement.description}</span>
-                </div>
-                {/* Often the description *is* the quote, word for word; saying
-                    it twice would look like two achievements. */}
-                {achievement.evidence !== achievement.description && (
-                  <q className="mt-1 block border-l-2 border-line pl-2 text-[12px] leading-[1.55] text-ink-muted">
-                    {quoted(achievement.evidence)}
-                  </q>
-                )}
+                {/* Often the description *is* the quote, word for word; then
+                    there is nothing more to open, and no arrow. */}
+                <Revealable
+                  detail={
+                    achievement.evidence !== achievement.description
+                      ? quoted(achievement.evidence)
+                      : null
+                  }
+                  label={
+                    <span>
+                      <span className="mr-2 rounded-sm bg-surface-muted px-1.5 py-0.5 text-[11px] whitespace-nowrap text-ink-body">
+                        {KIND_LABEL[achievement.kind]}
+                      </span>
+                      <span className="text-[13px] text-ink">{achievement.description}</span>
+                    </span>
+                  }
+                />
               </li>
             ))}
           </ul>

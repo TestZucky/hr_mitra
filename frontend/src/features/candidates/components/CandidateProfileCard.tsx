@@ -81,7 +81,12 @@ export function CandidateProfileCard({
       <div className="mb-5 flex flex-wrap items-start gap-4">
         <Avatar name={name} size="lg" />
         <div className="min-w-[14rem] flex-1">
-          <h1 className="mb-1 text-[17px] font-semibold wrap-anywhere text-ink">{name}</h1>
+          {/* The engine's verdict right after the name (T39.5), where it used
+              to head a card of its own further down. */}
+          <div className="mb-1 flex flex-wrap items-center gap-x-2.5 gap-y-1">
+            <h1 className="text-[17px] font-semibold wrap-anywhere text-ink">{name}</h1>
+            {application.screening !== null && <Badge status={application.screening.decision} />}
+          </div>
           {candidate.currentRole !== null && (
             <div className="text-[13px] text-ink-muted">{candidate.currentRole}</div>
           )}
@@ -112,23 +117,19 @@ export function CandidateProfileCard({
         {/* The verdict and the two buttons that set it, stacked at the
             right-hand end of the name. On a phone the whole block wraps under
             the name rather than squeezing the contact details to nothing. */}
-        <div className="flex shrink-0 flex-col items-end gap-2.5 max-sm:w-full max-sm:items-stretch">
+        {/* On a phone the ring and the buttons share one row under the name,
+            rather than the ring taking a row of its own above them. */}
+        <div className="flex shrink-0 flex-col items-end gap-2.5 max-sm:w-full max-sm:flex-row max-sm:items-center max-sm:justify-between">
           {/* The latest screening's match % (T39.3, D17), at the top right of
               the person it is about. Only once there is a screening: an empty
               ring on a CV still being read would look like a result. */}
           {application.screening !== null && (
-            <MatchRing
-              percent={application.screening.matchPercent}
-              size="lg"
-              className="max-sm:self-start"
-            />
+            <MatchRing percent={application.screening.matchPercent} size="lg" />
           )}
-          {verdict !== null && (
-            <span className="max-sm:self-start">
-              <Badge status={verdict} />
-            </span>
-          )}
-          {decision}
+          <div className="flex flex-col items-end gap-2.5">
+            {verdict !== null && <Badge status={verdict} />}
+            {decision}
+          </div>
         </div>
       </div>
 

@@ -35,6 +35,7 @@ function job(overrides: Partial<Job> = {}): Job {
     experience: null,
     noticePeriod: null,
     minMatchPercent: 60,
+    prescreenQuestions: null,
     jdFileName: null,
     status: 'OPEN',
     requirementsStatus: 'READY',

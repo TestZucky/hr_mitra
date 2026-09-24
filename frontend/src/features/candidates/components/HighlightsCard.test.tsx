@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import type { ParsedCandidate } from '@/types';
 import { HighlightsCard } from './HighlightsCard';
@@ -33,21 +34,28 @@ const REFUNDS = {
 };
 
 describe('HighlightsCard', () => {
-  it('shows a project with the candidate’s own part in it and the words it came from', () => {
+  it('shows a project with the candidate’s own part in it, and its words one click away', async () => {
     render(<HighlightsCard candidate={candidate({ projects: [REFUNDS] })} />);
 
     expect(screen.getByText('Refunds rebuild')).toBeInTheDocument();
     expect(screen.getByText('Led it')).toBeInTheDocument();
     expect(screen.getByText('3M refunds a month · cut failed refunds by 60%')).toBeInTheDocument();
+    // Behind the arrow (T39.5), not gone.
+    expect(screen.queryByText(REFUNDS.evidence)).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: /Refunds rebuild/ }));
+
     expect(screen.getByText(REFUNDS.evidence)).toBeInTheDocument();
   });
 
-  it('quotes the CV’s words without the bullet it wrote them under', () => {
+  it('quotes the CV’s words without the bullet it wrote them under', async () => {
     render(
       <HighlightsCard
         candidate={candidate({ projects: [{ ...REFUNDS, evidence: '- Led the refunds rebuild' }] })}
       />,
     );
+
+    await userEvent.click(screen.getByRole('button', { name: /Refunds rebuild/ }));
 
     expect(screen.getByText('Led the refunds rebuild')).toBeInTheDocument();
   });
@@ -60,7 +68,7 @@ describe('HighlightsCard', () => {
     }
   });
 
-  it('names an achievement’s kind, and quotes the CV only where it adds something', () => {
+  it('names an achievement’s kind, and quotes the CV only where it adds something', async () => {
     render(
       <HighlightsCard
         candidate={candidate({
@@ -81,8 +89,13 @@ describe('HighlightsCard', () => {
     );
 
     expect(screen.getByText('Hackathon')).toBeInTheDocument();
-    // Word for word the same as the description: shown once, not twice.
+    // Word for word the same as the description: shown once, and no arrow
+    // promising more.
     expect(screen.getAllByText('Winner, Smart India Hackathon 2024')).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: /Smart India/ })).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: /Contributions to pandas/ }));
+
     expect(
       screen.getByText('Four merged pull requests to the pandas documentation'),
     ).toBeInTheDocument();

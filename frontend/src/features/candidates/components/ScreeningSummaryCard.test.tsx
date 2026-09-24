@@ -1,21 +1,18 @@
 import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import type { Screening } from '@/types';
 import { ScreeningSummaryCard } from './ScreeningSummaryCard';
 
 /**
- * The screening result, in the shape the TDD asks for.
+ * The requirements, met and not met, with the CV's words one click away.
  *
- * Two of these tests are about what the card **does not** show. The headline
- * score is gone because the TDD says so in as many words — "AI Score: 87%" is
- * a summary of a judgement nobody can check — and "key strengths" and "points
- * of concern" went with it, because a bulleted strength is the model's opinion
- * with nothing behind it.
- *
- * The rest is about the distinction that keeps this product honest: missing and
- * uncertain are not the same answer. Missing is "the CV does not have this";
- * uncertain is "the CV does not say enough to tell". A screen that collapsed
- * them would let a thin CV read as a failing one.
+ * Since T39.5 the card is the two columns and nothing else: the verdict is the
+ * badge beside the candidate's name, and the columns are the reason, item by
+ * item. What still matters most is the distinction that keeps this product
+ * honest — missing is "the CV does not have this", uncertain is "the CV does
+ * not say enough to tell" — and that every match can be checked against the
+ * words it was matched on.
  */
 
 function screening(overrides: Partial<Screening> = {}): Screening {
@@ -35,95 +32,62 @@ function section(title: string): HTMLElement {
 }
 
 describe('ScreeningSummaryCard', () => {
-  it('leads with the decision and the sentence behind it', () => {
+  it('has no header of its own, and no reason sentence', () => {
+    // The verdict moved beside the name; the columns below say why.
     render(<ScreeningSummaryCard screening={screening({ decision: 'REVIEW' })} />);
 
-    expect(screen.getByText('REVIEW')).toBeVisible();
+    expect(screen.queryByText('CV screening')).not.toBeInTheDocument();
+    expect(screen.queryByText('REVIEW')).not.toBeInTheDocument();
     expect(
-      screen.getByText('Candidate meets the minimum experience and required backend skills.'),
-    ).toBeVisible();
+      screen.queryByText('Candidate meets the minimum experience and required backend skills.'),
+    ).not.toBeInTheDocument();
   });
 
-  it('shows the words a matched requirement was matched on', () => {
-    // Without evidence an item is uncertain, never matched (T17.2) — so a tick
-    // with nothing behind it is the one thing this card must not show.
+  it('keeps the words a match was made on behind an arrow, one click away', async () => {
+    // Without evidence an item is uncertain, never matched (T17.2) — so the
+    // quote must still be there to check. It is just not always open.
     render(<ScreeningSummaryCard screening={screening()} />);
 
-    const matched = section('Met');
-    expect(within(matched).getByText('Python')).toBeVisible();
-    expect(within(matched).getByText('Python, Go, PostgreSQL')).toBeVisible();
+    const toggle = within(section('Met')).getByRole('button', { name: /Python/ });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByText('Python, Go, PostgreSQL')).not.toBeInTheDocument();
+
+    await userEvent.click(toggle);
+
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText('Python, Go, PostgreSQL')).toBeVisible();
   });
 
-  it('keeps missing and uncertain apart', () => {
+  it('keeps missing and uncertain apart, in words as well as marks', () => {
     render(
       <ScreeningSummaryCard
         screening={screening({
           decision: 'REVIEW',
           missingRequirements: [{ label: 'AWS', evidence: null }],
-          uncertainRequirements: [
-            { label: '4 years experience', evidence: 'no dates given for earlier roles' },
-          ],
+          uncertainRequirements: [{ label: '4 years experience', evidence: null }],
         })}
       />,
     );
 
-    // They share the "Not met" column, because the HR's question is "what is
-    // not settled" — but not the mark beside them. "The CV does not have AWS"
-    // and "the CV does not say how long they have worked" are different
-    // answers, and only one of them is a shortfall.
+    // Same column, because the HR's question is "what is not settled" — but
+    // "does not have" and "does not say" are different answers, and a screen
+    // reader, which never sees the marks, hears which is which.
     const notMet = section('Not met');
+    expect(within(notMet).getByText(/Not in the CV:/)).toBeInTheDocument();
     expect(within(notMet).getByText('AWS')).toBeVisible();
-    expect(within(notMet).getByText('Not in the CV.')).toBeVisible();
+    expect(within(notMet).getByText(/The CV does not say:/)).toBeInTheDocument();
     expect(within(notMet).getByText('4 years experience')).toBeVisible();
-    // The unsettled one keeps the CV's own words, which is what says it was
-    // mentioned and simply not settled.
-    expect(within(notMet).getByText('no dates given for earlier roles')).toBeVisible();
+    // An item with nothing to quote has no arrow promising more.
+    expect(within(notMet).queryByRole('button')).not.toBeInTheDocument();
   });
 
   it('says an empty column is empty rather than leaving a hole in the pair', () => {
-    // A PASS with nothing missing is the ordinary case. Both columns stay —
-    // dropping one would leave a single list that could be read as either.
     render(<ScreeningSummaryCard screening={screening()} />);
 
     expect(screen.getByRole('heading', { name: /Met/ })).toBeVisible();
     expect(
       within(section('Not met')).getByText('Everything this opening asks for was found.'),
     ).toBeVisible();
-  });
-
-  it('shows a rejection as its reason, even with nothing matched', () => {
-    // The TDD's rejection example is one sentence about one requirement. A card
-    // that needed a matched list to say anything would show an empty box here.
-    render(
-      <ScreeningSummaryCard
-        screening={screening({
-          decision: 'REJECT',
-          matchedRequirements: [],
-          missingRequirements: [],
-          reason: 'Candidate has 2.1 years of experience. The job requires a minimum of 4 years.',
-        })}
-      />,
-    );
-
-    expect(screen.getByText('REJECT')).toBeVisible();
-    expect(
-      screen.getByText(
-        'Candidate has 2.1 years of experience. The job requires a minimum of 4 years.',
-      ),
-    ).toBeVisible();
-  });
-
-  it('shows no score, and no strengths or concerns', () => {
-    render(
-      <ScreeningSummaryCard
-        screening={screening({ missingRequirements: [{ label: 'AWS', evidence: null }] })}
-      />,
-    );
-
-    const card = screen.getByText(/CV screening/).closest('div') as HTMLElement;
-    expect(card.textContent).not.toMatch(/\d+%/);
-    expect(screen.queryByText(/Key strengths/i)).not.toBeInTheDocument();
-    expect(screen.queryByText(/Points of concern/i)).not.toBeInTheDocument();
   });
 
   it('says a CV has not been screened rather than showing an empty result', () => {

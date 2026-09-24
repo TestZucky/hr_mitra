@@ -1,7 +1,7 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/lib/api';
 import { paths } from '@/routes/paths';
 import type { ApplicationDetail, ScreeningRun } from '@/types';
@@ -23,6 +23,10 @@ const { fetchApplication, fetchCvDownload, decide } = vi.hoisted(() => ({
   decide: vi.fn(),
 }));
 vi.mock('./api', () => ({ fetchApplication, fetchCvDownload, decide }));
+
+// The opening, for its pre-screening questions (T39.5).
+const { fetchJob } = vi.hoisted(() => ({ fetchJob: vi.fn() }));
+vi.mock('@/features/jobs/api', () => ({ fetchJob }));
 
 function run(overrides: Partial<ScreeningRun> = {}): ScreeningRun {
   return {
@@ -75,7 +79,13 @@ function renderPage() {
   );
 }
 
+beforeEach(() => {
+  // An opening with no questions written yet, unless a test says otherwise.
+  fetchJob.mockResolvedValue({ id: 'job-1', prescreenQuestions: null });
+});
+
 afterEach(() => {
+  fetchJob.mockReset();
   fetchApplication.mockReset();
   fetchCvDownload.mockReset();
   decide.mockReset();
@@ -84,21 +94,40 @@ afterEach(() => {
 describe('CandidateDetailPage', () => {
   it('shows the candidate, the screening and the way back to the opening', async () => {
     fetchApplication.mockResolvedValue(detail());
+    fetchJob.mockResolvedValue({
+      id: 'job-1',
+      prescreenQuestions: [
+        { category: 'TECHNICAL', text: 'Walk me through the last Python service you ran.' },
+      ],
+    });
 
     renderPage();
     expect(screen.getByText('Loading candidate…')).toBeVisible();
 
-    expect(await screen.findByRole('heading', { name: 'Priya Sharma' })).toBeVisible();
+    const name = await screen.findByRole('heading', { name: 'Priya Sharma' });
+    expect(name).toBeVisible();
+    // The verdict right after the name (T39.5), not heading a card below.
+    expect(within(name.parentElement as HTMLElement).getByText('REVIEW')).toBeVisible();
     expect(screen.getByText('priya@example.test · +919820000000')).toBeVisible();
     expect(screen.getByText('Pune')).toBeVisible();
     // The model answers with the arithmetic it did — this is a figure a real
     // CV produced — and printing it whole would claim a precision nobody has.
     expect(screen.getByText('6.1 years')).toBeVisible();
+    // No reason sentence: the met / not-met lists are the reason (T39.5).
     expect(
-      screen.getByText('Python is clearly evidenced; the CV does not say enough about Kubernetes.'),
-    ).toBeVisible();
-    // The quote behind a match, which is what makes a tick checkable (T17.2).
+      screen.queryByText(
+        'Python is clearly evidenced; the CV does not say enough about Kubernetes.',
+      ),
+    ).not.toBeInTheDocument();
+    // The quote behind a match, which is what makes a tick checkable (T17.2),
+    // one click away.
+    await userEvent.click(screen.getByRole('button', { name: /Python/ }));
     expect(screen.getByText('Built services in Python for four years')).toBeVisible();
+    // Questions for the first call, in place of "What to check".
+    expect(
+      await screen.findByText('Walk me through the last Python service you ran.'),
+    ).toBeVisible();
+    expect(screen.queryByText('What to check')).not.toBeInTheDocument();
     // The opening comes back with the candidate, so the page can link to it
     // without a second request or a second id in the address.
     expect(screen.getAllByRole('link', { name: 'Senior Backend Engineer' }).length).toBeGreaterThan(

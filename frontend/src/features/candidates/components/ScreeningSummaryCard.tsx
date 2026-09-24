@@ -1,6 +1,6 @@
 import { Check, CircleHelp, Clock, X, type LucideIcon } from 'lucide-react';
-import { Badge } from '@/components/ui/Badge';
 import { Card } from '@/components/ui/Card';
+import { Revealable } from '@/components/ui/Revealable';
 import { cn } from '@/lib/cn';
 import type { ScreenedRequirement, Screening } from '@/types';
 
@@ -35,13 +35,6 @@ import type { ScreenedRequirement, Screening } from '@/types';
  * then the CV's own words under it. What an HR does with this page is scan it.
  */
 
-/** Reads as the HR's own sentence about the verdict, not as a label. */
-const VERDICT: Record<Screening['decision'], string> = {
-  PASS: 'Meets what this opening asks for.',
-  REJECT: 'Does not meet a requirement this opening treats as mandatory.',
-  REVIEW: 'Needs a person to decide.',
-};
-
 export function ScreeningSummaryCard({ screening }: { screening: Screening | null }) {
   if (screening === null) {
     return (
@@ -65,19 +58,11 @@ export function ScreeningSummaryCard({ screening }: { screening: Screening | nul
 
   return (
     <Card className="mb-4 p-4 sm:p-6">
-      <div className="mb-4 flex flex-wrap items-center gap-x-2.5 gap-y-1">
-        <h2 className="text-[13px] font-medium text-ink">CV screening</h2>
-        <Badge status={screening.decision} />
-        <span className="text-[12px] text-ink-muted">{VERDICT[screening.decision]}</span>
-      </div>
-
-      {/* The reason first. It is the one part that is always written, and on a
-          REJECT or a REVIEW it is often the only part that says anything — a
-          candidate can be rejected on one requirement with nothing matched. */}
-      <p className="mb-5 rounded-control border border-line-soft bg-surface-muted px-3.5 py-3 text-[13px] leading-[1.7] text-ink-body">
-        {screening.reason}
-      </p>
-
+      {/* **No header, no reason** (T39.5). The verdict is the badge beside the
+          candidate's name, and the two columns below are the reason, item by
+          item — a sentence restating them was a third copy of the same answer.
+          The heading stays for a screen reader, which navigates by them. */}
+      <h2 className="sr-only">Requirements</h2>
       <div className="grid gap-5 sm:grid-cols-2 sm:gap-6">
         <Column
           title="Met"
@@ -92,6 +77,7 @@ export function ScreeningSummaryCard({ screening }: { screening: Screening | nul
           tone="border-reject-line"
           empty="Everything this opening asks for was found."
           findings={notMet}
+          legend
         />
       </div>
     </Card>
@@ -105,13 +91,13 @@ interface Finding {
   mark: Mark;
 }
 
-/** What each mark means and looks like. The note is what a line says when the
- * CV gives it nothing to quote — a bare label under "Not met" does not say
- * whether the CV lacked the thing or merely lacked the detail. */
-const MARKS: Record<Mark, { icon: LucideIcon; tone: string; note: string | null }> = {
-  matched: { icon: Check, tone: 'text-pass', note: null },
-  missing: { icon: X, tone: 'text-reject', note: 'Not in the CV.' },
-  unsettled: { icon: CircleHelp, tone: 'text-review', note: 'The CV does not say either way.' },
+/** What each mark means and looks like. `said` is the mark in words, for a
+ * screen reader: the icon is decoration to one, and "missing" against "the CV
+ * does not say" is the whole difference between the two (T17). */
+const MARKS: Record<Mark, { icon: LucideIcon; tone: string; said: string }> = {
+  matched: { icon: Check, tone: 'text-pass', said: 'Found' },
+  missing: { icon: X, tone: 'text-reject', said: 'Not in the CV' },
+  unsettled: { icon: CircleHelp, tone: 'text-review', said: 'The CV does not say' },
 };
 
 interface ColumnProps {
@@ -120,9 +106,12 @@ interface ColumnProps {
   tone: string;
   empty: string;
   findings: Finding[];
+  /** Say once, under the heading, what the two marks mean — instead of a
+   * note under every item that repeated it. */
+  legend?: boolean;
 }
 
-function Column({ title, count, tone, empty, findings }: ColumnProps) {
+function Column({ title, count, tone, empty, findings, legend = false }: ColumnProps) {
   return (
     <section className="min-w-0">
       <h3
@@ -134,13 +123,24 @@ function Column({ title, count, tone, empty, findings }: ColumnProps) {
         {title}
         <span className="text-[11px] font-medium text-ink-faint tabular-nums">{count}</span>
       </h3>
+      {legend && findings.length > 0 && (
+        <p aria-hidden className="-mt-1 mb-2.5 flex flex-wrap gap-x-3 text-[11px] text-ink-subtle">
+          <span className="inline-flex items-center gap-1">
+            <X size={11} strokeWidth={2.5} className="text-reject" /> not in the CV
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <CircleHelp size={11} strokeWidth={2.5} className="text-review" /> the CV doesn&apos;t
+            say
+          </span>
+        </p>
+      )}
 
       {findings.length === 0 ? (
         <p className="text-[12.5px] leading-[1.6] text-ink-faint">{empty}</p>
       ) : (
         <ul className="flex flex-col gap-2.5">
           {findings.map(({ item, mark }) => {
-            const { icon: Icon, tone: markTone, note } = MARKS[mark];
+            const { icon: Icon, tone: markTone, said } = MARKS[mark];
             return (
               <li key={`${mark}-${item.label}`} className="flex items-start gap-2">
                 {/* The mark is the bullet. A disc plus a tick is two bullets
@@ -152,18 +152,18 @@ function Column({ title, count, tone, empty, findings }: ColumnProps) {
                   aria-hidden
                   className={cn('mt-[3px] shrink-0', markTone)}
                 />
-                <div className="min-w-0">
-                  <span className="text-[13px] leading-[1.5] text-ink">{item.label}</span>
-                  {item.evidence !== null ? (
-                    // The CV's own words, marked as a quote rather than blended
-                    // in: this is the candidate's claim, not our finding.
-                    <q className="mt-0.5 block border-l-2 border-line pl-2 text-[12px] leading-[1.55] text-ink-muted">
-                      {item.evidence}
-                    </q>
-                  ) : (
-                    note && <p className="mt-0.5 text-[12px] text-ink-subtle">{note}</p>
-                  )}
-                </div>
+                {/* The CV's own words behind the arrow (T39.5): the candidate's
+                    claim, one click away rather than always open. */}
+                <Revealable
+                  className="min-w-0"
+                  detail={item.evidence}
+                  label={
+                    <span className="text-[13px] leading-[1.5] text-ink">
+                      <span className="sr-only">{said}: </span>
+                      {item.label}
+                    </span>
+                  }
+                />
               </li>
             );
           })}
