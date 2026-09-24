@@ -20,6 +20,7 @@ import { ScreeningSummaryCard } from './ScreeningSummaryCard';
 
 function screening(overrides: Partial<Screening> = {}): Screening {
   return {
+    matchPercent: null,
     decision: 'PASS',
     matchedRequirements: [{ label: 'Python', evidence: 'Python, Go, PostgreSQL' }],
     missingRequirements: [],

@@ -57,6 +57,7 @@ const JOB: Job = {
   salaryMaxLpa: '24.00',
   experience: '5+ years',
   noticePeriod: '30 days',
+  minMatchPercent: 60,
   jdFileName: null,
   status: 'OPEN',
   requirementsStatus: 'READY',
@@ -73,6 +74,7 @@ function application(overrides: Partial<ApplicationSummary> = {}): ApplicationSu
     candidateEmail: 'priya@example.test',
     candidatePhoneNumber: '+919820000000',
     decision: 'PASS',
+    matchPercent: null,
     ...overrides,
   };
 }

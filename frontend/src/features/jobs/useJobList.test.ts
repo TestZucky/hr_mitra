@@ -28,6 +28,7 @@ function job(id: string): Job {
     salaryMaxLpa: null,
     experience: null,
     noticePeriod: null,
+    minMatchPercent: 60,
     jdFileName: null,
     status: 'OPEN',
     requirementsStatus: 'PENDING',

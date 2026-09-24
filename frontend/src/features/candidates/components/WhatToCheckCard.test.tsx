@@ -15,6 +15,7 @@ import { WhatToCheckCard } from './WhatToCheckCard';
 
 function screening(overrides: Partial<Screening> = {}): Screening {
   return {
+    matchPercent: null,
     decision: 'REVIEW',
     reason: 'Meets the backend requirements; the CV does not settle the location.',
     matchedRequirements: [{ label: 'Python', evidence: 'Python, Go, PostgreSQL' }],

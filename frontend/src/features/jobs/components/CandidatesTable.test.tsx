@@ -26,6 +26,7 @@ function application(overrides: Partial<ApplicationSummary> = {}): ApplicationSu
     candidateEmail: null,
     candidatePhoneNumber: null,
     decision: null,
+    matchPercent: null,
     ...overrides,
   };
 }
@@ -102,14 +103,29 @@ describe('CandidatesTable', () => {
   });
 
   it('offers no column the API cannot fill', () => {
-    // Experience, location, notice period and the headline score were all on
-    // the fixture-driven design. None is on this endpoint, and the score is
-    // being removed outright (T14.5) — a column of em dashes is a promise the
-    // product does not keep.
+    // Experience, location and notice period were all on the fixture-driven
+    // design, and none is on this endpoint — a column of em dashes is a
+    // promise the product does not keep. Match is: every screening since T39
+    // carries its % (D17).
     renderTable(<CandidatesTable applications={[application()]} />);
 
     const headers = screen.getAllByRole('columnheader').map((header) => header.textContent);
-    expect(headers).toEqual(['Candidate', 'Email', 'Phone', 'Screening']);
+    expect(headers).toEqual(['Candidate', 'Email', 'Phone', 'Match', 'Screening']);
+  });
+
+  it('shows each candidate’s match %, and a dash where there is none', () => {
+    renderTable(
+      <CandidatesTable
+        applications={[
+          application({ id: 'a', status: 'SCREENED', decision: 'PASS', matchPercent: 86 }),
+          application({ id: 'b', status: 'UPLOADED', decision: null, matchPercent: null }),
+        ]}
+      />,
+    );
+
+    expect(screen.getByRole('img', { name: '86% match' })).toBeInTheDocument();
+    // Not 0%: a CV nothing has screened has no score, which is not a bad one.
+    expect(screen.getByRole('img', { name: 'No match score' })).toBeInTheDocument();
   });
 
   it('shows the HR’s own verdict over the engine’s, and keeps the engine’s beside it', () => {

@@ -36,6 +36,7 @@ const SAVED: Job = {
   salaryMaxLpa: '24.00',
   experience: null,
   noticePeriod: '30 days',
+  minMatchPercent: 60,
   jdFileName: null,
   status: 'DRAFT',
   requirementsStatus: 'PENDING',

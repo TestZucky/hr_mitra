@@ -75,6 +75,8 @@ export interface NewJob {
   salaryMaxLpa: string;
   experience?: string;
   noticePeriod?: string;
+  /** 0–100; the server uses 60 when this is left out. */
+  minMatchPercent?: number;
 }
 
 /**
@@ -119,6 +121,18 @@ export function changeJobStatus(jobId: string, status: 'OPEN' | 'HOLD' | 'CLOSED
   return request<Job>(`/jobs/${encodeURIComponent(jobId)}`, {
     method: 'PATCH',
     body: { status },
+  });
+}
+
+/**
+ * Change an opening's strictness bar (T39.2). Only which candidates meet it
+ * changes; nothing is screened again. Rejects with `ApiError` 422 for a value
+ * outside 0–100, and 409 for an opening that is closed or archived.
+ */
+export function changeMatchBar(jobId: string, minMatchPercent: number): Promise<Job> {
+  return request<Job>(`/jobs/${encodeURIComponent(jobId)}`, {
+    method: 'PATCH',
+    body: { minMatchPercent },
   });
 }
 
@@ -248,6 +262,8 @@ export interface ApplicationQuery {
   status?: ApplicationStatus;
   search?: string;
   sort?: ApplicationSort;
+  /** Only candidates at or above the opening's bar, never a REJECT (T39.2). */
+  meetsBar?: boolean;
 }
 
 /**
@@ -274,6 +290,7 @@ export function fetchApplications(
   // request as no term, and the API validates what it is given.
   if (options.search) params.set('search', options.search);
   if (options.sort) params.set('sort', options.sort);
+  if (options.meetsBar) params.set('meetsBar', 'true');
 
   const queryString = params.toString();
   return request<ApplicationPage>(

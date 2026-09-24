@@ -19,6 +19,7 @@ import {
   SALARY_DECIMALS,
 } from '../constants';
 import { JdInput } from './JdInput';
+import { MatchBarField } from './MatchBarField';
 import { RocketLaunch } from './RocketLaunch';
 
 /**
@@ -44,6 +45,9 @@ interface JobForm {
   experience: string;
   noticePeriod: string;
   jd: string;
+  /** The strictness bar (T39.2). A number, not a string like the rest: it
+   * comes from a slider, never from typing. */
+  minMatchPercent: number;
 }
 
 const INITIAL_FORM: JobForm = {
@@ -55,6 +59,8 @@ const INITIAL_FORM: JobForm = {
   experience: '',
   noticePeriod: '30 days',
   jd: '',
+  // The server's default too, so leaving the slider alone sends what it shows.
+  minMatchPercent: 60,
 };
 
 /** The request body. Optional fields are left out rather than sent empty: the
@@ -72,6 +78,7 @@ function toNewJob(form: JobForm): NewJob {
     salaryMaxLpa: form.salaryMax,
     ...(form.experience.trim() ? { experience: form.experience.trim() } : {}),
     ...(form.noticePeriod ? { noticePeriod: form.noticePeriod } : {}),
+    minMatchPercent: form.minMatchPercent,
   };
 }
 
@@ -196,7 +203,7 @@ export function OpeningForm({
   // something already true, and the only thing left is when the list appears.
   const [launched, setLaunched] = useState<Job | null>(null);
 
-  const setField = (key: keyof JobForm, value: string) =>
+  const setField = (key: Exclude<keyof JobForm, 'minMatchPercent'>, value: string) =>
     setForm((previous) => ({ ...previous, [key]: value }));
 
   const handleSubmit = async (event: FormEvent) => {
@@ -385,6 +392,18 @@ export function OpeningForm({
             onTextChange={(value) => setField('jd', value)}
             error={fieldErrors.description}
             documentOnly={documentOnly}
+          />
+        </Section>
+
+        <Section
+          flat={flat}
+          className={flat ? 'mt-7' : 'mt-5'}
+          title="How closely should candidates match?"
+          note="The match % a candidate needs for you to count them as meeting this role."
+        >
+          <MatchBarField
+            value={form.minMatchPercent}
+            onChange={(value) => setForm((previous) => ({ ...previous, minMatchPercent: value }))}
           />
         </Section>
 

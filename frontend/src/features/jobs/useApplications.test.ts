@@ -34,6 +34,7 @@ function application(overrides: Partial<ApplicationSummary> = {}): ApplicationSu
     candidateEmail: 'priya@example.test',
     candidatePhoneNumber: '+919820000000',
     decision: 'PASS',
+    matchPercent: null,
     ...overrides,
   };
 }

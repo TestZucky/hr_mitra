@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { Avatar } from '@/components/ui/Avatar';
 import { Badge } from '@/components/ui/Badge';
+import { MatchRing } from '@/components/ui/MatchRing';
 import { Card } from '@/components/ui/Card';
 import { LabeledValue } from '@/components/ui/LabeledValue';
 import { paths } from '@/routes/paths';
@@ -112,6 +113,16 @@ export function CandidateProfileCard({
             right-hand end of the name. On a phone the whole block wraps under
             the name rather than squeezing the contact details to nothing. */}
         <div className="flex shrink-0 flex-col items-end gap-2.5 max-sm:w-full max-sm:items-stretch">
+          {/* The latest screening's match % (T39.3, D17), at the top right of
+              the person it is about. Only once there is a screening: an empty
+              ring on a CV still being read would look like a result. */}
+          {application.screening !== null && (
+            <MatchRing
+              percent={application.screening.matchPercent}
+              size="lg"
+              className="max-sm:self-start"
+            />
+          )}
           {verdict !== null && (
             <span className="max-sm:self-start">
               <Badge status={verdict} />

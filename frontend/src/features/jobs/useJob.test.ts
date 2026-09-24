@@ -24,6 +24,7 @@ const A_JOB: Job = {
   salaryMaxLpa: '24.00',
   experience: '5 to 8 years',
   noticePeriod: '60 days',
+  minMatchPercent: 60,
   jdFileName: null,
   status: 'OPEN',
   requirementsStatus: 'PENDING',
