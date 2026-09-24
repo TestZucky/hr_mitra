@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthContext, type AuthContextValue } from '@/features/auth/authContext';
 import { ApiError } from '@/lib/api';
@@ -39,9 +40,11 @@ function renderFor(user: User) {
     applyUser,
   };
   render(
-    <AuthContext value={value}>
-      <ProfilePage />
-    </AuthContext>,
+    <MemoryRouter>
+      <AuthContext value={value}>
+        <ProfilePage />
+      </AuthContext>
+    </MemoryRouter>,
   );
 }
 
@@ -58,6 +61,15 @@ describe('ProfilePage', () => {
     expect(screen.getByLabelText(/your name/i)).toHaveValue('Asha Menon');
     expect(screen.getByLabelText(/company/i)).toHaveValue('Northwind Analytics');
     expect(screen.getByText('asha@northwind.test')).toBeInTheDocument();
+  });
+
+  it('is where the archive is reached from, below the save button', () => {
+    renderFor(A_USER);
+
+    const link = screen.getByRole('link', { name: /see your archived openings/i });
+    expect(link).toHaveAttribute('href', '/jobs/archived');
+    const save = screen.getByRole('button', { name: /save changes/i });
+    expect(save.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('sends only the field that changed', async () => {

@@ -56,7 +56,7 @@ export function ArchivedJobsPage() {
       <PageHeader
         title="Archived"
         subtitle="Openings you have put away. Every CV sent to them is still here — restore one and it comes back exactly as it was."
-        backTo={paths.jobs}
+        backTo={paths.profile}
       />
 
       {jobs.length > 0 && (

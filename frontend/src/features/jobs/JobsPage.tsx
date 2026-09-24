@@ -1,4 +1,4 @@
-import { Archive, ChevronRight, MapPin, Plus, Search, TriangleAlert } from 'lucide-react';
+import { ChevronRight, MapPin, Plus, Search, TriangleAlert } from 'lucide-react';
 import { useCallback, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { Badge } from '@/components/ui/Badge';
@@ -58,18 +58,9 @@ export function JobsPage() {
           title="Jobs"
           subtitle="Every opening you have created"
           action={
-            <div className="flex items-center gap-2">
-              {/* Quiet, and beside the primary action rather than in the nav:
-                  the archive is somewhere an HR goes occasionally, to undo
-                  something, and a permanent menu entry for it would weigh as
-                  much as Jobs itself. */}
-              <Link to={paths.archivedJobs} className={buttonStyles({ variant: 'quiet' })}>
-                <Archive size={15} strokeWidth={1.75} /> Archived
-              </Link>
-              <Link to={paths.createJob} className={buttonStyles()}>
-                <Plus size={15} strokeWidth={2} /> Create opening
-              </Link>
-            </div>
+            <Link to={paths.createJob} className={buttonStyles()}>
+              <Plus size={15} strokeWidth={2} /> Create opening
+            </Link>
           }
         />
       )}
@@ -77,10 +68,7 @@ export function JobsPage() {
       {isFirstRun ? (
         // Asked again rather than navigated to: this screen is `/jobs`, so
         // there is nowhere for it to go.
-        <>
-          <ArchivedNote />
-          <FirstRun onCreated={handleCreated} />
-        </>
+        <FirstRun onCreated={handleCreated} />
       ) : (
         /* **The upload first, the list under it.** Sending CVs is the thing an
            HR does most often and it used to be four clicks down — open the
@@ -187,27 +175,6 @@ export function JobsPage() {
           </div>
         </>
       )}
-    </div>
-  );
-}
-
-/**
- * The way to the archive from a screen with no header to carry it.
- *
- * Archiving the last opening lands an HR here, and without this the openings
- * they just put away — and every CV sent to them — are nowhere to be found.
- * Nothing at all on an account that has never archived one: a link to an empty
- * archive is noise on the screen somebody meets first.
- */
-function ArchivedNote() {
-  const { jobs } = useJobList('', true);
-  if (jobs.length === 0) return null;
-
-  return (
-    <div className="mx-auto mb-5 flex max-w-[980px] justify-end">
-      <Link to={paths.archivedJobs} className={buttonStyles({ variant: 'quiet' })}>
-        <Archive size={15} strokeWidth={1.75} /> Archived openings
-      </Link>
     </div>
   );
 }

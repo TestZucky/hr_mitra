@@ -346,7 +346,7 @@ function ArchiveButton({
         onCancel={() => setAsking(false)}
       >
         It leaves your jobs list and stops taking changes and CVs. {keptSentence(candidateCount)}{' '}
-        You can restore it from Jobs → Archived at any time.
+        You can restore it from Profile → Archived openings at any time.
       </ConfirmDialog>
     </div>
   );

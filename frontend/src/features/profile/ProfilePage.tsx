@@ -1,11 +1,14 @@
-import { Check, Mail } from 'lucide-react';
+import { Archive, Check, Mail } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
+import { Link } from 'react-router';
 import { Button } from '@/components/ui/Button';
+import { buttonStyles } from '@/components/ui/buttonStyles';
 import { Card, CardHeader } from '@/components/ui/Card';
 import { FormField, Input } from '@/components/ui/FormControls';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { useAuth } from '@/features/auth/useAuth';
 import { ApiError } from '@/lib/api';
+import { paths } from '@/routes/paths';
 import { updateProfile } from './api';
 
 /**
@@ -109,7 +112,7 @@ export function ProfilePage() {
 
   return (
     <div className="mx-auto max-w-[680px] p-4 sm:p-6 lg:p-10">
-      <PageHeader title="Your profile" subtitle="Who this account says you are." />
+      <PageHeader title="Profile" subtitle="Who this account says you are." />
 
       <form onSubmit={save} noValidate>
         <Card className="mb-5">
@@ -176,6 +179,16 @@ export function ProfilePage() {
           )}
         </div>
       </form>
+
+      {/* Here rather than on the jobs list: the archive is somewhere an HR
+          goes occasionally, to undo something, and the list is the screen
+          they work in every day. */}
+      <Link
+        to={paths.archivedJobs}
+        className={buttonStyles({ variant: 'quiet', className: 'mt-6 -ml-2.5' })}
+      >
+        <Archive size={15} strokeWidth={1.75} aria-hidden /> See your archived openings
+      </Link>
 
       {/* Not a feature that is coming "soon" — just the truthful reason the
           page is short, so nobody goes looking for settings it does not have. */}

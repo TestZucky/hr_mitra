@@ -103,7 +103,7 @@ export function TopBar() {
                   className={MENU_ITEM}
                   onClick={open(paths.profile, close)}
                 >
-                  <UserCog size={15} strokeWidth={1.75} /> Update your profile
+                  <UserCog size={15} strokeWidth={1.75} /> Profile
                 </button>
                 <MenuSeparator />
                 <button

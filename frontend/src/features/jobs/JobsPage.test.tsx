@@ -65,29 +65,6 @@ describe('JobsPage', () => {
     expect(screen.queryByRole('heading', { name: 'Jobs' })).not.toBeInTheDocument();
   });
 
-  it('keeps the way to the archive when every opening has been archived', async () => {
-    // Archiving the last opening lands here, on a screen with no header — and
-    // the header was the only place the archive was linked from.
-    fetchJobs.mockImplementation(async (query: { archived?: boolean }) => ({
-      items: query.archived ? [job({ archivedAt: '2026-09-20T10:00:00Z' })] : [],
-      nextCursor: null,
-    }));
-    renderPage();
-
-    expect(await screen.findByRole('link', { name: /archived openings/i })).toHaveAttribute(
-      'href',
-      '/jobs/archived',
-    );
-    expect(screen.getByRole('heading', { name: /create opening/i })).toBeVisible();
-  });
-
-  it('shows no archive link to an account that has never archived anything', async () => {
-    renderPage();
-
-    await screen.findByRole('heading', { name: /create opening/i });
-    expect(screen.queryByRole('link', { name: /archived/i })).not.toBeInTheDocument();
-  });
-
   it('says a search matched nothing rather than starting over', async () => {
     fetchJobs.mockResolvedValue({ items: [job()], nextCursor: null });
     renderPage();
