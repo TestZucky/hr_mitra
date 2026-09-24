@@ -5,7 +5,7 @@ applied by it, so a caller cannot ask for someone else's jobs or give a new one
 away.
 """
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from decimal import Decimal
 from uuid import UUID
 
@@ -23,6 +23,14 @@ async def get_by_id(scope: Scope, job_id: UUID) -> Job | None:
     """`None` for another HR's job, exactly as for one that was never created:
     a caller must not be able to tell those two apart by guessing an id."""
     return await scope.first(Job, Job.id == job_id)
+
+
+async def by_ids(scope: Scope, job_ids: Collection[UUID]) -> Sequence[Job]:
+    """These of the caller's jobs, archived or not. Another HR's id among them
+    is simply not found."""
+    if not job_ids:
+        return []
+    return await scope.all(Job, Job.id.in_(job_ids), limit=len(job_ids))
 
 
 async def get_by_title(scope: Scope, title: str) -> Job | None:

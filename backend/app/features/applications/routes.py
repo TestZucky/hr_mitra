@@ -1,6 +1,6 @@
 """The `/jobs/{job_id}/applications` endpoints. Wiring only — no rules live here."""
 
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, Query, Request, UploadFile, status
@@ -26,6 +26,7 @@ from app.features.applications.resource import (
     ApplicationStats,
     ApplicationSummary,
     CandidateErasure,
+    CandidatePageResponse,
     CvDownload,
     ErasureResult,
     HrDecision,
@@ -200,8 +201,8 @@ async def upload_cvs_without_opening(
 
     What the jobs list uploads. Each CV is matched on the worker to the
     opening it fits best and then screened against it, exactly as if it had
-    been sent there; one that fits none is kept and listed by
-    `GET /applications/unmatched`. Otherwise the same as uploading to an
+    been sent there; one that fits none is kept, and listed by
+    `GET /applications?opening=none`. Otherwise the same as uploading to an
     opening — the same limits, the same allowance, the same per-file answers.
     """
     accepted, rejected = await service.upload_cvs(
@@ -218,36 +219,39 @@ async def upload_cvs_without_opening(
     return UploadResult.of(accepted, rejected)
 
 
-# Before `/{application_id}`: a literal segment registered after it would be
-# read as an id first, and refused as one that is not a uuid.
-@application_router.get("/unmatched/stats", responses=problems(401, 422))
-async def unmatched_stats(scope: CallerScope) -> ApplicationStats:
-    """How many CVs matched no opening (T35.1), counted like an opening's."""
-    return ApplicationStats.of(await service.stats(scope, None))
-
-
-@application_router.get("/unmatched", responses=problems(401, 422))
-async def list_unmatched(
+# Before `/{application_id}`, so the two never meet: FastAPI matches paths in
+# the order they are registered.
+@application_router.get("", responses=problems(401, 404, 422))
+async def list_candidates(
     scope: CallerScope,
+    opening: Annotated[
+        UUID | Literal["none"] | None,
+        Query(description="One opening's id, or `none` for the CVs that matched no opening"),
+    ] = None,
     cursor: UUID | None = None,
     limit: Annotated[int, Query(ge=1, le=MAX_PAGE_SIZE)] = DEFAULT_PAGE_SIZE,
-) -> ApplicationPage:
-    """The CVs uploaded from the jobs list that matched no opening, newest
-    first — and the ones still waiting to be matched, which are the same rows
-    until the worker reaches them (T35.1).
+    decision: Narrowing | None = None,
+    application_status: Annotated[ApplicationStatus | None, Query(alias="status")] = None,
+    sort: SortOrder = SortOrder.NEWEST,
+) -> CandidatePageResponse:
+    """Every candidate of the caller's, across every opening, newest first (T37).
 
-    Paged like an opening's list. Not filtered: the all-candidates page will
-    take this over, and a list that is only ever a handful long does not need
-    a search box yet.
+    Each row says which opening it is in — `job` is null for a CV sent from the
+    jobs list that matched none (T35.1). `opening` narrows to one opening (404
+    if it is not the caller's) or to `none`; `decision`, `status` and `sort`
+    are an opening's own list's, and combine with it and each other by AND.
+
+    Not audited, like every list: an HR looking at their own dashboard.
     """
-    page, decisions, next_cursor = await service.list_page(scope, None, after=cursor, limit=limit)
-    return ApplicationPage(
-        items=[
-            ApplicationSummary.of(application, decisions.get(application.id))
-            for application in page
-        ],
-        next_cursor=next_cursor,
+    page = await service.list_across_openings(
+        scope,
+        opening=opening,
+        after=cursor,
+        limit=limit,
+        filters=Filters(decision=decision, status=application_status),
+        oldest_first=sort is SortOrder.OLDEST,
     )
+    return CandidatePageResponse.of(page)
 
 
 @application_router.post(
