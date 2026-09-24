@@ -598,26 +598,24 @@ def test_cvs_from_the_jobs_list_spend_the_same_allowance() -> None:
     asyncio.run(check())
 
 
-def test_the_cvs_with_no_opening_are_listed_and_counted_for_their_owner_only() -> None:
+def test_the_cvs_with_no_opening_are_listed_for_their_owner_only() -> None:
     async def check() -> None:
         async with committing_api() as (client, db):
             await _sign_in(client, db)
             await _upload(client, await _a_job(client), [_a_cv("in-an-opening.pdf")])
             await _upload_without_an_opening(client, [_a_cv("priya.pdf"), _a_cv("rahul.pdf")])
 
-            listed = (await client.get("/applications/unmatched")).json()
-            counted = (await client.get("/applications/unmatched/stats")).json()
+            listed = (await client.get("/applications?opening=none")).json()
 
             assert sorted(item["cvFileName"] for item in listed["items"]) == [
                 "priya.pdf",
                 "rahul.pdf",
             ]
-            assert counted["total"] == 2
+            assert all(item["job"] is None for item in listed["items"])
 
             await client.post("/auth/logout")
             await _sign_in(client, db, email=OTHER_EMAIL)
 
-            assert (await client.get("/applications/unmatched")).json()["items"] == []
-            assert (await client.get("/applications/unmatched/stats")).json()["total"] == 0
+            assert (await client.get("/applications?opening=none")).json()["items"] == []
 
     asyncio.run(check())

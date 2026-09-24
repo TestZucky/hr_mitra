@@ -337,7 +337,7 @@ would otherwise destroy every CV sent to it from one statement.
 `applications.job_id` is **nullable** (T35.1). A CV uploaded from the jobs list
 at `POST /applications` has no opening until the worker matches it to the
 one it fits best, and keeps none if it fits nothing — it is still the HR's CV,
-listed at `GET /applications/unmatched`. The duplicate index treats nulls as
+listed at `GET /applications?opening=none`. The duplicate index treats nulls as
 distinct, so it guards CVs with an opening only; the upload checks the ones
 without. `hr_user_id`
 cascades on every owned table, so closing an account still removes everything.

@@ -1,7 +1,7 @@
 """The rules about job openings, with no idea that HTTP exists."""
 
 import logging
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
@@ -176,6 +176,13 @@ async def get(scope: Scope, job_id: UUID) -> Job:
     if job is None:
         raise NotFoundError("No such job.")
     return job
+
+
+async def by_ids(scope: Scope, job_ids: Collection[UUID]) -> dict[UUID, Job]:
+    """The caller's jobs with these ids, keyed by id — what a list of
+    candidates across openings needs to say which opening each is in (T37).
+    One query however many; an id that is not the caller's is absent."""
+    return {job.id: job for job in await repository.by_ids(scope, job_ids)}
 
 
 async def open_for_matching(scope: Scope) -> Sequence[Job]:

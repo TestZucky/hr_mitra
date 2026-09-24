@@ -5,7 +5,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID
 
 from redis.asyncio import Redis
@@ -358,7 +358,7 @@ class Stats:
 
 async def list_page(
     scope: Scope,
-    job_id: UUID | None,
+    job_id: UUID,
     *,
     after: UUID | None,
     limit: int,
@@ -366,8 +366,7 @@ async def list_page(
     oldest_first: bool = False,
 ) -> tuple[Sequence[Application], dict[UUID, str], UUID | None]:
     """A page of one opening's applications, what each was last decided to be,
-    and the cursor for the next page. `job_id=None` is the CVs that matched no
-    opening (T35.1).
+    and the cursor for the next page.
 
     Raises `NotFoundError` for a job that is not the caller's — the same answer
     uploading to it gives, and for the same reason: a 403 would confirm the id
@@ -388,13 +387,94 @@ async def list_page(
     # themselves are scoped too, so this is not what makes the read safe — it is
     # what makes an opening that is not the caller's answer 404 rather than an
     # empty page, which is a different and misleading thing to say.
-    if job_id is not None:
-        await jobs.get(scope, job_id)
+    await jobs.get(scope, job_id)
+    return await _page(
+        scope,
+        [repository.of_job(job_id)],
+        after=after,
+        limit=limit,
+        filters=filters,
+        oldest_first=oldest_first,
+    )
 
+
+# What the list across openings is narrowed to (T37): every opening's (None),
+# one opening's (a job id), or the CVs that matched none ("none").
+Opening = UUID | Literal["none"] | None
+
+
+@dataclass(frozen=True, slots=True)
+class CandidatePage:
+    """A page of the list across openings: the rows, what each was last decided
+    to be, the opening each is in, and the cursor for the next page."""
+
+    applications: Sequence[Application]
+    decisions: dict[UUID, str]
+    # Keyed by job id. A row with no opening has none here, which is what it
+    # means.
+    openings: dict[UUID, Job]
+    next_cursor: UUID | None
+
+
+async def list_across_openings(
+    scope: Scope,
+    *,
+    opening: Opening,
+    after: UUID | None,
+    limit: int,
+    filters: Filters | None = None,
+    oldest_first: bool = False,
+) -> CandidatePage:
+    """Every candidate of the caller's, across every opening (T37).
+
+    `opening` narrows it: `None` is all of them, a job id is that opening's —
+    404 if it is not the caller's, as its own list answers — and `"none"` is
+    the CVs sent from the jobs list that matched no opening (T35.1).
+
+    The same paging and filters as an opening's own list, plus the opening
+    each row is in, read through the jobs service in one query for the whole
+    page — whatever the page holds, it is three queries and a fourth for the
+    titles.
+    """
+    if opening is None:
+        where = []
+    elif isinstance(opening, UUID):
+        await jobs.get(scope, opening)
+        where = [repository.of_job(opening)]
+    else:
+        where = [repository.of_job(None)]
+
+    page, decisions, next_cursor = await _page(
+        scope, where, after=after, limit=limit, filters=filters, oldest_first=oldest_first
+    )
+    job_ids = {application.job_id for application in page if application.job_id is not None}
+    return CandidatePage(
+        applications=page,
+        decisions=decisions,
+        openings=await jobs.by_ids(scope, job_ids),
+        next_cursor=next_cursor,
+    )
+
+
+async def _page(
+    scope: Scope,
+    where: list[Any],
+    *,
+    after: UUID | None,
+    limit: int,
+    filters: Filters | None,
+    oldest_first: bool,
+) -> tuple[Sequence[Application], dict[UUID, str], UUID | None]:
+    """One page under these predicates and filters, its decisions, and the
+    cursor for the next.
+
+    Asks for one more row than the page holds — only to learn whether there is
+    another page, never returned.
+    """
     narrowed = (filters or Filters()).criteria(scope)
     found = await repository.list_page(
         scope,
-        repository.of_job(job_id),
+        *where,
         *narrowed,
         after=after,
         limit=limit + 1,
@@ -406,9 +486,8 @@ async def list_page(
     return page, decisions, next_cursor
 
 
-async def stats(scope: Scope, job_id: UUID | None) -> Stats:
-    """How this opening's CVs are doing, counted in the database — or, for
-    `job_id=None`, the CVs that matched no opening (T35.1).
+async def stats(scope: Scope, job_id: UUID) -> Stats:
+    """How this opening's CVs are doing, counted in the database.
 
     Five counts rather than one grouped query. A single statement would need a
     join `Scope` does not build, and `Scope` building every statement itself is
@@ -419,8 +498,7 @@ async def stats(scope: Scope, job_id: UUID | None) -> Stats:
     Raises `NotFoundError` for an opening that is not the caller's, like the
     list it sits above.
     """
-    if job_id is not None:
-        await jobs.get(scope, job_id)
+    await jobs.get(scope, job_id)
     mine = repository.of_job(job_id)
 
     async def counted(narrowing: Narrowing | None = None) -> int:

@@ -12,6 +12,7 @@ from app.features.applications.model import Application
 from app.features.applications.service import (
     Accepted,
     ApplicationDetail,
+    CandidatePage,
     Erased,
     HrVerdict,
     Rejected,
@@ -339,6 +340,37 @@ class JobBrief(BaseModel):
 
     id: UUID
     title: str
+
+
+class CandidateSummary(ApplicationSummary):
+    """A row of the list across openings (T37): a candidate, and the opening
+    they are in — null for a CV that matched none (T35.1)."""
+
+    job: JobBrief | None
+
+
+class CandidatePageResponse(BaseModel):
+    """One page of every candidate of the caller's, and how to ask for the next.
+    No total, for the reason an opening's page has none."""
+
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+
+    items: list[CandidateSummary]
+    next_cursor: UUID | None
+
+    @classmethod
+    def of(cls, page: CandidatePage) -> "CandidatePageResponse":
+        items = []
+        for application in page.applications:
+            job = page.openings.get(application.job_id) if application.job_id else None
+            summary = ApplicationSummary.of(application, page.decisions.get(application.id))
+            items.append(
+                CandidateSummary(
+                    **summary.model_dump(),
+                    job=JobBrief(id=job.id, title=job.title) if job else None,
+                )
+            )
+        return cls(items=items, next_cursor=page.next_cursor)
 
 
 class ApplicationDetailResponse(BaseModel):
