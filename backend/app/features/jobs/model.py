@@ -111,6 +111,11 @@ class Job(Owned, TimestampMixin, Base):
     requirements: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONB)
     requirements_status: Mapped[str] = mapped_column(server_default=RequirementsStatus.PENDING)
 
+    # 5 to 10 questions for a first call, `{category, text}`, written once the
+    # requirements are read (T39.4). Null until they have been written — or
+    # when writing them failed, which leaves the opening working without them.
+    prescreen_questions: Mapped[list[dict[str, str]] | None] = mapped_column(JSONB)
+
     status: Mapped[str] = mapped_column(server_default=JobStatus.DRAFT)
 
     # When the HR put this opening away — null while it is in their list.
