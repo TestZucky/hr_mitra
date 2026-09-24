@@ -77,9 +77,9 @@ function application(overrides: Partial<ApplicationSummary> = {}): ApplicationSu
   };
 }
 
-function renderPage(query = '') {
+function renderPage(query = '', state?: unknown) {
   render(
-    <MemoryRouter initialEntries={[`${paths.jobDetail('job-1')}${query}`]}>
+    <MemoryRouter initialEntries={[{ pathname: paths.jobDetail('job-1'), search: query, state }]}>
       <Routes>
         <Route path={paths.jobDetail(':jobId')} element={<JobDetailPage />} />
       </Routes>
@@ -308,11 +308,29 @@ describe('JobDetailPage', () => {
     await vi.waitFor(() => expect(changeJobStatus).toHaveBeenCalledWith('job-1', 'CLOSED'));
   });
 
-  it('offers only the moves the opening can still make', async () => {
-    // OPEN cannot go back to DRAFT, so there is nothing to publish.
+  it('offers pausing an opening that is recruiting, not publishing it', async () => {
     renderPage();
-    expect(await screen.findByRole('button', { name: 'Close' })).toBeVisible();
+
+    expect(await screen.findByText('Actively recruiting')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Pause' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Close' })).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Publish' })).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Pause' }));
+
+    // One click, no dialog: a pause is undone by Resume.
+    await vi.waitFor(() => expect(changeJobStatus).toHaveBeenCalledWith('job-1', 'HOLD'));
+  });
+
+  it('offers resuming a paused opening', async () => {
+    fetchJob.mockResolvedValue({ ...JOB, status: 'HOLD' });
+
+    renderPage();
+
+    expect(await screen.findByText('Recruitment paused')).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'Resume' }));
+
+    await vi.waitFor(() => expect(changeJobStatus).toHaveBeenCalledWith('job-1', 'OPEN'));
   });
 
   it('offers neither once the opening is closed', async () => {
@@ -323,5 +341,53 @@ describe('JobDetailPage', () => {
     expect(await screen.findByRole('button', { name: 'Archive' })).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Publish' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Close' })).not.toBeInTheDocument();
+  });
+
+  it('shows a draft its summary and no way to send CVs', async () => {
+    fetchJob.mockResolvedValue({ ...JOB, status: 'DRAFT' });
+
+    renderPage();
+
+    expect(await screen.findByText('Not taking CVs yet')).toBeVisible();
+    // A draft refuses CVs, so there is no drop zone to offer and no list of
+    // candidates it cannot have.
+    expect(screen.queryByLabelText(/choose cvs/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+  });
+
+  it('opens the review straight after creating, and publishes from it', async () => {
+    fetchJob.mockResolvedValue({ ...JOB, status: 'DRAFT' });
+    fetchRequirements.mockResolvedValue({ status: 'READY', requirements: [] });
+
+    renderPage('', { review: true });
+
+    const dialog = await screen.findByRole('dialog', { name: 'Review and publish' });
+    const publish = within(dialog).getByRole('button', { name: 'Publish' });
+    await vi.waitFor(() => expect(publish).toBeEnabled());
+    await userEvent.click(publish);
+
+    await vi.waitFor(() => expect(changeJobStatus).toHaveBeenCalledWith('job-1', 'OPEN'));
+  });
+
+  it('holds Publish back while the description is still being read', async () => {
+    // Publishing now would screen the first CVs against an empty list.
+    fetchJob.mockResolvedValue({ ...JOB, status: 'DRAFT' });
+    fetchRequirements.mockResolvedValue({ status: 'PENDING', requirements: [] });
+
+    renderPage('', { review: true });
+
+    const dialog = await screen.findByRole('dialog', { name: 'Review and publish' });
+    expect(
+      await within(dialog).findByRole('button', { name: /reading the description/i }),
+    ).toBeDisabled();
+  });
+
+  it('does not open the review for somebody coming back to a draft', async () => {
+    fetchJob.mockResolvedValue({ ...JOB, status: 'DRAFT' });
+
+    renderPage();
+
+    await screen.findByText('Not taking CVs yet');
+    expect(screen.queryByRole('dialog', { name: 'Review and publish' })).not.toBeInTheDocument();
   });
 });

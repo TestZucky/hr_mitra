@@ -149,33 +149,4 @@ describe('JobsPage', () => {
     const table = screen.getByRole('table');
     expect(dropZone.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
-
-  it('offers the first opening as somewhere to send CVs the moment it exists', async () => {
-    // The upload keeps its own list of openings, asked for once. On a first
-    // run that answer is "none", and nothing used to ask again — so creating
-    // the first opening left "Nowhere to send CVs yet" sitting above a table
-    // with that very opening in it.
-    const created = job({ id: 'job-1', title: 'Staff Platform Engineer', status: 'DRAFT' });
-    createJob.mockResolvedValue(created);
-    renderPage();
-
-    await screen.findByRole('heading', { name: 'Create opening' });
-    fetchJobs.mockResolvedValue({ items: [created], nextCursor: null });
-
-    const user = userEvent.setup();
-    await user.type(screen.getByLabelText(/job title/i), 'Staff Platform Engineer');
-    await user.type(screen.getByLabelText(/department/i), 'Engineering');
-    await user.type(screen.getByLabelText(/salary from/i), '30');
-    await user.type(screen.getByLabelText(/salary to/i), '44');
-    await user.upload(
-      screen.getByLabelText(/job description document/i),
-      new File(['%PDF-1.7'], 'jd.pdf', { type: 'application/pdf' }),
-    );
-    await user.click(screen.getByRole('button', { name: /continue/i }));
-
-    expect(
-      await screen.findByLabelText(/choose cvs/i, undefined, { timeout: 4000 }),
-    ).toBeInTheDocument();
-    expect(screen.queryByText('Nowhere to send CVs yet')).not.toBeInTheDocument();
-  });
 });

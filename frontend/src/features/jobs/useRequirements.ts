@@ -27,6 +27,10 @@ export interface RequirementsState {
   saving: boolean;
 }
 
+/** How often a list still being read is asked for again. Extraction takes a
+ * few seconds; this is quick enough that the summary appears as it finishes. */
+export const READING_POLL_MS = 2500;
+
 interface Answered {
   question: { jobId: string; attempt: number };
   requirements: JobRequirements | null;
@@ -71,6 +75,33 @@ export function useRequirements(jobId: string): RequirementsState {
   );
 
   const isCurrent = answered !== null && answered.question === question;
+
+  // **Asked again, quietly, while the description is being read** (T36). The
+  // review popup is opened the moment an opening is created, which is exactly
+  // when the worker has not finished — and "reload to see it" is not
+  // something to ask of a popup. Under the same question, so the card never
+  // flashes back to "loading" between polls.
+  const stillReading = isCurrent && answered.requirements?.status === 'PENDING';
+  useEffect(() => {
+    if (!stillReading) return;
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      fetchRequirements(question.jobId, controller.signal)
+        .then((requirements) =>
+          setAnswered((previous) =>
+            previous?.question === question ? { question, requirements, error: null } : previous,
+          ),
+        )
+        // A failed poll leaves the list as it was; the next answer, or the
+        // HR's own retry, is what moves it on.
+        .catch(() => undefined);
+    }, READING_POLL_MS);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [stillReading, answered, question]);
+
   if (!isCurrent) {
     return { answer: null, status: 'loading', error: null, retry, save, saving };
   }

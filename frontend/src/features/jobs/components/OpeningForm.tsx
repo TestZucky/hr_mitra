@@ -178,12 +178,6 @@ interface OpeningFormProps {
   documentOnly?: boolean;
   /** Where Cancel goes. Left out on the first run: there is nowhere back to. */
   cancelTo?: string;
-  /**
-   * What to do once the launch has played. The default goes to the list, which
-   * is right from `/jobs/new` and a **no-op from the list itself** — which is
-   * where the first run lives, so it hands its own: ask the list again.
-   */
-  onLaunched?: () => void;
 }
 
 export function OpeningForm({
@@ -191,7 +185,6 @@ export function OpeningForm({
   submitLabel,
   cancelTo,
   documentOnly = false,
-  onLaunched,
 }: OpeningFormProps) {
   const navigate = useNavigate();
   const [form, setForm] = useState<JobForm>(INITIAL_FORM);
@@ -201,7 +194,7 @@ export function OpeningForm({
   const [formError, setFormError] = useState<string | null>(null);
   // Set once the opening exists. From here the screen is a celebration of
   // something already true, and the only thing left is when the list appears.
-  const [launched, setLaunched] = useState<string | null>(null);
+  const [launched, setLaunched] = useState<Job | null>(null);
 
   const setField = (key: keyof JobForm, value: string) =>
     setForm((previous) => ({ ...previous, [key]: value }));
@@ -261,17 +254,17 @@ export function OpeningForm({
       }
     }
 
-    // The launch, then the list — which fetches on mount, so the new draft is
-    // there without a reload.
-    setLaunched(job.title);
+    // The launch, then the opening itself with its review open (T36): a draft
+    // takes no CVs, so the next thing to do is check its summary and publish.
+    setLaunched(job);
   };
 
   return (
     <>
       {launched && (
         <RocketLaunch
-          title={launched}
-          onDone={() => (onLaunched ? onLaunched() : navigate(paths.jobs))}
+          title={launched.title}
+          onDone={() => navigate(paths.jobDetail(launched.id), { state: { review: true } })}
         />
       )}
 

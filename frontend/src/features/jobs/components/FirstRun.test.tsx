@@ -46,21 +46,18 @@ afterEach(() => {
   createJob.mockReset();
   uploadJd.mockReset();
   navigate.mockReset();
-  onCreated.mockReset();
 });
-
-const onCreated = vi.fn();
 
 function renderFirstRun() {
   render(
     <MemoryRouter initialEntries={[paths.jobs]}>
-      <FirstRun onCreated={onCreated} />
+      <FirstRun />
     </MemoryRouter>,
   );
 }
 
 describe('FirstRun', () => {
-  it('creates the opening without leaving the screen', async () => {
+  it('creates the opening here, then opens it for review', async () => {
     createJob.mockResolvedValue(SAVED);
     renderFirstRun();
 
@@ -84,11 +81,11 @@ describe('FirstRun', () => {
     );
     expect(await screen.findByText(/your opening is live/i)).toBeVisible();
 
-    // The list is asked again rather than navigated to. This screen *is*
-    // `/jobs`, so a navigation there changes nothing and the first-run box
-    // stays on screen with the opening already created behind it.
-    await waitFor(() => expect(onCreated).toHaveBeenCalled(), { timeout: 4000 });
-    expect(navigate).not.toHaveBeenCalled();
+    // On to the draft with its review open, as from `/jobs/new` (T36).
+    await waitFor(
+      () => expect(navigate).toHaveBeenCalledWith(`/jobs/${SAVED.id}`, { state: { review: true } }),
+      { timeout: 4000 },
+    );
   });
 
   it('is one box with one thing to do in it', () => {

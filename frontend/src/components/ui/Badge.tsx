@@ -1,7 +1,9 @@
 import { cn } from '@/lib/cn';
 import type { HrVerdict, JobStatus, ScreeningStatus } from '@/types';
 
-type BadgeStatus = JobStatus | ScreeningStatus | HrVerdict;
+/** `ARCHIVED` is not a job status — it is `archivedAt` — but to the HR it is
+ * one of an opening's five states, so it is shown as one (T36). */
+type BadgeStatus = JobStatus | 'ARCHIVED' | ScreeningStatus | HrVerdict;
 
 const TONES = {
   positive: 'border-pass-line bg-pass-tint text-pass',
@@ -27,7 +29,9 @@ const STATUS_TONE: Record<BadgeStatus, keyof typeof TONES> = {
   Pending: 'neutral',
   DRAFT: 'neutral',
   OPEN: 'positive',
+  HOLD: 'warning',
   CLOSED: 'negative',
+  ARCHIVED: 'neutral',
   // The HR's verdict, which is not the engine's — `PASS` and `SHORTLISTED`
   // share a tone because they mean the same thing to whoever is reading, and
   // differ in who decided it.
@@ -44,8 +48,11 @@ const STATUS_TONE: Record<BadgeStatus, keyof typeof TONES> = {
  */
 const STATUS_LABEL: Partial<Record<BadgeStatus, string>> = {
   DRAFT: 'Draft',
-  OPEN: 'Open',
-  CLOSED: 'Closed',
+  // Said as what the HR is doing, not as a database word (T36).
+  OPEN: 'Actively recruiting',
+  HOLD: 'Recruitment paused',
+  CLOSED: 'Recruiting closed',
+  ARCHIVED: 'Archived',
   SHORTLISTED: 'Shortlisted',
   REJECTED: 'Rejected',
 };

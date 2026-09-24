@@ -40,7 +40,7 @@ function job(overrides: Partial<Job> = {}): Job {
 function renderPanel(targets: Partial<UploadTargets> & { jobs: Job[] }) {
   render(
     <MemoryRouter>
-      <UploadPanel targets={{ isLoading: false, refresh: vi.fn(), ...targets }} />
+      <UploadPanel targets={{ isLoading: false, ...targets }} />
     </MemoryRouter>,
   );
 }

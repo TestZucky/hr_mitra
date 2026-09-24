@@ -40,9 +40,9 @@ export function UploadPanel({
     return (
       <Card className="px-5 py-8 text-center">
         <div className="text-[14px] font-semibold text-ink">Nowhere to send CVs yet</div>
-        <p className="mx-auto mt-1.5 max-w-[34ch] text-[13px] leading-[1.6] text-ink-muted">
-          Every opening you have is closed or archived, and neither takes CVs. Open a new one and
-          this is where you drop them.
+        <p className="mx-auto mt-1.5 max-w-[36ch] text-[13px] leading-[1.6] text-ink-muted">
+          CVs dropped here go to an opening that is actively recruiting, and none is. Publish a
+          draft or resume a paused one, or create a new opening.
         </p>
         <Link to={paths.createJob} className={buttonStyles({ className: 'mt-5' })}>
           <Plus size={15} strokeWidth={2} /> Create opening

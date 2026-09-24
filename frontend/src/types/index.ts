@@ -1,6 +1,8 @@
 /** What the API calls them. There is no "Paused": a job goes draft → open →
  * closed, forwards only, and nothing in the backend can produce anything else. */
-export type JobStatus = 'DRAFT' | 'OPEN' | 'CLOSED';
+/** DRAFT until reviewed and published; OPEN is recruiting; HOLD is recruiting
+ * paused; CLOSED is finished (T36). Archived is `archivedAt`, not a status. */
+export type JobStatus = 'DRAFT' | 'OPEN' | 'HOLD' | 'CLOSED';
 
 /** Whether T13 has extracted the requirements from the description yet.
  * `READY` also means "the HR wrote these themselves" — a list somebody checked

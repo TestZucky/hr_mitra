@@ -1,5 +1,5 @@
 import { ChevronRight, FileQuestion, MapPin, Plus, Search, TriangleAlert } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -34,15 +34,6 @@ export function JobsPage() {
   // The upload's own list, not this page's: a search that narrows what is on
   // screen must not narrow where a CV can be sent.
   const targets = useUploadTargets();
-  const refreshTargets = targets.refresh;
-
-  // An opening created on the first-run screen is news to **both** lists. The
-  // upload panel kept its own answer from before the opening existed, so it
-  // said "Nowhere to send CVs yet" with the new opening in the table below it.
-  const handleCreated = useCallback(() => {
-    retry();
-    refreshTargets();
-  }, [retry, refreshTargets]);
 
   // A search narrowing to nothing and having nothing at all are different
   // situations, and only one of them is solved by creating a job.
@@ -67,9 +58,7 @@ export function JobsPage() {
       )}
 
       {isFirstRun ? (
-        // Asked again rather than navigated to: this screen is `/jobs`, so
-        // there is nowhere for it to go.
-        <FirstRun onCreated={handleCreated} />
+        <FirstRun />
       ) : (
         /* **The list in two thirds, the upload in the last one.** Sending CVs
            is the thing an HR does most often, so it is on this screen rather
