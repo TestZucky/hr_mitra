@@ -110,11 +110,11 @@ async def by_content_hash(
 # candidate is learning it, and a list that answers a skill search with people
 # who once mentioned a skill is worse than one that answers with nobody.
 def matching_text(search: str) -> ColumnExpressionArgument[bool]:
-    """Rows whose candidate, file name or parsed skills contain this.
+    """Rows whose candidate name, email, file name or parsed skills contain this.
 
-    One parameter across three fields rather than three parameters, because an
-    HR looking for "Priya" and one looking for "Kubernetes" type into the same
-    box and do not think of themselves as doing different things.
+    One parameter across four fields rather than four parameters, because an
+    HR looking for "Priya", "priya@…" or "Kubernetes" types into the same box
+    and does not think of themselves as doing different things.
 
     The file name is in there because **a CV nobody has parsed is named by its
     file** (T14.4): leaving it out would make the rows that are hardest to
@@ -147,6 +147,7 @@ def matching_text(search: str) -> ColumnExpressionArgument[bool]:
     )
     return or_(
         Application.candidate_name.ilike(pattern, escape="\\"),
+        Application.candidate_email.ilike(pattern, escape="\\"),
         Application.cv_file_name.ilike(pattern, escape="\\"),
         has_skill,
     )

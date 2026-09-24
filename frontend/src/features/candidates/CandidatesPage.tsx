@@ -1,21 +1,19 @@
-import { TriangleAlert, Users } from 'lucide-react';
+import { Search, TriangleAlert, Users } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { FilterTabs } from '@/components/ui/FilterTabs';
-import { Select } from '@/components/ui/FormControls';
+import { Input, Select } from '@/components/ui/FormControls';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { fetchJobs } from '@/features/jobs/api';
 import { CandidatesTable } from '@/features/jobs/components/CandidatesTable';
 import {
-  APPLICATION_SORTS,
-  APPLICATION_STATUS_FILTERS,
   NARROWING_BY_FILTER,
   SCREENING_STATUS_FILTERS,
   type ScreeningFilter,
 } from '@/features/jobs/constants';
-import type { ApplicationSort, ApplicationStatus, JobBrief } from '@/types';
+import type { JobBrief } from '@/types';
 import { NO_OPENING } from './api';
 import { useCandidates } from './useCandidates';
 
@@ -31,13 +29,16 @@ import { useCandidates } from './useCandidates';
  * **The filters live in the address**, as on an opening's page: a filtered
  * list is a link somebody can keep, a reload keeps it, and the candidate page
  * links back to exactly this list narrowed to the ones that matched nothing.
+ *
+ * **Three filters and nothing else**: a search box (email, or name), the
+ * opening, and the screening decision. Stage and sort were an opening's list's
+ * controls copied over, and here they were noise — newest first is the order.
  */
 export function CandidatesPage() {
   const [params, setParams] = useSearchParams();
   const decision = (SCREENING_STATUS_FILTERS.find((option) => option === params.get('decision')) ??
     'All') as ScreeningFilter;
-  const stage = params.get('status') ?? '';
-  const sort: ApplicationSort = params.get('sort') === 'oldest' ? 'oldest' : 'newest';
+  const search = params.get('search') ?? '';
   const opening = params.get('opening') ?? '';
 
   const set = (key: string, value: string) => {
@@ -52,27 +53,34 @@ export function CandidatesPage() {
   const { candidates, status, error, hasMore, isLoadingMore, loadMore, retry } = useCandidates({
     opening: opening || undefined,
     decision: NARROWING_BY_FILTER[decision],
-    status: (stage in APPLICATION_STATUS_FILTERS && stage ? stage : undefined) as
-      ApplicationStatus | undefined,
-    sort,
+    search: search.trim() || undefined,
   });
-  const isFiltered = decision !== 'All' || stage !== '' || opening !== '';
+  const isFiltered = decision !== 'All' || search.trim() !== '' || opening !== '';
 
   return (
     <div className="p-4 sm:p-6 lg:p-10">
       <PageHeader title="Candidates" subtitle="Everyone you have added, across every opening" />
 
-      {/* The decision on the left and the three dropdowns on the right, from
-          `sm` up — the same bar an opening's list has, with the opening added. */}
+      {/* The search and the opening on the left, the decision on the right,
+          from `sm` up; stacked below it. */}
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <FilterTabs
-          label="Filter candidates by screening decision"
-          options={SCREENING_STATUS_FILTERS}
-          value={decision}
-          onChange={(value) => set('decision', value === 'All' ? '' : value)}
-          size="sm"
-        />
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 max-sm:w-full">
+          <div className="relative max-sm:w-full sm:w-[260px]">
+            <Search
+              size={15}
+              strokeWidth={1.75}
+              aria-hidden
+              className="absolute top-1/2 left-3 -translate-y-1/2 text-ink-subtle"
+            />
+            <Input
+              type="search"
+              aria-label="Search candidates by email or name"
+              value={search}
+              onChange={(event) => set('search', event.target.value)}
+              placeholder="Search by email or name…"
+              className="pl-9"
+            />
+          </div>
           <Select
             aria-label="Filter candidates by opening"
             className="sm:w-auto"
@@ -87,34 +95,14 @@ export function CandidatesPage() {
             ))}
             <option value={NO_OPENING}>Didn&apos;t match any opening</option>
           </Select>
-          <label className="flex items-center gap-2 text-[12px] font-medium text-ink-muted">
-            Stage
-            <Select
-              aria-label="Filter candidates by stage"
-              className="sm:w-auto"
-              value={stage in APPLICATION_STATUS_FILTERS ? stage : ''}
-              onChange={(event) => set('status', event.target.value)}
-            >
-              {Object.entries(APPLICATION_STATUS_FILTERS).map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </Select>
-          </label>
-          <Select
-            aria-label="Sort candidates"
-            className="sm:w-auto"
-            value={sort}
-            onChange={(event) => set('sort', event.target.value)}
-          >
-            {Object.entries(APPLICATION_SORTS).map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </Select>
         </div>
+        <FilterTabs
+          label="Filter candidates by screening decision"
+          options={SCREENING_STATUS_FILTERS}
+          value={decision}
+          onChange={(value) => set('decision', value === 'All' ? '' : value)}
+          size="sm"
+        />
       </div>
 
       {status === 'loading' && (

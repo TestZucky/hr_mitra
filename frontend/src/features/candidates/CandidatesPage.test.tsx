@@ -12,8 +12,8 @@ import { CandidatesPage } from './CandidatesPage';
  * What earns a test: **each row says which opening it is in** — including the
  * ones that matched none, which used to have a page of their own — and the
  * opening filter asks the server for exactly what was chosen, "Didn't match
- * any opening" included. The decision, stage and sort controls are the job
- * page's and are tested there.
+ * any opening" included. The page offers three filters and no more: search,
+ * opening and screening decision.
  */
 
 const { fetchCandidates, fetchJobs } = vi.hoisted(() => ({
@@ -113,6 +113,34 @@ describe('CandidatesPage', () => {
       ),
     );
     expect(screen.getByLabelText('Filter candidates by opening')).toHaveValue('none');
+  });
+
+  it('offers search, opening and screening decision, and nothing else', async () => {
+    renderPage();
+    await screen.findByLabelText('Filter candidates by opening');
+
+    expect(screen.getByLabelText('Search candidates by email or name')).toBeVisible();
+    expect(
+      screen.getByRole('group', { name: 'Filter candidates by screening decision' }),
+    ).toBeVisible();
+    expect(screen.queryByLabelText('Filter candidates by stage')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Sort candidates')).not.toBeInTheDocument();
+  });
+
+  it('searches by email', async () => {
+    renderPage();
+
+    await userEvent.type(
+      await screen.findByLabelText('Search candidates by email or name'),
+      'priya@example',
+    );
+
+    await vi.waitFor(() =>
+      expect(fetchCandidates).toHaveBeenLastCalledWith(
+        expect.objectContaining({ search: 'priya@example' }),
+        expect.any(AbortSignal),
+      ),
+    );
   });
 
   it('says there is nobody yet rather than that nothing matched', async () => {

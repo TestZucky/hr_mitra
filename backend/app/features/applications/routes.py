@@ -239,6 +239,7 @@ async def list_candidates(
     limit: Annotated[int, Query(ge=1, le=MAX_PAGE_SIZE)] = DEFAULT_PAGE_SIZE,
     decision: Narrowing | None = None,
     application_status: Annotated[ApplicationStatus | None, Query(alias="status")] = None,
+    search: Annotated[str | None, Query(max_length=MAX_SEARCH_LENGTH)] = None,
     meets_bar: Annotated[bool, Query(alias="meetsBar")] = False,
     sort: SortOrder = SortOrder.NEWEST,
 ) -> CandidatePageResponse:
@@ -246,8 +247,9 @@ async def list_candidates(
 
     Each row says which opening it is in — `job` is null for a CV sent from the
     jobs list that matched none (T35.1). `opening` narrows to one opening (404
-    if it is not the caller's) or to `none`; `decision`, `status` and `sort`
-    are an opening's own list's, and combine with it and each other by AND.
+    if it is not the caller's) or to `none`; `decision`, `status`, `search`
+    and `sort` are an opening's own list's, and combine with it and each other
+    by AND.
 
     Not audited, like every list: an HR looking at their own dashboard.
     """
@@ -256,7 +258,9 @@ async def list_candidates(
         opening=opening,
         after=cursor,
         limit=limit,
-        filters=Filters(decision=decision, status=application_status, meets_bar=meets_bar),
+        filters=Filters(
+            decision=decision, status=application_status, search=search, meets_bar=meets_bar
+        ),
         oldest_first=sort is SortOrder.OLDEST,
     )
     return CandidatePageResponse.of(page)
