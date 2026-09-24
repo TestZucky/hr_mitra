@@ -58,11 +58,13 @@ from D7 — as do the two sub-tasks parked behind it, T29.3b (Secret Manager and
 the least-privilege database user) and T29.4b (the restore drill). There is no
 next story to pick up; there is a project to create.
 
-**T38 is planned** (2026-09-24): the candidate page shows what a recruiter
-looks for beyond the requirements — projects with the candidate's own role and
-scale, and achievements such as hackathons — each with its quote. It is shown,
-never scored: PASS / REVIEW / REJECT does not change. Employer reputation is
-deliberately not a signal (D16).
+**T38 is done** (2026-09-24, PRs #236–#239). The candidate page has a
+Highlights card: projects with the candidate's own part in them, scale and
+outcome, and achievements such as hackathons, each with its quote from the CV.
+Shown, never scored: PASS / REVIEW / REJECT does not change, and employer
+reputation is deliberately not a signal (D16). `extract_candidate` is v3; the
+evaluation set has highlight cases and a v3 baseline (19 cases: highlights
+3/3, decisions 18/19, no wrong rejects), about $0.0064 a CV.
 
 **T37 is done** (2026-09-24, PRs #223–#225). `/candidates` lists every
 candidate across every opening, each with the opening they are in, and
@@ -193,7 +195,7 @@ being arranged.
 | E3   | T19   | Application detail and candidate page         | 4 / 4     | Done        |
 | E3   | T20   | Candidate list: filters and search            | 2 / 2     | Done        |
 | E3   | T20a  | Audit log                                     | 3 / 3     | Done        |
-| E3   | T38   | Candidate highlights: projects, achievements  | 0 / 4     | To do       |
+| E3   | T38   | Candidate highlights: projects, achievements  | 4 / 4     | Done        |
 | E5   | T27   | CI/CD                                         | 1 / 3     | In progress |
 | E5   | T28   | Observability                                 | 3 / 3     | Done        |
 | E5   | T29   | Security hardening                            | 5 / 7     | Blocked · 2 left, both on D7 |
@@ -4541,7 +4543,7 @@ them.
 
 ### T38 · Candidate highlights: projects and achievements
 
-**Status:** To do · added 2026-09-24 at the user's request (D16).
+**Status: Done** 2026-09-24 (PRs #236–#239) · added the same day at the user's request (D16).
 
 **Description.** Screening reads a CV only against the opening's requirements,
 and that is what decides. But a recruiter reading the same CV notices more:
@@ -4578,6 +4580,8 @@ the HR to read, and are not extracted as a mark in anyone's favour.
 
 #### T38.1 · Extraction: `extract_candidate.v3`
 
+**Status: Done** (#236).
+
 Backend. A new prompt version beside v2 (never an edit in place) and new fields
 on `ParsedCandidate`: `projects` (name, role, scale, technologies, outcome,
 evidence) and `achievements` (kind, description, evidence). Same evidence rule
@@ -4587,16 +4591,22 @@ at the reader is not an achievement. Still one model call per CV.
 
 #### T38.2 · Evaluation
 
+**Status: Done** (#237).
+
 Backend. New cases in `backend/evaluation/cases.json` for highlights, and a
 re-run of all existing cases on v3: the decisions must not move. Record the
 new token and cost figures beside the baseline.
 
 #### T38.3 · API
 
+**Status: Done** (#238).
+
 Backend. `GET /applications/{id}` returns the highlights in its
 `ParsedCandidate`, with their quotes. Nothing on the list endpoints.
 
 #### T38.4 · Highlights on the candidate page
+
+**Status: Done** (#239).
 
 Frontend. A **Highlights** section on the candidate page: projects first, then
 achievements, each with its quote, and nothing when the CV has neither.
@@ -4650,6 +4660,8 @@ Small things noticed while building that did not belong in the PR at hand.
 | Noticed in | Follow-up                                                                                                       |
 | ---------- | --------------------------------------------------------------------------------------------------------------- |
 | T02.2      | Starlette warns that `httpx` is deprecated for its test client in favour of `httpx2`. Dev tooling only; swap it before the warning becomes an error. |
+| T38.2      | `pass-experience-only-from-dates` is unsteady: REVIEW in 2 of 3 full evaluation runs on 2026-09-24, PASS in 11 of 11 runs of the case alone. The matcher declines to confirm a duration worked out from dates; safe direction, cause not found. Look at how `match_requirements` treats dates as evidence of duration. |
+| T38.2      | `backend/evaluation/README.md` says to run `uv run --project backend python -m app.evaluate` from the repo root; that fails with "No module named app". It only runs from `backend/`. |
 
 ## Not in V1
 
