@@ -11,7 +11,7 @@ import { RequirementsCard } from './RequirementsCard';
  * What is worth protecting here is what the card *says*, because each state
  * means something different to the person reading it: an empty list nobody has
  * read yet, one nobody could read, and one that genuinely asks for nothing are
- * three answers, not one. After that, that required and preferred stay apart,
+ * three answers, not one. After that, that must-have and good-to-have stay apart,
  * and that a list which cannot be screened against is not sent.
  */
 
@@ -88,19 +88,19 @@ describe('RequirementsCard', () => {
     expect(screen.queryByText(/reading the job description/i)).not.toBeInTheDocument();
   });
 
-  it('keeps required and preferred apart, and spells out the alternatives', async () => {
+  it('keeps must-have and good-to-have apart', async () => {
     answering({ status: 'READY', requirements: [PYTHON, FRAMEWORK, AWS] });
 
     showCard();
 
-    const required = (await screen.findByRole('heading', { name: 'Required' })).closest('section');
-    const preferred = screen.getByRole('heading', { name: 'Preferred' }).closest('section');
-    expect(required).toHaveTextContent('Python');
-    expect(required).toHaveTextContent('FastAPI, Flask or Django');
-    expect(required).not.toHaveTextContent('AWS');
-    expect(preferred).toHaveTextContent('AWS');
-    // The one the shape exists for: three ways to meet one requirement.
-    expect(required).toHaveTextContent('Any one of: FastAPI, Flask, Django');
+    const mustHave = (await screen.findByRole('heading', { name: 'Must have' })).closest('section');
+    const goodToHave = screen.getByRole('heading', { name: 'Good to have' }).closest('section');
+    expect(mustHave).toHaveTextContent('Python');
+    expect(mustHave).toHaveTextContent('FastAPI, Flask or Django');
+    expect(mustHave).not.toHaveTextContent('AWS');
+    expect(goodToHave).toHaveTextContent('AWS');
+    // Sections with nothing in them are left out, not shown empty.
+    expect(screen.queryByRole('heading', { name: 'Location' })).not.toBeInTheDocument();
   });
 
   it('shows the years a requirement asks for, which decide the screening', async () => {
@@ -110,19 +110,10 @@ describe('RequirementsCard', () => {
 
     showCard();
 
-    expect(await screen.findByText('Building HTTP APIs in Python')).toBeInTheDocument();
-    expect(screen.getByText('5+ yrs')).toBeInTheDocument();
-  });
-
-  it('counts each group, so a list of twenty says how many must be met', async () => {
-    answering({ status: 'READY', requirements: [PYTHON, FRAMEWORK, AWS] });
-
-    showCard();
-
-    const required = (await screen.findByRole('heading', { name: 'Required' })).closest('section');
-    const preferred = screen.getByRole('heading', { name: 'Preferred' }).closest('section');
-    expect(required).toHaveTextContent('2');
-    expect(preferred).toHaveTextContent('1');
+    const experience = (await screen.findByRole('heading', { name: 'Experience' })).closest(
+      'section',
+    );
+    expect(experience).toHaveTextContent('Building HTTP APIs in Python (5+ years)');
   });
 
   it('saves what the HR wrote, as the whole list', async () => {
@@ -137,7 +128,7 @@ describe('RequirementsCard', () => {
 
     await waitFor(() => expect(saveRequirements).toHaveBeenCalledWith('job-1', [PYTHON]));
     // Back to reading it, showing what the server answered.
-    expect(await screen.findByRole('heading', { name: 'Required' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Must have' })).toBeInTheDocument();
   });
 
   it('turns years and alternatives into what the API stores', async () => {
@@ -223,7 +214,7 @@ describe('RequirementsCard', () => {
 
     showCard('CLOSED');
 
-    expect(await screen.findByRole('heading', { name: 'Required' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Must have' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /edit/i })).not.toBeInTheDocument();
   });
 
@@ -238,6 +229,6 @@ describe('RequirementsCard', () => {
     fetchRequirements.mockResolvedValue({ status: 'READY', requirements: [PYTHON] });
     await userEvent.click(screen.getByRole('button', { name: /try again/i }));
 
-    expect(await screen.findByRole('heading', { name: 'Required' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Must have' })).toBeInTheDocument();
   });
 });
