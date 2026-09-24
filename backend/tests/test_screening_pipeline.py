@@ -81,6 +81,8 @@ def a_candidate(**overrides: Any) -> ParsedCandidate:
             Detail(value="FastAPI", evidence="rewrote the catalogue service in FastAPI"),
             Detail(value="PostgreSQL", evidence="on a PostgreSQL schema I designed"),
         ],
+        "projects": [],
+        "achievements": [],
         **overrides,
     }
     return ParsedCandidate(**fields)

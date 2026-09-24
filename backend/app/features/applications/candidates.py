@@ -27,6 +27,7 @@ what makes that impossible rather than merely intended.
 """
 
 from dataclasses import dataclass
+from enum import StrEnum
 from typing import Any
 
 from pydantic import BaseModel, Field
@@ -37,7 +38,7 @@ from app.core.llm import LlmClient, load_prompt
 # stored on every screening that used it, so changing the prompt means a new
 # file beside this one and a new version here — never an edit in place.
 PROMPT_NAME = "extract_candidate"
-PROMPT_VERSION = "v2"
+PROMPT_VERSION = "v3"
 
 # More skills than any CV genuinely lists. A model that keeps going has stopped
 # answering the question, and the column is read whole by everything downstream.
@@ -49,6 +50,13 @@ MAX_VALUE_LENGTH = 200
 
 # An evidence quote is a line or two of a CV, not a page of it.
 MAX_EVIDENCE_LENGTH = 500
+
+# More projects and achievements than a CV genuinely describes, for the same
+# reason as the skills: past this the model has stopped answering (T38.1).
+MAX_PROJECTS = 15
+MAX_ACHIEVEMENTS = 15
+# What one project says it was built with. A list, not a stack diagram.
+MAX_PROJECT_TECHNOLOGIES = 20
 
 # A working life, not a career. Past this the answer is arithmetic gone wrong —
 # a graduation year read as a start date — rather than a candidate.
@@ -81,6 +89,60 @@ class Experience(BaseModel):
     evidence: str = Field(description="The words from the CV this was worked out from.")
 
 
+class ProjectRole(StrEnum):
+    """The candidate's own part in a project, as the CV words it (T38.1).
+
+    Three values rather than free text, so the candidate page can show them
+    alike across CVs that say "spearheaded", "owned" and "drove". What the CV
+    does not say is `None` on the project, never a guess at one of these.
+    """
+
+    LED = "LED"
+    BUILT = "BUILT"
+    CONTRIBUTED = "CONTRIBUTED"
+
+
+class Project(BaseModel):
+    """One specific piece of work the CV describes, and the words describing it.
+
+    **Facts, not a judgement** (D16). Scale and outcome are what the CV states,
+    copied; how complex or impressive that is stays the HR's call. One quote
+    for the whole project, because the fields are all read from the same few
+    lines and each quote of its own would be those lines again.
+    """
+
+    name: str = Field(description="What the CV calls the project, or a few of its words.")
+    role: ProjectRole | None = Field(
+        description="The candidate's own part in it. Null where the CV does not say."
+    )
+    scale: str | None = Field(
+        description="The size the CV states, copied as written. Null where it gives none."
+    )
+    technologies: list[str] = Field(description="What the CV says was used on it.")
+    outcome: str | None = Field(
+        description="What the CV says it achieved, copied as written. Null where it does not say."
+    )
+    evidence: str = Field(description="The words from the CV that describe it, exactly.")
+
+
+class AchievementKind(StrEnum):
+    """What sort of thing the candidate did beyond the job (T38.1)."""
+
+    HACKATHON = "HACKATHON"
+    OPEN_SOURCE = "OPEN_SOURCE"
+    AWARD = "AWARD"
+    PUBLICATION = "PUBLICATION"
+    OTHER = "OTHER"
+
+
+class Achievement(BaseModel):
+    """One achievement, in the CV's words, and where it says so."""
+
+    kind: AchievementKind
+    description: str = Field(description="The achievement, in the CV's words.")
+    evidence: str = Field(description="The words from the CV this was taken from, exactly.")
+
+
 class ParsedCandidate(BaseModel):
     """Everything the model is asked to find in one CV.
 
@@ -96,6 +158,11 @@ class ParsedCandidate(BaseModel):
     location: Detail | None
     total_experience: Experience | None
     skills: list[Detail]
+    # What the candidate page shows as highlights (T38). Read by nothing that
+    # decides: the rules, the matcher and the policy never look at these, so a
+    # CV cannot improve its verdict by describing itself generously.
+    projects: list[Project]
+    achievements: list[Achievement]
 
 
 def usable(parsed: ParsedCandidate) -> dict[str, Any]:
@@ -115,6 +182,14 @@ def usable(parsed: ParsedCandidate) -> dict[str, Any]:
         "location": _kept(parsed.location),
         "total_experience": _kept_experience(parsed.total_experience),
         "skills": [detail for detail in map(_kept, parsed.skills[:MAX_SKILLS]) if detail],
+        "projects": [
+            project for project in map(_kept_project, parsed.projects[:MAX_PROJECTS]) if project
+        ],
+        "achievements": [
+            achievement
+            for achievement in map(_kept_achievement, parsed.achievements[:MAX_ACHIEVEMENTS])
+            if achievement
+        ],
     }
 
 
@@ -141,6 +216,44 @@ def _kept_experience(experience: Experience | None) -> dict[str, Any] | None:
     if not evidence or not 0 <= experience.years <= MAX_EXPERIENCE_YEARS:
         return None
     return {"years": experience.years, "evidence": evidence}
+
+
+def _kept_project(project: Project) -> dict[str, Any] | None:
+    """One project, or nothing — the same evidence rule as every other value.
+
+    The optional parts are cut to a field's length and dropped when blank, so
+    an empty string from the model reads as "the CV does not say", which is
+    what it meant.
+    """
+    name = project.name.strip()[:MAX_VALUE_LENGTH]
+    evidence = project.evidence.strip()[:MAX_EVIDENCE_LENGTH]
+    if not name or not evidence:
+        return None
+    return {
+        "name": name,
+        "role": project.role.value if project.role else None,
+        "scale": _optional(project.scale),
+        "technologies": [
+            kept
+            for kept in (tech.strip()[:MAX_VALUE_LENGTH] for tech in project.technologies)
+            if kept
+        ][:MAX_PROJECT_TECHNOLOGIES],
+        "outcome": _optional(project.outcome),
+        "evidence": evidence,
+    }
+
+
+def _kept_achievement(achievement: Achievement) -> dict[str, str] | None:
+    description = achievement.description.strip()[:MAX_VALUE_LENGTH]
+    evidence = achievement.evidence.strip()[:MAX_EVIDENCE_LENGTH]
+    if not description or not evidence:
+        return None
+    return {"kind": achievement.kind.value, "description": description, "evidence": evidence}
+
+
+def _optional(value: str | None) -> str | None:
+    kept = (value or "").strip()[:MAX_VALUE_LENGTH]
+    return kept or None
 
 
 @dataclass(frozen=True, slots=True)
