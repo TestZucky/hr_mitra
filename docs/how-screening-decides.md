@@ -236,12 +236,13 @@ their openings. It's kept and listed, not deleted.
 
 | | Dev | Prod |
 | --- | --- | --- |
-| Provider | **Fake** by default (`LLM_PROVIDER=fake`): scripted answers, no network, no cost | **OpenAI**. Prod won't start with the fake one |
-| Model | Whatever `OPENAI_MODEL` says when you switch to OpenAI. The local setup here uses **gpt-5-mini** with its own low-limit key | Set by `OPENAI_MODEL`, which has no default on purpose. **gpt-5-mini** is the one the evaluation was run on |
+| Provider | **OpenAI** | **OpenAI**. Prod won't start with anything else |
+| Model | **gpt-5-mini**, on its own key with a low spend cap | **gpt-5-mini**, the model the evaluation was run on |
 | Data kept at OpenAI | `store=False`, same as prod | `store=False`: requests aren't kept as retrievable data |
 
-The fake client never makes up an answer. With nothing scripted, it errors,
-so a fake decision can't be mistaken for a real one.
+Dev and prod run the same model on purpose, so what you see locally is what
+an HR sees. A scripted fake client exists only for the automated tests, which
+must never spend money.
 
 The same three prompts are used everywhere, each with a version number
 (`extract_requirements.v1`, `extract_candidate.v2`, `match_requirements.v2`)

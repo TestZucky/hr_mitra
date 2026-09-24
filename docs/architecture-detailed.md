@@ -49,7 +49,8 @@ flowchart LR
 ## Dev
 
 Dev is the Docker Compose stack on your machine (`make up`). Same code, but
-everything outside is faked or switched off.
+storage is emulated and email is switched off. The LLM is real, the same
+gpt-5-mini as prod.
 
 ```mermaid
 flowchart LR
@@ -65,7 +66,7 @@ flowchart LR
         gcs[("fake-gcs-server")]
     end
 
-    fake["Fake LLM<br/>scripted answers"]
+    openai["OpenAI gpt-5-mini<br/>low-limit dev key"]
     log["API log<br/>verification link printed here"]
 
     you --> web --> api
@@ -77,12 +78,12 @@ flowchart LR
     scheduler --> redis
     worker --> db
     worker --> gcs
-    worker -->|LLM_PROVIDER=fake| fake
+    worker -->|"store=False"| openai
 ```
 
 | | Dev | Prod |
 | --- | --- | --- |
-| LLM | Fake by default; a real key with a low spend cap for prompt work | OpenAI, required — the app won't boot with the fake one |
+| LLM | OpenAI gpt-5-mini, on its own key with a low spend cap | OpenAI gpt-5-mini — the app won't boot with the fake one |
 | Email | Never sent. The link is written to the API's log | Resend, from `noreply@send.hrmitra.online` |
 | Files | `fake-gcs-server` container | Private GCS bucket, signed download URLs |
 | Errors | Sentry optional | Sentry required |
@@ -289,7 +290,7 @@ hour yesterday (`ops/alerts.yaml`).
 
 | Service | Gets | Env |
 | --- | --- | --- |
-| OpenAI | JD text, CV text. No files, `store=False` | Prod (dev only when you set a key) |
+| OpenAI | JD text, CV text. No files, `store=False` | Both, separate keys |
 | Resend | The HR's email and a verification link | Prod only |
 | GCS | CV and JD files | Both (dev is the fake server) |
 | Sentry | Crash reports, no personal data | Prod required, dev optional |
