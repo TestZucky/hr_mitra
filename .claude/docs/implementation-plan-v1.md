@@ -63,7 +63,9 @@ user's request, D19). The product's owner has no way to see how many HRs and
 candidates the app has — D10 removed every view across HRs, so today it is a
 SQL query. T28 already covers system health (metrics, Sentry, alerts, the
 `ops/` dashboard); T41 is the business counts, as a small read-only page for
-the owner. Not release-blocking.
+the owner. Not release-blocking. **T42 follows it**: a live view of the task
+queue on the same page — every task, queued, running, retrying, succeeded or
+failed (D20).
 
 **Candidate screens, tidied** (2026-09-25, PRs #259–#261, at the user's
 request; no new story). **Once the HR has decided, that verdict is the only
@@ -238,6 +240,7 @@ being arranged.
 | E3   | T39   | Match %, strictness bar, pre-screen questions | 5 / 5     | Done        |
 | E3   | T40   | One LLM call per JD/CV; questions per CV      | 3 / 3     | Done        |
 | E3   | T41   | Owner dashboard: HRs, candidates, usage       | 0 / 4     | To do       |
+| E3   | T42   | Queue monitor on the owner dashboard          | 0 / 3     | To do · after T41 |
 | E5   | T27   | CI/CD                                         | 1 / 3     | In progress |
 | E5   | T28   | Observability                                 | 3 / 3     | Done        |
 | E5   | T29   | Security hardening                            | 5 / 7     | Blocked · 2 left, both on D7 |
@@ -397,6 +400,7 @@ outcome here.
 | D17 | Match % and the strictness bar | **A screening carries a match %, and an opening a bar the HR sets.** This reverses the earlier "no score" stance (the TDD's "AI Score: 87% is not useful"), at the user's request, and the difference is what the number is: **arithmetic over the opening's own requirements, done by code** — required items weigh 2 and preferred 1; MATCHED scores in full, UNCERTAIN half, MISSING or a failed rule nothing — so the HR can check it against the met / not-met lists on the same page. It never counts highlights or employers (D16), and **it never changes PASS / REVIEW / REJECT**: the bar is a filter. A REJECT never meets the bar, whatever its %, so the filter cannot contradict a decision. Changing the bar re-screens nothing and costs nothing | T39 | **Confirmed** 2026-09-24 |
 | D18 | Model, and calls per document | **gpt-5.4-mini, in dev and prod, with reasoning effort set per prompt in code; one call per job description and one per CV.** Measured before it was chosen, against gpt-5-mini at its default effort and seven other settings, on the `testdata/` JDs and CVs: a JD in ~3 s (from ~34 s) at effort `none`, a CV in ~11 s (from ~71 s) at `low`, with the same answers — 16/16 experience totals, 4/4 planted instructions ignored — and the evaluation set 19/19 with no wrong rejects in 19 calls instead of 32 and 8.1k output tokens instead of 54.6k. `none` for CVs was faster still and counted career breaks as work (13/16), so a CV keeps a little reasoning. One CV call returns the candidate's facts **and** an answer per requirement — of its opening, or of every OPEN opening (newest 10) for a CV sent without one — and the rules still run first: the model's answer is used only where they say UNKNOWN. Changing the model means running the evaluation set first | T40 | **Confirmed** 2026-09-24 |
 | D19 | Who the owner is | **An allowlist of email addresses in config (`OWNER_EMAILS`), not a role.** The owner signs in with an ordinary HR account; an address on the list may also read `/admin`. D10 stands: no role column, no admin signup, nothing an HR can grant. Everyone else gets **404** on the page and the API, as for another HR's rows. Changing the list is a config change and a redeploy — for one or two people that is the right amount of ceremony. **Rejected:** a separate admin login (a second auth path to secure for one person), and a role column (reopens D10). Business counts are **not** Prometheus metrics: they are rows in the database, already exact, and a gauge per HR is an unbounded label (T28) | T41 | **Confirmed** 2026-09-25 |
+| D20 | Recording queue events | **A `task_runs` table in PostgreSQL, written by a taskiq middleware.** The queue itself cannot answer "what happened to this task": the Redis stream drops a message once it is acknowledged, taskiq keeps no results, and the T28 metrics are counts, not events. So the middleware writes one row per task when it is sent and updates it as it runs, retries, succeeds or fails. **Holds no personal data**: task name, the id it is about, the owning `hr_user_id`, state, attempt, timestamps, duration, and the error's type plus the HR-facing reason already written for the application (T15) — never an exception message, which can quote a CV. Stack traces stay in Sentry. Kept 30 days, purged by T30's job. **Rejected:** `taskiq-dashboard` and similar (a second service to host and secure, and history held in Redis), reading the stream (no history once acknowledged), and Grafana (counts per state, not one row per task) | T42 | **Confirmed** 2026-09-25 |
 
 ---
 
@@ -4879,6 +4883,66 @@ counts joined in rather than asked for row by row.
 
 Frontend. `/admin`: the counts as tiles, CVs per day as a chart, the per-HR
 table, and the top-bar link for an owner. Phone to desktop, like every page.
+
+### T42 · Queue monitor on the owner dashboard
+
+**Status: To do** · added 2026-09-25 at the user's request (D20) · after T41,
+whose owner access it uses.
+
+**Description.** When a CV sits in "Being screened" the only way to know why
+is the worker's logs. Two tasks run through the queue — reading a job's
+requirements and screening a CV — plus the nightly retention purge, and each
+can be waiting, running, retrying after a failure, or finished. The owner
+wants to see that directly: how much is in the queue right now, and every
+task with what happened to it.
+
+**Two views, from two sources.** *Now* comes from Redis: messages waiting in
+the stream, messages a worker holds, and retries scheduled for later.
+*What happened* comes from `task_runs` (D20), because the stream forgets a
+message the moment it is acknowledged. T28's metrics and alerts stay the
+pager; this is the page somebody opens after the pager goes off.
+
+**Read-only.** No retry or cancel button: re-running a screening charges a
+model call and can race the worker, and an HR can already re-upload. If a
+"retry this" button is ever wanted, it is its own story.
+
+**Acceptance criteria**
+
+- Live counts: waiting, running, scheduled to retry — refreshed every few
+  seconds while the page is open, and not at all while it is hidden.
+- Counts by state and task for the last 24 hours: succeeded, failed, retried.
+- A table of tasks, newest first, filterable by task and by state: task, the
+  application or opening id, HR email, state, attempt, queued / started /
+  finished, duration, and the reason for a failure.
+- A task running for longer than the screening timeout is flagged **stuck** —
+  the case T28.3's alert fires on, now visible row by row.
+- No personal data beyond the HR's email; nothing read out of a CV.
+- Rows older than 30 days are purged.
+- Recording never breaks the task: a failed write to `task_runs` is logged and
+  counted, and the task runs on.
+
+#### T42.1 · Record every task
+
+**Status:** To do
+
+Backend. The `task_runs` migration (through `/review-db-change`), the
+middleware — `pre_send`, `pre_execute`, `post_execute`, `on_error` and the
+retry path — and its purge in T30's job.
+
+#### T42.2 · The queue endpoints
+
+**Status:** To do
+
+Backend. `GET /admin/queue/now` (from Redis: stream length, the consumer
+group's pending count, scheduled retries) and `GET /admin/queue/tasks`
+(cursor-paged, filtered by task and state), both behind T41.1's owner check.
+
+#### T42.3 · The Queue tab
+
+**Status:** To do
+
+Frontend. A Queue tab on `/admin`: the live counts, the 24-hour breakdown, and
+the table with its filters. Polls while visible.
 
 ### T31 · ~~Usage limits~~
 
