@@ -128,12 +128,12 @@ describe('CvUploadCard', () => {
     expect(screen.getByRole('button', { name: 'Upload 1 CV' })).toBeEnabled();
   });
 
-  it('shows the free-allowance refusal exactly as the server worded it', async () => {
+  it('shows the free-allowance refusal as the server worded it, with no reference', async () => {
     uploadCvs.mockRejectedValue(
       new ApiError({
         status: 403,
         code: 'FREE_ALLOWANCE_EXHAUSTED',
-        message: 'That is 2 CVs and 1 of your 25 free ones are left.',
+        message: 'You have 1 free CV left and this batch has 2. Remove 1 and upload again.',
         traceId: 'abc123',
       }),
     );
@@ -146,10 +146,13 @@ describe('CvUploadCard', () => {
     // knows it — so it is repeated rather than replaced with a generic line.
     await waitFor(() =>
       expect(
-        screen.getByText('That is 2 CVs and 1 of your 25 free ones are left.'),
+        screen.getByText(
+          'You have 1 free CV left and this batch has 2. Remove 1 and upload again.',
+        ),
       ).toBeInTheDocument(),
     );
-    expect(screen.getByText('abc123')).toBeInTheDocument();
+    // A limit, not a fault: nothing to quote to support.
+    expect(screen.queryByText('abc123')).not.toBeInTheDocument();
   });
 
   it('refuses more files than one request may carry, before sending any', async () => {

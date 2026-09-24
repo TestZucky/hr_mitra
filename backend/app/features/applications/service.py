@@ -597,9 +597,31 @@ async def _check_allowance(scope: Scope, arriving: int, allowance: int) -> None:
 
     remaining = max(allowance - used, 0)
     raise ForbiddenError(
-        f"That is {arriving} CVs and {remaining} of your {allowance} free ones are left.",
-        code="FREE_ALLOWANCE_EXHAUSTED",
+        _allowance_message(arriving, remaining, allowance), code="FREE_ALLOWANCE_EXHAUSTED"
     )
+
+
+def _allowance_message(arriving: int, remaining: int, allowance: int) -> str:
+    """What the HR reads when a batch is refused: what happened, and what they can do.
+
+    Two cases because they need different answers. With some left, the HR can
+    send a smaller batch, so say exactly how many to remove. With none left there
+    is nothing to do yet, so say so plainly — and that nothing already there is
+    lost — rather than promise a way to get more that does not exist.
+    """
+    if remaining == 0:
+        return (
+            f"You've used all {allowance} free CVs on this account, so these weren't uploaded. "
+            "Everything you've already screened is still here."
+        )
+    return (
+        f"You have {_cvs(remaining)} left and this batch has {arriving}. "
+        f"Remove {arriving - remaining} and upload again."
+    )
+
+
+def _cvs(count: int) -> str:
+    return f"{count} free CV" if count == 1 else f"{count} free CVs"
 
 
 def _queue_screening(queue: TaskQueue, scope: Scope, application: Application) -> None:

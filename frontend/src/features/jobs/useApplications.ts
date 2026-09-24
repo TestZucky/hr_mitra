@@ -35,9 +35,9 @@ const POLL_MS = 4000;
  */
 const MAX_STILL_POLLS = 30;
 
-/** One page. Large because the free allowance is a quarter of it (D10), so a
- * screen that has just sent a batch usually sees all of it at once — and the
- * ones who go past it now have `loadMore` rather than a silent ceiling. */
+/** One page, the same as the most one upload may carry, so a screen that has
+ * just sent a batch sees all of it at once — and anything past it is
+ * `loadMore` rather than a silent ceiling. */
 const PAGE_SIZE = 100;
 
 /** Long enough that a typed word is one request, short enough to feel immediate. */
