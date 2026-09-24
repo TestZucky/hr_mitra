@@ -3,12 +3,14 @@ import {
   Banknote,
   Building2,
   Calendar,
+  CircleX,
   Clock,
   Loader,
   MapPin,
   RotateCcw,
   Search,
   SearchX,
+  Send,
   TriangleAlert,
   type LucideIcon,
 } from 'lucide-react';
@@ -26,8 +28,8 @@ import { ApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { formatSalaryRange } from '@/lib/format';
 import { paths } from '@/routes/paths';
-import type { ApplicationStats, ApplicationStatus } from '@/types';
-import { archiveJob, restoreJob } from './api';
+import type { ApplicationStats, ApplicationStatus, JobStatus } from '@/types';
+import { archiveJob, changeJobStatus, restoreJob } from './api';
 import { CandidatesTable } from './components/CandidatesTable';
 import { CvUploadCard } from './components/CvUploadCard';
 import { JobStats } from './components/JobStats';
@@ -183,7 +185,12 @@ export function JobDetailPage() {
             {job.noticePeriod && <MetaItem icon={Calendar}>{job.noticePeriod} notice</MetaItem>}
           </div>
         </div>
-        {!archived && <ArchiveButton jobId={job.id} candidateCount={stats?.total ?? null} />}
+        {!archived && (
+          <div className="flex shrink-0 flex-wrap items-start justify-end gap-2">
+            <StatusActions jobId={job.id} status={job.status} onChanged={retry} />
+            <ArchiveButton jobId={job.id} candidateCount={stats?.total ?? null} />
+          </div>
+        )}
       </header>
 
       {archived && <ArchivedBanner jobId={job.id} onRestored={retry} />}
@@ -328,12 +335,12 @@ function ArchiveButton({
   };
 
   return (
-    <div className="shrink-0 text-right">
+    <div className="shrink-0">
       <Button variant="ghost" onClick={() => setAsking(true)}>
         <Archive size={14} strokeWidth={1.75} aria-hidden /> Archive
       </Button>
       {failed && (
-        <p role="alert" className="mt-2 text-[12px] text-reject">
+        <p role="alert" className="mt-2 text-right text-[12px] text-reject">
           {failed}
         </p>
       )}
@@ -347,6 +354,83 @@ function ArchiveButton({
       >
         It leaves your jobs list and stops taking changes and CVs. {keptSentence(candidateCount)}{' '}
         You can restore it from Profile → Archived openings at any time.
+      </ConfirmDialog>
+    </div>
+  );
+}
+
+/**
+ * Publishing and closing — the two moves an opening can make, forwards only.
+ *
+ * **Publish has no confirmation; Close does.** Publishing changes nothing an
+ * HR would regret: an open opening takes CVs exactly as a draft does. Closing
+ * stops CVs, freezes the requirements its candidates were judged against, and
+ * cannot be undone — so it says all three before it happens, and points at
+ * Archive for somebody who only wanted it off their list.
+ */
+function StatusActions({
+  jobId,
+  status,
+  onChanged,
+}: {
+  jobId: string;
+  status: JobStatus;
+  onChanged: () => void;
+}) {
+  const [busy, setBusy] = useState<'OPEN' | 'CLOSED' | null>(null);
+  const [asking, setAsking] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
+
+  if (status === 'CLOSED') return null;
+
+  const move = async (to: 'OPEN' | 'CLOSED') => {
+    setBusy(to);
+    setFailed(null);
+    try {
+      await changeJobStatus(jobId, to);
+      setAsking(false);
+      // Refetch, as a restore does: the badge, the upload card and the
+      // requirements' Edit button all read the status from the job.
+      onChanged();
+    } catch (cause: unknown) {
+      setFailed(cause instanceof ApiError ? cause.message : 'Could not change this opening.');
+      setAsking(false);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  // Not `text-right` on the wrapper: the dialog renders inside it and would
+  // inherit it, which right-aligns a paragraph of prose.
+  return (
+    <div>
+      <div className="flex gap-2">
+        {status === 'DRAFT' && (
+          <Button disabled={busy !== null} onClick={() => void move('OPEN')}>
+            <Send size={14} strokeWidth={1.75} aria-hidden />
+            {busy === 'OPEN' ? 'Publishing…' : 'Publish'}
+          </Button>
+        )}
+        <Button variant="ghost" disabled={busy !== null} onClick={() => setAsking(true)}>
+          <CircleX size={14} strokeWidth={1.75} aria-hidden /> Close
+        </Button>
+      </div>
+      {failed && (
+        <p role="alert" className="mt-2 text-right text-[12px] text-reject">
+          {failed}
+        </p>
+      )}
+      <ConfirmDialog
+        open={asking}
+        title="Close this opening?"
+        confirmLabel={busy === 'CLOSED' ? 'Closing…' : 'Close it'}
+        busy={busy === 'CLOSED'}
+        onConfirm={() => void move('CLOSED')}
+        onCancel={() => setAsking(false)}
+      >
+        It stops taking CVs, and its requirements can no longer be changed. Its candidates stay.
+        This cannot be undone — to hire for it again, create a new opening. To only take it off your
+        list, archive it instead.
       </ConfirmDialog>
     </div>
   );

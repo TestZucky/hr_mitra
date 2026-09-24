@@ -20,20 +20,28 @@ import { JobDetailPage } from './JobDetailPage';
  * second copy of the filter state to keep in step.
  */
 
-const { fetchJob, fetchApplications, fetchApplicationStats, fetchRequirements, archiveJob } =
-  vi.hoisted(() => ({
-    fetchJob: vi.fn(),
-    fetchApplications: vi.fn(),
-    fetchApplicationStats: vi.fn(),
-    fetchRequirements: vi.fn(),
-    archiveJob: vi.fn(),
-  }));
+const {
+  fetchJob,
+  fetchApplications,
+  fetchApplicationStats,
+  fetchRequirements,
+  archiveJob,
+  changeJobStatus,
+} = vi.hoisted(() => ({
+  fetchJob: vi.fn(),
+  fetchApplications: vi.fn(),
+  fetchApplicationStats: vi.fn(),
+  fetchRequirements: vi.fn(),
+  archiveJob: vi.fn(),
+  changeJobStatus: vi.fn(),
+}));
 vi.mock('./api', () => ({
   fetchJob,
   fetchApplications,
   fetchApplicationStats,
   fetchRequirements,
   archiveJob,
+  changeJobStatus,
   restoreJob: vi.fn(),
   saveRequirements: vi.fn(),
   uploadCvs: vi.fn(),
@@ -103,9 +111,11 @@ beforeEach(() => {
     fetchApplications,
     fetchApplicationStats,
     archiveJob,
+    changeJobStatus,
   ]) {
     mock.mockReset();
   }
+  changeJobStatus.mockResolvedValue(JOB);
   archiveJob.mockResolvedValue({ ...JOB, archivedAt: '2026-09-23T10:00:00Z' });
   fetchJob.mockResolvedValue(JOB);
   fetchRequirements.mockResolvedValue({ status: 'READY', requirements: [] });
@@ -271,5 +281,47 @@ describe('JobDetailPage', () => {
       screen.getByText('This opening is archived. Restore it to send more CVs.'),
     ).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Archive' })).not.toBeInTheDocument();
+  });
+
+  it('publishes a draft in one click, and asks for the job again', async () => {
+    fetchJob.mockResolvedValue({ ...JOB, status: 'DRAFT' });
+
+    renderPage();
+    await userEvent.click(await screen.findByRole('button', { name: 'Publish' }));
+
+    await vi.waitFor(() => expect(changeJobStatus).toHaveBeenCalledWith('job-1', 'OPEN'));
+    // The badge, the upload card and the requirements all read the status from
+    // the job, so the page asks for it rather than patching one of them.
+    await vi.waitFor(() => expect(fetchJob).toHaveBeenCalledTimes(2));
+  });
+
+  it('asks before closing, because closing cannot be undone', async () => {
+    renderPage();
+    await userEvent.click(await screen.findByRole('button', { name: 'Close' }));
+
+    expect(await screen.findByText('Close this opening?')).toBeVisible();
+    expect(screen.getByText(/cannot be undone/)).toBeVisible();
+    expect(changeJobStatus).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Close it' }));
+
+    await vi.waitFor(() => expect(changeJobStatus).toHaveBeenCalledWith('job-1', 'CLOSED'));
+  });
+
+  it('offers only the moves the opening can still make', async () => {
+    // OPEN cannot go back to DRAFT, so there is nothing to publish.
+    renderPage();
+    expect(await screen.findByRole('button', { name: 'Close' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Publish' })).not.toBeInTheDocument();
+  });
+
+  it('offers neither once the opening is closed', async () => {
+    fetchJob.mockResolvedValue({ ...JOB, status: 'CLOSED' });
+
+    renderPage();
+
+    expect(await screen.findByRole('button', { name: 'Archive' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Publish' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Close' })).not.toBeInTheDocument();
   });
 });

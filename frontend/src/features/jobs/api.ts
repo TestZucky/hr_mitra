@@ -107,6 +107,21 @@ export function archiveJob(jobId: string): Promise<Job> {
   return request<Job>(`/jobs/${encodeURIComponent(jobId)}/archive`, { method: 'POST' });
 }
 
+/**
+ * Move an opening on: publish a draft, or close it.
+ *
+ * **Forwards only**, which the server enforces: DRAFT to OPEN or CLOSED, OPEN
+ * to CLOSED, and nothing out of CLOSED — reopening is a new opening. Rejects
+ * with `ApiError` 409 `INVALID_STATUS_CHANGE` for a move the job cannot make,
+ * and 409 for one that is archived.
+ */
+export function changeJobStatus(jobId: string, status: 'OPEN' | 'CLOSED'): Promise<Job> {
+  return request<Job>(`/jobs/${encodeURIComponent(jobId)}`, {
+    method: 'PATCH',
+    body: { status },
+  });
+}
+
 /** Bring an archived opening back into the list, exactly as it was — including
  * its status, since archiving is about the HR's screen and closing is about the
  * hiring. Idempotent, like `archiveJob`. */
