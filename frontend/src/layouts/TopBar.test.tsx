@@ -69,7 +69,7 @@ describe('TopBar', () => {
 
     await user.click(screen.getByRole('button', { name: /asha menon/i }));
 
-    expect(screen.getByRole('menuitem', { name: /update your profile/i })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'Profile' })).toBeInTheDocument();
     // Gone with the page it opened. The trail itself is still written — it is
     // the screen that has been taken away.
     expect(screen.queryByRole('menuitem', { name: /activity/i })).not.toBeInTheDocument();
