@@ -1,15 +1,4 @@
-import {
-  Award,
-  Clock,
-  Loader,
-  MapPin,
-  Pencil,
-  Plus,
-  TriangleAlert,
-  Wrench,
-  X,
-  type LucideIcon,
-} from 'lucide-react';
+import { Loader, Pencil, Plus, TriangleAlert, X } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { Card, CardHeader } from '@/components/ui/Card';
@@ -28,8 +17,10 @@ import { useRequirements } from '../useRequirements';
  * against exactly this list, so it is shown before the CV upload rather than
  * under it: the order on the page is the order of the work.
  *
- * Required and preferred are separate groups, because the difference decides
- * whether missing something is a note or a refusal.
+ * **Read as a job summary**: a few plain sections of bullets, the way an HR
+ * would write the post. Required and preferred still never share a section,
+ * because the difference decides whether missing something is a note or a
+ * refusal — "Good to have" is the only one a miss cannot reject from.
  */
 
 const KINDS: RequirementKind[] = ['SKILL', 'EXPERIENCE', 'LOCATION', 'CERTIFICATION'];
@@ -39,16 +30,6 @@ const KIND_LABEL: Record<RequirementKind, string> = {
   EXPERIENCE: 'Experience',
   LOCATION: 'Location',
   CERTIFICATION: 'Certification',
-};
-
-/** One per kind, so a list of twelve can be read by shape before it is read by
- * word. The grey word was doing this job on its own and every row looked the
- * same from more than a foot away. */
-const KIND_ICON: Record<RequirementKind, LucideIcon> = {
-  SKILL: Wrench,
-  EXPERIENCE: Clock,
-  LOCATION: MapPin,
-  CERTIFICATION: Award,
 };
 
 const NECESSITIES: Necessity[] = ['REQUIRED', 'PREFERRED'];
@@ -182,17 +163,8 @@ export function RequirementsCard({
 
   return (
     <Card className={cn('mb-5', className)}>
-      {/* "Requirements", not "What this opening asks for". A heading that is a
-          whole clause reads as a caption somebody wrote in a hurry and wraps
-          onto two lines next to its button; the sentence it was trying to say
-          belongs under it, where it explains what the list is *for*. */}
-      <CardHeader className="flex items-start justify-between gap-3">
-        <span className="min-w-0">
-          Requirements
-          <span className="mt-1 block text-[13px] font-normal text-ink-muted">
-            What a candidate is screened against.
-          </span>
-        </span>
+      <CardHeader className="flex items-center justify-between gap-3">
+        <span className="min-w-0">Job summary</span>
         {drafts === null && status === 'ready' && editable && (
           <Button variant="ghost" size="sm" onClick={startEditing}>
             <Pencil size={12} strokeWidth={2} />
@@ -288,121 +260,56 @@ function Reading({
     return <Note>This opening does not ask for anything in particular.</Note>;
   }
 
-  const required = answer.requirements.filter((item) => item.necessity === 'REQUIRED');
-  const preferred = answer.requirements.filter((item) => item.necessity === 'PREFERRED');
+  // Sections an HR would write in a job post, not the screening engine's two
+  // groups: what they must have, the experience asked for, where the job is,
+  // and what would be nice. Bullets and nothing else — each requirement's kind
+  // is what put it in its section, so it is not repeated on the line.
+  const sections = SECTIONS.map(({ title, holds }) => ({
+    title,
+    items: answer.requirements.filter(holds),
+  })).filter(({ items }) => items.length > 0);
 
-  // Stacked, not side by side. They were two columns when this card had the
-  // width of the page; beside the CV upload it has half of it, and two columns
-  // of requirement rows in 300px is a column of wrapped words.
   return (
-    <div className="flex flex-col gap-5">
-      <Group
-        title="Required"
-        subtitle="Missing one of these can reject a candidate."
-        tone="required"
-        items={required}
-      />
-      <Group
-        title="Preferred"
-        subtitle="Only ever shown as missing."
-        tone="preferred"
-        items={preferred}
-      />
+    <div className="flex flex-col gap-6">
+      {sections.map(({ title, items }) => (
+        <section key={title} className="min-w-0">
+          <h3 className="mb-2 text-[13px] font-semibold text-ink">{title}</h3>
+          {/* Two columns once there is room: a dozen short bullets down one
+              column is a long, thin list nobody reads top to bottom. */}
+          <ul className="list-disc gap-x-10 pl-5 text-[13.5px] leading-[1.6] text-ink-body marker:text-ink-faint sm:columns-2">
+            {items.map((item) => (
+              <li key={`${item.kind}-${item.label}`} className="mb-1 break-inside-avoid">
+                {bulletText(item)}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
     </div>
   );
 }
 
-/** The two groups differ by what a miss *costs*, so that is what the colour
- * says: the required list carries the reject tint down its edge, the preferred
- * one a plain rule. Neither relies on the colour alone — each is titled. */
-const GROUP_TONE = {
-  required: { rule: 'bg-reject/45', count: 'bg-reject-tint text-reject' },
-  preferred: { rule: 'bg-line-strong', count: 'bg-neutral-tint text-ink-muted' },
-} as const;
+const isRequired = (item: Requirement) => item.necessity === 'REQUIRED';
 
-function Group({
-  title,
-  subtitle,
-  tone,
-  items,
-}: {
-  title: string;
-  subtitle: string;
-  tone: keyof typeof GROUP_TONE;
-  items: Requirement[];
-}) {
-  return (
-    <section className="min-w-0">
-      <div className="mb-2 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-        <h3 className="text-[13px] font-semibold text-ink">{title}</h3>
-        <span
-          className={cn(
-            'rounded-sm px-1.5 py-0.5 text-[11px] font-semibold tabular-nums',
-            GROUP_TONE[tone].count,
-          )}
-        >
-          {items.length}
-        </span>
-        {/* Its own line on a phone, and never `truncate`: `white-space: nowrap`
-            makes this sentence's min-content the whole sentence, which is
-            enough to push the grid track it sits in wider than the screen. */}
-        <p className="basis-full text-[12px] text-ink-subtle sm:min-w-0 sm:flex-1 sm:basis-auto">
-          {subtitle}
-        </p>
-      </div>
+/** In reading order. Everything preferred is "Good to have", whatever its kind:
+ * that it would only be nice is the thing worth knowing about it. */
+const SECTIONS: { title: string; holds: (item: Requirement) => boolean }[] = [
+  { title: 'Experience', holds: (item) => isRequired(item) && item.kind === 'EXPERIENCE' },
+  {
+    title: 'Must have',
+    holds: (item) => isRequired(item) && (item.kind === 'SKILL' || item.kind === 'CERTIFICATION'),
+  },
+  { title: 'Location', holds: (item) => isRequired(item) && item.kind === 'LOCATION' },
+  { title: 'Good to have', holds: (item) => !isRequired(item) },
+];
 
-      {items.length === 0 ? (
-        <p className="text-[13px] text-ink-faint">Nothing here.</p>
-      ) : (
-        // Two across once there is room. This card has two thirds of the page
-        // and a dozen requirements down one column made it twice the height of
-        // the drop zone beside it, for a list nobody reads top to bottom.
-        <ul className="grid gap-1.5 lg:grid-cols-2">
-          {items.map((item) => (
-            <RequirementRow key={`${item.kind}-${item.label}`} item={item} tone={tone} />
-          ))}
-        </ul>
-      )}
-    </section>
-  );
-}
-
-function RequirementRow({ item, tone }: { item: Requirement; tone: keyof typeof GROUP_TONE }) {
-  const Icon = KIND_ICON[item.kind];
-
-  return (
-    <li className="flex items-start gap-3 overflow-hidden rounded-control border border-line-soft bg-surface-muted py-2.5 pr-3.5 pl-0">
-      {/* The edge, which is what carries "required" down a list without a word
-          on every row. */}
-      <span aria-hidden className={cn('w-[3px] shrink-0 self-stretch', GROUP_TONE[tone].rule)} />
-      <Icon
-        size={14}
-        strokeWidth={1.75}
-        aria-hidden
-        className="mt-[3px] ml-0.5 shrink-0 text-ink-subtle"
-      />
-      <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-          <span className="text-[13px] font-medium text-ink">{item.label}</span>
-          {/* The years were held on the requirement, used by the screening and
-              shown nowhere — you could only find them by pressing Edit. */}
-          {item.minimumYears !== null && (
-            <span className="text-[12px] font-medium text-ink-muted tabular-nums">
-              {item.minimumYears}+ yrs
-            </span>
-          )}
-          <span className="text-[11px] font-medium tracking-[0.2px] text-ink-subtle uppercase">
-            {KIND_LABEL[item.kind]}
-          </span>
-        </div>
-        {item.alternatives.length > 0 && (
-          <p className="mt-0.5 text-[12px] leading-[1.5] text-ink-muted">
-            Any one of: {item.alternatives.join(', ')}
-          </p>
-        )}
-      </div>
-    </li>
-  );
+/** The label, with the years when it does not already say them — they decide
+ * the screening, and were once findable only by pressing Edit. */
+function bulletText(item: Requirement): string {
+  if (item.minimumYears === null || item.label.includes(String(item.minimumYears))) {
+    return item.label;
+  }
+  return `${item.label} (${item.minimumYears}+ years)`;
 }
 
 function Editor({
