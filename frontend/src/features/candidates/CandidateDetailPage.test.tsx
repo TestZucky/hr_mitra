@@ -26,6 +26,7 @@ vi.mock('./api', () => ({ fetchApplication, fetchCvDownload, decide }));
 
 function run(overrides: Partial<ScreeningRun> = {}): ScreeningRun {
   return {
+    matchPercent: null,
     id: 'screening-1',
     decision: 'REVIEW',
     matchedRequirements: [{ label: 'Python', evidence: 'Built services in Python for four years' }],

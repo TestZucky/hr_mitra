@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router';
 import { Avatar } from '@/components/ui/Avatar';
 import { Badge } from '@/components/ui/Badge';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { MatchRing } from '@/components/ui/MatchRing';
 import { Table, TableCell, TableMessageRow, TableRow } from '@/components/ui/Table';
 import { cn } from '@/lib/cn';
 import { paths } from '@/routes/paths';
@@ -28,9 +29,11 @@ import type { ApplicationSummary, CandidateSummary } from '@/types';
  * would be the one the HR most wants to look at.
  */
 
-const HEADERS = ['Candidate', 'Email', 'Phone', 'Screening'];
+// "Match" beside "Screening": the % (T39.3, D17) reads as a detail of the
+// decision, not as a ranking of its own.
+const HEADERS = ['Candidate', 'Email', 'Phone', 'Match', 'Screening'];
 // With the opening each row is in, for the list across openings (T37).
-const HEADERS_WITH_OPENING = ['Candidate', 'Opening', 'Email', 'Phone', 'Screening'];
+const HEADERS_WITH_OPENING = ['Candidate', 'Opening', 'Email', 'Phone', 'Match', 'Screening'];
 
 /** What a row says when nothing has decided anything about it yet. The status
  * is the API's, the words are the HR's. */
@@ -111,6 +114,9 @@ export function CandidatesTable(props: CandidatesTableProps) {
           </TableCell>
           <TableCell label="Phone" className="text-ink-muted">
             {application.candidatePhoneNumber ?? <Unknown />}
+          </TableCell>
+          <TableCell label="Match">
+            <MatchRing percent={application.matchPercent} />
           </TableCell>
           <TableCell label="Screening">
             <Screening application={application} />

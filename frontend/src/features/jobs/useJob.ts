@@ -18,6 +18,9 @@ export interface JobDetail {
   /** The job is not the caller's, or never existed — the API does not say which. */
   isMissing: boolean;
   retry: () => void;
+  /** Show the opening a change came back as, without asking again — so saving
+   * a detail does not blank the page to "Loading" while it is refetched. */
+  apply: (job: Job) => void;
 }
 
 interface Answer {
@@ -47,9 +50,12 @@ export function useJob(jobId: string): JobDetail {
 
   const isCurrent = answer !== null && answer.question === question;
   const retry = useCallback(() => setAttempt((previous) => previous + 1), []);
+  // Under the current question, so it counts as the answer rather than
+  // starting another request.
+  const apply = useCallback((job: Job) => setAnswer({ question, job, error: null }), [question]);
 
   if (!isCurrent) {
-    return { job: null, status: 'loading', error: null, isMissing: false, retry };
+    return { job: null, status: 'loading', error: null, isMissing: false, retry, apply };
   }
   return {
     job: answer.job,
@@ -59,6 +65,7 @@ export function useJob(jobId: string): JobDetail {
     // "try again" would ask the same question and get the same answer.
     isMissing: answer.error?.status === 404,
     retry,
+    apply,
   };
 }
 

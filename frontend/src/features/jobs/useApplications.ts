@@ -106,7 +106,7 @@ export function useApplications(jobId: string, filters: ApplicationQuery = {}): 
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [gaveUp, setGaveUp] = useState(false);
 
-  const { decision, status: applicationStatus, search, sort } = filters;
+  const { decision, status: applicationStatus, search, sort, meetsBar } = filters;
   const debouncedSearch = useDebounced(search ?? '', SEARCH_DEBOUNCE_MS);
   // Rebuilt only when something in it actually changed, so a parent that
   // passes a fresh object on every render does not restart the poll.
@@ -118,10 +118,11 @@ export function useApplications(jobId: string, filters: ApplicationQuery = {}): 
         status: applicationStatus,
         search: debouncedSearch || undefined,
         sort,
+        meetsBar,
       },
       attempt,
     }),
-    [jobId, decision, applicationStatus, debouncedSearch, sort, attempt],
+    [jobId, decision, applicationStatus, debouncedSearch, sort, meetsBar, attempt],
   );
 
   const refresh = useCallback(() => {

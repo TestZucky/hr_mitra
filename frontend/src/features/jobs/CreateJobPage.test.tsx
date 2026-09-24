@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import type * as ReactRouter from 'react-router';
@@ -33,6 +33,7 @@ const SAVED: Job = {
   salaryMaxLpa: '24.00',
   experience: null,
   noticePeriod: '30 days',
+  minMatchPercent: 60,
   jdFileName: null,
   status: 'DRAFT',
   requirementsStatus: 'PENDING',
@@ -101,6 +102,26 @@ describe('CreateJobPage', () => {
     expect(sent).not.toHaveProperty('experience');
     // No status: a new opening is a draft, and the API decides that.
     expect(sent).not.toHaveProperty('status');
+  });
+
+  it('asks how strict to be, and sends the bar it was left at or moved to', async () => {
+    // T39.3: the question, its honesty note and the promise it can change.
+    createJob.mockResolvedValue(SAVED);
+    renderForm();
+
+    expect(screen.getByText('How closely should candidates match?')).toBeVisible();
+    expect(screen.getByText(/be honest here/i)).toBeVisible();
+    expect(screen.getByText(/you can change this later/i)).toBeVisible();
+
+    const slider = screen.getByRole('slider', { name: 'Minimum match' });
+    expect(slider).toHaveValue('60');
+    fireEvent.change(slider, { target: { value: '80' } });
+    expect(screen.getByText('80%')).toBeVisible();
+
+    await fillAndSubmit();
+
+    await waitFor(() => expect(createJob).toHaveBeenCalled());
+    expect(createJob.mock.calls[0][0]).toMatchObject({ minMatchPercent: 80 });
   });
 
   it('launches, then opens the new opening with its review', async () => {

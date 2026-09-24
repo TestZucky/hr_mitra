@@ -86,6 +86,9 @@ export interface ApplicationSummary {
   candidatePhoneNumber: string | null;
   /** The latest screening's verdict, or null when nothing has screened it yet. */
   decision: ScreeningDecision | null;
+  /** That screening's match %, 0–100 (D17), or null when there is none or it
+   * predates T39. */
+  matchPercent: number | null;
 }
 
 /**
@@ -116,6 +119,8 @@ export interface ApplicationStats {
   rejected: number;
   /** Every CV without a decision: waiting, being read, or unreadable. */
   pending: number;
+  /** At or above the opening's strictness bar, never a REJECT (T39.2). */
+  meetsBar: number;
 }
 
 /**
@@ -153,6 +158,10 @@ export interface Screening {
   /** The plain-language explanation the HR actually reads. Always written: a
    * decision somebody cannot understand is not one they can act on. */
   reason: string;
+  /** How much of the opening's requirements this run found, 0–100 (D17):
+   * arithmetic over the lists above, never an input to the decision. Null for
+   * a run with no requirements, and for every run before T39. */
+  matchPercent: number | null;
 }
 
 /**
@@ -285,6 +294,9 @@ export interface Job {
   salaryMaxLpa: string | null;
   experience: string | null;
   noticePeriod: string | null;
+  /** The strictness bar (T39.2): the match % a candidate needs to meet it. A
+   * filter only — changing it screens nothing again. */
+  minMatchPercent: number;
   /** The uploaded JD's name, or null when none was uploaded (T09.2b). */
   jdFileName: string | null;
   status: JobStatus;
