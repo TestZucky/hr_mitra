@@ -77,7 +77,10 @@ export function JobsPage() {
       {isFirstRun ? (
         // Asked again rather than navigated to: this screen is `/jobs`, so
         // there is nowhere for it to go.
-        <FirstRun onCreated={handleCreated} />
+        <>
+          <ArchivedNote />
+          <FirstRun onCreated={handleCreated} />
+        </>
       ) : (
         /* **The upload first, the list under it.** Sending CVs is the thing an
            HR does most often and it used to be four clicks down — open the
@@ -184,6 +187,27 @@ export function JobsPage() {
           </div>
         </>
       )}
+    </div>
+  );
+}
+
+/**
+ * The way to the archive from a screen with no header to carry it.
+ *
+ * Archiving the last opening lands an HR here, and without this the openings
+ * they just put away — and every CV sent to them — are nowhere to be found.
+ * Nothing at all on an account that has never archived one: a link to an empty
+ * archive is noise on the screen somebody meets first.
+ */
+function ArchivedNote() {
+  const { jobs } = useJobList('', true);
+  if (jobs.length === 0) return null;
+
+  return (
+    <div className="mx-auto mb-5 flex max-w-[980px] justify-end">
+      <Link to={paths.archivedJobs} className={buttonStyles({ variant: 'quiet' })}>
+        <Archive size={15} strokeWidth={1.75} /> Archived openings
+      </Link>
     </div>
   );
 }
