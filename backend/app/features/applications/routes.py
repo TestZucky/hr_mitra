@@ -189,7 +189,7 @@ async def list_applications(
 @application_router.post(
     "",
     status_code=status.HTTP_202_ACCEPTED,
-    responses=problems(401, 403, 413, 422),
+    responses=problems(401, 403, 409, 413, 422),
 )
 async def upload_cvs_without_opening(
     db: Session,
@@ -208,6 +208,9 @@ async def upload_cvs_without_opening(
     been sent there; one that fits none is kept, and listed by
     `GET /applications?opening=none`. Otherwise the same as uploading to an
     opening — the same limits, the same allowance, the same per-file answers.
+
+    **409 `NO_OPEN_JOBS` when none of the caller's openings is recruiting**:
+    there would be nothing to place any of them in.
     """
     accepted, rejected = await service.upload_cvs(
         db,
@@ -348,6 +351,9 @@ async def decide_about_candidate(
     `PUT`, because the body is the whole decision: sending it twice leaves the
     same candidate in the same place, which is what a button a flaky connection
     retries needs and what `POST` here would not promise.
+
+    **409 `ALREADY_SCREENING` while the CV is still being screened** — there is
+    nothing on the page to decide from yet.
 
     **409 when the row has changed since the caller read it.** The same HR may
     have this candidate open in two tabs, and the second one being told is the

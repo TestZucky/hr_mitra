@@ -98,15 +98,20 @@ export function CvUploadCard({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const folderInputRef = useRef<HTMLInputElement | null>(null);
 
-  // The API refuses CVs for either with a 409, so there is nothing to offer
+  // The API refuses CVs for each of these with a 409, so there is nothing to offer
   // here rather than a button that cannot work. Said in the words of whichever
   // one it is: an HR told "closed" about an opening they archived a minute ago
   // goes looking for the wrong thing.
+  // Only an opening that is actively recruiting takes CVs.
   const shut = archived
     ? 'This opening is archived. Restore it to send more CVs.'
     : jobStatus === 'CLOSED'
       ? 'This opening is closed, so it takes no more CVs.'
-      : null;
+      : jobStatus === 'DRAFT'
+        ? 'Publish this opening to start sending CVs to it.'
+        : jobStatus === 'HOLD'
+          ? 'This opening is paused. Resume it to send more CVs.'
+          : null;
 
   if (shut) {
     return (

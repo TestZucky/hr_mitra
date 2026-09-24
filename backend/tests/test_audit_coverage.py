@@ -17,6 +17,7 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 from http import HTTPStatus
 from typing import Any
+from uuid import UUID
 
 import pytest
 from httpx import AsyncClient
@@ -24,6 +25,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.documents import PDF_TYPE
+from app.features.applications.model import Application, ApplicationStatus
 from app.features.applications.service import (
     CANDIDATE_ERASED,
     CV_DOWNLOADED,
@@ -211,6 +213,11 @@ def test_a_days_work_leaves_the_trail_it_should() -> None:
             )
             assert uploaded.status_code == HTTPStatus.ACCEPTED
             application_id = uploaded.json()["accepted"][0]["applicationId"]
+            # What the worker leaves behind: a decision waits for the screening.
+            stored = await db.get(Application, UUID(application_id))
+            assert stored is not None
+            stored.status = ApplicationStatus.SCREENED
+            await db.commit()
 
             detail = await client.get(f"/applications/{application_id}")
             assert detail.status_code == HTTPStatus.OK

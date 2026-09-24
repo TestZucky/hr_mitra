@@ -174,6 +174,16 @@ describe('CvUploadCard', () => {
     expect(screen.queryByLabelText('Choose CVs')).not.toBeInTheDocument();
   });
 
+  it.each([
+    ['DRAFT', 'Publish this opening to start sending CVs to it.'],
+    ['HOLD', 'This opening is paused. Resume it to send more CVs.'],
+  ] as const)('offers nothing on an opening that is not recruiting (%s)', (status, reason) => {
+    render(<CvUploadCard jobId="job-1" jobStatus={status} />);
+
+    expect(screen.getByText(reason)).toBeInTheDocument();
+    expect(screen.queryByLabelText('Choose CVs')).not.toBeInTheDocument();
+  });
+
   it('drops a file the HR changed their mind about', async () => {
     render(<CvUploadCard jobId="job-1" jobStatus="OPEN" />);
     await choose([cv('priya.pdf'), cv('rahul.pdf')]);

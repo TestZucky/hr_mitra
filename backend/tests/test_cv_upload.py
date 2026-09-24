@@ -364,12 +364,13 @@ def test_a_draft_takes_no_cvs_until_it_is_published() -> None:
     asyncio.run(check())
 
 
-def test_a_paused_opening_still_takes_cvs_sent_to_it() -> None:
-    """Paused keeps it out of the jobs list's matching, not out of reach: an
-    HR who sends CVs to it on its own page has chosen it (T36)."""
+def test_a_paused_opening_takes_no_cvs_until_it_is_resumed() -> None:
+    """Paused is the HR saying the opening is not recruiting right now, so it
+    takes no CVs — from its own page or from the jobs list — until resumed."""
+    store = InMemoryObjectStore()
 
     async def check() -> None:
-        async with committing_api() as (client, db):
+        async with committing_api(object_store=store) as (client, db):
             await _sign_in(client, db)
             job_id = await _a_job(client)
             paused = await client.patch(f"/jobs/{job_id}", json={"status": JobStatus.HOLD})
@@ -377,7 +378,9 @@ def test_a_paused_opening_still_takes_cvs_sent_to_it() -> None:
 
             response = await _upload(client, job_id, [_a_cv()])
 
-            assert response.status_code == HTTPStatus.ACCEPTED
+            assert response.status_code == HTTPStatus.CONFLICT
+            assert response.json()["code"] == "JOB_ON_HOLD"
+            assert store.objects == {}
 
     asyncio.run(check())
 
@@ -586,6 +589,7 @@ def test_cvs_sent_from_the_jobs_list_are_stored_with_no_opening() -> None:
     async def check() -> None:
         async with committing_api() as (client, db):
             await _sign_in(client, db)
+            await _a_job(client)
 
             first = await _upload_without_an_opening(client, [_a_cv("priya.pdf")])
             again = await _upload_without_an_opening(
@@ -598,6 +602,26 @@ def test_cvs_sent_from_the_jobs_list_are_stored_with_no_opening() -> None:
             rows = (await db.scalars(select(Application))).all()
             assert len(rows) == 2
             assert all(row.job_id is None for row in rows)
+
+    asyncio.run(check())
+
+
+def test_cvs_from_the_jobs_list_are_refused_while_no_opening_is_recruiting() -> None:
+    """There would be nothing to place any of them in: every CV would be read,
+    paid for and filed as matching nothing. Refused before a byte is stored —
+    a draft does not count, because it takes no CVs until it is published."""
+
+    async def check() -> None:
+        async with committing_api() as (client, db):
+            await _sign_in(client, db)
+            draft = await client.post("/jobs", json=A_JOB)
+            assert draft.status_code == HTTPStatus.CREATED
+
+            response = await _upload_without_an_opening(client, [_a_cv("priya.pdf")])
+
+            assert response.status_code == HTTPStatus.CONFLICT
+            assert response.json()["code"] == "NO_OPEN_JOBS"
+            assert (await db.scalars(select(Application))).all() == []
 
     asyncio.run(check())
 

@@ -286,7 +286,9 @@ every OPEN job at once (the newest 10, if there are more). Each job is scored
 from those answers — 2 points per required item shown, 1 per preferred, the
 same "shown" the screening counts — and the CV is screened against the best
 one, with no second call. If it scores 0 everywhere, it's marked REJECT as
-matching none of their openings. It's kept and listed, not deleted.
+matching none of their openings. It's kept and listed, not deleted. With no
+OPEN job at all, the upload is refused: only a job that is actively
+recruiting takes CVs, whether from the jobs list or from its own page.
 
 ## What we don't look at
 

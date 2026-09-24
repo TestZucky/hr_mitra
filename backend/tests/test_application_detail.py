@@ -454,6 +454,34 @@ class TestTheDecision:
             json={"decision": decision, "expectedUpdatedAt": updated_at},
         )
 
+    def test_a_cv_still_being_screened_cannot_be_decided_about(self) -> None:
+        """Until the worker has read it there is no name, no screening and
+        nothing to decide from — a verdict then is a guess. The page hides the
+        buttons; this is the API holding the same line."""
+
+        async def check() -> None:
+            async with committing_api() as (client, db):
+                await _sign_in(client, db)
+                application_id = await _an_application(client, db)
+                row = await db.get(Application, application_id)
+                assert row is not None
+                row.status = ApplicationStatus.PROCESSING
+                await db.commit()
+                seen = (await _detail(client, application_id)).json()
+
+                response = await self.decide(
+                    client, application_id, "SHORTLISTED", seen["updatedAt"]
+                )
+
+                assert response.status_code == HTTPStatus.CONFLICT
+                assert response.json()["code"] == "ALREADY_SCREENING"
+                db.expire_all()
+                after = await db.get(Application, application_id)
+                assert after is not None
+                assert after.status == ApplicationStatus.PROCESSING
+
+        asyncio.run(check())
+
     def test_moving_a_candidate_to_interview_shortlists_them(self) -> None:
         async def check() -> None:
             async with committing_api() as (client, db):
