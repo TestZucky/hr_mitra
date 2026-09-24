@@ -153,6 +153,65 @@ class TestTheDetail:
 
         asyncio.run(check())
 
+    def test_highlights_come_with_the_words_they_were_read_from(self) -> None:
+        """T38. The quote is what lets an HR check that "part of the team" was
+        not promoted to "led" — so it travels with every highlight."""
+        project = {
+            "name": "Refunds rebuild",
+            "role": "LED",
+            "scale": "3M refunds a month",
+            "technologies": ["Go"],
+            "outcome": None,
+            "evidence": "Led the rebuild of the refunds service in Go",
+        }
+        hackathon = {
+            "kind": "HACKATHON",
+            "description": "Winner, Smart India Hackathon 2024",
+            "evidence": "Winner, Smart India Hackathon 2024",
+        }
+
+        async def check() -> None:
+            async with committing_api() as (client, db):
+                await _sign_in(client, db)
+                application_id = await _an_application(
+                    client,
+                    db,
+                    parsed={**PARSED, "projects": [project], "achievements": [hackathon]},
+                )
+
+                candidate = (await _detail(client, application_id)).json()["candidate"]
+
+                assert candidate["projects"] == [project]
+                assert candidate["achievements"] == [hackathon]
+
+        asyncio.run(check())
+
+    def test_a_cv_read_before_highlights_existed_has_none_rather_than_an_error(self) -> None:
+        """Every row parsed by v2 has no `projects` key at all, and an item an
+        earlier release wrote differently is dropped rather than failing the
+        page."""
+
+        async def check() -> None:
+            async with committing_api() as (client, db):
+                await _sign_in(client, db)
+                old = await _an_application(client, db)
+                odd = await _an_application(
+                    client,
+                    db,
+                    parsed={
+                        **PARSED,
+                        "projects": [{"name": "No quote"}, "not an object"],
+                        "achievements": [{"kind": "VIBES", "description": "x", "evidence": "x"}],
+                    },
+                )
+
+                for application_id in (old, odd):
+                    candidate = (await _detail(client, application_id)).json()["candidate"]
+                    assert candidate["projects"] == []
+                    assert candidate["achievements"] == []
+
+        asyncio.run(check())
+
     def test_the_latest_screening_is_the_one_that_stands(self) -> None:
         """**By `created_at`, not by insertion order and not by id.** Rows are
         append-only, and a uuid7 sorts by the millisecond it was made — two in
