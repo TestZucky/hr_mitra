@@ -10,7 +10,6 @@ import {
   Pause,
   Play,
   RotateCcw,
-  Search,
   SearchX,
   Send,
   TriangleAlert,
@@ -26,7 +25,7 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { Dialog } from '@/components/ui/Dialog';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { FilterTabs } from '@/components/ui/FilterTabs';
-import { Input, Select } from '@/components/ui/FormControls';
+import { Select } from '@/components/ui/FormControls';
 import { ApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { formatSalaryRange } from '@/lib/format';
@@ -95,7 +94,6 @@ function useFilterParams() {
   return {
     decision: decision ?? ('All' as ScreeningFilter),
     status: status in APPLICATION_STATUS_FILTERS ? status : '',
-    search: params.get('q') ?? '',
     sort: sort as keyof typeof APPLICATION_SORTS,
     set,
   };
@@ -108,7 +106,6 @@ export function JobDetailPage() {
   const applications = useApplications(jobId, {
     decision: NARROWING_BY_FILTER[filters.decision],
     status: (filters.status || undefined) as ApplicationStatus | undefined,
-    search: filters.search,
     sort: filters.sort,
   });
   const stats = useApplicationStats(jobId, applications.revision);
@@ -120,8 +117,7 @@ export function JobDetailPage() {
     (location.state as { review?: boolean } | null)?.review === true,
   );
 
-  const isFiltered =
-    filters.decision !== 'All' || filters.status !== '' || filters.search.trim() !== '';
+  const isFiltered = filters.decision !== 'All' || filters.status !== '';
   const archived = job?.archivedAt != null;
 
   if (status === 'loading') {
@@ -258,7 +254,12 @@ export function JobDetailPage() {
           the server's answer to what is in it, so there is no second copy of
           the filter state to keep in step. */}
           <div className="mb-3 flex flex-col gap-3">
-            <div className="flex flex-wrap items-center gap-2">
+            {/* The decision on the left and the two dropdowns on the right, from
+    `sm` up; stacked below it. **No search box**: it matched names, files and
+    skills, and on one opening's list the tabs and the stage already narrow it
+    as far as anybody went. The API still takes `search` for the day something
+    asks for it. */}
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <FilterTabs
                 label="Filter candidates by screening decision"
                 options={SCREENING_STATUS_FILTERS}
@@ -266,44 +267,39 @@ export function JobDetailPage() {
                 onChange={(value) => filters.set('decision', value === 'All' ? '' : value)}
                 size="sm"
               />
-              <div className="relative min-w-[180px] flex-1 sm:max-w-[280px]">
-                <Search
-                  size={14}
-                  strokeWidth={1.75}
-                  className="absolute top-1/2 left-2.5 -translate-y-1/2 text-ink-subtle"
-                />
-                <Input
-                  aria-label="Search candidates by name or skill"
-                  value={filters.search}
-                  onChange={(event) => filters.set('q', event.target.value)}
-                  placeholder="Name or skill…"
-                  className="pl-8"
-                />
+              <div className="flex flex-wrap items-center gap-2">
+                {/* Labelled on screen, not only for a screen reader: "Any status" beside
+        tabs that are also a kind of status did not say which one it was. This
+        is how far the CV has got, or what the HR decided — not what the
+        screening concluded. */}
+                <label className="flex items-center gap-2 text-[12px] font-medium text-ink-muted">
+                  Stage
+                  <Select
+                    aria-label="Filter candidates by stage"
+                    className="sm:w-auto"
+                    value={filters.status}
+                    onChange={(event) => filters.set('status', event.target.value)}
+                  >
+                    {Object.entries(APPLICATION_STATUS_FILTERS).map(([value, label]) => (
+                      <option key={value} value={value}>
+                        {label}
+                      </option>
+                    ))}
+                  </Select>
+                </label>
+                <Select
+                  aria-label="Sort candidates"
+                  className="sm:w-auto"
+                  value={filters.sort}
+                  onChange={(event) => filters.set('sort', event.target.value)}
+                >
+                  {Object.entries(APPLICATION_SORTS).map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </Select>
               </div>
-              <Select
-                aria-label="Filter candidates by status"
-                className="sm:w-auto"
-                value={filters.status}
-                onChange={(event) => filters.set('status', event.target.value)}
-              >
-                {Object.entries(APPLICATION_STATUS_FILTERS).map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
-              </Select>
-              <Select
-                aria-label="Sort candidates"
-                className="sm:w-auto"
-                value={filters.sort}
-                onChange={(event) => filters.set('sort', event.target.value)}
-              >
-                {Object.entries(APPLICATION_SORTS).map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
-              </Select>
             </div>
             <ListNote applications={applications} stats={stats} />
           </div>

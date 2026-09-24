@@ -161,7 +161,7 @@ describe('JobDetailPage', () => {
     });
 
     // Exactly what a reload hands the page back.
-    renderPage('?decision=REVIEW&status=SHORTLISTED&q=priya&sort=oldest');
+    renderPage('?decision=REVIEW&status=SHORTLISTED&sort=oldest');
 
     expect(await screen.findByText('Priya Sharma')).toBeVisible();
     expect(fetchApplications).toHaveBeenCalledWith(
@@ -169,7 +169,6 @@ describe('JobDetailPage', () => {
       expect.objectContaining({
         decision: 'REVIEW',
         status: 'SHORTLISTED',
-        search: 'priya',
         sort: 'oldest',
       }),
       expect.any(AbortSignal),
@@ -177,8 +176,8 @@ describe('JobDetailPage', () => {
     // And the controls show what the address says, rather than defaults beside
     // a list that was filtered.
     expect(screen.getByRole('button', { name: 'REVIEW' })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByLabelText('Search candidates by name or skill')).toHaveValue('priya');
-    expect(screen.getByLabelText('Filter candidates by status')).toHaveValue('SHORTLISTED');
+    expect(screen.getByLabelText('Filter candidates by stage')).toHaveValue('SHORTLISTED');
+    expect(screen.getByLabelText('Sort candidates')).toHaveValue('oldest');
   });
 
   it('ignores a filter value the API would not accept', async () => {
@@ -389,5 +388,15 @@ describe('JobDetailPage', () => {
 
     await screen.findByText('Not taking CVs yet');
     expect(screen.queryByRole('dialog', { name: 'Review and publish' })).not.toBeInTheDocument();
+  });
+
+  it('offers no search box, and says what the stage dropdown filters', async () => {
+    renderPage();
+
+    await screen.findByRole('button', { name: 'REVIEW' });
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    // A visible label, and a default that names what it is choosing.
+    expect(screen.getByText('Stage')).toBeVisible();
+    expect(screen.getByLabelText('Filter candidates by stage')).toHaveDisplayValue('All stages');
   });
 });
