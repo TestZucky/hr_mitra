@@ -26,6 +26,7 @@ one that decides.
 
 import logging
 from dataclasses import dataclass
+from datetime import UTC, date, datetime
 from enum import StrEnum
 from typing import Any
 
@@ -36,11 +37,15 @@ from app.core.llm import LlmClient, LlmError, load_prompt
 logger = logging.getLogger(__name__)
 
 PROMPT_NAME = "match_requirements"
-PROMPT_VERSION = "v2"
+PROMPT_VERSION = "v3"
 
 # What the rendered prompt puts the numbered requirements in place of. **The CV
 # is not in the prompt at all** — it goes as `data` (T16.2).
 REQUIREMENTS_PLACEHOLDER = "{{requirements}}"
+# Today's date, for a role that runs to "present" (v3). Without it the model
+# has no end to measure a current job to, and hedged on CVs whose dates plainly
+# added up (T38.2's unsteady case). Prompts before v3 have no such placeholder.
+TODAY_PLACEHOLDER = "{{today}}"
 
 # An evidence quote is a line or two of a CV, not a page of it. Matches what
 # T16.1 keeps for a parsed field, so the two read alike on the screen.
@@ -88,7 +93,9 @@ class Resolved:
     evidence: str | None = None
 
 
-def render(prompt_text: str, requirements: list[dict[str, Any]]) -> str:
+def render(
+    prompt_text: str, requirements: list[dict[str, Any]], *, today: date | None = None
+) -> str:
     """Put the numbered requirements into the prompt.
 
     Numbered because the answer comes back by index. Pairing on the label
@@ -103,7 +110,10 @@ def render(prompt_text: str, requirements: list[dict[str, Any]]) -> str:
     for the JD extractor, and the same place to revisit it.
     """
     lines = [f"{index}. {_describe(item)}" for index, item in enumerate(requirements)]
-    return prompt_text.replace(REQUIREMENTS_PLACEHOLDER, "\n".join(lines))
+    on = (today or datetime.now(UTC).date()).isoformat()
+    return prompt_text.replace(REQUIREMENTS_PLACEHOLDER, "\n".join(lines)).replace(
+        TODAY_PLACEHOLDER, on
+    )
 
 
 def _describe(requirement: dict[str, Any]) -> str:

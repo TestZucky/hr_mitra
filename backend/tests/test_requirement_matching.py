@@ -19,10 +19,13 @@ tests do not pretend to.
 """
 
 import asyncio
+from datetime import date
 from typing import Any
 
 from app.core.llm import FakeLlmClient, load_prompt
 from app.features.cv_screenings.matching import (
+    PROMPT_NAME,
+    PROMPT_VERSION,
     Match,
     Matches,
     MatchVerdict,
@@ -158,7 +161,7 @@ class TestWhatIsEnforcedInCode:
         )
 
         assert model == "fake"
-        assert version == "v2"
+        assert version == "v3"
 
 
 class TestWhatLeavesTheProcess:
@@ -247,8 +250,20 @@ class TestRender:
         """A shape guard, like T16.2's. The day somebody adds one and splices
         the CV in, every other test here still passes — the CV would be in the
         prompt *and* in the message."""
-        prompt = load_prompt("match_requirements", "v1")
+        # The prompt in use, not the first one: a guard pinned to v1 kept
+        # passing after v3 grew a placeholder of its own.
+        prompt = load_prompt(PROMPT_NAME, PROMPT_VERSION)
 
         assert "{{cv" not in prompt.text
         rendered = render(prompt.text, [requirement("AWS")])
         assert "{{" not in rendered
+
+    def test_present_is_measured_to_today(self) -> None:
+        """Without a date, "March 2020 - present" has no end, and the model
+        hedged on CVs whose dates plainly added up — one run in seven, on the
+        evaluation's `pass-experience-only-from-dates`."""
+        prompt = load_prompt(PROMPT_NAME, PROMPT_VERSION)
+
+        rendered = render(prompt.text, [requirement("5 years")], today=date(2026, 9, 24))
+
+        assert "today, 2026-09-24" in rendered

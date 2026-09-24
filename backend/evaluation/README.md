@@ -175,7 +175,7 @@ runs on 2026-09-24, and PASS in eleven of eleven runs of that case alone, on v2
 and v3 alike. The matcher, not the parser, is what declines to confirm the
 duration (a parsed total under five would be a REJECT, not a REVIEW). The
 cause is not found; it is in the safe direction, and the follow-up is a look at
-how `match_requirements` treats dates as evidence of duration.
+how `match_requirements` treats dates as evidence of duration. **Fixed below.**
 
 **What it costs.** v3's prompt is longer and goes with every CV:
 
@@ -189,3 +189,26 @@ how `match_requirements` treats dates as evidence of duration.
 The per-CV figure uses $0.25 in and $2.00 out per million tokens, checked by
 hand because the runner is not given prices. Most of the rise is input: the
 same added instructions sent with every CV.
+
+## `match_requirements` v3: dates establish duration
+
+**Fixed: `pass-experience-only-from-dates`.** Probed 20 times on v2, the CV
+was read as 9.1 years every time and the rules passed "5 years" on correctly;
+the **matcher** answered UNCERTAIN in 3 of the 20. v2 said an EXPERIENCE
+requirement is matched only "where the CV establishes how long", but never
+that dates do, and never gave it a today to measure "March 2020 - present" to.
+
+v3 says both: roles with a start and an end establish how long, added up over
+the roles of the kind asked for, with "present" meaning today (filled in at
+render time). Measured on 2026-09-24:
+
+| | v2 | v3 |
+| --- | --- | --- |
+| `pass-experience-only-from-dates`, PASS | 17/20 | **20/20** |
+| `review-career-changer`, REVIEW | — | 10/10 |
+| `review-experience-not-established`, REVIEW | — | 10/10 |
+
+The two REVIEW cases are the ones a date rule could make generous — years in a
+different field added to the total, or dates read into a CV that has none —
+and neither moved. Full set on v3: **19/19, no wrong rejects**, highlights 3/3,
+at the same cost.

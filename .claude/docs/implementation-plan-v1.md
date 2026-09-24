@@ -64,7 +64,8 @@ outcome, and achievements such as hackathons, each with its quote from the CV.
 Shown, never scored: PASS / REVIEW / REJECT does not change, and employer
 reputation is deliberately not a signal (D16). `extract_candidate` is v3; the
 evaluation set has highlight cases and a v3 baseline (19 cases: highlights
-3/3, decisions 18/19, no wrong rejects), about $0.0064 a CV.
+3/3, decisions 19/19 after `match_requirements` v3, no wrong rejects), about
+$0.0064 a CV.
 
 **T37 is done** (2026-09-24, PRs #223–#225). `/candidates` lists every
 candidate across every opening, each with the opening they are in, and
@@ -4660,7 +4661,6 @@ Small things noticed while building that did not belong in the PR at hand.
 | Noticed in | Follow-up                                                                                                       |
 | ---------- | --------------------------------------------------------------------------------------------------------------- |
 | T02.2      | Starlette warns that `httpx` is deprecated for its test client in favour of `httpx2`. Dev tooling only; swap it before the warning becomes an error. |
-| T38.2      | `pass-experience-only-from-dates` is unsteady: REVIEW in 2 of 3 full evaluation runs on 2026-09-24, PASS in 11 of 11 runs of the case alone. The matcher declines to confirm a duration worked out from dates; safe direction, cause not found. Look at how `match_requirements` treats dates as evidence of duration. |
 | T38.2      | `backend/evaluation/README.md` says to run `uv run --project backend python -m app.evaluate` from the repo root; that fails with "No module named app". It only runs from `backend/`. |
 
 ## Not in V1

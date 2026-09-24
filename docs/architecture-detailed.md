@@ -105,7 +105,7 @@ Three LLM calls exist in the whole product. Everything else is plain code.
 | Read who the candidate is, plus projects and achievements | **LLM** | `extract_candidate.v3` | Every CV |
 | Pick an opening for a CV uploaded without one | Code (rules only) | — | Only those CVs |
 | Check requirements the easy way | Code (`rules.py`) | — | Every CV |
-| Settle what the rules couldn't | **LLM** | `match_requirements.v2` | Only if something is left |
+| Settle what the rules couldn't | **LLM** | `match_requirements.v3` | Only if something is left |
 | PASS / REVIEW / REJECT | Code (`policy.py`) | — | Every CV |
 
 The full logic, with an example of three CVs: [how screening decides](how-screening-decides.md).

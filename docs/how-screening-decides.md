@@ -269,7 +269,7 @@ an HR sees. A scripted fake client exists only for the automated tests, which
 must never spend money.
 
 The same three prompts are used everywhere, each with a version number
-(`extract_requirements.v1`, `extract_candidate.v3`, `match_requirements.v2`)
+(`extract_requirements.v1`, `extract_candidate.v3`, `match_requirements.v3`)
 saved on every screening, so any decision can be traced back to the exact
 prompt and model that made it.
 
@@ -278,11 +278,9 @@ prompt and model that made it.
 `backend/evaluation/` holds 19 hand-written cases (clear passes, clear
 rejects, tricky reviews, a career changer, a CV with a planted instruction, and
 three that check highlights). The last baseline on gpt-5-mini (2026-09-24)
-got **18 of 19** decisions and **3 of 3** highlights right, with **0 wrong
-rejects**, which is the number that matters most. The one miss is a case the
-matcher is unsteady on, in the safe direction (REVIEW instead of PASS); it's a
-logged follow-up. Any change to a prompt or a rule should be run against the
-set before it ships.
+got **19 of 19** decisions and **3 of 3** highlights right, with **0 wrong
+rejects**, which is the number that matters most. Any change to a prompt or a
+rule should be run against the set before it ships.
 
 ## Where it lives in the code
 
