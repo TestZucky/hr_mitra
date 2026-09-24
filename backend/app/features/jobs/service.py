@@ -166,12 +166,13 @@ async def get(scope: Scope, job_id: UUID) -> Job:
 async def open_for_matching(scope: Scope) -> Sequence[Job]:
     """The openings a CV uploaded without one may be matched to (T35.1).
 
-    **OPEN only.** A draft has not been published, and a CV landing in one the
-    HR is still writing would be a surprise; a closed or archived opening
-    refuses CVs outright. Newest first, which is also the tie-break: of two
+    **Every opening that takes CVs** — the same rule an upload on the opening's
+    own page follows: drafts included, closed and archived not. Drafts count
+    because nothing in the product publishes an opening yet, so every opening
+    an HR has made is one. Newest first, which is also the tie-break: of two
     openings a CV fits equally, the newer is the one being hired for.
     """
-    return await repository.open_ones(scope)
+    return await repository.taking_cvs(scope)
 
 
 async def list_page(

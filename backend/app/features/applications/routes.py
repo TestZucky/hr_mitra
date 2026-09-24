@@ -198,7 +198,7 @@ async def upload_cvs_without_opening(
 ) -> UploadResult:
     """Send a batch of CVs without choosing an opening (T35.1).
 
-    What the jobs list uploads. Each CV is matched on the worker to the open
+    What the jobs list uploads. Each CV is matched on the worker to the
     opening it fits best and then screened against it, exactly as if it had
     been sent there; one that fits none is kept and listed by
     `GET /applications/unmatched`. Otherwise the same as uploading to an

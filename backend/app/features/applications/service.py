@@ -82,11 +82,9 @@ UNREADABLE_CV_REASON = (
 )
 
 # What the HR reads about a CV uploaded from the jobs list that fits none of
-# their open openings (T35.1). A REJECT, as agreed: it is kept, and listed, but
+# their openings (T35.1). A REJECT, as agreed: it is kept, and listed, but
 # it is not a candidate for anything they are hiring for today.
-NO_MATCH_REASON = (
-    "This CV did not match any of your open openings, so it was not screened against one."
-)
+NO_MATCH_REASON = "This CV did not match any of your openings, so it was not screened against one."
 
 # The same CV, when nothing could be read out of it to match with. **A REVIEW,
 # not a REJECT** — a model that failed to read the candidate is thin evidence,
@@ -807,7 +805,7 @@ async def match_opening(db: AsyncSession, scope: Scope, application_id: UUID) ->
     every CV uploaded on an opening's own page: for those this is a read and a
     return.
 
-    Every open opening is scored by `cv_screenings.fit` — the rules only, no
+    Every opening that takes CVs is scored by `cv_screenings.fit` — the rules only, no
     model — and the highest score wins; ties go to the newest opening, which is
     the order they arrive in. The CV is then screened against the winner by
     `screen_cv` exactly as if it had been uploaded there.
@@ -817,7 +815,7 @@ async def match_opening(db: AsyncSession, scope: Scope, application_id: UUID) ->
 
     - **Nothing could be read out of it** — REVIEW, because a model that failed
       to read a candidate is not evidence against them.
-    - **It scores 0 everywhere**, or there is no open opening — REJECT with
+    - **It scores 0 everywhere**, or no opening takes CVs — REJECT with
       `NO_MATCH_REASON`. Kept and listed, not deleted.
     - **The winner already has this file** — FAILED with a sentence naming the
       opening, the way an upload there would have called it a duplicate.

@@ -77,7 +77,7 @@ def fit(requirements: list[dict[str, Any]], parsed_data: dict[str, Any] | None) 
 
     Each requirement the rules find `MET` scores 2 if it is required and 1 if
     it is preferred; nothing else scores. **Rules only, no model**: this is
-    asked once per open opening for every CV uploaded without one, and the one
+    asked once per opening for every CV uploaded without one, and the one
     screening that follows is where the model is paid for. The rules are
     strict — a near miss is `UNKNOWN`, not `MET` — so a score is evidence the
     CV actually says these things, and 0 means it says none of them.

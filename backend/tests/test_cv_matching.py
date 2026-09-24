@@ -131,13 +131,29 @@ def test_of_two_openings_it_fits_equally_the_newer_one_wins() -> None:
     asyncio.run(check())
 
 
-@pytest.mark.parametrize("status", [JobStatus.DRAFT, JobStatus.CLOSED])
-def test_only_open_openings_are_matched_to(status: JobStatus) -> None:
+def test_a_draft_is_matched_to_because_every_opening_is_one() -> None:
+    """Nothing in the product publishes an opening yet, so a rule that skipped
+    drafts would match nothing at all."""
     store = InMemoryObjectStore()
 
     async def check() -> None:
         async with worker_session() as (db, mine, _):
-            await an_opening(mine, [requirement("Python")], status=status)
+            draft = await an_opening(mine, [requirement("Python")], status=JobStatus.DRAFT)
+            application = await a_cv_without_an_opening(mine, store)
+
+            await run_the_steps(db, mine, store, a_reader(), application.id)
+
+            assert application.job_id == draft.id
+
+    asyncio.run(check())
+
+
+def test_a_closed_opening_is_not_matched_to() -> None:
+    store = InMemoryObjectStore()
+
+    async def check() -> None:
+        async with worker_session() as (db, mine, _):
+            await an_opening(mine, [requirement("Python")], status=JobStatus.CLOSED)
             application = await a_cv_without_an_opening(mine, store)
 
             await run_the_steps(db, mine, store, a_reader(), application.id)

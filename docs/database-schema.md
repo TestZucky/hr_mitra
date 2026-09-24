@@ -335,7 +335,7 @@ CV outlives the row that named it.
 would otherwise destroy every CV sent to it from one statement.
 
 `applications.job_id` is **nullable** (T35.1). A CV uploaded from the jobs list
-at `POST /applications` has no opening until the worker matches it to the open
+at `POST /applications` has no opening until the worker matches it to the
 one it fits best, and keeps none if it fits nothing — it is still the HR's CV,
 listed at `GET /applications/unmatched`. The duplicate index treats nulls as
 distinct, so it guards CVs with an opening only; the upload checks the ones

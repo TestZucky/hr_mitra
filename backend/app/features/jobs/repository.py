@@ -16,7 +16,7 @@ from app.features.jobs.model import Job, JobStatus
 
 # The most openings one CV is matched against — the newest ones, if an HR ever
 # has more open at once.
-MAX_OPEN_FOR_MATCHING = 200
+MAX_MATCHABLE = 200
 
 
 async def get_by_id(scope: Scope, job_id: UUID) -> Job | None:
@@ -69,8 +69,9 @@ async def list_page(
     return await scope.all(Job, *criteria, order_by=Job.id.desc(), limit=limit)
 
 
-async def open_ones(scope: Scope) -> Sequence[Job]:
-    """The caller's openings that are OPEN and not archived, newest first.
+async def taking_cvs(scope: Scope) -> Sequence[Job]:
+    """The caller's openings that take CVs — not closed, not archived — newest
+    first.
 
     Not paged: this is what a CV with no opening is matched against (T35.1),
     and every one of them is a candidate for it. An HR's live openings are
@@ -79,10 +80,10 @@ async def open_ones(scope: Scope) -> Sequence[Job]:
     """
     return await scope.all(
         Job,
-        Job.status == JobStatus.OPEN,
+        Job.status != JobStatus.CLOSED,
         Job.archived_at.is_(None),
         order_by=Job.id.desc(),
-        limit=MAX_OPEN_FOR_MATCHING,
+        limit=MAX_MATCHABLE,
     )
 
 
