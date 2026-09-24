@@ -1,0 +1,57 @@
+# Shreya Banerjee
+Staff-track Backend Engineer (Go) | Pune, Maharashtra - willing to relocate to Bengaluru | shreya.banerjee@example.com | +91 98814 60327 | github.com/shreyab | linkedin.com/in/shreyabanerjee
+
+## Summary
+Seven years building distributed systems in Go on GCP, with enough TypeScript and React to ship the internal tools my services need. I currently lead the design of a real-time pricing platform and I am moving to Bengaluru for family reasons in early 2027, so I am looking for a role there. Notice period: 60 days.
+
+## Skills
+### Languages
+- Go (6 years, primary), TypeScript, Python, SQL
+
+### Backend and data
+- gRPC, REST, GraphQL (gqlgen), MySQL, PostgreSQL, Cloud Spanner, Redis
+- Apache Kafka, Google Pub/Sub
+
+### Front end
+- React, TypeScript, Next.js, Tailwind CSS
+
+### Platform
+- Docker, Kubernetes (GKE), Istio, Terraform, GCP (GKE, Cloud SQL, Pub/Sub, BigQuery)
+- OpenTelemetry, Prometheus, Grafana
+
+## Experience
+### Senior Software Engineer, Tarangini Mobility - Pune (August 2022 - Present)
+- Lead the surge pricing platform: nine Go microservices on GKE computing about 30,000 price updates a second from Kafka ride events.
+- Designed the move from a single MySQL primary to sharded MySQL with Vitess; wrote the design doc, ran the review, and led the four-month migration with zero data loss.
+- Built the GraphQL gateway (gqlgen) and a React and TypeScript pricing console that the ops team uses to run experiments.
+- Run the team's system design interview loop and mentor three engineers.
+- Cut GCP spend for the pricing stack by 31% by right-sizing GKE node pools and moving batch jobs to spot VMs.
+
+### Software Engineer, Oshan Networks - Pune (July 2019 - July 2022)
+- Built Go services for a network telemetry product, ingesting SNMP and streaming telemetry into Kafka.
+- Wrote the PostgreSQL time-bucketing schema behind the device health dashboards.
+- Moved the team from docker-compose on VMs to Kubernetes, and set up Prometheus and Grafana.
+
+## Open source and projects
+- Contributor to a popular Go gRPC middleware project: seven merged pull requests including the OpenTelemetry interceptor.
+- kafkaprobe: a Go CLI to inspect consumer lag and replay a partition range into a sandbox topic; 480 stars.
+- Built a Durga Puja pandal-hopping planner for Pune's Bengali associations with Next.js and Go; 12,000 users in Puja week 2025.
+
+## Certifications
+- Certified Kubernetes Administrator (CKA), first issued June 2024, renewed May 2026, valid until May 2028.
+- Google Cloud Professional Cloud Developer (2023)
+
+## Education
+- B.Tech Computer Science and Engineering, Jadavpur University, Kolkata, 2019. CGPA 8.8/10.
+
+## Awards
+- GopherCon India 2025 speaker: "Pricing at 30k events a second without losing sleep".
+- Tarangini Mobility "Pillar award", 2024.
+
+## Languages
+- Bengali, English, Hindi, Marathi (basic)
+
+## Hobbies and Interests
+- Rabindra Sangeet: sing with a Pune choir that performs twice a year.
+- Sahyadri treks: Rajmachi, Harishchandragad and the Kalsubai night climb.
+- Quizzing: part of a team that placed third at a Pune open quiz in 2025.

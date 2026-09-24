@@ -1,0 +1,57 @@
+# Lakshmi Prasanna Gorantla
+Machine Learning Engineer | Visakhapatnam, Andhra Pradesh | lakshmi.gorantla@example.com | +91 94910 28305 | github.com/lpgorantla | kaggle.com/lpgorantla
+
+Willing to relocate to Hyderabad. Notice period: 45 days.
+
+## Summary
+ML engineer with a little over three years building the data side of machine learning systems: feature pipelines, training data sets and the batch scoring jobs that ship predictions back to the business. Most of my work is PySpark and Airflow on Google Cloud, landing features in BigQuery and a Feast feature store. I want to move fully into data engineering, where I have found I enjoy the pipelines more than the models.
+
+## Skills
+- Python, SQL
+- Apache Spark (PySpark on Dataproc), pandas, Polars
+- Apache Airflow (Cloud Composer)
+- Google BigQuery, Cloud Storage, Vertex AI Pipelines
+- Feature stores: Feast (offline store on BigQuery, online store on Redis)
+- ML: scikit-learn, LightGBM, XGBoost, PyTorch (basic), MLflow
+- Git, GitHub Actions, Docker
+- Some Kafka (consumer side only, see below)
+
+## Experience
+### Machine Learning Engineer, Sagarika Maritime Analytics - Visakhapatnam (June 2023 - Present)
+- Built the feature pipelines for the port congestion and vessel turnaround models: PySpark jobs on Dataproc turn about 600 GB a day of AIS vessel pings and berth logs into 180 features, versioned in Feast.
+- Orchestrate 19 Airflow DAGs for feature computation, training data snapshots and nightly batch scoring; scoring results land in BigQuery for the operations dashboards.
+- Wrote a Python Kafka consumer that reads live AIS messages from a topic owned by the platform team and pushes online features to Redis; I did not build or run the Kafka cluster.
+- Introduced point-in-time correct training joins, which removed a label leakage bug and dropped offline accuracy from a suspicious 97% to an honest 84% that matched production.
+- Added pandera schema checks to feature DataFrames and simple drift monitors on the top 30 features.
+- Reduced Dataproc cost by 22% by moving feature backfills to preemptible workers.
+
+## Projects
+### Kaggle
+- Silver medal, Kaggle "Predict Energy Behavior of Prosumers" (2024), top 3% of 2,700 teams.
+- Two bronze medals in tabular playground competitions.
+
+### Visakhapatnam cyclone preparedness map (volunteer, 2024)
+- Built a small Airflow and BigQuery pipeline pulling IMD cyclone bulletins and district shelter data for an Andhra Pradesh volunteer network; used during Cyclone season 2024.
+
+### M.Tech thesis
+- "Short-horizon berth occupancy forecasting with gradient boosted trees", Andhra University, 2023.
+
+## Education
+- M.Tech. Computer Science (Artificial Intelligence), Andhra University College of Engineering, Visakhapatnam, 2023. CGPA 8.7/10.
+- B.Tech. Computer Science and Engineering, GITAM, Visakhapatnam, 2021. CGPA 8.3/10.
+
+## Certifications
+- Google Cloud Professional Machine Learning Engineer (issued October 2024, valid to October 2026)
+- TensorFlow Developer Certificate (2022)
+
+## Awards
+- Best Paper, student track, National Conference on Maritime Informatics, 2023.
+- Sagarika "Spot Star" award for fixing the label leakage issue, 2024.
+
+## Languages
+- Telugu (native), English (fluent), Hindi (conversational), Odia (basic)
+
+## Hobbies and interests
+- Early-morning runs along RK Beach; finished the Vizag Navy Marathon half in 2:04.
+- Play the veena and teach it to three kids on weekends.
+- Grow orchids, mostly unsuccessfully, on a coastal balcony full of salt air.

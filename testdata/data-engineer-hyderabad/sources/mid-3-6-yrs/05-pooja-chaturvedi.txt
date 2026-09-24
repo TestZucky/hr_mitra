@@ -1,0 +1,57 @@
+# Pooja Chaturvedi
+Data Engineer | Pune, Maharashtra | pooja.chaturvedi@example.com | +91 98220 63418 | linkedin.com/in/poojachaturvedi-de
+
+Open to relocating to Hyderabad. Notice period: 90 days (negotiable to 60 with buyout).
+
+## Summary
+Data engineer on AWS with nearly five years of hands-on work, plus a sixteen-month career break in 2022-23 to care for a parent after surgery. I build Prefect flows, PySpark on EMR and dbt models on Redshift, and I have run Kafka-based streaming ingestion in production. Came back to work in January 2024 and have since led the rebuild of a lending company's reporting platform.
+
+## Skills
+- Python, SQL (Redshift, PostgreSQL)
+- Apache Spark (PySpark on Amazon EMR and AWS Glue)
+- Prefect 2 (flows, deployments, work pools), Apache Airflow (earlier role)
+- Amazon Redshift (RA3, Serverless), S3, Athena, Glue Data Catalog, Lambda
+- Apache Kafka (Amazon MSK), Kinesis Data Firehose
+- dbt Core, dbt tests, Great Expectations
+- Dimensional modelling, SCD type 1 and 2
+- Git, GitLab CI, Docker, AWS CDK
+
+## Experience
+### Data Engineer, Kosh Lending Technologies - Pune (January 2024 - Present)
+- Rebuilt the loan reporting platform on Redshift Serverless: 38 Prefect flows orchestrating EMR PySpark jobs and dbt runs, replacing a Jenkins-and-stored-procedures setup.
+- Built streaming ingestion of loan application and repayment events from Amazon MSK (Kafka) into S3 and Redshift, around 25 million events a day, with end-to-end latency under five minutes.
+- Designed the loan book star schema in dbt - fct_disbursement, fct_repayment, fct_collection_call, dim_borrower (type 2), dim_branch - that the RBI regulatory returns are now generated from.
+- Wrote 160 dbt tests and a Great Expectations suite on the raw layer; bad partner files are quarantined before load.
+- Reduced the monthly AWS data bill by 34% by moving EMR to spot fleets and switching idle Redshift provisioned clusters to Serverless.
+- GitLab CI runs unit tests, sqlfluff and a dbt slim CI build on every merge request.
+
+### Career break (September 2022 - December 2023)
+- Full-time caregiver for my father after cardiac surgery. Completed the dbt Fundamentals and Prefect 2 courses during this period.
+
+### Associate Data Engineer, Sahyadri Infotech - Pune (July 2020 - August 2022)
+- Built Airflow DAGs and Glue PySpark jobs to load insurance client data (about 150 GB a day) into Redshift.
+- Maintained a Kafka consumer service that wrote policy events to S3.
+- Wrote SQL transformations for monthly claims and premium reports.
+
+## Projects
+### Maharashtra mandi price tracker (personal, 2024)
+- Prefect flow scrapes daily APMC commodity prices, lands them in S3 as Parquet and loads a small Redshift Serverless star schema. A Streamlit page shows onion and tomato price spikes by market.
+
+### Women Who Code Pune - data track
+- Co-ran a six-week "SQL to dbt" study group for 40 participants in 2025.
+
+## Education
+- B.E. Information Technology, Pune Institute of Computer Technology, 2020. CGPA 8.3/10.
+- HSC, Fergusson College, Pune, 2016. 88.6%.
+
+## Achievements
+- Kosh Lending quarterly "Impact Award" for the regulatory reporting rebuild, Q3 2025.
+- Speaker at PyCon India 2025 lightning talks: "Prefect flows for people who hate YAML".
+
+## Languages
+- Hindi (native), Marathi (fluent), English (fluent)
+
+## Hobbies and interests
+- Hindustani vocal, trained for eleven years; sing with a small bandish group in Kothrud.
+- Sahyadri monsoon treks - Rajmachi, Harishchandragad and Kalsubai so far.
+- Grow chillies and tulsi on a balcony that is far too small for them.

@@ -1,0 +1,44 @@
+# Arjun Malhotra
+Frontend Engineer | Gurugram, Haryana (Delhi NCR) | arjun.malhotra@example.com | +91 98999 13470 | github.com/arjunmalhotra | arjunmalhotra.example.com
+
+## About me
+Frontend engineer, three and a half years in, building design systems and complex React applications. I care about performance budgets, accessibility and component APIs that other engineers enjoy using. I have never owned a backend service in production, and I am not looking to; I want a senior frontend role. Open to Bengaluru for the right team.
+
+## Skills
+- Core: TypeScript, JavaScript (ES2023), HTML, CSS, Sass
+- Frameworks: React 19, Next.js (App Router), Remix, Storybook
+- State and data: Redux Toolkit, Zustand, TanStack Query, Apollo Client (GraphQL)
+- Testing: Vitest, Jest, React Testing Library, Playwright, Chromatic
+- Tooling: Vite, Webpack, Turborepo, ESLint, GitHub Actions, Vercel
+- Some Node.js for BFF endpoints and build scripts
+
+## Experience
+### Frontend Engineer II, Dhruv Travel Tech - Gurugram (April 2024 - Present)
+- Lead engineer on the design system, 74 React components used by five product squads.
+- Rebuilt the flight search results page in Next.js; Largest Contentful Paint dropped from 4.2 s to 1.6 s on mid-range Android.
+- Moved the booking flow to Apollo Client over the company's GraphQL gateway, removing about 40 REST calls from the client.
+- Brought the app to WCAG 2.1 AA, which unblocked a government travel contract.
+
+### Frontend Engineer, Pixelbay Media - Noida (March 2023 - March 2024)
+- Built the React dashboards for a digital ads analytics product.
+- Wrote the charting wrappers on top of D3 used across eleven reports.
+
+## Projects
+- react-use-geo-fence (open source): a React hook for browser geofencing; 900 weekly npm downloads, 11 contributors.
+- Chai Tapri Finder: a Next.js map of roadside tea stalls in Delhi rated by friends; 2,300 monthly visitors.
+- Contributed three accessibility fixes to a popular headless UI component library (merged).
+
+## Education
+- B.Tech Information Technology, Guru Gobind Singh Indraprastha University, Delhi, 2023. CGPA 8.3/10.
+
+## Awards and talks
+- React India 2025 speaker: "Your design system's props are an API".
+- Dhruv Travel Tech hackathon 2024 winner: offline boarding-pass wallet.
+
+## Languages
+- Hindi, Punjabi, English
+
+## Hobbies and Interests
+- Street photography around Old Delhi; a small zine of Chandni Chowk portraits sold out its first run of 150.
+- Bouldering at a Gurugram gym, climbing V4 on a good day.
+- Mechanical keyboards; I build them for friends.

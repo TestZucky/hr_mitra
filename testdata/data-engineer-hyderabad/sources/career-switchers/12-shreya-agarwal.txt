@@ -1,0 +1,55 @@
+# Shreya Agarwal
+Senior Data Analyst, moving into Data Engineering | Indore, Madhya Pradesh (remote) | shreya.agarwal@example.com | +91 94250 37718 | linkedin.com/in/shreyaagarwal-analytics | public.tableau.com/app/profile/shreya.agarwal
+
+Looking for remote roles; would consider Hyderabad hybrid only for exceptional fit. Notice period: 30 days.
+
+## Summary
+Six years as a data analyst in e-commerce and D2C brands, working almost entirely in SQL and Tableau. I build the dashboards leadership opens every Monday and I know how to argue with a data model until it gives the right number. Over the last year I have been teaching myself data engineering through a part-time bootcamp - the projects below are where my Python, Spark and Airflow experience comes from, not from my jobs.
+
+## Skills
+- Strong: SQL (MySQL, PostgreSQL, BigQuery standard SQL as a user), Tableau (Desktop, Server, Prep), Excel (Power Pivot, advanced formulas), Google Analytics 4
+- Working: Python (pandas, matplotlib), Looker Studio
+- Learning (bootcamp only): PySpark, Apache Airflow, dbt, Docker
+- Currently learning: Kafka
+
+## Experience
+### Senior Data Analyst, Malwa Naturals D2C - Indore, remote (April 2023 - Present)
+- Own the company's Tableau estate: 46 dashboards, 180 weekly viewers, including the CEO's Monday revenue and CAC dashboard.
+- Write the SQL behind every marketing and retention report against a BigQuery warehouse maintained by an external agency; I query it, I do not build or load it.
+- Built a cohort retention model in SQL that showed subscription churn was concentrated in the second month; the resulting offer change lifted 90-day retention by 11 points.
+- Automated the weekly marketplace reconciliation (Amazon, Flipkart, own site) with Tableau Prep, saving the finance team about 12 hours a week.
+
+### Data Analyst, Ahilya Mart Online - Indore (June 2020 - March 2023)
+- SQL reporting on MySQL for category, supply chain and customer service teams; about 60 recurring reports.
+- Built the first Tableau dashboards for the company and trained 25 managers to use them.
+- Maintained a set of Excel models for festive-season demand planning.
+
+## Projects
+### Bootcamp capstone: ride-share lakehouse (DataTalks-style zoomcamp, 2026)
+- Loaded 18 months of public NYC taxi trip data into GCS with an Airflow DAG running in Docker on my laptop, transformed it with PySpark on a trial Dataproc cluster and modelled it in dbt on BigQuery. About 40 GB in total.
+
+### Indore mandi price dashboard (personal, 2025)
+- Scraped daily soybean and wheat prices from state mandi bulletins with Python and published a Tableau Public dashboard; 9,000 views.
+
+### Tableau Public
+- Three "Viz of the Day" features, 2022-2024.
+
+## Education
+- B.Sc. Mathematics and Statistics, Devi Ahilya Vishwavidyalaya, Indore, 2020. 81%.
+- Post Graduate Certificate in Business Analytics (online, part-time), 2022.
+
+## Certifications
+- Tableau Desktop Specialist (2021)
+- Google Data Analytics Professional Certificate (2020)
+
+## Achievements
+- Malwa Naturals "Data Champion" of the year, 2024.
+- Top 10 finalist, Tableau Iron Viz India qualifier, 2023.
+
+## Languages
+- Hindi (native), English (fluent), Malvi (spoken), Marwari (understand)
+
+## Hobbies and interests
+- Street-food photographer: a running Instagram guide to Sarafa Bazaar's night stalls.
+- Play badminton at the Nehru Stadium courts four evenings a week.
+- Volunteer data work for an Indore animal shelter's adoption tracker.

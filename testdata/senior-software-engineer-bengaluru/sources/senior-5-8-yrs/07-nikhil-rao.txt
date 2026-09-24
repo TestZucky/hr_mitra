@@ -1,0 +1,54 @@
+# Nikhil Rao
+Senior Software Engineer | Bengaluru, Karnataka | nikhil.rao@example.com | +91 99005 38146 | linkedin.com/in/nikhilrao-eng | github.com/nikhilrao
+
+## Summary
+Senior software engineer with six and a half years of experience building Java microservices and the React front ends on top of them, currently on the order management platform at a Bengaluru e-commerce company. I lead design for my squad, run our Kafka-based event pipeline, and mentor four engineers. Notice period: 45 days.
+
+## Skills
+- Backend: Java 21, Spring Boot, Spring Cloud, Kotlin (some), REST, GraphQL (Netflix DGS)
+- Frontend: TypeScript, React, Redux Toolkit, React Query, Vite
+- Data and messaging: PostgreSQL, MySQL, Redis, Apache Kafka, Debezium
+- Platform: Docker, Kubernetes (EKS), Helm, Argo CD, Terraform, AWS (EKS, RDS, MSK, S3, SQS, IAM)
+- Observability: OpenTelemetry, Prometheus, Grafana, Loki, Tempo
+- Practice: system design, design reviews, mentoring, trunk-based development
+
+## Experience
+### Senior Software Engineer, Kaveri Commerce - Bengaluru (April 2023 - Present)
+- Tech lead for the order management squad (7 engineers): 14 Spring Boot microservices on EKS handling about 900,000 orders a day.
+- Designed the move from synchronous order calls to a Kafka event backbone with an outbox pattern and Debezium; checkout p99 went from 1.9 s to 480 ms and cascading failures during sales stopped.
+- Wrote the design doc and led the rollout of a PostgreSQL partitioning scheme for the 600-million-row order history table.
+- Built the React and TypeScript order operations console used by 400 support agents; added a GraphQL layer so the console makes one call per screen instead of nine.
+- Rolled out OpenTelemetry tracing across the squad's services with Tempo and Grafana; mean time to find the failing service in an incident fell from 40 minutes to under 10.
+- Mentor four engineers; two were promoted in the 2025 cycle.
+
+### Software Engineer, Finlytic Solutions - Bengaluru (February 2020 - March 2023)
+- Built Spring Boot services for loan origination on MySQL, and the React screens for the credit ops team.
+- Owned the Kafka consumers that pull bureau reports, and the retry and dead-letter handling around them.
+- Migrated the team's deployment from VMs to Docker and Kubernetes; wrote the Helm charts.
+
+## Projects
+### Open source
+- Four merged pull requests to a widely used Java Kafka client library, including a fix to consumer rebalance logging.
+- Maintainer of spring-outbox-lite, a small outbox-pattern starter for Spring Boot (300 stars).
+
+### Side project: Kere Watch (2024)
+- React and Spring Boot site that tracks water levels in 40 Bengaluru lakes from public data; covered by a local newspaper.
+
+## Certifications
+- AWS Certified Solutions Architect - Associate (issued February 2025, valid until February 2028)
+- Confluent Certified Developer for Apache Kafka (2023)
+
+## Education
+- B.E. Information Science and Engineering, RV College of Engineering, Bengaluru, 2019. CGPA 8.5/10.
+
+## Achievements
+- Kaveri Commerce "Engineering Excellence" award, 2025, for the event backbone migration.
+- Speaker, Bengaluru Kafka meetup, March 2026: "The outbox pattern after two festive sales".
+
+## Languages
+- Kannada, Telugu, English, Hindi
+
+## Hobbies and Interests
+- Marathons: Bengaluru 10K 2026 in 46:10; training for my first full marathon.
+- Carrom, seriously: our office team won the 2025 inter-company tournament in Whitefield.
+- Growing chillies on a Jayanagar terrace.

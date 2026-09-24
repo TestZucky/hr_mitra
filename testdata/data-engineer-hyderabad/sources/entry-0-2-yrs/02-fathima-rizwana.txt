@@ -1,0 +1,55 @@
+# Fathima Rizwana Basheer
+Analytics Engineer | Chennai, Tamil Nadu | fathima.rizwana@example.com | +91 94440 18753 | linkedin.com/in/fathimarizwana
+
+## Profile
+Analytics engineer with just under a year of full-time experience, building dbt models on Snowflake for an insurance distribution startup in Chennai. I like the part of the job where a messy source becomes a table people trust. I want to move closer to the engineering side - ingestion, Spark and streaming - and I am open to relocating to Hyderabad.
+
+## Skills
+- SQL (Snowflake dialect, window functions, QUALIFY), Python (pandas, requests)
+- dbt Core: models, snapshots, macros, generic and singular tests, dbt-expectations
+- Snowflake: warehouses, streams and tasks, resource monitors
+- Fivetran, Airbyte (self-hosted, evaluation only)
+- Metabase, Excel
+- Git, GitLab CI
+
+## Work experience
+### Analytics Engineer, Kavach Insurance Brokers - Chennai (November 2025 - Present)
+- Own 64 dbt models across staging, intermediate and mart layers for the motor and health insurance lines.
+- Built the policy and claims star schema (fct_policy_premium, fct_claim, dim_customer as a type 2 snapshot, dim_agent) that replaced 30-odd hand-maintained Excel reports.
+- Added not_null, unique, relationships and accepted_values tests to every mart model plus freshness checks on sources; 212 tests run on each merge in GitLab CI.
+- Cut Snowflake credit use by 27% by moving the three largest models to incremental materialisation and resizing the transform warehouse.
+- Pipelines are scheduled with dbt Cloud jobs; I have not used Airflow or any other orchestrator at work.
+
+### Data Analyst Intern, Nila Retail Pvt. Ltd. - Chennai (June 2025 - October 2025)
+- Five month internship after graduation writing SQL reports on store sales and building Metabase dashboards for the category team.
+
+## Projects
+### Chennai rainfall and waterlogging tracker (personal, 2025)
+- Pulled IMD rainfall readings and Greater Chennai Corporation complaint data into DuckDB, modelled them with dbt, and published a small Evidence.dev site during the northeast monsoon.
+
+### Tamil Nadu bus route explorer (college project, 2024)
+- Parsed public MTC route data with Python into PostgreSQL and built a shortest-transfer route finder. Graded A+ in the database systems course.
+
+### Kaggle
+- Bronze medal, Kaggle Playground Series (tabular insurance cross-sell), 2025.
+
+## Education
+- B.E. Computer Science and Engineering, Sri Venkateswara College of Engineering, Sriperumbudur (Anna University), 2025. CGPA 8.74/10.
+- Higher Secondary, Good Shepherd Matriculation School, Chennai, 2021. 94.2%.
+
+## Certifications
+- dbt Fundamentals (dbt Labs course completion badge, 2025)
+- Currently preparing for the Databricks Certified Data Engineer Associate exam - not yet taken.
+- SnowPro Core - planning to attempt in early 2027.
+
+## Awards
+- Best Outgoing Student, Department of CSE, 2025.
+- Kavach Insurance Brokers "Rookie of the Quarter", Q1 2026.
+
+## Languages
+- Tamil (native), English (fluent), Malayalam (spoken), Arabic (reading Quranic script)
+
+## Hobbies and interests
+- Carnatic veena, eight years of lessons; play at family functions and the occasional temple festival.
+- Volunteer with a Besant Nagar beach clean-up group on the first Sunday of every month.
+- Slowly reading my way through every Kalki novel in the original Tamil.

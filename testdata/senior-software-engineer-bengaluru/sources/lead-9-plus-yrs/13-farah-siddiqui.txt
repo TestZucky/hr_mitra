@@ -1,0 +1,54 @@
+# Farah Siddiqui
+Lead Software Engineer | Hyderabad, Telangana - willing to relocate to Bengaluru | farah.siddiqui@example.com | +91 98490 71638 | github.com/farahsiddiqui | linkedin.com/in/farah-siddiqui
+
+## Summary
+Hands-on lead engineer with ten years of experience building backend systems in Java and Go, with React and TypeScript front ends. I lead a team of six but still write code most days, and I want to stay an individual contributor rather than move into management. Notice period: 60 days.
+
+## Skills
+- Languages: Java, Go, TypeScript, SQL, Python (scripting)
+- Backend: Spring Boot, gRPC, REST, GraphQL (Apollo Server and Java DGS)
+- Front end: React, TypeScript, Next.js
+- Data and streaming: PostgreSQL, MySQL, Kafka, Kafka Streams, Elasticsearch, Redis
+- Platform: Docker, Kubernetes, Helm, Terraform, AWS (EKS, Aurora, MSK), GCP (GKE)
+- Observability: OpenTelemetry, Grafana, Prometheus, Jaeger
+
+## Experience
+### Lead Software Engineer, Golconda Health Systems - Hyderabad (March 2021 - Present)
+- Lead a team of six building the hospital appointment and billing platform used by 180 hospitals.
+- Designed the Kafka Streams pipeline that reconciles insurance pre-authorisations in real time; manual reconciliation work dropped by 70%.
+- Rewrote the appointment search service in Go; p95 latency fell from 700 ms to 90 ms.
+- Built the patient portal's React and TypeScript booking flow with a GraphQL backend.
+- Introduced OpenTelemetry and Grafana dashboards across 23 services.
+
+### Senior Software Engineer, Bayside Analytics - Hyderabad (July 2018 - February 2021)
+- Built Java Spring Boot services and Kafka consumers for a retail analytics product on AWS.
+- Designed the PostgreSQL schema for multi-tenant reporting.
+
+### Software Engineer, Charminar Softech - Hyderabad (June 2016 - June 2018)
+- Java and MySQL development for a school management system; built its first REST API.
+
+### Freelance Backend Consultant - Remote (January 2019 - December 2020, weekends, alongside Bayside Analytics)
+- Built Go APIs and PostgreSQL schemas for two early-stage startups on a part-time contract basis.
+
+## Projects
+- Contributor to an open-source Kafka Streams testing library: nine merged pull requests; now a committer.
+- Built Qurbani Connect, a volunteer-run app that routes Eid meat donations to shelters in Hyderabad; 40 tonnes routed in 2025.
+
+## Certifications
+- Certified Kubernetes Application Developer (CKAD), 2024
+- AWS Certified Solutions Architect - Associate, 2022 (expired 2025)
+
+## Education
+- B.Tech Computer Science and Engineering, Osmania University College of Engineering, Hyderabad, 2016. CGPA 8.6/10.
+
+## Awards and talks
+- Speaker, Kafka Summit Bangalore 2025: "Reconciling money in a stream".
+- Women in Tech Hyderabad "Engineer of the Year", 2024.
+
+## Languages
+- Urdu, Hindi, English, Telugu
+
+## Hobbies and Interests
+- Calligraphy in Urdu nastaliq; exhibited at a Hyderabad art fair in 2025.
+- Badminton, four mornings a week at the Gachibowli stadium courts.
+- Mystery novels, especially old Ibn-e-Safi paperbacks.

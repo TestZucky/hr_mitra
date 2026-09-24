@@ -1,0 +1,51 @@
+# Mohammed Faizal
+Backend Engineer (Go) | Kochi, Kerala - willing to relocate to Bengaluru | faizal.m@example.com | +91 94470 61829 | github.com/mfaizal-dev
+
+## Summary
+Backend engineer with two years of experience writing Go services for a logistics startup in Kochi. I have built and run gRPC and REST services on Kubernetes, and I am keen to join a larger engineering team. Happy to relocate to Bengaluru. Notice period is 30 days.
+
+## Technical skills
+- Go (primary), Python for scripting, a little TypeScript
+- gRPC, REST, Protocol Buffers, chi router, sqlc
+- PostgreSQL, Redis, NATS
+- Docker, Kubernetes (EKS, Helm), AWS (EKS, RDS, S3, SQS)
+- Prometheus, Grafana, Loki
+- Git, GitHub Actions, Makefiles, golangci-lint
+
+## Work experience
+### Software Engineer, Kayal Logistics - Kochi (July 2024 - Present)
+- Own the route-assignment service in Go, which assigns about 22,000 deliveries a day across Kerala and Tamil Nadu.
+- Rewrote the driver location ingest from a Python worker to a Go service with NATS; throughput went from 400 to 5,000 updates a second on the same node size.
+- Wrote the PostgreSQL schema and sqlc queries for the proof-of-delivery store, with partitioning by month.
+- Built the Grafana dashboards and Prometheus alerts the on-call rotation uses; joined the rotation in my sixth month.
+- Ship to EKS through Helm charts and GitHub Actions; brought the image build down from 9 minutes to under 2 with multi-stage builds.
+
+## Projects
+### go-ratelimit-redis (open source, 2025)
+- A small sliding-window rate limiter for Go HTTP services, backed by Redis. 140 GitHub stars, used by two other startups I know of.
+
+### Kerala Boat Timings (hobby, 2024)
+- Scraped the state water transport timetables into a Go API and a tiny static site, so commuters on the Vypin and Fort Kochi routes can check the next boat.
+
+### Final-year project: Flood alert mesh (2024)
+- LoRa sensor nodes along the Periyar reporting water levels to a Go server; won the department's best project award.
+
+## Certifications
+- Preparing for the Certified Kubernetes Administrator (CKA) exam; planning to sit it in November 2026.
+- Go Fundamentals, a completion certificate from an online course (2023).
+
+## Education
+- B.Tech Computer Science and Engineering, Model Engineering College, Kochi, 2024. CGPA 8.1/10.
+- Class XII (Kerala State Board), 2020. 96%.
+
+## Achievements
+- Spot award, Kayal Logistics, Q2 2025, for the location ingest rewrite.
+- Spoke at the Kochi Gophers meetup (April 2026) on "sqlc in practice".
+
+## Languages
+- Malayalam, English, Hindi, Arabic (reading)
+
+## Hobbies and Interests
+- Sevens football: play right back for a local club in the Malappuram district tournaments every summer.
+- Chess: 1640 rapid on Lichess.
+- Cooking Malabar biriyani for far too many people.

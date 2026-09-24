@@ -1,0 +1,62 @@
+# Venkata Ramana Murthy Kolla
+Big Data Lead | Hyderabad, Telangana | vramana.kolla@example.com | +91 98480 31907
+
+## Profile
+Big data professional with thirteen years of experience in the Hadoop ecosystem, from the early MapReduce days to Spark on YARN. I have designed and supported on-premise data lakes for a large telecom operator and a banking services company, managing clusters of up to 220 nodes. Strong in Hive, Sqoop, Oozie and Scala Spark. Notice period: 60 days.
+
+## Technical skills
+- Hadoop ecosystem: HDFS, YARN, MapReduce, Hive (on Tez), Pig, Sqoop, Flume, Oozie, HBase, Impala, Ambari, Cloudera Manager (CDH 5 and CDP 7)
+- Processing: Apache Spark 1.6 to 3.1 (Scala, some PySpark), Spark SQL
+- Messaging: Apache Kafka 0.10 and 2.x (Flume and Spark Streaming consumers)
+- Databases: Oracle 11g/19c, Teradata, MySQL
+- Scripting: Shell, Python (scripts and utilities), Scala
+- ETL: Informatica PowerCenter 9.x
+- Version control and build: SVN, Git, Maven, Jenkins
+- Data warehousing concepts: star and snowflake schemas, SCD types 1, 2 and 3 (Teradata and Hive implementations)
+
+## Professional experience
+### Big Data Lead, Trikon Banking Services - Hyderabad (April 2019 - Present)
+- Lead a team of eleven engineers supporting a 220-node Cloudera CDP data lake with 4.5 PB of banking transaction, card and CRM data.
+- Designed the Hive data warehouse layer (transaction fact, account and customer dimensions with SCD type 2) that feeds 300+ regulatory and MIS reports.
+- Migrated 600+ Sqoop and Hive QL jobs from MapReduce to Spark on YARN (Scala), cutting the end-of-day batch window from 7 hours to 2 hours 40 minutes.
+- Built a Spark Streaming job reading card authorisation events from Kafka to feed the fraud rules engine with 30-second micro-batches.
+- Schedule about 900 workflows in Oozie coordinators; wrote the shell framework for restart and reconciliation.
+- Led the CDH 5 to CDP 7 upgrade with no loss of regulatory reporting deadlines.
+- Participated in the 2025 proof of concept for moving the lake to a cloud warehouse; the programme was paused and I did not work hands-on in the cloud platform.
+
+### Senior Hadoop Developer, Sanchar Telecom Solutions - Hyderabad (August 2015 - March 2019)
+- Built MapReduce and Pig jobs processing 2 billion call detail records a day into Hive for revenue assurance.
+- Wrote Sqoop imports from Oracle and Teradata into HDFS and Flume agents for network logs.
+- Introduced Spark 1.6 with Scala for the churn analytics team, the first Spark workload in the company.
+- Tuned HBase for the subscriber profile lookup service at 40,000 reads per second.
+
+### ETL Developer, Kaveri Software Services - Hyderabad (July 2013 - July 2015)
+- Informatica PowerCenter mappings loading retail banking data into Teradata.
+- Wrote BTEQ scripts and unit test cases; production support on rotation.
+
+## Projects
+### Internal: Hive to Spark migration toolkit (Trikon, 2020)
+- A Scala utility that translated common HiveQL patterns into Spark SQL jobs automatically; reused across four departments.
+
+### Teaching
+- Weekend instructor for "Hadoop and Spark for beginners" at a Kukatpally training institute, 2017-2020, about 600 students taught.
+
+## Education
+- B.Tech. Electrical and Electronics Engineering, JNTU Kakinada, 2013. 72.4%.
+
+## Certifications
+- Cloudera Certified Developer for Apache Hadoop (CCDH), 2014
+- Cloudera Certified Administrator for Apache Hadoop (CCAH), 2016
+- Oracle Certified Associate, 2013
+
+## Awards
+- Trikon Banking Services "Pillar of Excellence", 2021 and 2023.
+- Best Team award for the CDP upgrade programme, 2024.
+
+## Languages
+- Telugu (native), English (fluent), Hindi (fluent), Tamil (basic)
+
+## Hobbies and interests
+- Carnatic music listener and amateur mridangam player; attend the Tyagaraja Aradhana every year.
+- Organise a colony cricket tournament every Sankranti in Kukatpally.
+- Read Telugu historical fiction, especially Viswanatha Satyanarayana.

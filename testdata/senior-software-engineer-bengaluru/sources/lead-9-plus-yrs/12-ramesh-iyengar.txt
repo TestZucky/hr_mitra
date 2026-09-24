@@ -1,0 +1,53 @@
+# Ramesh Iyengar
+Director of Engineering | Bengaluru, Karnataka | ramesh.iyengar@example.com | +91 98450 16273 | linkedin.com/in/rameshiyengar
+
+## Executive summary
+Engineering leader with sixteen years of experience, the last six managing managers. I run a 65-person engineering organisation across payments and risk, own a platform processing 40 million transactions a day, and report to the CTO. I still review designs every week and write code on weekends, but I have not been an individual contributor since 2018. Current compensation is 1.4 crore per annum; notice period 90 days.
+
+## Areas of expertise
+- Engineering leadership: org design, hiring (built teams from 8 to 65), performance management, budgets
+- Architecture: event-driven systems, multi-region active-active, payments reliability
+- Technologies: Java, Go, Kafka, PostgreSQL, Cassandra, Kubernetes, AWS, GCP
+- Governance: PCI-DSS, SOC 2, RBI data localisation
+
+## Experience
+### Director of Engineering, Paysetu - Bengaluru (January 2021 - Present)
+- Lead payments and risk engineering: 8 teams, 6 engineering managers, 65 engineers.
+- Sponsored the move to a multi-region active-active architecture on AWS; availability rose from 99.9% to 99.99% over 18 months.
+- Cut infrastructure cost by 28% (about 11 crore a year) through a reserved capacity and Kubernetes consolidation programme.
+- Set up the architecture review board and the RFC process used by 200 engineers.
+
+### Senior Engineering Manager, Vimaan Travel - Bengaluru (April 2016 - December 2020)
+- Grew the flights platform team from 8 to 30 engineers across three squads.
+- Led the rewrite of the fare search engine from a Java monolith to Go microservices on Kubernetes.
+
+### Technical Lead, Sahyadri Software Labs - Bengaluru (July 2013 - March 2016)
+- Led a team of six building Java services and the Kafka pipeline for a telecom analytics product.
+
+### Software Engineer, Sahyadri Software Labs - Bengaluru (July 2010 - June 2013)
+- Java and Oracle development for billing systems.
+
+## Selected initiatives
+- Paysetu Engineering Academy: a six-month programme that has trained 120 fresh graduates since 2022.
+- Open-source programme office: set up the company's OSS policy and released three internal libraries.
+
+## Certifications
+- AWS Certified Solutions Architect - Professional (2019, lapsed 2022)
+- Certified Scrum Professional (2017)
+
+## Education
+- M.Tech Computer Science, IIT Madras, 2010. CGPA 8.9/10.
+- B.E. Computer Science, PES Institute of Technology, Bengaluru, 2008. 84%.
+- Executive programme in general management, IIM Bangalore, 2019.
+
+## Recognition
+- Keynote, a national fintech engineering summit, 2025.
+- Paysetu "Leader of the Year", 2023.
+
+## Languages
+- Tamil, Kannada, English, Hindi, Sanskrit (reading)
+
+## Personal interests
+- Hindustani flute (bansuri); weekly lessons for nine years.
+- Ultra running: completed the 75 km Malnad Ultra in 2024.
+- Mentor with a non-profit that helps first-generation college students get tech jobs.
