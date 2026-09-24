@@ -11,25 +11,18 @@ call. Later, the AI makes that first phone screen too.
 
 ## The big picture
 
-```
-            Browser (React app)
-                   │
-                   ▼
-        ┌──────── web (nginx) ────────┐
-        │  serves the app             │
-        │  proxies /api → api         │
-        └──────────────┬──────────────┘
-                       ▼
-                api (FastAPI) ──────────► PostgreSQL   (the source of truth)
-                       │   │
-                       │   └────────────► Object storage (CV and JD files)
-                       ▼
-                Redis (task queue, rate limits)
-                   ▲           │
-      scheduler ───┘           ▼
-    (retries, nightly     worker ──────► OpenAI (read the JD, read the CV, match)
-     purge)                    │
-                               └──────► PostgreSQL / object storage
+```mermaid
+flowchart TD
+    browser["Browser<br/>(React app)"] --> web["web<br/>nginx: serves the app,<br/>proxies /api"]
+    web --> api["api<br/>FastAPI"]
+    api --> db[("PostgreSQL<br/>source of truth")]
+    api --> store[("Object storage<br/>CV and JD files")]
+    api -- queues tasks --> redis[("Redis<br/>task queue, rate limits")]
+    scheduler["scheduler<br/>retries, nightly purge"] --> redis
+    redis --> worker["worker"]
+    worker --> openai["OpenAI<br/>read JD, read CV, match"]
+    worker --> db
+    worker --> store
 ```
 
 Four of our own processes, all but `web` built from the same backend image:
@@ -44,6 +37,25 @@ Four of our own processes, all but `web` built from the same backend image:
   queue at the right time.
 
 ## The main flow: screening a CV
+
+```mermaid
+sequenceDiagram
+    actor HR
+    participant API as api
+    participant Q as Redis queue
+    participant W as worker
+    participant AI as OpenAI
+    participant DB as PostgreSQL
+
+    HR->>API: Upload CVs
+    API->>DB: applications row (pending)
+    API->>Q: Queue screening task
+    Q->>W: Pick up task
+    W->>AI: Extract candidate, match requirements
+    W->>DB: cv_screenings row, decision
+    HR->>API: Poll status
+    API-->>HR: Decision
+```
 
 1. The HR creates a job. The worker pulls the requirements out of the job
    description in the background.

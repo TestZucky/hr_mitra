@@ -88,6 +88,11 @@ Consistent resource naming, correct status codes, one error shape, pagination
 on every list, idempotency for retried writes, backward-compatible evolution.
 → [`references/api-design.md`](references/api-design.md)
 
+### Draw diagrams in Mermaid
+
+Any diagram in a Markdown doc or README is a fenced `mermaid` block, never
+ASCII art. GitHub renders it, and it stays editable as text.
+
 ## Which reference to read
 
 Read only what the change touches — they are independent.
@@ -120,4 +125,5 @@ A change is ready to merge when:
   have a rollback path.
 - New configuration is documented where the project documents config (for
   example `.env.example`) and has a safe default or fails fast at startup.
+- Any diagram in the docs is Mermaid.
 - The diff contains only this change.
