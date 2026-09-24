@@ -58,9 +58,10 @@ from D7 — as do the two sub-tasks parked behind it, T29.3b (Secret Manager and
 the least-privilege database user) and T29.4b (the restore drill). There is no
 next story to pick up; there is a project to create.
 
-**T36 is next** (added 2026-09-24): an opening's life — draft, actively
-recruiting, paused, closed, archived — with a review-and-publish step after
-creating one.
+**T36 is done** (2026-09-24, PRs #217–#220). An opening is a draft until it
+is reviewed and published, then actively recruiting, paused or closed, and
+archived on top of any of them. Drafts take no CVs, and `/jobs` matches CVs to
+actively recruiting openings only.
 
 **T35 is done** (2026-09-24, PRs #211–#213). CVs uploaded from the jobs list
 are matched to the opening they fit best instead of going to the newest one,
@@ -4428,7 +4429,7 @@ its list.
 
 ### T36 · An opening's life: draft, publish, pause, close
 
-**Status:** To do · added 2026-09-24 at the user's request.
+**Status: Done** 2026-09-24 (PRs #218–#220) · added the same day at the user's request.
 
 **Description.** Until now nothing in the product moved an opening out of
 DRAFT, so every opening took CVs as a draft and T35's matching had to include
@@ -4466,15 +4467,21 @@ draft's page shows the summary and Publish, and no CV upload.
 
 #### T36.1 · HOLD, and drafts that take no CVs
 
+**Status: Done** (#218).
+
 Backend. `HOLD` added to the status CHECK, with its transitions and audit
 actions; uploads to a DRAFT refused; T35's matching narrowed to OPEN.
 
 #### T36.2 · Labels, pause and resume, and the review popup
 
+**Status: Done** (#219).
+
 Frontend. The five labels, Pause/Resume beside Publish and Close, no upload on
 a draft, and the review-and-publish popup after creating an opening.
 
 #### T36.3 · Candidate filters
+
+**Status: Done** (#220).
 
 Frontend. The job page's candidate filters lose the search box; the decision
 tabs sit left and the status and sort dropdowns right, and the status dropdown
