@@ -107,6 +107,7 @@ environments are still to be provisioned.
 
 ## More detail
 
+- [How screening decides](how-screening-decides.md) — rules vs LLM, PASS / REVIEW / REJECT
 - [Architecture in detail](architecture-detailed.md) — LLM calls, concurrency, cost, dev vs prod
 - [Environments](environments.md)
 - [Database schema](database-schema.md)
