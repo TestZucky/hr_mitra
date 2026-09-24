@@ -102,7 +102,8 @@ purged on a schedule.
 ## Environments
 
 Two, **dev** and **prod**, sharing nothing. Locally, dev is the Docker Compose
-stack (`make up`), with a fake GCS server and a fake LLM by default. Both GCP
+stack (`make up`), with a fake GCS server and the real LLM (gpt-5-mini) on a
+low-limit key. Both GCP
 environments are still to be provisioned.
 
 ## More detail
