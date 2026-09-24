@@ -112,7 +112,7 @@ export function ProfilePage() {
 
   return (
     <div className="mx-auto max-w-[680px] p-4 sm:p-6 lg:p-10">
-      <PageHeader title="Profile" subtitle="Who this account says you are." />
+      <PageHeader title="Profile" />
 
       <form onSubmit={save} noValidate>
         <Card className="mb-5">
@@ -189,13 +189,6 @@ export function ProfilePage() {
       >
         <Archive size={15} strokeWidth={1.75} aria-hidden /> See your archived openings
       </Link>
-
-      {/* Not a feature that is coming "soon" — just the truthful reason the
-          page is short, so nobody goes looking for settings it does not have. */}
-      <p className="mt-6 text-[13px] leading-[1.6] text-ink-muted">
-        There is nothing else to change yet. Screening and notification settings arrive with the
-        features that use them.
-      </p>
     </div>
   );
 }
