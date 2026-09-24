@@ -102,7 +102,7 @@ Three LLM calls exist in the whole product. Everything else is plain code.
 | --- | --- | --- | --- |
 | Read requirements from a JD | **LLM** | `extract_requirements.v1` | Once per job |
 | Pull text out of the CV file | Code (pdfminer, docx) | — | Every CV |
-| Read who the candidate is | **LLM** | `extract_candidate.v2` | Every CV |
+| Read who the candidate is, plus projects and achievements | **LLM** | `extract_candidate.v3` | Every CV |
 | Pick an opening for a CV uploaded without one | Code (rules only) | — | Only those CVs |
 | Check requirements the easy way | Code (`rules.py`) | — | Every CV |
 | Settle what the rules couldn't | **LLM** | `match_requirements.v2` | Only if something is left |
@@ -263,11 +263,14 @@ charged yet), 25 in dev so the limit is easy to test.
 
 ## What it costs
 
-Measured on the 16-case evaluation set (`backend/evaluation/baseline.md`,
-2026-09-22, gpt-5-mini):
+Measured on the 19-case evaluation set (`backend/evaluation/baseline.md`,
+2026-09-24, gpt-5-mini, `extract_candidate.v3`):
 
-- 28 model calls, **35,084 tokens in, 37,281 out**
-- That's about **2,200 in and 2,300 out per CV**, across 1–2 calls
+- 32 model calls, **61,598 tokens in, 52,662 out**
+- That's about **3,200 in and 2,800 out per CV**, across 1–2 calls
+
+v3 also reads projects and achievements, which added about 13% per CV (from
+~$0.0052 on v2); most of it is the longer prompt sent with every CV.
 
 Output is higher than input because gpt-5-mini is a reasoning model and bills
 its thinking as output.
@@ -277,9 +280,9 @@ $2.00 out; check OpenAI's pricing page before quoting it):
 
 | | Cost |
 | --- | --- |
-| One CV | ~$0.005 (about half a US cent) |
-| 1,000 CVs | ~$5 |
-| One HR using all 500 free CVs | ~$2.50 |
+| One CV | ~$0.0064 (about two-thirds of a US cent) |
+| 1,000 CVs | ~$6.40 |
+| One HR using all 500 free CVs | ~$3.20 |
 | One JD | Not measured. One call, likely under a cent |
 
 A retry costs the same again, which is why retries are rate limited. Every call
