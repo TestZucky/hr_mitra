@@ -26,7 +26,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.documents import PDF_TYPE
 from app.features.hr_users.model import HrUser
-from tests.database import PHRASE, committing_api, prepare_test_database, register_hr
+from tests.database import PHRASE, committing_api, post_open_job, prepare_test_database, register_hr
 
 OWNER = "asha@northwind.test"
 INTRUDER = "raj@bluepeak.test"
@@ -66,7 +66,7 @@ async def _sign_in(client: AsyncClient, email: str) -> None:
 
 async def _owners_ids(client: AsyncClient) -> tuple[str, str]:
     """A job and an application belonging to whoever is signed in."""
-    created = await client.post("/jobs", json=A_JOB)
+    created = await post_open_job(client, A_JOB)
     assert created.status_code == HTTPStatus.CREATED
     job_id = created.json()["id"]
 

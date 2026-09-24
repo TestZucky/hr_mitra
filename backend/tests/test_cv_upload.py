@@ -34,7 +34,7 @@ from app.features.applications.service import CV_FOLDER, CV_UPLOADED, MAX_CV_BYT
 from app.features.audit_logs.model import AuditLog
 from app.features.hr_users.model import HrUser
 from app.features.jobs.model import JobStatus
-from tests.database import PHRASE, committing_api, prepare_test_database, register_hr
+from tests.database import PHRASE, committing_api, post_open_job, prepare_test_database, register_hr
 
 EMAIL = "asha@northwind.test"
 OTHER_EMAIL = "raj@bluepeak.test"
@@ -86,7 +86,7 @@ async def _sign_in(client: AsyncClient, db: AsyncSession, *, email: str = EMAIL)
 
 
 async def _a_job(client: AsyncClient) -> str:
-    created = await client.post("/jobs", json=A_JOB)
+    created = await post_open_job(client, A_JOB)
     assert created.status_code == HTTPStatus.CREATED
     job_id: str = created.json()["id"]
     return job_id
@@ -262,7 +262,7 @@ def test_the_same_cv_sent_to_two_openings_is_two_applications() -> None:
         async with committing_api() as (client, db):
             await _sign_in(client, db)
             first = await _a_job(client)
-            second = (await client.post("/jobs", json={**A_JOB, "title": "Staff Engineer"})).json()[
+            second = (await post_open_job(client, {**A_JOB, "title": "Staff Engineer"})).json()[
                 "id"
             ]
 
@@ -346,6 +346,42 @@ def test_a_closed_opening_takes_no_more_cvs() -> None:
     asyncio.run(check())
 
 
+def test_a_draft_takes_no_cvs_until_it_is_published() -> None:
+    """A draft's requirements are the ones nobody has reviewed yet (T36)."""
+    store = InMemoryObjectStore()
+
+    async def check() -> None:
+        async with committing_api(object_store=store) as (client, db):
+            await _sign_in(client, db)
+            draft = (await client.post("/jobs", json=A_JOB)).json()["id"]
+
+            response = await _upload(client, draft, [_a_cv()])
+
+            assert response.status_code == HTTPStatus.CONFLICT
+            assert response.json()["code"] == "JOB_DRAFT"
+            assert store.objects == {}
+
+    asyncio.run(check())
+
+
+def test_a_paused_opening_still_takes_cvs_sent_to_it() -> None:
+    """Paused keeps it out of the jobs list's matching, not out of reach: an
+    HR who sends CVs to it on its own page has chosen it (T36)."""
+
+    async def check() -> None:
+        async with committing_api() as (client, db):
+            await _sign_in(client, db)
+            job_id = await _a_job(client)
+            paused = await client.patch(f"/jobs/{job_id}", json={"status": JobStatus.HOLD})
+            assert paused.status_code == HTTPStatus.OK
+
+            response = await _upload(client, job_id, [_a_cv()])
+
+            assert response.status_code == HTTPStatus.ACCEPTED
+
+    asyncio.run(check())
+
+
 def test_a_batch_that_would_go_past_the_free_allowance_is_refused_whole() -> None:
     """Screening the part that fits and stopping is a decision the HR did not
     make and cannot see themselves making (D10). The number left is in the
@@ -378,7 +414,7 @@ def test_the_allowance_counts_every_opening_of_the_caller_and_nobody_elses() -> 
         async with committing_api() as (client, db):
             await _sign_in(client, db)
             first = await _a_job(client)
-            second = (await client.post("/jobs", json={**A_JOB, "title": "Staff Engineer"})).json()[
+            second = (await post_open_job(client, {**A_JOB, "title": "Staff Engineer"})).json()[
                 "id"
             ]
             await _upload(client, first, [_a_cv(f"a-{index}.pdf") for index in range(ALLOWANCE)])

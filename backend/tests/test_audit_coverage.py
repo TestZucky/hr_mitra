@@ -47,9 +47,12 @@ from app.features.jobs.service import (
     JD_DOWNLOADED,
     JD_UPLOADED,
     JOB_ARCHIVED,
+    JOB_CLOSED,
     JOB_CREATED,
+    JOB_PAUSED,
     JOB_PUBLISHED,
     JOB_RESTORED,
+    JOB_RESUMED,
     JOB_UPDATED,
     REQUIREMENTS_CORRECTED,
 )
@@ -195,6 +198,11 @@ def test_a_days_work_leaves_the_trail_it_should() -> None:
                 )
             ).status_code == HTTPStatus.OK
 
+            # Reviewed, then published: a draft takes no CVs (T36).
+            assert (
+                await client.patch(f"/jobs/{job_id}", json={"status": "OPEN"})
+            ).status_code == HTTPStatus.OK
+
             uploaded = await client.post(
                 f"/jobs/{job_id}/applications",
                 files=[("files", ("priya.pdf", b"%PDF-1.7\ncv\n%%EOF", PDF_TYPE))],
@@ -227,6 +235,7 @@ def test_a_days_work_leaves_the_trail_it_should() -> None:
                 JD_UPLOADED,
                 JD_DOWNLOADED,
                 REQUIREMENTS_CORRECTED,
+                JOB_PUBLISHED,
                 CV_UPLOADED,
                 CV_DOWNLOADED,
                 REJECTED_BY_HR,
@@ -246,11 +255,19 @@ def test_opening_and_closing_a_job_are_told_apart() -> None:
             created = await client.post("/jobs", json=A_JOB)
             job_id = created.json()["id"]
 
-            assert (
-                await client.patch(f"/jobs/{job_id}", json={"status": "OPEN"})
-            ).status_code == HTTPStatus.OK
+            for status in ("OPEN", "HOLD", "OPEN", "CLOSED"):
+                assert (
+                    await client.patch(f"/jobs/{job_id}", json={"status": status})
+                ).status_code == HTTPStatus.OK
 
-            assert [entry.action for entry in await _trail(db)][-1] == JOB_PUBLISHED
+            # OPEN is reached twice, and only the first time is a publish: coming
+            # back from a pause is its own act (T36).
+            assert [entry.action for entry in await _trail(db)][-4:] == [
+                JOB_PUBLISHED,
+                JOB_PAUSED,
+                JOB_RESUMED,
+                JOB_CLOSED,
+            ]
 
     asyncio.run(check())
 

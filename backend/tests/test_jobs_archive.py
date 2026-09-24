@@ -26,7 +26,7 @@ from app.features.audit_logs.model import AuditLog
 from app.features.hr_users.model import HrUser
 from app.features.jobs.model import Job, JobStatus
 from app.features.jobs.service import JOB_ARCHIVED, JOB_RESTORED
-from tests.database import PHRASE, committing_api, prepare_test_database, register_hr
+from tests.database import PHRASE, committing_api, post_open_job, prepare_test_database, register_hr
 
 EMAIL = "asha@northwind.test"
 OTHER_EMAIL = "raj@bluepeak.test"
@@ -58,7 +58,7 @@ async def _sign_in(client: AsyncClient, db: AsyncSession, *, email: str = EMAIL)
 
 
 async def _a_job(client: AsyncClient, **overrides: Any) -> str:
-    created = await client.post("/jobs", json={**A_JOB, **overrides})
+    created = await post_open_job(client, {**A_JOB, **overrides})
     assert created.status_code == HTTPStatus.CREATED
     job_id: str = created.json()["id"]
     return job_id
@@ -204,7 +204,14 @@ def test_archiving_twice_is_one_event() -> None:
 
             assert second.status_code == HTTPStatus.OK
             assert second.json()["archivedAt"] == first.json()["archivedAt"]
-            assert await _actions(db) == ["auth.signed_in", "job.created", JOB_ARCHIVED]
+            assert await _actions(db) == [
+                "auth.signed_in",
+                "job.created",
+                # `_a_job` publishes, so the opening can take the CVs other
+                # tests here send it (T36).
+                "job.published",
+                JOB_ARCHIVED,
+            ]
 
     asyncio.run(check())
 

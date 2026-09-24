@@ -19,12 +19,14 @@ import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
+from http import HTTPStatus
 from pathlib import Path
+from typing import Any
 from uuid import UUID
 
 import pytest
 from alembic.config import Config
-from httpx import ASGITransport, AsyncClient
+from httpx import ASGITransport, AsyncClient, Response
 from redis.asyncio import Redis
 from redis.exceptions import RedisError
 from sqlalchemy import make_url, text
@@ -325,3 +327,13 @@ async def committing_api(
                 await app.state.db_engine.dispose()
     finally:
         await engine.dispose()
+
+
+async def post_open_job(client: AsyncClient, body: dict[str, Any]) -> Response:
+    """`POST /jobs`, then publish it — an opening takes CVs only once it is OPEN
+    (T36). Returns the creation response, so a caller reads the id as before."""
+    created = await client.post("/jobs", json=body)
+    assert created.status_code == HTTPStatus.CREATED
+    published = await client.patch(f"/jobs/{created.json()['id']}", json={"status": "OPEN"})
+    assert published.status_code == HTTPStatus.OK
+    return created

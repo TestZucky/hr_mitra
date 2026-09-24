@@ -30,7 +30,7 @@ from app.features.retention import service as retention
 from app.features.retention.tasks import PURGE_TASK
 from app.features.sessions.model import Session
 from app.scheduler import PeriodicJobs
-from tests.database import PHRASE, committing_api, prepare_test_database, register_hr
+from tests.database import PHRASE, committing_api, post_open_job, prepare_test_database, register_hr
 
 EMAIL = "asha@northwind.test"
 RETENTION_DAYS = 180
@@ -67,7 +67,7 @@ async def _a_screened_candidate(
     client: AsyncClient, db: AsyncSession, hr_user_id: UUID, *, uploaded_days_ago: int
 ) -> UUID:
     """One application, with a decision on it, created `uploaded_days_ago` ago."""
-    created = await client.post("/jobs", json=A_JOB)
+    created = await post_open_job(client, A_JOB)
     assert created.status_code == HTTPStatus.CREATED
 
     uploaded = await client.post(

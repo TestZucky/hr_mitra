@@ -106,14 +106,51 @@ def test_publishing_is_its_own_event_in_the_trail() -> None:
     asyncio.run(check())
 
 
+def test_a_paused_opening_can_be_resumed_or_closed() -> None:
+    """Pausing is not closing (T36): a paused round is the same round, so it
+    goes back and forth with OPEN — and can still be ended."""
+
+    async def check() -> None:
+        async with committing_api() as (client, db):
+            await _sign_in(client, db)
+            job_id = await _a_job(client)
+
+            for status in (JobStatus.OPEN, JobStatus.HOLD, JobStatus.OPEN, JobStatus.HOLD):
+                response = await _patch(client, job_id, status=status)
+                assert response.status_code == HTTPStatus.OK
+                assert response.json()["status"] == status
+            assert (await _patch(client, job_id, status=JobStatus.CLOSED)).status_code == (
+                HTTPStatus.OK
+            )
+
+    asyncio.run(check())
+
+
+def test_a_draft_cannot_be_paused() -> None:
+    """Paused is a state of recruiting, and a draft has not started."""
+
+    async def check() -> None:
+        async with committing_api() as (client, db):
+            await _sign_in(client, db)
+            job_id = await _a_job(client)
+
+            response = await _patch(client, job_id, status=JobStatus.HOLD)
+
+            assert response.status_code == HTTPStatus.CONFLICT
+            assert response.json()["code"] == "INVALID_STATUS_CHANGE"
+
+    asyncio.run(check())
+
+
 @pytest.mark.parametrize(
     ("first", "then"),
     [
         (JobStatus.OPEN, JobStatus.DRAFT),
         (JobStatus.CLOSED, JobStatus.OPEN),
         (JobStatus.CLOSED, JobStatus.DRAFT),
+        (JobStatus.CLOSED, JobStatus.HOLD),
     ],
-    ids=["unpublish", "reopen", "back to draft"],
+    ids=["unpublish", "reopen", "back to draft", "pause a closed one"],
 )
 def test_a_job_cannot_go_backwards(first: str, then: str) -> None:
     """Applications accumulate against an opening. A job that can be reopened

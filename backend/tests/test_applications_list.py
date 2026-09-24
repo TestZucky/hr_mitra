@@ -27,7 +27,7 @@ from app.features.applications.model import Application, ApplicationStatus
 from app.features.applications.resource import DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE
 from app.features.cv_screenings.model import CvScreening, ScreeningDecision
 from app.features.hr_users.model import HrUser
-from tests.database import PHRASE, committing_api, prepare_test_database, register_hr
+from tests.database import PHRASE, committing_api, post_open_job, prepare_test_database, register_hr
 
 EMAIL = "asha@northwind.test"
 OTHER_EMAIL = "raj@bluepeak.test"
@@ -65,7 +65,7 @@ async def _sign_in(client: AsyncClient, db: AsyncSession, *, email: str = EMAIL)
 
 
 async def _a_job(client: AsyncClient) -> str:
-    created = await client.post("/jobs", json=A_JOB)
+    created = await post_open_job(client, A_JOB)
     assert created.status_code == HTTPStatus.CREATED
     job_id: str = created.json()["id"]
     return job_id
@@ -156,7 +156,7 @@ def test_only_this_openings_cvs_are_listed() -> None:
         async with committing_api() as (client, db):
             await _sign_in(client, db)
             first = await _a_job(client)
-            second = (await client.post("/jobs", json={**A_JOB, "title": "Staff Engineer"})).json()[
+            second = (await post_open_job(client, {**A_JOB, "title": "Staff Engineer"})).json()[
                 "id"
             ]
             await _upload(client, first, ["priya.pdf"])

@@ -33,7 +33,7 @@ from app.features.applications.service import SCREENING_RETRIED
 from app.features.audit_logs.model import AuditLog
 from app.features.cv_screenings.model import CvScreening, ScreeningDecision
 from app.features.hr_users.model import HrUser
-from tests.database import PHRASE, committing_api, prepare_test_database, register_hr
+from tests.database import PHRASE, committing_api, post_open_job, prepare_test_database, register_hr
 
 EMAIL = "asha@northwind.test"
 OTHER_EMAIL = "raj@bluepeak.test"
@@ -86,7 +86,7 @@ async def _a_screened_cv(
     what happens *after* a screening, and driving three model-backed steps to
     arrange one would be testing T17.3 again.
     """
-    created = await client.post("/jobs", json=A_JOB)
+    created = await post_open_job(client, A_JOB)
     assert created.status_code == HTTPStatus.CREATED
     job_id = created.json()["id"]
 
