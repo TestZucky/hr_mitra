@@ -255,7 +255,8 @@ OpenAI's rate limit, which is why it's four and not taskiq's default of 100.
 There's only ever **one scheduler**. Two would fire the nightly purge twice.
 
 **Rate limits** (per account, per hour): 20 CV upload batches, 30 JD uploads,
-10 screening retries. Each HR also gets **25 free CVs** before payment would kick in.
+10 screening retries. Each HR also gets a free CV allowance: **500 in prod** (nothing is
+charged yet), 25 in dev so the limit is easy to test.
 
 ## What it costs
 
@@ -275,7 +276,7 @@ $2.00 out; check OpenAI's pricing page before quoting it):
 | --- | --- |
 | One CV | ~$0.005 (about half a US cent) |
 | 1,000 CVs | ~$5 |
-| The 25 free CVs per HR | ~$0.13 |
+| One HR using all 500 free CVs | ~$2.50 |
 | One JD | Not measured. One call, likely under a cent |
 
 A retry costs the same again, which is why retries are rate limited. Every call
@@ -304,4 +305,4 @@ attached. At most 500 per night.
 
 - AI phone screens (the `calls` table and the telephony provider, T22 onwards)
 - The GCP environments themselves (T27.2 dev, T27.3 prod)
-- Payment. The 25 free CVs is the stand-in
+- Payment. The free CV allowance is the stand-in

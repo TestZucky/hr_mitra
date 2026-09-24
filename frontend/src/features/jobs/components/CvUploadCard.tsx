@@ -271,7 +271,9 @@ export function CvUploadCard({
                 could invent. */}
             <span>{batchProblem ?? error?.message}</span>
           </p>
-          {error?.traceId && (
+          {/* A reference is for reporting a fault. Running out of free CVs is
+              not one, and a trace ID under it reads as if something broke. */}
+          {error?.traceId && error.code !== 'FREE_ALLOWANCE_EXHAUSTED' && (
             <p className="mt-1 pl-[23px] text-[11px] text-ink-faint">
               Reference: <span className="font-mono">{error.traceId}</span>
             </p>

@@ -402,9 +402,30 @@ def test_a_batch_that_would_go_past_the_free_allowance_is_refused_whole() -> Non
             assert response.status_code == HTTPStatus.FORBIDDEN
             problem = response.json()
             assert problem["code"] == "FREE_ALLOWANCE_EXHAUSTED"
-            assert f"{ALLOWANCE}" in problem["detail"]
+            # What to do about it, with the numbers — not just that it failed.
+            assert problem["detail"] == (
+                "You have 1 free CV left and this batch has 2. Remove 1 and upload again."
+            )
             # Nothing of the refused batch was stored or written.
             assert len(store.objects) == ALLOWANCE - 1
+
+    asyncio.run(check())
+
+
+def test_an_hr_with_no_free_cvs_left_is_told_so_plainly() -> None:
+    async def check() -> None:
+        async with committing_api() as (client, db):
+            await _sign_in(client, db)
+            job_id = await _a_job(client)
+            await _upload(client, job_id, [_a_cv(f"cv-{index}.pdf") for index in range(ALLOWANCE)])
+
+            response = await _upload(client, job_id, [_a_cv("late.pdf")])
+
+            assert response.status_code == HTTPStatus.FORBIDDEN
+            assert response.json()["detail"] == (
+                f"You've used all {ALLOWANCE} free CVs on this account, so these weren't "
+                "uploaded. Everything you've already screened is still here."
+            )
 
     asyncio.run(check())
 
