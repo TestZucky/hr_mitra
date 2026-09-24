@@ -58,6 +58,13 @@ from D7 — as do the two sub-tasks parked behind it, T29.3b (Secret Manager and
 the least-privilege database user) and T29.4b (the restore drill). There is no
 next story to pick up; there is a project to create.
 
+**T41 is next, and needs no deployed environment** (added 2026-09-25 at the
+user's request, D19). The product's owner has no way to see how many HRs and
+candidates the app has — D10 removed every view across HRs, so today it is a
+SQL query. T28 already covers system health (metrics, Sentry, alerts, the
+`ops/` dashboard); T41 is the business counts, as a small read-only page for
+the owner. Not release-blocking.
+
 **Candidate screens, tidied** (2026-09-25, PRs #259–#261, at the user's
 request; no new story). **Once the HR has decided, that verdict is the only
 status**: the list shows "Shortlisted" rather than "Shortlisted · screened
@@ -230,6 +237,7 @@ being arranged.
 | E3   | T38   | Candidate highlights: projects, achievements  | 4 / 4     | Done        |
 | E3   | T39   | Match %, strictness bar, pre-screen questions | 5 / 5     | Done        |
 | E3   | T40   | One LLM call per JD/CV; questions per CV      | 3 / 3     | Done        |
+| E3   | T41   | Owner dashboard: HRs, candidates, usage       | 0 / 4     | To do       |
 | E5   | T27   | CI/CD                                         | 1 / 3     | In progress |
 | E5   | T28   | Observability                                 | 3 / 3     | Done        |
 | E5   | T29   | Security hardening                            | 5 / 7     | Blocked · 2 left, both on D7 |
@@ -388,6 +396,7 @@ outcome here.
 | D16 | Signals beyond the requirements | **Projects and achievements are extracted and shown; employer reputation is not a signal.** A project's scale and the candidate's own part in it, and things like hackathons or open source, are what a recruiter reads for beyond the requirements, so T38 pulls them out with evidence and puts them on the candidate page. **They never change the decision** — PASS / REVIEW / REJECT stays the rules and the requirements, which is what the evaluation set protects. **Revised 2026-09-24 (T40): projects and achievements are no longer extracted or shown.** Listing them was most of the output a CV read produced, and so most of the time it took; projects now count only as **evidence for a requirement** (a side project that used Kafka shows Kafka, quoted like a job), which the user asked for — "not a great influence but good to have". Employer reputation is still not a signal. "From a reputed company" was proposed and turned down: it filters out people from startups, small firms and smaller cities, mostly repeats what college and background already decided, and breaks the rule that a CV is judged only against the requirements. The employer names are on the CV for the HR to read; a job that truly needs, say, product-company experience says so as a requirement, visible and applied to everyone. Judging how complex a project "really" is is also left to the HR: the model sees only how confidently it was written up | T38, T40 | **Revised** 2026-09-24 |
 | D17 | Match % and the strictness bar | **A screening carries a match %, and an opening a bar the HR sets.** This reverses the earlier "no score" stance (the TDD's "AI Score: 87% is not useful"), at the user's request, and the difference is what the number is: **arithmetic over the opening's own requirements, done by code** — required items weigh 2 and preferred 1; MATCHED scores in full, UNCERTAIN half, MISSING or a failed rule nothing — so the HR can check it against the met / not-met lists on the same page. It never counts highlights or employers (D16), and **it never changes PASS / REVIEW / REJECT**: the bar is a filter. A REJECT never meets the bar, whatever its %, so the filter cannot contradict a decision. Changing the bar re-screens nothing and costs nothing | T39 | **Confirmed** 2026-09-24 |
 | D18 | Model, and calls per document | **gpt-5.4-mini, in dev and prod, with reasoning effort set per prompt in code; one call per job description and one per CV.** Measured before it was chosen, against gpt-5-mini at its default effort and seven other settings, on the `testdata/` JDs and CVs: a JD in ~3 s (from ~34 s) at effort `none`, a CV in ~11 s (from ~71 s) at `low`, with the same answers — 16/16 experience totals, 4/4 planted instructions ignored — and the evaluation set 19/19 with no wrong rejects in 19 calls instead of 32 and 8.1k output tokens instead of 54.6k. `none` for CVs was faster still and counted career breaks as work (13/16), so a CV keeps a little reasoning. One CV call returns the candidate's facts **and** an answer per requirement — of its opening, or of every OPEN opening (newest 10) for a CV sent without one — and the rules still run first: the model's answer is used only where they say UNKNOWN. Changing the model means running the evaluation set first | T40 | **Confirmed** 2026-09-24 |
+| D19 | Who the owner is | **An allowlist of email addresses in config (`OWNER_EMAILS`), not a role.** The owner signs in with an ordinary HR account; an address on the list may also read `/admin`. D10 stands: no role column, no admin signup, nothing an HR can grant. Everyone else gets **404** on the page and the API, as for another HR's rows. Changing the list is a config change and a redeploy — for one or two people that is the right amount of ceremony. **Rejected:** a separate admin login (a second auth path to secure for one person), and a role column (reopens D10). Business counts are **not** Prometheus metrics: they are rows in the database, already exact, and a gauge per HR is an unbounded label (T28) | T41 | **Confirmed** 2026-09-25 |
 
 ---
 
@@ -4802,6 +4811,74 @@ not answer, 30 an hour per account, audited. The candidate page's card has
 Backend. The contract step: #254 stopped mapping the column; this migration
 drops it. The per-opening questions it held are shown nowhere and were not
 exported.
+
+### T41 · Owner dashboard: HRs, candidates, usage
+
+**Status: To do** · added 2026-09-25 at the user's request (D19).
+
+**Description.** Nobody can see the product as a whole. D10 made every HR a
+tenant of their own and removed the admin with it, so "how many HRs do we
+have, how many candidates" is answered with `psql`. T28 answers a different
+question — *is the system healthy?* — with metrics, Sentry and alerts, and
+stays as it is. This story is the owner's view of the business: a read-only
+page of counts and trends, for the people on the `OWNER_EMAILS` list (D19).
+
+**Counts, not contents.** The page aggregates across HRs; it never shows a CV,
+a candidate's name or anything read out of one. The only personal data on it
+is each HR's own email, which is what makes a row in the per-HR table mean
+anything. This is not the "analytics" that *Not in V1* rules out — that is
+analytics *for the HR*; this is the owner counting their own product.
+
+**The first thing that reads across tenants.** Every other query is scoped by
+`hr_user_id` (T05), and the T29 cross-tenant sweep checks that. `/admin` is a
+deliberate, named exception: its own router, its own dependency, audited on
+every read, and listed in the sweep as the one allowed crossing rather than
+slipping past it.
+
+**Acceptance criteria**
+
+- An owner sees `/admin` with: HRs (total, verified, new in the last 7 and 30
+  days), openings by status, CVs (total, new in the last 7 and 30 days, and
+  per day for 30 days), screenings by decision, and CVs that failed.
+- A per-HR table: email, signed up, verified, openings, CVs, last active —
+  paged on the server, newest first.
+- Anybody not on the list gets **404** from the page and every `/admin`
+  endpoint, signed in or not. The top bar links to it only for an owner.
+- Every read of `/admin` is written to the audit log.
+- An empty or unset `OWNER_EMAILS` means no owner, and says so at startup —
+  never "everybody" (the blank-is-a-value trap from T28.2 and T34).
+- Every count is one aggregate query, not a query per HR.
+
+#### T41.1 · Owner access
+
+**Status:** To do
+
+Backend. `OWNER_EMAILS` in settings (comma-separated, compared
+case-insensitively, empty means none), a `require_owner` dependency that
+answers 404, `isOwner` on `/auth/me`, the audit action, and the sweep's
+allowed exception.
+
+#### T41.2 · The overview endpoint
+
+**Status:** To do
+
+Backend. `GET /admin/overview`: the counts and the 30-day series in one
+response, each an aggregate over the whole table. No cache — the tables are
+small, and a stale count is a wrong one.
+
+#### T41.3 · The per-HR table
+
+**Status:** To do
+
+Backend. `GET /admin/hr-users`, cursor-paged like every list, with each HR's
+counts joined in rather than asked for row by row.
+
+#### T41.4 · The Admin page
+
+**Status:** To do
+
+Frontend. `/admin`: the counts as tiles, CVs per day as a chart, the per-HR
+table, and the top-bar link for an owner. Phone to desktop, like every page.
 
 ### T31 · ~~Usage limits~~
 
