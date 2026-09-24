@@ -14,7 +14,7 @@ from enum import StrEnum
 from typing import ClassVar
 from uuid import UUID
 
-from fastapi import Request
+from fastapi import BackgroundTasks, Request
 from sqlalchemy import (
     CheckConstraint,
     DateTime,
@@ -206,6 +206,9 @@ async def db_session(request: Request) -> AsyncIterator[AsyncSession]:
     half-applied request is not a state the database can end up in.
 
     Depend on it with `session: Annotated[AsyncSession, Depends(db_session)]`.
+
+    **What `after_commit` collected runs once the commit has landed**, and not
+    at all on a rollback.
     """
     session_factory: async_sessionmaker[AsyncSession] = request.app.state.db_session_factory
     async with session_factory() as session:
@@ -215,6 +218,25 @@ async def db_session(request: Request) -> AsyncIterator[AsyncSession]:
             await session.rollback()
             raise
         await session.commit()
+    await after_commit(request)()
+
+
+def after_commit(request: Request) -> BackgroundTasks:
+    """Work to run once this request's session has committed — never before it,
+    and never if it rolled back.
+
+    **Not the response's background tasks.** FastAPI runs those *before* a
+    dependency's code after `yield`, so they run before `db_session` commits:
+    a message published from one reached a worker that could not yet see the
+    row it was about, found nothing to do, and was acknowledged — leaving CVs
+    at UPLOADED and jobs at PENDING for good. Work handed here runs after the
+    commit, which is the only moment a separate process can see what the
+    request wrote.
+    """
+    if not hasattr(request.state, "after_commit"):
+        request.state.after_commit = BackgroundTasks()
+    tasks: BackgroundTasks = request.state.after_commit
+    return tasks
 
 
 async def session_factory(request: Request) -> async_sessionmaker[AsyncSession]:

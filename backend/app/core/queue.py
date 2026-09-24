@@ -23,6 +23,7 @@ from uuid import uuid4
 
 from fastapi import BackgroundTasks, Depends, Request
 from redis.asyncio import Redis
+from sqlalchemy.ext.asyncio import AsyncSession
 from taskiq import (
     AckableMessage,
     AsyncBroker,
@@ -35,6 +36,7 @@ from taskiq.kicker import AsyncKicker
 from taskiq.middlewares import SmartRetryMiddleware
 from taskiq_redis import ListRedisScheduleSource, RedisStreamBroker
 
+from app.core.db import after_commit, db_session
 from app.core.logs import trace_id_var
 from app.core.metrics import record_task
 
@@ -288,28 +290,33 @@ def create_broker(redis_url: str, *, reclaim_after_ms: int = RECLAIM_AFTER_MS) -
 class TaskQueue:
     """The publishing half of the queue: what a request puts work on.
 
-    **Published after the response, not during the request.** A request's
-    session commits in `db_session`'s finalizer, *after* the handler has
-    returned, so a task sent from inside the handler can be picked up by a
+    **Published after the request's transaction commits, not during it.** A
+    request's session commits in `db_session`'s finalizer, *after* the handler
+    has returned, so a task sent from inside the handler can be picked up by a
     worker before the row it is about exists — a race measured in the
     milliseconds it takes Redis to hand the message over, which is less than
-    the commit takes. Handing the publish to the response's background tasks
-    puts it after that commit, and also means a request that fails never
-    queues work about a row that was rolled back.
+    the commit takes. The publish is handed to `db.after_commit`, which runs it
+    once the commit has landed — and never for a request that failed, so no
+    work is queued about a row that was rolled back.
+
+    (It used to go to the response's background tasks, on the belief that
+    those ran after the commit. They run before it: FastAPI runs them ahead of
+    a dependency's code after `yield`. That is the race that left CVs at
+    UPLOADED for good.)
 
     So `enqueue` does not block and cannot be awaited: it records what to send.
-    One of these is built per request, because the background tasks it defers
-    to belong to that response.
+    One of these is built per request, because what it defers to belongs to
+    that request.
     """
 
-    def __init__(self, broker: AsyncBroker, after_response: BackgroundTasks) -> None:
+    def __init__(self, broker: AsyncBroker, after_commit: BackgroundTasks) -> None:
         self._broker = broker
-        self._after_response = after_response
+        self._after_commit = after_commit
 
     def enqueue(
         self, task_name: str, *, labels: dict[str, str] | None = None, **arguments: Any
     ) -> None:
-        """Send `task_name` once this request's response is on its way.
+        """Send `task_name` once this request's transaction has committed.
 
         The trace is read here rather than in the publish, because by then the
         request's context is gone and every task would carry a fresh id
@@ -321,7 +328,7 @@ class TaskQueue:
         the message to learn them from. The trace is merged in last, so a caller
         cannot overwrite it with one of its own.
         """
-        self._after_response.add_task(
+        self._after_commit.add_task(
             self._publish, task_name, {**(labels or {}), **trace_labels()}, arguments
         )
 
@@ -333,7 +340,7 @@ class TaskQueue:
         **Failing here does not fail anything the caller did** — the row is
         written and committed, and this is the nudge that says to look at it.
         There is no request left to return an error to either: this runs after
-        the response, where an exception would reach the server as an unhandled
+        the commit, where an exception would reach the server as an unhandled
         one and tell the HR nothing.
 
         What it costs is that the work does not happen, so the row is left in
@@ -350,15 +357,21 @@ class TaskQueue:
             )
 
 
-async def queue_of(request: Request, background: BackgroundTasks) -> TaskQueue:
+async def queue_of(
+    request: Request, _session: Annotated[AsyncSession, Depends(db_session)]
+) -> TaskQueue:
     """This request's way of putting work on the queue.
 
-    Built per request rather than at startup, because it publishes through the
-    response's background tasks — which is what puts the send after the session
-    commits. Started in `features/jobs/routes.py`, and came down here when
-    `applications` became the second feature to queue work (T14.1).
+    Built per request rather than at startup, because it publishes through
+    `after_commit` — which is what puts the send after the session commits.
+    **Depends on `db_session`** (the same session the route uses, since
+    dependencies are cached per request) so that there is always a commit for
+    the send to wait for: a route that queued work without one would otherwise
+    queue it into a list nothing ever runs. Started in `features/jobs/routes.py`,
+    and came down here when `applications` became the second feature to queue
+    work (T14.1).
     """
-    return TaskQueue(request.app.state.broker, background)
+    return TaskQueue(request.app.state.broker, after_commit(request))
 
 
 # What a route handler depends on: `queue: Queue`.
