@@ -212,17 +212,21 @@ export function JobDetailPage() {
 
       {/* Straight after creating it (T36): the summary as it is read out of the
           description, to check and correct before anything is screened
-          against it, and the button that makes it take CVs. */}
-      <ReviewDialog
-        jobId={job.id}
-        title={job.title}
-        open={reviewing && job.status === 'DRAFT' && !archived}
-        onClose={() => setReviewing(false)}
-        onPublished={() => {
-          setReviewing(false);
-          retry();
-        }}
-      />
+          against it, and the button that makes it take CVs. Mounted only while
+          it is open: closed, it still asked for the requirements twice more
+          (its own copy and its card's) on every opening's page. */}
+      {reviewing && job.status === 'DRAFT' && !archived && (
+        <ReviewDialog
+          jobId={job.id}
+          title={job.title}
+          open
+          onClose={() => setReviewing(false)}
+          onPublished={() => {
+            setReviewing(false);
+            retry();
+          }}
+        />
+      )}
 
       {job.status === 'DRAFT' && !archived ? (
         <DraftBody jobId={job.id} />

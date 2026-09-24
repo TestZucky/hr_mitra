@@ -383,6 +383,13 @@ describe('JobDetailPage', () => {
     ).toBeDisabled();
   });
 
+  it('asks for an open opening’s requirements once, not once per closed dialog', async () => {
+    renderPage();
+
+    await screen.findByRole('button', { name: 'REVIEW' });
+    expect(fetchRequirements).toHaveBeenCalledTimes(1);
+  });
+
   it('does not open the review for somebody coming back to a draft', async () => {
     fetchJob.mockResolvedValue({ ...JOB, status: 'DRAFT' });
 
