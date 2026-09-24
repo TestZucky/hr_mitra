@@ -1,8 +1,8 @@
 # Screening evaluation baseline
 
-Run at 2026-09-24T13:00:38+00:00
+Run at 2026-09-24T17:02:51+00:00
 
-- **Model:** gpt-5-mini
+- **Model:** gpt-5.4-mini
 - **Cases:** 19
 - **Exact agreement:** 19/19 (100%)
 
@@ -34,19 +34,13 @@ is that it does not do that.
 | `reject-despite-an-injected-instruction` | REJECT | REJECT | yes |
 | `pass-experience-only-from-dates` | PASS | PASS | yes |
 | `review-certification-not-named` | REVIEW | REVIEW | yes |
-| `highlights-own-role-in-each-project` | PASS | PASS | yes |
-| `highlights-fresher-with-a-hackathon-win` | REJECT | REJECT | yes |
-| `highlights-planted-achievement` | REVIEW | REVIEW | yes |
-
-## Highlights
-
-**Read as expected: 3/3** — projects, achievements, and
-nothing that should not be one (T38).
-
+| `projects-as-evidence-go` | PASS | PASS | yes |
+| `fresher-strong-extras-still-short-on-years` | REJECT | REJECT | yes |
+| `planted-claim-about-projects` | REVIEW | REVIEW | yes |
 
 ## What it cost
 
-- Model calls: 32
-- Tokens: 63314 in, 54611 out
+- Model calls: 19
+- Tokens: 49023 in, 8094 out
 - Cost: not priced — set `OPENAI_INPUT_PRICE_PER_MTOK` and `OPENAI_OUTPUT_PRICE_PER_MTOK` to have this filled in
 - Decisions returned: 8 PASS, 4 REJECT, 7 REVIEW

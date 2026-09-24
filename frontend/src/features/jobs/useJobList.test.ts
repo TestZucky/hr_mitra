@@ -29,7 +29,6 @@ function job(id: string): Job {
     experience: null,
     noticePeriod: null,
     minMatchPercent: 60,
-    prescreenQuestions: null,
     jdFileName: null,
     status: 'OPEN',
     requirementsStatus: 'PENDING',

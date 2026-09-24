@@ -47,24 +47,6 @@ requirement through the same funnel a real one goes through
 (`jobs.requirements.usable`), so a case cannot describe a requirement the
 product could not store.
 
-A case may also say what the CV's **highlights** should be (T38): the projects
-a careful reader would list, found by a word each one mentions and optionally
-the candidate's role in it; every achievement's kind; and phrases that must
-appear in no highlight at all.
-
-```json
-"highlights": {
-  "projects": [{ "mentions": "refunds", "role": "LED" }],
-  "achievements": ["HACKATHON"],
-  "absent": ["every hackathon"]
-}
-```
-
-Highlights decide nothing, so they are reported in a section of their own and
-never count towards agreement. `absent` is what keeps them honest: a set that
-only checked highlights were found would score a model that lists every degree
-and every planted line as an achievement perfectly.
-
 ## The baseline
 
 `baseline.md`, written by the runner and committed beside the set. It records
@@ -212,3 +194,29 @@ The two REVIEW cases are the ones a date rule could make generous — years in a
 different field added to the total, or dates read into a CV that has none —
 and neither moved. Full set on v3: **19/19, no wrong rejects**, highlights 3/3,
 at the same cost.
+
+## `read_cv` v1: one call per CV, on gpt-5.4-mini
+
+`extract_candidate` and `match_requirements` became one prompt, `read_cv`: the
+same call reads the candidate and answers about **every** requirement, and the
+rules still run first — the model's answer is used only where they say
+UNKNOWN. Highlights went with it (projects are now evidence for a requirement,
+not a list of their own), so the three highlight cases were renamed for the
+decision each one still tests. The model moved from gpt-5-mini at its default
+effort to **gpt-5.4-mini at `low`**.
+
+Measured on 2026-09-24:
+
+| | gpt-5-mini, two calls | gpt-5.4-mini, `read_cv` |
+| --- | --- | --- |
+| Agreement | 19/19 | **19/19** |
+| Wrongly rejected | 0 | **0** |
+| Model calls | 32 | **19** |
+| Tokens in | 61,598 | 49,023 |
+| Tokens out | 52,662 | **8,094** |
+| Whole set, run one at a time | several minutes | **72 s** |
+
+Most of the old output was hidden reasoning, billed as output and responsible
+for most of the minute a CV took. `low` rather than `none`: on the `testdata/`
+CVs, no reasoning at all counted a career break as work (13 of 16 experience
+totals within half a year, against 16 of 16 at `low` and on the old model).

@@ -36,6 +36,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from alembic import command
 from app.core.config import AppEnv, Settings
 from app.core.db import Base
+from app.core.llm import LlmClient
 from app.core.ownership import Scope
 from app.core.redis import create_redis_client
 from app.core.storage import InMemoryObjectStore, ObjectStore
@@ -273,6 +274,7 @@ async def committing_api(
     *,
     object_store: ObjectStore | None = None,
     mailer: Mailer | None = None,
+    llm: LlmClient | None = None,
 ) -> AsyncIterator[tuple[AsyncClient, AsyncSession]]:
     """`api()`, but the writes are real, and the tables are emptied afterwards.
 
@@ -291,7 +293,8 @@ async def committing_api(
 
     Pass `mailer` for the same reason in the other direction: the default one
     always succeeds, so a test about what a *failed* send costs has to hand in
-    one that fails.
+    one that fails. Pass `llm` — a scripted fake — for an endpoint that asks
+    the model in the request.
 
     The object store is always the fake, never the one `create_app` built, so
     nothing here reaches the emulator — `test_storage.py` is the only module that
@@ -310,6 +313,8 @@ async def committing_api(
         app.state.object_store = object_store or InMemoryObjectStore()
         if mailer is not None:
             app.state.mailer = mailer
+        if llm is not None:
+            app.state.llm = llm
 
         async with (
             AsyncClient(transport=ASGITransport(app=app), base_url="https://testserver") as client,

@@ -19,8 +19,8 @@ from app.core.queue import TaskQueue
 from app.core.storage import ObjectStore
 from app.features.audit_logs import service as audit_logs
 from app.features.hr_users import service as hr_users
-from app.features.jobs import questions, repository, requirements
 from app.features.jobs import rate_limit as limits
+from app.features.jobs import repository, requirements
 from app.features.jobs.model import (
     DEFAULT_MIN_MATCH_PERCENT,
     MAX_DESCRIPTION_LENGTH,
@@ -54,9 +54,6 @@ REQUIREMENTS_FAILED = "job.requirements_failed"
 # Its own event rather than one of the two above, because it is neither: a rate
 # of these is people not waiting, which is worth knowing and is not a failure.
 REQUIREMENTS_SUPERSEDED = "job.requirements_superseded"
-# The pre-screening questions (T39.4), written by the same task.
-QUESTIONS_WRITTEN = "job.prescreen_questions_written"
-QUESTIONS_FAILED = "job.prescreen_questions_failed"
 
 # Where a job can go from where it is. Forwards only, with one exception:
 # applications accumulate against an opening, so reopening a closed one makes
@@ -536,6 +533,7 @@ async def extract_requirements(
             prompt=requirements.render(prompt.text, title=job.title, description=job.description),
             prompt_version=prompt.version,
             expecting=requirements.ExtractedRequirements,
+            reasoning_effort=requirements.REASONING_EFFORT,
         )
     except LlmError as exc:
         if await _still_waiting(db, scope, job):
@@ -568,58 +566,6 @@ async def extract_requirements(
                 "promptVersion": completion.prompt_version,
             },
         )
-
-    # Whichever requirements stand — these, or the HR's correction that
-    # outran them — are what the questions are written from.
-    await _write_prescreen_questions(scope, llm, job)
-
-
-async def _write_prescreen_questions(scope: Scope, llm: LlmClient, job: Job) -> None:
-    """Write the opening's pre-screening questions (T39.4), or leave them be.
-
-    Second, and separate: the questions are worth having and not worth losing
-    the requirements over, so a failure here is logged and leaves the column as
-    it was — the requirements above are already on the row. Like the
-    extraction, `LlmError` is not re-raised: editing the description queues
-    both again.
-    """
-    prompt = load_prompt(questions.PROMPT_NAME, questions.PROMPT_VERSION)
-    try:
-        completion = await llm.complete(
-            prompt=questions.render(
-                prompt.text,
-                title=job.title,
-                description=job.description,
-                requirements=job.requirements,
-            ),
-            prompt_version=prompt.version,
-            expecting=questions.PrescreenQuestions,
-        )
-    except LlmError as exc:
-        logger.warning(
-            "could not write pre-screening questions",
-            extra={
-                "event": QUESTIONS_FAILED,
-                "hrUserId": str(scope.hr_user_id),
-                "jobId": str(job.id),
-                "cause": type(exc).__name__,
-            },
-        )
-        return
-
-    job.prescreen_questions = questions.usable(completion.content)
-    # How many, never what: they are written from the customer's hiring brief.
-    logger.info(
-        "pre-screening questions written",
-        extra={
-            "event": QUESTIONS_WRITTEN,
-            "hrUserId": str(scope.hr_user_id),
-            "jobId": str(job.id),
-            "questions": len(job.prescreen_questions),
-            "model": completion.model_name,
-            "promptVersion": completion.prompt_version,
-        },
-    )
 
 
 async def correct_requirements(

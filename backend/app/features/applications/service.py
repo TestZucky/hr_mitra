@@ -14,16 +14,23 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import documents, rate_limit
 from app.core.documents import IncomingFile, UnreadableDocument
-from app.core.errors import ConflictError, ForbiddenError, NotFoundError, UnprocessableError
-from app.core.llm import LlmClient, LlmError
+from app.core.errors import (
+    ConflictError,
+    ForbiddenError,
+    NotFoundError,
+    ServiceUnavailableError,
+    UnprocessableError,
+)
+from app.core.llm import LlmClient, LlmError, load_prompt
 from app.core.ownership import Scope
 from app.core.queue import TaskQueue
 from app.core.storage import ObjectNotFound, ObjectStore
-from app.features.applications import candidates, repository, screening
+from app.features.applications import candidates, questions, repository, screening
 from app.features.applications import rate_limit as limits
 from app.features.applications.model import Application, ApplicationStatus
 from app.features.applications.screening import application_labels
 from app.features.audit_logs import service as audit_logs
+from app.features.cv_screenings import matching
 from app.features.cv_screenings import service as cv_screenings
 from app.features.cv_screenings.model import CvScreening, ScreeningDecision
 from app.features.hr_users import service as hr_users
@@ -63,6 +70,8 @@ CANDIDATE_PARSED = "application.candidate_parsed"
 CANDIDATE_NOT_PARSED = "application.candidate_not_parsed"
 CV_MATCHED = "application.matched"
 CV_NOT_MATCHED = "application.not_matched"
+QUESTIONS_WRITTEN = "application.prescreen_questions_written"
+QUESTIONS_FAILED = "application.prescreen_questions_failed"
 
 # What a phone number keeps once the formatting a CV used is taken off. The
 # column wants E.164 because T22 dials it, and **this does not get all the way
@@ -97,6 +106,12 @@ UNREAD_FOR_MATCHING_REASON = (
 # The prefix every CV object is stored under, and what prod's lifecycle rules
 # match on (T30). A literal from here, never anything a caller sends.
 CV_FOLDER = "cvs"
+
+# How many recruiting openings one read of a CV sent without an opening is
+# asked about. Each adds its requirements to the prompt and an answer per
+# requirement to the reply, so the call grows with them; past this the newest
+# are asked about, which is also the tie-break between two that fit equally.
+MAX_OPENINGS_PER_READ = 10
 
 # How many CVs one request may carry. The number the product promises — an HR
 # drops a folder of a hundred on an opening and walks away — and a ceiling, so
@@ -181,7 +196,7 @@ async def upload_cvs(
 
     **`job_id=None` is an upload from the jobs list** (T35.1): the CVs are
     stored with no opening, and the worker matches each one to the open
-    opening it fits best (`match_opening`) before screening it. Everything
+    opening it fits best (`screen_cv`) before screening it. Everything
     else about the batch is the same, the allowance included.
 
     Raises `ForbiddenError` for an unconfirmed address or an exhausted
@@ -784,64 +799,114 @@ async def _mark_unreadable_file(db: AsyncSession, scope: Scope, application: App
     await db.flush()
 
 
-async def parse_candidate(
-    db: AsyncSession, scope: Scope, llm: LlmClient, application_id: UUID
-) -> None:
-    """Read the candidate out of a CV's text and onto the row (T16).
+async def screen_cv(db: AsyncSession, scope: Scope, llm: LlmClient, application_id: UUID) -> None:
+    """Read a CV and decide it, in one model call (T16, T35.1, T17.3).
 
-    Picks up where `extract_cv_text` left off, in the same task and against the
-    same claimed row: that one leaves `cv_parsed_text` and PROCESSING behind,
-    and this one fills `cv_parsed_data` and the three `candidate_*` columns the
-    candidate table shows (T14.4).
+    The second and last worker step, picking up from `extract_cv_text` against
+    the same claimed row. **One call reads the candidate and judges every
+    requirement** (`candidates.read`), and everything after it is code:
 
-    **A CV with no text never reaches here.** `extract_cv_text` already sent it
-    to a person as a REVIEW, and there is nothing to parse — so this returns
-    rather than asking a model about an empty string.
+    1. The candidate's facts go on the row — `cv_parsed_data` and the three
+       `candidate_*` columns the candidate table shows (T14.4).
+    2. **A CV sent without an opening is placed in one** (T35.1). The call was
+       asked about every recruiting opening at once, so each is scored from
+       the same answer (`cv_screenings.fit`) and the highest wins; ties go to
+       the newest, the order they arrive in. Three ways that ends without an
+       opening, each finished here: nothing could be read (REVIEW — a model
+       that failed to read a candidate is not evidence against them), it
+       scores 0 everywhere or nothing is recruiting (REJECT with
+       `NO_MATCH_REASON`, kept and listed), or the winner already has this file
+       (FAILED, naming the opening, as an upload there would have).
+    3. The rules, the model's answers where the rules could not tell, and the
+       policy decide, and the decision is recorded (T17.3).
 
-    **`LlmError` is not re-raised**, for the reason the JD extractor does the
-    same: the SDK has already retried what was worth retrying inside that one
-    call (T12.2), and what is left is a CV the screening can still be attempted
-    on — the rules in T17.1 work off `jobs.requirements` and whatever parsed
-    data there is. A candidate the model could not read is a thinner screening,
-    not a failed one, and thin evidence is exactly what REVIEW is for.
+    **A CV that already reached a decision is left alone.** `extract_cv_text`
+    sends an unreadable one to a person as a REVIEW and marks it SCREENED
+    there; running on it again would pay a model to second-guess a row that has
+    already been answered.
 
+    **`LlmError` is not re-raised.** The SDK has already retried what was worth
+    retrying inside that one call (T12.2), and a candidate the model could not
+    read is a thinner screening, not a failed one: the rules still run, every
+    requirement they cannot settle is uncertain, and uncertainty is REVIEW.
     `PromptNotFoundError` is left to propagate: a prompt missing from the
     release is not something this application can recover from.
     """
     application = await repository.get_by_id(scope, application_id)
     if application is None or application.status != ApplicationStatus.PROCESSING:
         # **Not only "is there text?".** A redelivered task (T11.2a) arrives at
-        # a row that already has text *and* a decision, and parsing it again
-        # would pay for a model call to overwrite what is there. PROCESSING is
-        # the claim `extract_cv_text` took, and it is what says this CV is
-        # still mid-flight.
-        logger.info(
-            "no candidate to read",
-            extra={
-                "event": CANDIDATE_NOT_PARSED,
-                "hrUserId": str(scope.hr_user_id),
-                "applicationId": str(application_id),
-                "cause": "not_in_progress",
-            },
-        )
+        # a row that already has a decision, and reading it again would pay for
+        # a model call to overwrite what is there. PROCESSING is the claim
+        # `extract_cv_text` took, and it is what says this CV is still in
+        # flight.
+        _log_not_screened(scope, application_id, "not_in_progress")
         return
     if not application.cv_parsed_text:
-        logger.info(
-            "no CV text to read a candidate out of",
-            extra={
-                "event": CANDIDATE_NOT_PARSED,
-                "hrUserId": str(scope.hr_user_id),
-                "applicationId": str(application_id),
-                "cause": "no_text",
-            },
-        )
+        _log_not_screened(scope, application_id, "no_text")
         return
 
+    # Through the jobs service, not a query of its table. The opening the CV
+    # was sent to, or every one that is recruiting — newest first, and no more
+    # than the call is sized for.
+    openings: Sequence[Job] = (
+        [await jobs.get(scope, application.job_id)]
+        if application.job_id is not None
+        else (await jobs.open_for_matching(scope))[:MAX_OPENINGS_PER_READ]
+    )
+    read = await _read(scope, llm, application, openings)
+    parsed = read.parsed if read else None
+    if read:
+        application.cv_parsed_data = read.parsed
+        _fill_contact_details(application, read.parsed)
+        await db.flush()
+
+    if application.job_id is None:
+        placed = await _place(db, scope, application, openings, read)
+        if placed is None:
+            return
+        job, answered = placed
+    else:
+        job = openings[0]
+        answered = read.answered[0] if read else []
+
+    requirements = job.requirements or []
+    screening = await cv_screenings.screen(
+        scope,
+        application_id=application.id,
+        requirements=requirements,
+        parsed_data=parsed,
+        answered=answered,
+        model_name=read.model_name if read else None,
+        prompt_version=read.prompt_version if read else None,
+    )
+    application.status = ApplicationStatus.SCREENED
+    await db.flush()
+
+    logger.info(
+        "a CV was screened",
+        extra={
+            "event": CV_SCREENED,
+            "hrUserId": str(scope.hr_user_id),
+            "applicationId": str(application.id),
+            "jobId": str(application.job_id),
+            "decision": screening.decision,
+        },
+    )
+
+
+async def _read(
+    scope: Scope, llm: LlmClient, application: Application, openings: Sequence[Job]
+) -> candidates.ReadCandidate | None:
+    """The one model call, or `None` when it could not be had."""
     try:
-        # **This application's text and nothing else** goes to the provider:
-        # not the opening, not the requirements, and not another candidate's CV
-        # (T16.2).
-        read = await candidates.read(llm, application.cv_parsed_text)
+        read = await candidates.read(
+            llm,
+            application.cv_parsed_text or "",
+            [
+                matching.Opening(title=job.title, requirements=job.requirements or [])
+                for job in openings
+            ],
+        )
     except LlmError as exc:
         # The type and nothing else: the message can quote the CV back, which
         # is the candidate's own data.
@@ -854,12 +919,7 @@ async def parse_candidate(
                 "cause": type(exc).__name__,
             },
         )
-        return
-
-    parsed = read.parsed
-    application.cv_parsed_data = parsed
-    _fill_contact_details(application, parsed)
-    await db.flush()
+        return None
 
     # Which fields were found, never what they said. A parsed name *is* the
     # candidate, and a log line is not somewhere they belong.
@@ -869,10 +929,76 @@ async def parse_candidate(
             "event": CANDIDATE_PARSED,
             "hrUserId": str(scope.hr_user_id),
             "applicationId": str(application.id),
-            "found": sorted(key for key, value in parsed.items() if value),
-            "skills": len(parsed["skills"]),
+            "found": sorted(key for key, value in read.parsed.items() if value),
+            "skills": len(read.parsed["skills"]),
+            "openings": len(openings),
             "model": read.model_name,
             "promptVersion": read.prompt_version,
+        },
+    )
+    return read
+
+
+async def _place(
+    db: AsyncSession,
+    scope: Scope,
+    application: Application,
+    openings: Sequence[Job],
+    read: candidates.ReadCandidate | None,
+) -> tuple[Job, list[matching.Resolved]] | None:
+    """The opening a CV sent without one fits best, and the answers about it —
+    or `None`, with the CV finished here, when it fits none (T35.1)."""
+    if read is None:
+        await _finish_unmatched(
+            scope, application, ScreeningDecision.REVIEW, UNREAD_FOR_MATCHING_REASON, "unread"
+        )
+        return None
+
+    best: tuple[Job, list[matching.Resolved]] | None = None
+    best_score = 0
+    for job, answered in zip(openings, read.answered, strict=True):
+        score = cv_screenings.fit(job.requirements or [], read.parsed, answered)
+        # Strictly greater, so the first of equals — the newest — keeps it.
+        if score > best_score:
+            best, best_score = (job, answered), score
+
+    if best is None:
+        await _finish_unmatched(
+            scope, application, ScreeningDecision.REJECT, NO_MATCH_REASON, "no_fit"
+        )
+        return None
+
+    job = best[0]
+    if await repository.by_content_hash(scope, job.id, application.cv_content_hash):
+        application.status = ApplicationStatus.FAILED
+        application.failure_reason = f"This CV is already in {job.title}."
+        await db.flush()
+        _log_not_matched(scope, application, "duplicate")
+        return None
+
+    application.job_id = job.id
+    await db.flush()
+    logger.info(
+        "a CV was matched to an opening",
+        extra={
+            "event": CV_MATCHED,
+            "hrUserId": str(scope.hr_user_id),
+            "applicationId": str(application.id),
+            "jobId": str(job.id),
+            "score": best_score,
+        },
+    )
+    return best
+
+
+def _log_not_screened(scope: Scope, application_id: UUID, cause: str) -> None:
+    logger.info(
+        "nothing to screen",
+        extra={
+            "event": CV_NOT_SCREENED,
+            "hrUserId": str(scope.hr_user_id),
+            "applicationId": str(application_id),
+            "cause": cause,
         },
     )
 
@@ -912,78 +1038,6 @@ def _dialable(number: str | None) -> str | None:
     return stripped or None
 
 
-async def match_opening(db: AsyncSession, scope: Scope, application_id: UUID) -> None:
-    """Give a CV uploaded without an opening the one it fits best (T35.1).
-
-    The worker step between `parse_candidate` and `screen_cv`, against the same
-    claimed row. **A CV that already has an opening is left alone**, which is
-    every CV uploaded on an opening's own page: for those this is a read and a
-    return.
-
-    Every opening that is recruiting (OPEN) is scored by `cv_screenings.fit` — the rules only, no
-    model — and the highest score wins; ties go to the newest opening, which is
-    the order they arrive in. The CV is then screened against the winner by
-    `screen_cv` exactly as if it had been uploaded there.
-
-    Three ways it ends without an opening, each finished here so `screen_cv`
-    has nothing left to do:
-
-    - **Nothing could be read out of it** — REVIEW, because a model that failed
-      to read a candidate is not evidence against them.
-    - **It scores 0 everywhere**, or no opening is recruiting — REJECT with
-      `NO_MATCH_REASON`. Kept and listed, not deleted.
-    - **The winner already has this file** — FAILED with a sentence naming the
-      opening, the way an upload there would have called it a duplicate.
-    """
-    application = await repository.get_by_id(scope, application_id)
-    if (
-        application is None
-        or application.status != ApplicationStatus.PROCESSING
-        or application.job_id is not None
-    ):
-        return
-
-    if application.cv_parsed_data is None:
-        await _finish_unmatched(
-            scope, application, ScreeningDecision.REVIEW, UNREAD_FOR_MATCHING_REASON, "unread"
-        )
-        return
-
-    best: Job | None = None
-    best_score = 0
-    for job in await jobs.open_for_matching(scope):
-        score = cv_screenings.fit(job.requirements or [], application.cv_parsed_data)
-        # Strictly greater, so the first of equals — the newest — keeps it.
-        if score > best_score:
-            best, best_score = job, score
-
-    if best is None:
-        await _finish_unmatched(
-            scope, application, ScreeningDecision.REJECT, NO_MATCH_REASON, "no_fit"
-        )
-        return
-
-    if await repository.by_content_hash(scope, best.id, application.cv_content_hash):
-        application.status = ApplicationStatus.FAILED
-        application.failure_reason = f"This CV is already in {best.title}."
-        await db.flush()
-        _log_not_matched(scope, application, "duplicate")
-        return
-
-    application.job_id = best.id
-    await db.flush()
-    logger.info(
-        "a CV was matched to an opening",
-        extra={
-            "event": CV_MATCHED,
-            "hrUserId": str(scope.hr_user_id),
-            "applicationId": str(application.id),
-            "jobId": str(best.id),
-            "score": best_score,
-        },
-    )
-
-
 async def _finish_unmatched(
     scope: Scope,
     application: Application,
@@ -1007,78 +1061,6 @@ def _log_not_matched(scope: Scope, application: Application, cause: str) -> None
             "hrUserId": str(scope.hr_user_id),
             "applicationId": str(application.id),
             "cause": cause,
-        },
-    )
-
-
-async def screen_cv(db: AsyncSession, scope: Scope, llm: LlmClient, application_id: UUID) -> None:
-    """Decide one CV against the opening it was sent to (T17.3).
-
-    The third and last worker step, picking up from `parse_candidate` against
-    the same claimed row. What it leaves behind is a `cv_screenings` row and
-    `status = SCREENED`, which is what the candidate table (T14.4) and the
-    screening card (T14.5) have been built to show since before anything
-    produced one.
-
-    **A CV that already reached a decision is left alone.** `extract_cv_text`
-    sends an unreadable one to a person as a REVIEW and marks it SCREENED
-    there; running on it again would pay a model to second-guess a row that has
-    already been answered, and would write a second screening the HR never
-    asked for.
-
-    Requirements come through the jobs service, not a query of its table — and
-    an opening whose requirements nobody has read yet still screens: the policy
-    has an answer for "there was nothing to screen against", and it is REVIEW.
-    """
-    application = await repository.get_by_id(scope, application_id)
-    if application is None or application.status != ApplicationStatus.PROCESSING:
-        logger.info(
-            "nothing to screen",
-            extra={
-                "event": CV_NOT_SCREENED,
-                "hrUserId": str(scope.hr_user_id),
-                "applicationId": str(application_id),
-                "cause": "not_in_progress",
-            },
-        )
-        return
-
-    if application.job_id is None:
-        # `match_opening` either gave it one or finished it, so a CV with no
-        # opening that is still in progress is one that step never ran on.
-        logger.info(
-            "nothing to screen against",
-            extra={
-                "event": CV_NOT_SCREENED,
-                "hrUserId": str(scope.hr_user_id),
-                "applicationId": str(application_id),
-                "cause": "no_opening",
-            },
-        )
-        return
-
-    job = await jobs.get(scope, application.job_id)
-    screening = await cv_screenings.screen(
-        scope,
-        llm,
-        application_id=application.id,
-        requirements=job.requirements or [],
-        parsed_data=application.cv_parsed_data,
-        # Empty only if something went very wrong upstream: a CV with no text
-        # was decided in `extract_cv_text` and never reaches here.
-        cv_text=application.cv_parsed_text or "",
-    )
-    application.status = ApplicationStatus.SCREENED
-    await db.flush()
-
-    logger.info(
-        "a CV was screened",
-        extra={
-            "event": CV_SCREENED,
-            "hrUserId": str(scope.hr_user_id),
-            "applicationId": str(application.id),
-            "jobId": str(application.job_id),
-            "decision": screening.decision,
         },
     )
 
@@ -1173,6 +1155,130 @@ async def retry_screening(
         },
     )
     return application
+
+
+_NOT_IN_AN_OPENING = "This CV is not in an opening, so there is no job to write questions for."
+_NO_CV_TEXT = (
+    "We could not read any text from this CV, so there is nothing to write questions from."
+)
+_QUESTIONS_UNAVAILABLE = "We could not write the questions just now. Try again in a minute."
+
+
+async def write_prescreen_questions(
+    db: AsyncSession,
+    scope: Scope,
+    client: Redis,
+    llm: LlmClient,
+    ip: str,
+    application_id: UUID,
+) -> ApplicationDetail:
+    """Write the questions for a first call with this candidate, and keep them.
+
+    **In the request, not on the worker.** The HR pressed a button and is
+    waiting; one call at low effort answers in seconds, and a queue would add a
+    poll and a spinner that says nothing more. Asking again writes a new set
+    over the old one — that is what "regenerate" is for.
+
+    Written from the CV (as its own message, T16.2), the opening's title,
+    description and requirements, and **what this candidate's screening left
+    open** — the requirements a first call most needs to settle.
+
+    Raises `NotFoundError` for an application that is not the caller's,
+    `ForbiddenError` for an unconfirmed address, `ConflictError` for a CV still
+    being screened, one in no opening or one with no text, and
+    `ServiceUnavailableError` when the model does not answer — nothing is
+    written then, and the HR can press the button again.
+    """
+    # Before the row is read, like every other endpoint that spends.
+    await rate_limit.guard(client, limits.PRESCREEN_QUESTIONS, hr_user_id=scope.hr_user_id, ip=ip)
+    await rate_limit.record(client, limits.PRESCREEN_QUESTIONS, hr_user_id=scope.hr_user_id, ip=ip)
+
+    if not await hr_users.has_verified_email(db, scope.hr_user_id):
+        raise ForbiddenError(_UNVERIFIED_RETRY, code="EMAIL_NOT_VERIFIED")
+
+    application = await repository.get_by_id(scope, application_id)
+    if application is None:
+        raise NotFoundError("No such application.")
+    if application.status in (ApplicationStatus.UPLOADED, ApplicationStatus.PROCESSING):
+        raise ConflictError(_ALREADY_SCREENING, code="ALREADY_SCREENING")
+    if application.job_id is None:
+        raise ConflictError(_NOT_IN_AN_OPENING, code="NO_OPENING")
+    if not application.cv_parsed_text:
+        raise ConflictError(_NO_CV_TEXT, code="NO_CV_TEXT")
+
+    job = await jobs.get(scope, application.job_id)
+    screenings = await cv_screenings.history_of(scope, application.id)
+    unsettled = (
+        [
+            str(item.get("label", ""))
+            for item in [
+                *screenings[0].missing_requirements,
+                *screenings[0].uncertain_requirements,
+            ]
+            if isinstance(item, dict)
+        ]
+        if screenings
+        else []
+    )
+
+    prompt = load_prompt(questions.PROMPT_NAME, questions.PROMPT_VERSION)
+    try:
+        completion = await llm.complete(
+            prompt=questions.render(
+                prompt.text,
+                title=job.title,
+                description=job.description,
+                requirements=job.requirements,
+                unsettled=unsettled,
+            ),
+            # The CV as its own message, never spliced into the prompt (T16.2).
+            data=application.cv_parsed_text,
+            prompt_version=prompt.version,
+            expecting=questions.PrescreenQuestions,
+            reasoning_effort=questions.REASONING_EFFORT,
+        )
+    except LlmError as exc:
+        logger.warning(
+            "could not write pre-screening questions",
+            extra={
+                "event": QUESTIONS_FAILED,
+                "hrUserId": str(scope.hr_user_id),
+                "applicationId": str(application.id),
+                "cause": type(exc).__name__,
+            },
+        )
+        raise ServiceUnavailableError(
+            _QUESTIONS_UNAVAILABLE, code="QUESTIONS_UNAVAILABLE"
+        ) from None
+
+    application.prescreen_questions = questions.usable(completion.content)
+    # In the trail, like a retry: it spends a model call and sends a
+    # candidate's CV to a third party, and who asked is a question an erasure
+    # request can ask.
+    await audit_logs.record(
+        db,
+        action=QUESTIONS_WRITTEN,
+        hr_user_id=scope.hr_user_id,
+        ip_address=ip,
+        entity_type=ENTITY,
+        entity_id=application.id,
+    )
+    await db.flush()
+    # How many, never what: they are written from a candidate's CV.
+    logger.info(
+        "pre-screening questions written",
+        extra={
+            "event": QUESTIONS_WRITTEN,
+            "hrUserId": str(scope.hr_user_id),
+            "applicationId": str(application.id),
+            "questions": len(application.prescreen_questions),
+            "model": completion.model_name,
+            "promptVersion": completion.prompt_version,
+        },
+    )
+    # Read back rather than built from what is in hand: `updated_at` is the
+    # database's, and it has just moved.
+    return await detail(scope, application_id)
 
 
 async def detail(scope: Scope, application_id: UUID) -> ApplicationDetail:

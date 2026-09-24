@@ -24,7 +24,7 @@ flowchart LR
         secrets["Secret Manager"]
     end
 
-    openai["OpenAI<br/>gpt-5-mini"]
+    openai["OpenAI<br/>gpt-5.4-mini"]
     resend["Resend<br/>send.hrmitra.online"]
     sentry["Sentry"]
 
@@ -50,7 +50,7 @@ flowchart LR
 
 Dev is the Docker Compose stack on your machine (`make up`). Same code, but
 storage is emulated and email is switched off. The LLM is real, the same
-gpt-5-mini as prod.
+gpt-5.4-mini as prod.
 
 ```mermaid
 flowchart LR
@@ -66,7 +66,7 @@ flowchart LR
         gcs[("fake-gcs-server")]
     end
 
-    openai["OpenAI gpt-5-mini<br/>low-limit dev key"]
+    openai["OpenAI gpt-5.4-mini<br/>low-limit dev key"]
     log["API log<br/>verification link printed here"]
 
     you --> web --> api
@@ -83,7 +83,7 @@ flowchart LR
 
 | | Dev | Prod |
 | --- | --- | --- |
-| LLM | OpenAI gpt-5-mini, on its own key with a low spend cap | OpenAI gpt-5-mini — the app won't boot with the fake one |
+| LLM | OpenAI gpt-5.4-mini, on its own key with a low spend cap | OpenAI gpt-5.4-mini — the app won't boot with the fake one |
 | Email | Never sent. The link is written to the API's log | Resend, from `noreply@send.hrmitra.online` |
 | Files | `fake-gcs-server` container | Private GCS bucket, signed download URLs |
 | Errors | Sentry optional | Sentry required |
@@ -96,20 +96,21 @@ email, no Sentry, API docs switched on, and so on (`prod_violations()` in
 
 ## Where the model is called and where code decides
 
-Four LLM calls exist in the whole product: two once per job, two per CV. Everything else is plain code.
+One LLM call per job, one per CV, and one per candidate the HR asks questions
+for. Everything else is plain code.
 
-| Step | Who does it | Prompt | When |
+| Step | Who does it | Prompt (reasoning) | When |
 | --- | --- | --- | --- |
-| Read requirements from a JD | **LLM** | `extract_requirements.v1` | Once per job |
-| Write pre-screening questions | **LLM** | `prescreen_questions.v1` | Once per job, right after |
+| Read requirements from a JD | **LLM** | `extract_requirements.v2` (none) | Once per job, ~3 s |
 | Pull text out of the CV file | Code (pdfminer, docx) | — | Every CV |
-| Read who the candidate is, plus projects and achievements | **LLM** | `extract_candidate.v3` | Every CV |
-| Pick an opening for a CV uploaded without one | Code (rules only) | — | Only those CVs |
+| Read who the candidate is **and** answer each requirement | **LLM** | `read_cv.v1` (low) | Once per CV, ~10 s |
+| Pick an opening for a CV uploaded without one | Code, from the same answers | — | Only those CVs |
 | Check requirements the easy way | Code (`rules.py`) | — | Every CV |
-| Settle what the rules couldn't | **LLM** | `match_requirements.v3` | Only if something is left |
+| Fill what the rules couldn't settle | Code, from the model's answers | — | Every CV |
 | PASS / REVIEW / REJECT | Code (`policy.py`) | — | Every CV |
 | Match % | Code (`policy.py`), after the decision | — | Every CV |
 | Meets the job's bar? | Code (a list filter) | — | When the HR filters |
+| Pre-screening questions for a candidate | **LLM** | `prescreen_questions.v2` (low) | When the HR presses the button, ~5 s |
 
 The full logic, with an example of three CVs: [how screening decides](how-screening-decides.md).
 
@@ -131,21 +132,21 @@ flowchart TD
     q --> claim["Worker claims it<br/>row = PROCESSING"]
     claim --> text["Extract text<br/>code: PDF / DOCX"]
     text -->|"under 100 chars,<br/>encrypted, broken"| review1["REVIEW<br/>sent to a human"]
-    text --> llm1{{"LLM call 1<br/>extract_candidate"}}
+    text --> llm1{{"The one LLM call<br/>read_cv: facts + an answer<br/>per requirement of its opening<br/>(or of every OPEN job)"}}
     llm1 --> opening{"Has an opening?"}
-    opening -->|no| pick["Score every OPEN job<br/>rules only, best one wins"]
+    opening -->|no| pick["Score every OPEN job<br/>from the same answers,<br/>best one wins"]
     opening -->|yes| rules
     pick --> rules["Rules check<br/>MET / NOT_MET / UNKNOWN"]
-    rules -->|anything UNKNOWN| llm2{{"LLM call 2<br/>match_requirements"}}
-    rules -->|all settled| decide
-    llm2 --> decide["policy.decide<br/>code only"]
+    rules -->|"UNKNOWN: take the<br/>model's answer"| decide
+    rules -->|settled| decide
+    decide["policy.decide<br/>code only"]
     decide --> done["SCREENED<br/>PASS / REVIEW / REJECT"]
 
     claim -.->|"error: retry,<br/>3 attempts"| q
     claim -.->|out of attempts| failed["FAILED<br/>HR can retry"]
 
     classDef llm fill:#fde68a,stroke:#b45309,color:#000
-    class llm1,llm2 llm
+    class llm1 llm
 ```
 
 #### Example
@@ -261,32 +262,27 @@ OpenAI's rate limit, which is why it's four and not taskiq's default of 100.
 There's only ever **one scheduler**. Two would fire the nightly purge twice.
 
 **Rate limits** (per account, per hour): 20 CV upload batches, 30 JD uploads,
-10 screening retries. Each HR also gets a free CV allowance: **500 in prod** (nothing is
+10 screening retries, 30 sets of pre-screening questions. Each HR also gets a free CV allowance: **500 in prod** (nothing is
 charged yet), 25 in dev so the limit is easy to test.
 
 ## What it costs
 
 Measured on the 19-case evaluation set (`backend/evaluation/baseline.md`,
-2026-09-24, gpt-5-mini, `extract_candidate.v3`):
+2026-09-24, gpt-5.4-mini, `read_cv.v1`):
 
-- 32 model calls, **61,598 tokens in, 52,662 out**
-- That's about **3,200 in and 2,800 out per CV**, across 1–2 calls
+- 19 model calls — one per CV — **49,023 tokens in, 8,094 out**
+- That's about **2,600 in and 430 out per CV**
 
-v3 also reads projects and achievements, which added about 13% per CV (from
-~$0.0052 on v2); most of it is the longer prompt sent with every CV.
+Before, on gpt-5-mini with two calls per CV, the same set took 32 calls and
+54,611 output tokens: most of those were the model's hidden reasoning, which is
+billed as output and was also most of the minute a CV took. At `low` effort
+there is little of it left.
 
-Output is higher than input because gpt-5-mini is a reasoning model and bills
-its thinking as output.
-
-At gpt-5-mini's list price when this was written ($0.25 per million tokens in,
-$2.00 out; check OpenAI's pricing page before quoting it):
-
-| | Cost |
-| --- | --- |
-| One CV | ~$0.0064 (about two-thirds of a US cent) |
-| 1,000 CVs | ~$6.40 |
-| One HR using all 500 free CVs | ~$3.20 |
-| One JD | Not measured. Two calls (requirements, then questions), likely about a cent together |
+The price per CV isn't worked out here: check gpt-5.4-mini's per-token price on
+OpenAI's pricing page, or set `OPENAI_INPUT_PRICE_PER_MTOK` and
+`OPENAI_OUTPUT_PRICE_PER_MTOK` and every call logs its own cost. A JD is one
+short call (about 1.5k tokens in, 600 out); pre-screening questions are one
+call per candidate the HR asks about.
 
 A retry costs the same again, which is why retries are rate limited. Every call
 logs its tokens and cost, and there's an alert when an hour burns 10× the same

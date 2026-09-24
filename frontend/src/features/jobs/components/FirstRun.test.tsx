@@ -37,7 +37,6 @@ const SAVED: Job = {
   experience: null,
   noticePeriod: '30 days',
   minMatchPercent: 60,
-  prescreenQuestions: null,
   jdFileName: null,
   status: 'DRAFT',
   requirementsStatus: 'PENDING',

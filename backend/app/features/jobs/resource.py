@@ -14,7 +14,6 @@ from app.features.jobs.model import (
     Job,
     JobStatus,
 )
-from app.features.jobs.questions import QuestionCategory
 from app.features.jobs.requirements import (
     MAX_ALTERNATIVES,
     MAX_LABEL_LENGTH,
@@ -87,27 +86,6 @@ class NewJob(BaseModel):
         return maximum
 
 
-class PrescreenQuestion(BaseModel):
-    """One question for a first call, and which part of it it belongs to."""
-
-    category: QuestionCategory
-    text: str
-
-
-def _questions(stored: list[dict[str, str]] | None) -> list[PrescreenQuestion] | None:
-    """By hand, like the rest of this JSONB: a stored item that is not one
-    costs that item, not the opening."""
-    if stored is None:
-        return None
-    return [
-        PrescreenQuestion(category=QuestionCategory(item["category"]), text=item["text"])
-        for item in stored
-        if isinstance(item, dict)
-        and item.get("category") in QuestionCategory.__members__
-        and isinstance(item.get("text"), str)
-    ]
-
-
 class JobResponse(BaseModel):
     """What a job looks like to a client.
 
@@ -137,9 +115,6 @@ class JobResponse(BaseModel):
 
     status: str
     requirements_status: str
-    # 5 to 10 questions for a first call (T39.4), or null until they are written.
-    prescreen_questions: list[PrescreenQuestion] | None
-
     # When the HR put this opening away, or null while it is in their list. The
     # moment rather than a boolean: a client showing "Archived" can say when,
     # and the one question somebody asks about an opening that is not in the
@@ -162,7 +137,6 @@ class JobResponse(BaseModel):
             jd_file_name=job.jd_file_name,
             status=job.status,
             requirements_status=job.requirements_status,
-            prescreen_questions=_questions(job.prescreen_questions),
             archived_at=job.archived_at,
         )
 

@@ -73,6 +73,25 @@ export function decide(
   });
 }
 
+/**
+ * Write the questions for a first call with this candidate, and keep them.
+ *
+ * The model is asked in the request, so this takes a few seconds; asking again
+ * writes a new set over the old one. Answers with the whole application as it
+ * now stands, questions included, like `decide`.
+ *
+ * Rejects with `ApiError`: **409** while the CV is still being screened, or
+ * for one in no opening or with no text; **503 `QUESTIONS_UNAVAILABLE`** when
+ * the model did not answer — nothing was written, and pressing again is the
+ * whole of what to do; **429** past the hourly limit.
+ */
+export function writePrescreenQuestions(applicationId: string): Promise<ApplicationDetail> {
+  return request<ApplicationDetail>(
+    `/applications/${encodeURIComponent(applicationId)}/prescreen-questions`,
+    { method: 'POST' },
+  );
+}
+
 /** The value of the opening filter that means "matched none" — the API's own. */
 export const NO_OPENING = 'none';
 

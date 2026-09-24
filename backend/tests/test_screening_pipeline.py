@@ -1,9 +1,10 @@
 """One uploaded CV, all the way to a decision (T17.3).
 
-The three worker steps composed as the task composes them: text out of the
-file, candidate out of the text, decision out of the candidate. Everything
-above this tests a layer; this tests that the layers are wired to each other
-and that the row the HR's screen reads ends up in the state it expects.
+The two worker steps composed as the task composes them: text out of the file,
+then one model call that reads the candidate and judges the requirements, and
+the decision made from that answer in code. Everything above this tests a
+layer; this tests that the layers are wired to each other and that the row the
+HR's screen reads ends up in the state it expects.
 
 **The task registered here is the one `POST /jobs/{id}/applications` has been
 enqueuing since T14.1.** Until this sub-task nothing answered to the name and
@@ -25,12 +26,12 @@ from sqlalchemy import select
 from app.core.llm import FakeLlmClient
 from app.core.ownership import Scope
 from app.core.storage import InMemoryObjectStore
+from app.features.applications import candidates
 from app.features.applications import repository as applications
-from app.features.applications.candidates import Detail, Experience, ParsedCandidate
+from app.features.applications.candidates import CvReading, Detail, Experience, ParsedCandidate
 from app.features.applications.model import Application, ApplicationStatus
-from app.features.applications.service import CV_FOLDER, extract_cv_text, parse_candidate, screen_cv
-from app.features.cv_screenings import matching
-from app.features.cv_screenings.matching import Match, Matches, MatchVerdict
+from app.features.applications.service import CV_FOLDER, extract_cv_text, screen_cv
+from app.features.cv_screenings.matching import Match, MatchVerdict
 from app.features.cv_screenings.model import CvScreening, ScreeningDecision
 from app.features.jobs import repository as jobs
 from app.features.jobs.model import JobStatus
@@ -81,11 +82,15 @@ def a_candidate(**overrides: Any) -> ParsedCandidate:
             Detail(value="FastAPI", evidence="rewrote the catalogue service in FastAPI"),
             Detail(value="PostgreSQL", evidence="on a PostgreSQL schema I designed"),
         ],
-        "projects": [],
-        "achievements": [],
         **overrides,
     }
     return ParsedCandidate(**fields)
+
+
+def reading(candidate: ParsedCandidate | None = None, *matches: Match) -> CvReading:
+    """The one call's answer: the candidate, and a verdict per requirement by
+    its number in the opening's list."""
+    return CvReading(candidate=candidate or a_candidate(), matches=list(matches))
 
 
 async def an_upload(
@@ -109,7 +114,7 @@ async def an_upload(
     )
 
 
-async def run_the_three_steps(db: Any, scope: Scope, store: Any, llm: Any, app_id: Any) -> None:
+async def run_the_steps(db: Any, scope: Scope, store: Any, llm: Any, app_id: Any) -> None:
     """Exactly what `screen_application_task` does, minus the sessions.
 
     The task's own job is opening one session per step and committing — which
@@ -117,7 +122,6 @@ async def run_the_three_steps(db: Any, scope: Scope, store: Any, llm: Any, app_i
     covers for the queue. What matters here is the order and the hand-off.
     """
     await extract_cv_text(db, scope, store, app_id)
-    await parse_candidate(db, scope, llm, app_id)
     await screen_cv(db, scope, llm, app_id)
 
 
@@ -128,17 +132,15 @@ def test_a_cv_that_meets_the_opening_comes_out_a_pass() -> None:
     store = InMemoryObjectStore()
     llm = FakeLlmClient()
     llm.script(
-        a_candidate(),
-        # The rules send the experience to the matcher now (T18a.3): five years
+        # The rules leave the experience to the model (T18a.3): five years
         # overall clears a four-year minimum and says nothing about four years
-        # of *this*, so the model reads the requirement's wording. AWS is
+        # of *this*, so the model's reading of the requirement is used. AWS is
         # preferred and absent, which never stops a PASS.
-        Matches(
-            matches=[
-                Match(index=0, verdict=MatchVerdict.MATCHED, evidence="Flipkart, 2019 to 2024"),
-                Match(index=1, verdict=MatchVerdict.MISSING, evidence=""),
-            ]
-        ),
+        reading(
+            a_candidate(),
+            Match(index=0, verdict=MatchVerdict.MATCHED, evidence="Flipkart, 2019 to 2024"),
+            Match(index=3, verdict=MatchVerdict.MISSING, evidence=""),
+        )
     )
 
     async def check() -> None:
@@ -154,7 +156,7 @@ def test_a_cv_that_meets_the_opening_comes_out_a_pass() -> None:
                 ],
             )
 
-            await run_the_three_steps(db, mine, store, llm, application.id)
+            await run_the_steps(db, mine, store, llm, application.id)
 
             # T14.2's list and T14.4's poll both read this.
             assert application.status == ApplicationStatus.SCREENED
@@ -188,8 +190,9 @@ def test_a_candidate_short_of_the_minimum_is_rejected_on_the_arithmetic() -> Non
     store = InMemoryObjectStore()
     llm = FakeLlmClient()
     llm.script(
-        a_candidate(total_experience=Experience(years=2.1, evidence="Infosys, 2022 to 2024")),
-        Matches(matches=[]),
+        reading(
+            a_candidate(total_experience=Experience(years=2.1, evidence="Infosys, 2022 to 2024"))
+        )
     )
 
     async def check() -> None:
@@ -198,7 +201,7 @@ def test_a_candidate_short_of_the_minimum_is_rejected_on_the_arithmetic() -> Non
                 mine, store, [requirement("4 years", kind="EXPERIENCE", minimum_years=4)]
             )
 
-            await run_the_three_steps(db, mine, store, llm, application.id)
+            await run_the_steps(db, mine, store, llm, application.id)
 
             screening = (await db.scalars(select(CvScreening))).one()
             assert screening.decision == ScreeningDecision.REJECT
@@ -208,24 +211,25 @@ def test_a_candidate_short_of_the_minimum_is_rejected_on_the_arithmetic() -> Non
     asyncio.run(check())
 
 
-def test_what_the_rules_could_not_settle_goes_to_the_model_and_back() -> None:
+def test_what_the_rules_could_not_settle_is_taken_from_the_model() -> None:
     """The seam between the two layers, in place: AWS is not in the parsed
-    skills, so the rules leave it unknown, the matcher is asked and its answer
-    lands on the row with the quote it was matched on."""
+    skills, so the rules leave it unknown, and the model's answer about it —
+    from the same call that read the candidate — lands on the row with the
+    quote it was matched on."""
     store = InMemoryObjectStore()
     llm = FakeLlmClient()
     llm.script(
-        a_candidate(),
-        Matches(
-            matches=[Match(index=0, verdict=MatchVerdict.MATCHED, evidence="Deployed on AWS ECS")]
-        ),
+        reading(
+            a_candidate(),
+            Match(index=1, verdict=MatchVerdict.MATCHED, evidence="Deployed on AWS ECS"),
+        )
     )
 
     async def check() -> None:
         async with worker_session() as (db, mine, _):
             application = await an_upload(mine, store, [requirement("Python"), requirement("AWS")])
 
-            await run_the_three_steps(db, mine, store, llm, application.id)
+            await run_the_steps(db, mine, store, llm, application.id)
 
             screening = (await db.scalars(select(CvScreening))).one()
             assert screening.decision == ScreeningDecision.PASS
@@ -234,36 +238,41 @@ def test_what_the_rules_could_not_settle_goes_to_the_model_and_back() -> None:
             assert aws["evidence"] == "Deployed on AWS ECS"
             # A model ran, so the row says which and under what prompt (T12).
             assert screening.model_name == "fake"
-            assert screening.prompt_version == matching.PROMPT_VERSION
+            assert screening.prompt_version == candidates.PROMPT_VERSION
 
     asyncio.run(check())
 
 
-def test_an_opening_the_rules_settled_outright_costs_no_model_call() -> None:
+def test_the_model_cannot_overrule_what_the_rules_settled() -> None:
+    """The model is asked about every requirement, because the rules run on
+    facts the same call returns — but **what arithmetic settled stays
+    settled**. Python is a parsed skill, so it is matched on the CV's own words
+    whatever the model says about it."""
     store = InMemoryObjectStore()
     llm = FakeLlmClient()
-    llm.script(a_candidate())
+    llm.script(reading(a_candidate(), Match(index=0, verdict=MatchVerdict.MISSING, evidence="")))
 
     async def check() -> None:
         async with worker_session() as (db, mine, _):
             application = await an_upload(mine, store, [requirement("Python")])
 
-            await run_the_three_steps(db, mine, store, llm, application.id)
+            await run_the_steps(db, mine, store, llm, application.id)
 
-            # One call, for the candidate. Nothing asked about requirements.
+            # One call per CV, whatever the opening asks for.
             assert len(llm.asked) == 1
             screening = (await db.scalars(select(CvScreening))).one()
-            # Nothing to attribute, because no model decided anything.
-            assert screening.model_name is None
-            assert screening.prompt_version is None
+            assert screening.decision == ScreeningDecision.PASS
+            assert screening.matched_requirements == [
+                {"label": "Python", "evidence": "Python services and internal tooling"}
+            ]
 
     asyncio.run(check())
 
 
 def test_an_unreadable_cv_never_reaches_the_model_or_the_policy() -> None:
-    """`extract_cv_text` already sent it to a person (T15.2). The other two
-    steps run and do nothing — which is what makes the task safe to write as
-    three steps in a row."""
+    """`extract_cv_text` already sent it to a person (T15.2). The second step
+    runs and does nothing — which is what makes the task safe to write as two
+    steps in a row."""
     store = InMemoryObjectStore()
     llm = FakeLlmClient()
 
@@ -286,7 +295,7 @@ def test_an_unreadable_cv_never_reaches_the_model_or_the_policy() -> None:
                 cv_content_hash=uuid4().hex,
             )
 
-            await run_the_three_steps(db, mine, store, llm, application.id)
+            await run_the_steps(db, mine, store, llm, application.id)
 
             # One screening, the REVIEW that T15.2 wrote — not a second one.
             screening = (await db.scalars(select(CvScreening))).one()
@@ -303,13 +312,13 @@ def test_an_opening_with_no_requirements_reviews_rather_than_passes() -> None:
     everybody would be worse than saying so."""
     store = InMemoryObjectStore()
     llm = FakeLlmClient()
-    llm.script(a_candidate())
+    llm.script(reading())
 
     async def check() -> None:
         async with worker_session() as (db, mine, _):
             application = await an_upload(mine, store, [])
 
-            await run_the_three_steps(db, mine, store, llm, application.id)
+            await run_the_steps(db, mine, store, llm, application.id)
 
             screening = (await db.scalars(select(CvScreening))).one()
             assert screening.decision == ScreeningDecision.REVIEW
@@ -325,15 +334,15 @@ def test_running_the_steps_again_does_not_screen_a_second_time() -> None:
     write a decision nobody asked for."""
     store = InMemoryObjectStore()
     llm = FakeLlmClient()
-    llm.script(a_candidate(), Matches(matches=[]))
+    llm.script(reading())
 
     async def check() -> None:
         async with worker_session() as (db, mine, _):
             application = await an_upload(mine, store, [requirement("Python")])
-            await run_the_three_steps(db, mine, store, llm, application.id)
+            await run_the_steps(db, mine, store, llm, application.id)
             calls = len(llm.asked)
 
-            await run_the_three_steps(db, mine, store, llm, application.id)
+            await run_the_steps(db, mine, store, llm, application.id)
 
             assert len((await db.scalars(select(CvScreening))).all()) == 1
             assert len(llm.asked) == calls
@@ -344,13 +353,13 @@ def test_running_the_steps_again_does_not_screen_a_second_time() -> None:
 def test_another_hrs_application_cannot_be_screened_by_pointing_a_task_at_it() -> None:
     store = InMemoryObjectStore()
     llm = FakeLlmClient()
-    llm.script(a_candidate(), Matches(matches=[]))
+    llm.script(reading())
 
     async def check() -> None:
         async with worker_session() as (db, mine, theirs):
             application = await an_upload(mine, store, [requirement("Python")])
 
-            await run_the_three_steps(db, theirs, store, llm, application.id)
+            await run_the_steps(db, theirs, store, llm, application.id)
 
             assert application.status == ApplicationStatus.UPLOADED
             assert (await db.scalars(select(CvScreening))).all() == []
@@ -376,10 +385,7 @@ def test_a_screening_records_every_column_the_history_needs() -> None:
     attributed to a prompt is a row neither of them can use."""
     store = InMemoryObjectStore()
     llm = FakeLlmClient()
-    llm.script(
-        a_candidate(),
-        Matches(matches=[Match(index=0, verdict=MatchVerdict.MISSING, evidence="")]),
-    )
+    llm.script(reading(a_candidate(), Match(index=0, verdict=MatchVerdict.MISSING, evidence="")))
 
     async def check() -> None:
         async with worker_session() as (db, mine, _):
@@ -387,7 +393,7 @@ def test_a_screening_records_every_column_the_history_needs() -> None:
                 mine, store, [requirement("Kubernetes"), requirement("Python")]
             )
 
-            await run_the_three_steps(db, mine, store, llm, application.id)
+            await run_the_steps(db, mine, store, llm, application.id)
 
             screening = (await db.scalars(select(CvScreening))).one()
             assert screening.application_id == application.id
@@ -397,7 +403,7 @@ def test_a_screening_records_every_column_the_history_needs() -> None:
             assert [item["label"] for item in screening.matched_requirements] == ["Python"]
             assert screening.uncertain_requirements == []
             assert screening.model_name == "fake"
-            assert screening.prompt_version == matching.PROMPT_VERSION
+            assert screening.prompt_version == candidates.PROMPT_VERSION
             assert screening.created_at is not None
 
     asyncio.run(check())

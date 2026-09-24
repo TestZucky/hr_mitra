@@ -38,11 +38,10 @@ function detail(overrides: Partial<ApplicationDetail> = {}): ApplicationDetail {
       location: 'Pune',
       totalExperienceYears: 6,
       skills: ['Python'],
-      projects: [],
-      achievements: [],
     },
     screening: null,
     history: [],
+    prescreenQuestions: null,
     ...overrides,
   };
 }

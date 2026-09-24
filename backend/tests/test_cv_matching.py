@@ -2,8 +2,10 @@
 
 What is worth protecting is **which opening a CV ends up in, and what happens
 when it fits none** — those decide what the HR sees and are the whole of the
-feature. The steps run as the task runs them, with the fake model reading the
-candidate, so the match is made from what a real run would have on the row.
+feature. The steps run as the task runs them, with the fake model answering
+the one call a CV gets — about the candidate and about every recruiting
+opening's requirements at once — so the match is made from what a real run
+would have.
 
 The score itself is `cv_screenings.fit`, tested here directly because the
 weights are the rule a surprising match would be traced back to.
@@ -25,17 +27,16 @@ from app.features.applications.service import (
     CV_FOLDER,
     NO_MATCH_REASON,
     extract_cv_text,
-    match_opening,
-    parse_candidate,
     screen_cv,
 )
 from app.features.cv_screenings import service as cv_screenings
+from app.features.cv_screenings.matching import Match, MatchVerdict, Resolved
 from app.features.cv_screenings.model import CvScreening, ScreeningDecision
 from app.features.jobs import repository as jobs
 from app.features.jobs.model import Job, JobStatus
 from tests.cv_worker import worker_session
 from tests.database import prepare_test_database
-from tests.test_screening_pipeline import a_candidate, a_cv, requirement
+from tests.test_screening_pipeline import a_cv, reading, requirement
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -77,15 +78,14 @@ async def a_cv_without_an_opening(
 async def run_the_steps(db: Any, scope: Scope, store: Any, llm: Any, app_id: UUID) -> None:
     """What `screen_application_task` does, minus the sessions."""
     await extract_cv_text(db, scope, store, app_id)
-    await parse_candidate(db, scope, llm, app_id)
-    await match_opening(db, scope, app_id)
     await screen_cv(db, scope, llm, app_id)
 
 
-def a_reader() -> FakeLlmClient:
-    """The fake model, reading Priya: Python, FastAPI and PostgreSQL, Pune."""
+def a_reader(*matches: Match) -> FakeLlmClient:
+    """The fake model, reading Priya: Python, FastAPI and PostgreSQL, Pune —
+    and, about the requirements, whatever `matches` says."""
     llm = FakeLlmClient()
-    llm.script(a_candidate())
+    llm.script(reading(None, *matches))
     return llm
 
 
@@ -269,6 +269,63 @@ def test_a_cv_uploaded_to_an_opening_stays_there() -> None:
     asyncio.run(check())
 
 
+def test_every_recruiting_opening_is_judged_in_the_one_call() -> None:
+    """**One call per CV, however many openings.** The requirements of every
+    recruiting opening are numbered in one run, and the model's answers place
+    the CV: here the rules can settle nothing (Kafka and Spark are not parsed
+    skills), so the only thing that can pick the data opening is the model's
+    quote for Spark — requirement 1, the first of the second opening."""
+    store = InMemoryObjectStore()
+    llm = a_reader(Match(index=1, verdict=MatchVerdict.MATCHED, evidence="Spark jobs on EMR"))
+
+    async def check() -> None:
+        async with worker_session() as (db, mine, _):
+            data = await an_opening(mine, [requirement("Spark")], title="Data")
+            await asyncio.sleep(0.002)
+            # Newer, so listed first — which is why Spark is number 1.
+            await an_opening(mine, [requirement("Kafka")], title="Streaming")
+            application = await a_cv_without_an_opening(mine, store)
+
+            await run_the_steps(db, mine, store, llm, application.id)
+
+            assert application.job_id == data.id
+            assert len(llm.asked) == 1
+            prompt = llm.asked[0].prompt
+            assert "0. [SKILL] Kafka" in prompt
+            assert "1. [SKILL] Spark" in prompt
+            screening = (await db.scalars(select(CvScreening))).one()
+            assert screening.matched_requirements == [
+                {"label": "Spark", "evidence": "Spark jobs on EMR"}
+            ]
+
+    asyncio.run(check())
+
+
+def test_a_cv_sent_to_an_opening_is_judged_against_that_one_only() -> None:
+    store = InMemoryObjectStore()
+    llm = a_reader()
+
+    async def check() -> None:
+        async with worker_session() as (db, mine, _):
+            chosen = await an_opening(mine, [requirement("Kubernetes")])
+            await an_opening(mine, [requirement("Elasticsearch")])
+            name = await store.put(folder=CV_FOLDER, data=a_cv(), content_type="application/pdf")
+            application = await applications.insert(
+                mine,
+                job_id=chosen.id,
+                cv_file_name="priya.pdf",
+                cv_storage_uri=name,
+                cv_content_hash=uuid4().hex,
+            )
+
+            await run_the_steps(db, mine, store, llm, application.id)
+
+            assert "Kubernetes" in llm.asked[0].prompt
+            assert "Elasticsearch" not in llm.asked[0].prompt
+
+    asyncio.run(check())
+
+
 def test_a_required_match_counts_double_a_preferred_one() -> None:
     parsed = {
         "skills": [
@@ -277,14 +334,27 @@ def test_a_required_match_counts_double_a_preferred_one() -> None:
         ]
     }
 
-    assert cv_screenings.fit([requirement("Python")], parsed) == 2
-    assert cv_screenings.fit([requirement("Python", necessity="PREFERRED")], parsed) == 1
+    assert cv_screenings.fit([requirement("Python")], parsed, []) == 2
+    assert cv_screenings.fit([requirement("Python", necessity="PREFERRED")], parsed, []) == 1
     assert (
         cv_screenings.fit(
-            [requirement("Python"), requirement("FastAPI", necessity="PREFERRED")], parsed
+            [requirement("Python"), requirement("FastAPI", necessity="PREFERRED")], parsed, []
         )
         == 3
     )
-    # Not claimed on the CV: nothing, rather than a guess.
-    assert cv_screenings.fit([requirement("Kubernetes")], parsed) == 0
-    assert cv_screenings.fit([requirement("Python")], None) == 0
+    # Not claimed on the CV and not answered: nothing, rather than a guess.
+    assert cv_screenings.fit([requirement("Kubernetes")], parsed, []) == 0
+    assert cv_screenings.fit([requirement("Python")], None, []) == 0
+
+
+def test_a_model_match_with_a_quote_counts_toward_the_fit() -> None:
+    """What the rules cannot settle, the model's quoted answer can — the same
+    thing the screening would count as matched. Without a quote it is
+    uncertain, and uncertain scores nothing."""
+    kubernetes = requirement("Kubernetes")
+
+    quoted = Resolved(kubernetes, MatchVerdict.MATCHED, "Ran the cluster on EKS")
+    unsure = Resolved(kubernetes, MatchVerdict.UNCERTAIN)
+
+    assert cv_screenings.fit([kubernetes], {"skills": []}, [quoted]) == 2
+    assert cv_screenings.fit([kubernetes], {"skills": []}, [unsure]) == 0

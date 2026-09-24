@@ -26,12 +26,23 @@ CV_UPLOAD = Limit(
     window=timedelta(hours=1),
 )
 
-# Tighter, because every retry is two model calls and buys nothing new when the
+# Tighter, because every retry is a model call and buys nothing new when the
 # answer was already good. Ten in an hour covers a bad afternoon — a provider
 # outage that failed a batch, retried once it is over — and stops a loop.
 SCREENING_RETRY = Limit(
     name="screening-retry",
     per_account=10,
     per_ip=30,
+    window=timedelta(hours=1),
+)
+
+# One model call each, with the HR waiting on it. Thirty in an hour is more
+# first calls than anybody books in an afternoon, with room to press
+# "regenerate" on a few — and it stops a script from turning the button into a
+# way to spend.
+PRESCREEN_QUESTIONS = Limit(
+    name="prescreen-questions",
+    per_account=30,
+    per_ip=90,
     window=timedelta(hours=1),
 )

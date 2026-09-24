@@ -1,7 +1,7 @@
 import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/lib/api';
 import { paths } from '@/routes/paths';
 import type { ApplicationDetail, ScreeningRun } from '@/types';
@@ -24,10 +24,6 @@ const { fetchApplication, fetchCvDownload, decide } = vi.hoisted(() => ({
 }));
 vi.mock('./api', () => ({ fetchApplication, fetchCvDownload, decide }));
 
-// The opening, for its pre-screening questions (T39.5).
-const { fetchJob } = vi.hoisted(() => ({ fetchJob: vi.fn() }));
-vi.mock('@/features/jobs/api', () => ({ fetchJob }));
-
 function run(overrides: Partial<ScreeningRun> = {}): ScreeningRun {
   return {
     matchPercent: null,
@@ -37,7 +33,7 @@ function run(overrides: Partial<ScreeningRun> = {}): ScreeningRun {
     missingRequirements: [],
     uncertainRequirements: [{ label: 'Kubernetes', evidence: null }],
     reason: 'Python is clearly evidenced; the CV does not say enough about Kubernetes.',
-    modelName: 'gpt-5-mini',
+    modelName: 'gpt-5.4-mini',
     promptVersion: 'v1',
     createdAt: '2026-09-22T10:00:00Z',
     ...overrides,
@@ -60,11 +56,10 @@ function detail(overrides: Partial<ApplicationDetail> = {}): ApplicationDetail {
       location: 'Pune',
       totalExperienceYears: 6.083333333333333,
       skills: ['Python', 'FastAPI'],
-      projects: [],
-      achievements: [],
     },
     screening: run(),
     history: [run()],
+    prescreenQuestions: null,
     ...overrides,
   };
 }
@@ -79,13 +74,7 @@ function renderPage() {
   );
 }
 
-beforeEach(() => {
-  // An opening with no questions written yet, unless a test says otherwise.
-  fetchJob.mockResolvedValue({ id: 'job-1', prescreenQuestions: null });
-});
-
 afterEach(() => {
-  fetchJob.mockReset();
   fetchApplication.mockReset();
   fetchCvDownload.mockReset();
   decide.mockReset();
@@ -93,13 +82,13 @@ afterEach(() => {
 
 describe('CandidateDetailPage', () => {
   it('shows the candidate, the screening and the way back to the opening', async () => {
-    fetchApplication.mockResolvedValue(detail());
-    fetchJob.mockResolvedValue({
-      id: 'job-1',
-      prescreenQuestions: [
-        { category: 'TECHNICAL', text: 'Walk me through the last Python service you ran.' },
-      ],
-    });
+    fetchApplication.mockResolvedValue(
+      detail({
+        prescreenQuestions: [
+          { category: 'TECHNICAL', text: 'Walk me through the last Python service you ran.' },
+        ],
+      }),
+    );
 
     renderPage();
     expect(screen.getByText('Loading candidate…')).toBeVisible();
@@ -149,8 +138,6 @@ describe('CandidateDetailPage', () => {
           location: null,
           totalExperienceYears: null,
           skills: [],
-          projects: [],
-          achievements: [],
         },
       }),
     );
@@ -162,6 +149,8 @@ describe('CandidateDetailPage', () => {
     expect(screen.getByText('No contact details were found in the CV')).toBeVisible();
     expect(screen.getByText('Screening in progress')).toBeVisible();
     expect(screen.getAllByText('Not stated').length).toBeGreaterThan(0);
+    // Nothing to write questions from until the screening has finished.
+    expect(screen.queryByText('Pre-screening questions')).not.toBeInTheDocument();
   });
 
   it('explains a CV that could not be read instead of saying it is still being screened', async () => {
@@ -206,7 +195,7 @@ describe('CandidateDetailPage', () => {
     // An HR who remembers a REJECT and now sees a PASS can see why.
     expect(await screen.findByText('Earlier screenings')).toBeVisible();
     expect(screen.getByText('Short of the minimum experience.')).toBeVisible();
-    expect(screen.getByText('gpt-5-mini · v1')).toBeVisible();
+    expect(screen.getByText('gpt-5.4-mini · v1')).toBeVisible();
   });
 
   it('leaves the history out when there is only the one screening', async () => {

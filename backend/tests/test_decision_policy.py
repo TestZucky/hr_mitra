@@ -222,24 +222,30 @@ class TestCombine:
         assert outcomes[1].failed_a_rule is True
         assert outcomes[0].failed_a_rule is False
 
-    def test_the_models_answers_fill_the_gaps_in_order(self) -> None:
+    def test_the_models_answers_fill_the_gaps_and_only_the_gaps(self) -> None:
+        """The model answers about every requirement, in the opening's order —
+        the rules run on facts from the same call — and only the answers about
+        what the rules left `UNKNOWN` are read. Its word on Python, which the
+        CV names, changes nothing."""
         checked = [
             Checked(requirement("Python"), Verdict.MET, "Python"),
             Checked(requirement("AWS"), Verdict.UNKNOWN),
             Checked(requirement("Kubernetes"), Verdict.UNKNOWN),
         ]
-        resolved = [
+        answered = [
+            Resolved(requirement("Python"), MatchVerdict.MISSING),
             Resolved(requirement("AWS"), MatchVerdict.MISSING),
             Resolved(requirement("Kubernetes"), MatchVerdict.MATCHED, "Ran it on EKS"),
         ]
 
-        outcomes = combine(checked, resolved)
+        outcomes = combine(checked, answered)
 
         assert [(item.label, item.verdict) for item in outcomes] == [
             ("Python", MatchVerdict.MATCHED),
             ("AWS", MatchVerdict.MISSING),
             ("Kubernetes", MatchVerdict.MATCHED),
         ]
+        assert outcomes[0].evidence == "Python"
         assert outcomes[2].evidence == "Ran it on EKS"
 
     def test_a_gap_the_model_never_answered_stays_uncertain(self) -> None:

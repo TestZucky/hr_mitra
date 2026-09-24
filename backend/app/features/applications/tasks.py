@@ -45,19 +45,16 @@ def screen_application_task(
 ) -> Callable[[str, str], Awaitable[None]]:
     """Build the task that takes one uploaded CV all the way to a decision.
 
-    Four steps, in order, each picking up where the last left off: read the
-    text out of the file (T15.2), read the candidate out of the text (T16.1),
-    give a CV uploaded without an opening the one it fits best (T35.1), and
-    screen the candidate against the opening (T17.3). **This is the task
-    `POST /jobs/{id}/applications` has been enqueuing since T14.1** — until now
-    nothing answered to the name, and every uploaded CV sat at UPLOADED.
+    Two steps, in order: read the text out of the file (T15.2), then read the
+    candidate and decide them against the opening in one model call —
+    placing a CV uploaded without an opening in the one it fits best on the
+    way (T16.1, T35.1, T17.3). **This is the task `POST /jobs/{id}/applications`
+    has been enqueuing since T14.1.**
 
-    **Each step commits.** Not one transaction, for two reasons. The claim has
-    to be visible: `PROCESSING` is what tells the HR's screen a CV is being
-    worked on, and what a dead worker leaves behind for another to pick up
-    (T11.2a) — neither happens if it is only ever committed at the very end.
-    And the steps cost real money and real seconds, so a crash in the third
-    should not throw away the first two.
+    **Each step commits.** Not one transaction: the claim has to be visible.
+    `PROCESSING` is what tells the HR's screen a CV is being worked on, and
+    what a dead worker leaves behind for another to pick up (T11.2a) — neither
+    happens if it is only ever committed at the very end.
 
     The arguments arrive as strings: they travel through Redis as JSON, so a
     UUID goes in as text and comes back as text whatever it was sent as.
@@ -67,20 +64,12 @@ def screen_application_task(
         owner = UUID(hr_user_id)
         application = UUID(application_id)
 
-        # Written out rather than looped, because the three are not
-        # interchangeable: each reads what the one before it wrote, and a step
-        # that finds nothing left to do returns without writing anything. That
-        # is what makes a CV already decided as unreadable skip the other two.
+        # Written out rather than looped, because the two are not
+        # interchangeable: the second reads what the first wrote, and returns
+        # without writing anything when it finds nothing left to do. That is
+        # what makes a CV already decided as unreadable skip the model call.
         async with session_factory() as session:
             await service.extract_cv_text(session, Scope(session, owner), store, application)
-            await session.commit()
-
-        async with session_factory() as session:
-            await service.parse_candidate(session, Scope(session, owner), llm, application)
-            await session.commit()
-
-        async with session_factory() as session:
-            await service.match_opening(session, Scope(session, owner), application)
             await session.commit()
 
         async with session_factory() as session:

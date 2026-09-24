@@ -89,7 +89,7 @@ services:
       # key the worker refuses to start and says so — there is no quiet fallback
       # to a scripted client. The fake one is for the test suite only.
       LLM_PROVIDER: ${LLM_PROVIDER:-openai}
-      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-5-mini}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-5.4-mini}
       # How many CVs an HR may upload before paying (D10). The same number dev
       # and prod use — it is the product's offer, not a local convenience — and
       # here so a pilot can be given a different one without a release.
@@ -154,7 +154,7 @@ services:
       # Here too: the worker is what screens, so a stack where only the API can
       # reach a model is one where no CV is ever screened by one.
       LLM_PROVIDER: ${LLM_PROVIDER:-openai}
-      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-5-mini}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-5.4-mini}
       # **On the worker rather than the API**, because the worker is what runs
       # the purge (T30.1) — the API never reads it, and the scheduler only
       # names the task. Overridable so a short value can be set to watch the
@@ -244,7 +244,7 @@ services:
       # Here too: the worker is what screens, so a stack where only the API can
       # reach a model is one where no CV is ever screened by one.
       LLM_PROVIDER: ${LLM_PROVIDER:-openai}
-      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-5-mini}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-5.4-mini}
     # Listens on no port, like the worker, and healthy on the same terms — see
     # the note there for why this is a check that passes and not `disable: true`.
     healthcheck:

@@ -17,8 +17,8 @@ lists every one of them in full.
 **It calls the engine, not a copy of it.** `candidates.read` and
 `cv_screenings.decide_about` are exactly what the worker calls (T16.1, T17.3),
 minus the database row — so a change to the order of the layers moves this
-number too. A runner that reassembled the three calls itself would drift from
-the product and report a score for something nobody ships.
+number too. A runner that reassembled the layers itself would drift from the
+product and report a score for something nobody ships.
 
 Nothing is written: no rows, no bucket, no queue. It needs `LLM_PROVIDER`,
 `OPENAI_API_KEY` and `OPENAI_MODEL`, and nothing else — read from the
@@ -36,13 +36,13 @@ from pathlib import Path
 from app.core.config import AppEnv, ConfigurationError, Settings
 from app.core.llm import LlmClient, LlmError, create_llm_client
 from app.features.applications import candidates
+from app.features.cv_screenings import matching
 from app.features.cv_screenings import service as cv_screenings
 from app.features.cv_screenings.evaluation import (
     BASELINE_FILE,
     Case,
     MalformedEvaluationSet,
     load,
-    missed_highlights,
 )
 from app.features.cv_screenings.model import ScreeningDecision
 
@@ -71,9 +71,6 @@ class Result:
     model_name: str | None
     # Why the engine could not be run at all, for a case that failed outright.
     error: str | None = None
-    # Where the highlights differ from the case's (T38.2). `None` when the case
-    # expects none or the CV could not be read; empty when they matched.
-    highlights_missed: list[str] | None = None
 
     @property
     def agreed(self) -> bool:
@@ -139,31 +136,24 @@ class UsageWatcher(logging.Handler):
 
 
 async def run_case(llm: LlmClient, case: Case) -> Result:
-    """One case, through the same two calls the worker makes.
+    """One case, through the same read and decision the worker makes.
 
     A model that cannot answer is recorded as an error rather than as a
     disagreement: a run against a provider that was down would otherwise report
     a terrible score for an engine nobody had asked anything.
     """
+    # A neutral title: a case's id says what it is testing, and the model
+    # reading that would be marking its own homework.
+    opening = matching.Opening(title="The opening", requirements=case.requirements)
     try:
-        read = await candidates.read(llm, case.cv)
+        read = await candidates.read(llm, case.cv, [opening])
     except LlmError as exc:
-        return Result(case, ScreeningDecision.REVIEW, "", None, error=f"parsing: {exc}")
+        return Result(case, ScreeningDecision.REVIEW, "", None, error=f"reading: {exc}")
 
-    decided, model_name, _ = await cv_screenings.decide_about(
-        llm, requirements=case.requirements, parsed_data=read.parsed, cv_text=case.cv
+    decided = cv_screenings.decide_about(
+        requirements=case.requirements, parsed_data=read.parsed, answered=read.answered[0]
     )
-    return Result(
-        case,
-        decided.decision,
-        decided.reason,
-        model_name or read.model_name,
-        # Off the same read the decision used: highlights cost no call of
-        # their own in the product, so they cost none here either.
-        highlights_missed=(
-            missed_highlights(case.highlights, read.parsed) if case.highlights else None
-        ),
-    )
+    return Result(case, decided.decision, decided.reason, read.model_name)
 
 
 async def run(llm: LlmClient, cases: list[Case]) -> list[Result]:
@@ -245,8 +235,6 @@ def report(results: list[Result], usage: Usage) -> str:
             f"{'yes' if result.agreed else '**no**'} |"
         )
 
-    lines += _highlights_section(results)
-
     counted = Counter(result.actual for result in results if result.error is None)
     lines += [
         "",
@@ -267,28 +255,6 @@ def report(results: list[Result], usage: Usage) -> str:
         ]
         lines += [f"- `{result.case.id}`: {result.error}" for result in errors]
     return "\n".join(lines) + "\n"
-
-
-def _highlights_section(results: list[Result]) -> list[str]:
-    """How the highlights were read, beside the decisions rather than inside
-    them: a highlight decides nothing, so it has no place in the agreement
-    figure, and folding it in would let a parsing change hide a decision one."""
-    checked = [result for result in results if result.highlights_missed is not None]
-    if not checked:
-        return []
-    right = [result for result in checked if not result.highlights_missed]
-    lines = [
-        "",
-        "## Highlights",
-        "",
-        f"**Read as expected: {len(right)}/{len(checked)}** — projects, achievements, and",
-        "nothing that should not be one (T38).",
-        "",
-    ]
-    for result in checked:
-        for miss in result.highlights_missed or []:
-            lines.append(f"- `{result.case.id}`: {miss}")
-    return lines
 
 
 def _percent(part: int, whole: int) -> str:

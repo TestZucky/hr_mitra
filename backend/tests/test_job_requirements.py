@@ -27,7 +27,14 @@ from httpx import AsyncClient
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.llm import Completion, FakeLlmClient, LlmError, PromptNotFoundError, load_prompt
+from app.core.llm import (
+    Completion,
+    FakeLlmClient,
+    LlmError,
+    PromptNotFoundError,
+    ReasoningEffort,
+    load_prompt,
+)
 from app.core.ownership import Scope
 from app.core.queue import STREAM_NAME, TaskQueue, create_broker
 from app.core.redis import create_redis_client
@@ -311,12 +318,14 @@ class _CorrectingClient:
         self._then_fail = then_fail
 
     async def complete[T: BaseModel](
-        self, *, prompt: str, data: str | None = None, prompt_version: str, expecting: type[T]
+        self,
+        *,
+        prompt: str,
+        data: str | None = None,
+        prompt_version: str,
+        expecting: type[T],
+        reasoning_effort: ReasoningEffort | None = None,
     ) -> Completion[T]:
-        # It stands in for the requirements call only. The pre-screening
-        # questions asked after it (T39.4) get what an unscripted client gives.
-        if expecting is not ExtractedRequirements:
-            raise LlmError("this double answers the requirements call only")
         await service.correct_requirements(
             self._db, self._scope, "203.0.113.5", self._job_id, HAND_WRITTEN
         )
@@ -567,10 +576,11 @@ def test_a_wordy_answer_is_still_readable_back_through_the_api() -> None:
         kind=RequirementKind.SKILL,
         label=(
             "Bachelor's degree in Computer Science, Information Technology, "
-            "Engineering, Mathematics, Statistics or a related field"
+            "Engineering, Mathematics, Statistics or a related field, with coursework "
+            "in databases, distributed systems and algorithms"
         ),
         necessity=Necessity.REQUIRED,
-        alternatives=["", "x" * 150, *[f"Tool {n}" for n in range(15)]],
+        alternatives=["", "x" * 200, *[f"Tool {n}" for n in range(15)]],
         minimum_years=200,
     )
 

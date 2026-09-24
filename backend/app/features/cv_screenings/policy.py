@@ -100,17 +100,17 @@ class Decision:
     match_percent: int | None = None
 
 
-def combine(checked: list[Checked], resolved: list[Resolved]) -> list[Outcome]:
+def combine(checked: list[Checked], answered: list[Resolved]) -> list[Outcome]:
     """Fold the model's answers into the rules' own, in the opening's order.
 
-    The rules go first and are not revisited: what arithmetic settled is not a
-    thing to ask an opinion about. `resolved` covers exactly the items the
-    rules left `UNKNOWN`, in the same order they were sent (T17.2), and an item
-    with no answer stays uncertain.
+    `answered` is the model's answer about every requirement, aligned with
+    `checked` (`matching.answered`). **The rules go first and are not
+    revisited**: what arithmetic settled is not a thing to ask an opinion
+    about, so an answer is only read for an item the rules left `UNKNOWN` —
+    and an item with no answer stays uncertain.
     """
-    answers = iter(resolved)
     outcomes: list[Outcome] = []
-    for item in checked:
+    for position, item in enumerate(checked):
         if item.verdict == Verdict.MET:
             outcomes.append(Outcome(item.requirement, MatchVerdict.MATCHED, item.evidence))
         elif item.verdict == Verdict.NOT_MET:
@@ -118,7 +118,7 @@ def combine(checked: list[Checked], resolved: list[Resolved]) -> list[Outcome]:
                 Outcome(item.requirement, MatchVerdict.MISSING, item.evidence, failed_a_rule=True)
             )
         else:
-            answer = next(answers, None)
+            answer = answered[position] if position < len(answered) else None
             outcomes.append(
                 Outcome(item.requirement, MatchVerdict.UNCERTAIN, None)
                 if answer is None

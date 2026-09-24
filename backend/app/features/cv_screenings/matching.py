@@ -1,15 +1,18 @@
-"""What the rules could not settle, asked of a model (T17.2).
+"""What the rules could not settle, answered by the model (T17.2).
 
 The rule layer (T17.1) is strict on purpose: it confirms what a CV plainly
 says and answers `UNKNOWN` to everything else, because a near miss becoming a
 confident verdict is how a machine rejects somebody for their choice of words.
-This is where those near misses go — "Postgres" against PostgreSQL, "REST
-services" against REST APIs, a CV that describes running Kubernetes without
-naming it.
+The model's answers are where those near misses go — "Postgres" against
+PostgreSQL, "REST services" against REST APIs, a CV that describes running
+Kubernetes without naming it.
 
-**Only the unresolved ones are asked about.** What the rules settled is
-settled; sending it again would pay for a second opinion on a question that has
-a deterministic answer, and invite a model to disagree with arithmetic.
+**Asked in the same call that reads the CV** (`applications.candidates.read`).
+The requirements are numbered here, for every opening the CV might be screened
+against, and the answers come back by number and are split out again here. The
+model answers about every requirement, because the rules run on facts that the
+same call returns — but **what the rules settle stays settled** (`policy.combine`):
+an answer is only used where the rules said `UNKNOWN`.
 
 **Evidence or it did not happen.** A `MATCHED` without a quote is downgraded to
 `UNCERTAIN` here, in code — not left to the prompt, which asks for the same
@@ -24,7 +27,7 @@ established, and the whole point of three layers is that the third one is the
 one that decides.
 """
 
-import logging
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from enum import StrEnum
@@ -32,26 +35,21 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
-from app.core.llm import LlmClient, LlmError, load_prompt
-
-logger = logging.getLogger(__name__)
-
-PROMPT_NAME = "match_requirements"
-PROMPT_VERSION = "v3"
-
 # What the rendered prompt puts the numbered requirements in place of. **The CV
 # is not in the prompt at all** — it goes as `data` (T16.2).
 REQUIREMENTS_PLACEHOLDER = "{{requirements}}"
-# Today's date, for a role that runs to "present" (v3). Without it the model
-# has no end to measure a current job to, and hedged on CVs whose dates plainly
-# added up (T38.2's unsteady case). Prompts before v3 have no such placeholder.
+# Today's date, for a role that runs to "present". Without it the model has no
+# end to measure a current job to, and hedged on CVs whose dates plainly added
+# up (T38.2's unsteady case).
 TODAY_PLACEHOLDER = "{{today}}"
+
+# What the model is told when there is nothing to judge — a CV uploaded without
+# an opening while none is recruiting. It still reads the candidate.
+NO_REQUIREMENTS = "There are none. Answer with an empty `matches` list."
 
 # An evidence quote is a line or two of a CV, not a page of it. Matches what
 # T16.1 keeps for a parsed field, so the two read alike on the screen.
 MAX_EVIDENCE_LENGTH = 500
-
-MATCHING_FAILED = "screening.matching_failed"
 
 
 class MatchVerdict(StrEnum):
@@ -75,13 +73,6 @@ class Match(BaseModel):
     evidence: str = Field(description="The words from the CV that show it. Empty unless MATCHED.")
 
 
-class Matches(BaseModel):
-    """The whole answer. A wrapper, because the schema a model is constrained
-    to has to be an object rather than a bare list."""
-
-    matches: list[Match]
-
-
 @dataclass(frozen=True, slots=True)
 class Resolved:
     """One requirement the rules could not settle, and what the model made of it."""
@@ -93,27 +84,44 @@ class Resolved:
     evidence: str | None = None
 
 
-def render(
-    prompt_text: str, requirements: list[dict[str, Any]], *, today: date | None = None
-) -> str:
-    """Put the numbered requirements into the prompt.
+@dataclass(frozen=True, slots=True)
+class Opening:
+    """One opening a CV is judged against: its title, for the model to read the
+    requirements in context, and the requirements as `jobs.requirements` stores
+    them."""
 
-    Numbered because the answer comes back by index. Pairing on the label
-    instead would mean trusting the model to echo a string exactly, and an
-    answer about "Python 3" when the requirement said "Python" would either be
-    dropped or matched to the wrong row — silently, and in the HR's favour or
-    the candidate's depending on the day.
+    title: str
+    requirements: list[dict[str, Any]]
+
+
+def render(prompt_text: str, openings: Sequence[Opening], *, today: date | None = None) -> str:
+    """Put the numbered requirements, and today's date, into the prompt.
+
+    **Numbered across every opening**, one run of numbers, because the answer
+    comes back by number. Pairing on the label instead would mean trusting the
+    model to echo a string exactly, and an answer about "Python 3" when the
+    requirement said "Python" would either be dropped or matched to the wrong
+    row — silently, and in the HR's favour or the candidate's depending on the
+    day. `answered` below undoes the numbering.
 
     **The requirements go in the prompt and the CV does not.** They are the
     question being asked, and they came from the signed-in customer's own job
     description rather than from a stranger — the same asymmetry T16.2 recorded
     for the JD extractor, and the same place to revisit it.
     """
-    lines = [f"{index}. {_describe(item)}" for index, item in enumerate(requirements)]
+    lines: list[str] = []
+    number = 0
+    for opening in openings:
+        if not opening.requirements:
+            continue
+        lines.append(f"Opening: {opening.title}")
+        for item in opening.requirements:
+            lines.append(f"{number}. {_describe(item)}")
+            number += 1
+        lines.append("")
+    listed = "\n".join(lines).strip() or NO_REQUIREMENTS
     on = (today or datetime.now(UTC).date()).isoformat()
-    return prompt_text.replace(REQUIREMENTS_PLACEHOLDER, "\n".join(lines)).replace(
-        TODAY_PLACEHOLDER, on
-    )
+    return prompt_text.replace(REQUIREMENTS_PLACEHOLDER, listed).replace(TODAY_PLACEHOLDER, on)
 
 
 def _describe(requirement: dict[str, Any]) -> str:
@@ -134,59 +142,36 @@ def _describe(requirement: dict[str, Any]) -> str:
     return f"[{kind}] {described}" if kind else described
 
 
-async def resolve(
-    llm: LlmClient, *, requirements: list[dict[str, Any]], cv_text: str
-) -> tuple[list[Resolved], str | None, str | None]:
-    """Ask the model about the requirements the rules could not settle.
+def answered(openings: Sequence[Opening], matches: Sequence[Match]) -> list[list[Resolved]]:
+    """The model's answers, split back out per opening in `render`'s numbering.
 
-    Answers `(resolved, model_name, prompt_version)` — the last two for the
-    `cv_screenings` row, because a decision nobody can attribute to a prompt is
-    a decision nobody can improve on (T12).
-
-    **Nothing to ask means nothing is asked.** An opening whose requirements the
-    rules settled entirely costs no model call at all, which is the ordinary
-    case for a tidy CV and an opening that asks for named skills.
-
-    **A model that cannot answer leaves everything `UNCERTAIN`**, rather than
-    raising. That is not a failure of the screening: uncertainty is a state
-    this product has a decision for, and T17.3 turns it into REVIEW — a person
-    looks, which is exactly what should happen when the machine could not.
+    One list per opening, aligned with its requirements, so `policy.combine`
+    can pair each requirement with the answer about it. An item the model
+    skipped is `UNCERTAIN` rather than missing: it did not say the CV lacks
+    this, it said nothing at all, and those reach the HR as different
+    sentences.
     """
-    if not requirements:
-        return [], None, None
+    by_number = {match.index: match for match in matches}
+    split: list[list[Resolved]] = []
+    number = 0
+    for opening in openings:
+        answers = []
+        for item in opening.requirements:
+            answers.append(_resolved(item, by_number.get(number)))
+            number += 1
+        split.append(answers)
+    return split
 
-    prompt = load_prompt(PROMPT_NAME, PROMPT_VERSION)
-    try:
-        completion = await llm.complete(
-            prompt=render(prompt.text, requirements),
-            # The CV as its own message, never spliced into the prompt (T16.2).
-            data=cv_text,
-            prompt_version=prompt.version,
-            expecting=Matches,
-        )
-    except LlmError as exc:
-        # The type and nothing else: the message can quote the CV back.
-        logger.warning(
-            "could not match a CV against the requirements",
-            extra={"event": MATCHING_FAILED, "cause": type(exc).__name__},
-        )
-        return [_unresolved(item) for item in requirements], None, None
 
-    answers = {match.index: match for match in completion.content.matches}
-    return (
-        [_resolved(item, answers.get(index)) for index, item in enumerate(requirements)],
-        completion.model_name,
-        completion.prompt_version,
-    )
+def unanswered(requirements: list[dict[str, Any]]) -> list[Resolved]:
+    """Every requirement `UNCERTAIN` — what a CV the model could not read is
+    judged with. Not a failure of the screening: uncertainty is a state this
+    product has a decision for, and T17.3 turns it into REVIEW."""
+    return [_unresolved(item) for item in requirements]
 
 
 def _resolved(requirement: dict[str, Any], match: Match | None) -> Resolved:
-    """One answer, held to the rule the prompt only asks for.
-
-    An item the model skipped is `UNCERTAIN` rather than missing: it did not
-    say the CV lacks this, it said nothing at all, and those reach the HR as
-    different sentences.
-    """
+    """One answer, held to the rule the prompt only asks for."""
     if match is None:
         return _unresolved(requirement)
 
