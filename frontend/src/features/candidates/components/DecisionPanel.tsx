@@ -32,9 +32,9 @@ import { decide } from '../api';
  *
  * **`bare` drops the card and the heading.** It sits in the candidate's own
  * name area now rather than in a panel of its own: "Your decision" over two
- * buttons beside the verdict badge is a title for something that is already
- * obvious, and the badge above the buttons says what the decision currently
- * is better than a sentence under them did.
+ * buttons beside the candidate's name is a title for something that is already
+ * obvious. The page shows them only until the HR has decided; after that the
+ * badge beside the name is the answer.
  */
 
 interface Choice {

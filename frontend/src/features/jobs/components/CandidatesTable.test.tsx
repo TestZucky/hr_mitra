@@ -128,7 +128,7 @@ describe('CandidatesTable', () => {
     expect(screen.getByRole('img', { name: 'No match score' })).toBeInTheDocument();
   });
 
-  it('shows the HR’s own verdict over the engine’s, and keeps the engine’s beside it', () => {
+  it('shows only the HR’s own verdict once there is one', () => {
     renderTable(
       <CandidatesTable
         applications={[
@@ -137,11 +137,11 @@ describe('CandidatesTable', () => {
       />,
     );
 
-    // Somebody scanning this list should notice a candidate shortlisted in
-    // spite of what the engine said — not have the engine's answer hidden.
+    // One status per row: the engine's advice beside the HR's decision read
+    // as a second, competing one.
     const row = screen.getByText('Priya Sharma').closest('tr') as HTMLElement;
     expect(within(row).getByText('Shortlisted')).toBeVisible();
-    expect(within(row).getByText('screened REJECT')).toBeVisible();
+    expect(within(row).queryByText(/REJECT/)).not.toBeInTheDocument();
   });
 
   it('opens the candidate, including one whose CV could not be read', async () => {
