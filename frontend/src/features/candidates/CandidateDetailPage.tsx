@@ -143,13 +143,14 @@ export function CandidateDetailPage() {
       <PageNote state={state} />
 
       {/* The decision belongs to this person, so it is in their card rather
-          than in a panel under it — and only once the screening has finished:
-          until then there is nothing on this page to decide from, and the API
-          refuses a decision too. */}
+          than in a panel under it — and only while there is one to make: not
+          before the screening has finished (nothing on this page to decide
+          from, and the API refuses a decision too), and not once the HR has
+          decided, when the badge beside the name is the answer. */}
       <CandidateProfileCard
         application={application}
         decision={
-          inFlight(application) ? undefined : (
+          inFlight(application) || decided(application) ? undefined : (
             <DecisionPanel
               application={application}
               onDecided={state.apply}
@@ -185,6 +186,11 @@ export function CandidateDetailPage() {
 /** The worker still has this CV, so there is no screening to write from yet. */
 function inFlight(application: ApplicationDetail): boolean {
   return application.status === 'UPLOADED' || application.status === 'PROCESSING';
+}
+
+/** The HR has already moved this candidate on or turned them down. */
+function decided(application: ApplicationDetail): boolean {
+  return application.status === 'SHORTLISTED' || application.status === 'REJECTED';
 }
 
 /** The page's own chrome, so every state keeps the way back. Before the answer

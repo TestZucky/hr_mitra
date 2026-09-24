@@ -43,9 +43,9 @@ function formatYears(years: number | null): string | null {
  * end of the name, under the verdict badge, so what the decision currently is
  * and how to change it are one block in one place.
  *
- * The badge is the HR's own verdict and appears only once there is one. What
- * the engine decided is the screening card's to show, with the reasons — a
- * second badge up here would be two answers to one question.
+ * One badge, beside the name: the HR's own verdict once there is one, and the
+ * engine's until then. Two badges would be two answers to one question, and
+ * once a person has decided theirs is the answer.
  */
 export function CandidateProfileCard({
   application,
@@ -54,7 +54,7 @@ export function CandidateProfileCard({
 }: {
   application: ApplicationDetail;
   className?: string;
-  /** The two buttons, rendered under the badge. A slot rather than a prop of
+  /** The two buttons, rendered under the match ring. A slot rather than a prop of
    * its own, so this card never has to know what deciding involves. */
   decision?: ReactNode;
 }) {
@@ -81,11 +81,15 @@ export function CandidateProfileCard({
       <div className="mb-5 flex flex-wrap items-start gap-4">
         <Avatar name={name} size="lg" />
         <div className="min-w-[14rem] flex-1">
-          {/* The engine's verdict right after the name (T39.5), where it used
-              to head a card of its own further down. */}
+          {/* The verdict right after the name (T39.5), where it used to head a
+              card of its own further down. */}
           <div className="mb-1 flex flex-wrap items-center gap-x-2.5 gap-y-1">
             <h1 className="text-[17px] font-semibold wrap-anywhere text-ink">{name}</h1>
-            {application.screening !== null && <Badge status={application.screening.decision} />}
+            {verdict !== null ? (
+              <Badge status={verdict} />
+            ) : (
+              application.screening !== null && <Badge status={application.screening.decision} />
+            )}
           </div>
           {candidate.currentRole !== null && (
             <div className="text-[13px] text-ink-muted">{candidate.currentRole}</div>
@@ -114,9 +118,9 @@ export function CandidateProfileCard({
           </div>
         </div>
 
-        {/* The verdict and the two buttons that set it, stacked at the
-            right-hand end of the name. On a phone the whole block wraps under
-            the name rather than squeezing the contact details to nothing. */}
+        {/* The match ring and the two buttons, stacked at the right-hand end
+            of the name. On a phone the whole block wraps under the name rather
+            than squeezing the contact details to nothing. */}
         {/* On a phone the ring and the buttons share one row under the name,
             rather than the ring taking a row of its own above them. */}
         <div className="flex shrink-0 flex-col items-end gap-2.5 max-sm:w-full max-sm:flex-row max-sm:items-center max-sm:justify-between">
@@ -126,10 +130,7 @@ export function CandidateProfileCard({
           {application.screening !== null && (
             <MatchRing percent={application.screening.matchPercent} size="lg" />
           )}
-          <div className="flex flex-col items-end gap-2.5">
-            {verdict !== null && <Badge status={verdict} />}
-            {decision}
-          </div>
+          {decision}
         </div>
       </div>
 

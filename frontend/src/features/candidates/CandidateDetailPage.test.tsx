@@ -252,19 +252,30 @@ describe('CandidateDetailPage', () => {
     expect(screen.queryByText('Loading candidate…')).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Priya Sharma' })).toBeVisible();
 
-    // What the other tab left behind arrives underneath the message.
-    await act(async () => landed(detail({ status: 'SHORTLISTED' })));
+    // What the other tab left behind arrives underneath the message — here a
+    // fresh screening, so there is still a decision to make. (Had the other
+    // tab decided, the buttons and this message would go with it, and the
+    // badge beside the name would say what happened.)
+    await act(async () => landed(detail({ updatedAt: '2026-09-25T10:00:00Z' })));
 
-    // The badge beside the name is what says where the candidate now is; the
-    // sentence that used to say it lived in a panel this page no longer has.
-    expect(await screen.findByText('Shortlisted')).toBeVisible();
-    expect(screen.getByRole('button', { name: /move to interview/i })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
+    expect(screen.getByRole('button', { name: /move to interview/i })).toBeEnabled();
     expect(screen.getByRole('alert')).toHaveTextContent(
       'Someone else already updated this candidate.',
     );
+  });
+
+  it('shows the HR’s verdict beside the name and no decision buttons once decided', async () => {
+    fetchApplication.mockResolvedValue(detail({ status: 'SHORTLISTED' }));
+
+    renderPage();
+
+    const name = await screen.findByRole('heading', { name: 'Priya Sharma' });
+    const badges = within(name.parentElement as HTMLElement);
+    expect(badges.getByText('Shortlisted')).toBeVisible();
+    // The engine said REVIEW; once the HR has decided, that is not the status.
+    expect(screen.queryByText('REVIEW')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /move to interview/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^reject/i })).not.toBeInTheDocument();
   });
 
   it('says a candidate is not here rather than redirecting somewhere else', async () => {
