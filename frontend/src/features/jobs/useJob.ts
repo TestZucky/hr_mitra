@@ -36,6 +36,9 @@ export function useJob(jobId: string): JobDetail {
   const question = useMemo(() => ({ jobId, attempt }), [jobId, attempt]);
 
   useEffect(() => {
+    // No opening, nothing to ask for: a candidate page before its CV arrives,
+    // or a CV that matched no opening. Asking anyway requests `/jobs/`.
+    if (!question.jobId) return;
     const controller = new AbortController();
 
     fetchJob(question.jobId, controller.signal)

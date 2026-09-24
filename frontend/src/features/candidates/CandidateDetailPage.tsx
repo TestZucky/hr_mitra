@@ -8,15 +8,15 @@ import { Card } from '@/components/ui/Card';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { cn } from '@/lib/cn';
 import { paths } from '@/routes/paths';
-import { useRequirements } from '@/features/jobs/useRequirements';
+import { useJob } from '@/features/jobs/useJob';
 import { NO_OPENING } from './api';
 import { CandidateProfileCard } from './components/CandidateProfileCard';
 import { DecisionPanel } from './components/DecisionPanel';
 import { DownloadCvButton } from './components/DownloadCvButton';
 import { HighlightsCard } from './components/HighlightsCard';
+import { PrescreenQuestionsCard } from './components/PrescreenQuestionsCard';
 import { ScreeningHistoryCard } from './components/ScreeningHistoryCard';
 import { ScreeningSummaryCard } from './components/ScreeningSummaryCard';
-import { WhatToCheckCard } from './components/WhatToCheckCard';
 import { useApplication, type ApplicationState } from './useApplication';
 
 /**
@@ -35,12 +35,9 @@ export function CandidateDetailPage() {
   const { applicationId = '' } = useParams();
   const state = useApplication(applicationId);
   const { application } = state;
-  // The opening's own list, for the *kind* of each requirement — which is what
-  // makes "what to check" ask about a certification differently from a
-  // location. The screening carries labels only. Empty until it arrives, and
-  // after a failure: the questions fall back to wording that is true of any
-  // requirement rather than the card disappearing.
-  const { answer: jobRequirements } = useRequirements(application?.job?.id ?? '');
+  // The opening, for its pre-screening questions (T39.4). Nothing is asked
+  // for a CV that matched no opening.
+  const opening = useJob(application?.job?.id ?? '');
 
   // Only when there is nothing to show. A refresh — after a decision conflict,
   // or from the note above — keeps the candidate on screen and updates
@@ -168,12 +165,12 @@ export function CandidateDetailPage() {
       ) : (
         <>
           <ScreeningSummaryCard screening={application.screening} />
-          {/* After the findings, because it is made of them: what the CV left
-              open, turned round to face whoever has to talk to this person. */}
-          <WhatToCheckCard
-            screening={application.screening}
-            requirements={jobRequirements?.requirements}
-          />
+          {/* After the findings: what to ask on the first call (T39.5). */}
+          {application.job && (
+            <PrescreenQuestionsCard
+              questions={opening.job ? opening.job.prescreenQuestions : undefined}
+            />
+          )}
           {/* After the screening, not beside it: this is what a recruiter reads
               for next, and it decides nothing (T38). */}
           <HighlightsCard candidate={application.candidate} />
