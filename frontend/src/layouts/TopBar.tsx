@@ -1,6 +1,6 @@
 import { ChevronDown, LogOut, UserCog } from 'lucide-react';
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { Link, NavLink, useNavigate } from 'react-router';
 import { BrandMark } from '@/components/ui/BrandMark';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { MENU_ITEM, Menu, MenuSeparator } from '@/components/ui/Menu';
@@ -12,19 +12,15 @@ import { paths } from '@/routes/paths';
 /**
  * The shell's one piece of chrome: whose account this is, and the way home.
  *
- * **There is no sidebar, and now no nav either.** The sidebar went first: a
- * 232px column holding two links and a name is an eighth of a laptop screen
- * spent on navigation that never changes. The two links followed, because
- * neither was a destination. **Jobs** was the page you were already on —
- * signing in lands there and every route falls back to it — and **Candidates**
- * had nowhere of its own to go, so it linked to the jobs list and was greyed
- * out until an opening existed. A nav item that takes you where you are is
- * furniture, and one that admits it cannot take you anywhere is worse.
+ * **No sidebar, and a nav of two.** A 232px column holding two links and a
+ * name is an eighth of a laptop screen spent on navigation that never changes,
+ * so the links sit in this bar instead. They were taken out once, when
+ * **Candidates** had nowhere of its own to go and linked to the jobs list; it
+ * came back with a page of every candidate across every opening (T37), which
+ * is a question no opening's page can answer.
  *
- * Candidates are browsed inside the opening they applied to, which is the only
- * place the question "which candidates?" has an answer. The brand mark is the
- * way back to the list, and the account lives at the right-hand end, which is
- * where every product with this shape puts it.
+ * The brand mark is also the way back to the jobs list, and the account lives
+ * at the right-hand end, which is where every product with this shape puts it.
  */
 export function TopBar() {
   const { user, logout } = useAuth();
@@ -56,6 +52,30 @@ export function TopBar() {
         <Link to={paths.jobs} aria-label="HR Mitra, go to jobs" className="shrink-0">
           <BrandMark nameClassName="max-sm:hidden" />
         </Link>
+
+        {/* Back now that Candidates is a destination of its own (T37): every
+            candidate across every opening, which no opening's page can show. */}
+        <nav aria-label="Main" className="ml-2 flex items-center gap-0.5 sm:ml-4">
+          {[
+            { to: paths.jobs, label: 'Jobs' },
+            { to: paths.candidates, label: 'Candidates' },
+          ].map(({ to, label }) => (
+            <NavLink
+              key={to}
+              to={to}
+              className={({ isActive }) =>
+                cn(
+                  'rounded-control px-2.5 py-1.5 text-[13px] font-medium transition-colors touch:min-h-11 touch:py-3',
+                  isActive
+                    ? 'bg-surface text-ink shadow-xs'
+                    : 'text-ink-muted hover:bg-surface-hover hover:text-ink',
+                )
+              }
+            >
+              {label}
+            </NavLink>
+          ))}
+        </nav>
 
         {user && (
           <Menu

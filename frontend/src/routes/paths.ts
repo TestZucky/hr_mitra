@@ -10,9 +10,9 @@ export const paths = {
    * because archiving is not a status — a draft, an open and a closed opening
    * can each be archived. */
   archivedJobs: '/jobs/archived',
-  /** CVs sent from the jobs list that matched no opening (T35.1). */
-  unmatched: '/jobs/unmatched',
   createJob: '/jobs/new',
+  /** Every candidate across every opening (T37). */
+  candidates: '/candidates',
   jobDetail: (jobId: string) => `/jobs/${jobId}`,
   /** One CV sent to an opening. The id alone, because that is what
    * `GET /applications/{id}` takes and the opening comes back with the answer

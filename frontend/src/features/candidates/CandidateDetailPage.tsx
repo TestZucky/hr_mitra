@@ -9,6 +9,7 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { cn } from '@/lib/cn';
 import { paths } from '@/routes/paths';
 import { useRequirements } from '@/features/jobs/useRequirements';
+import { NO_OPENING } from './api';
 import { CandidateProfileCard } from './components/CandidateProfileCard';
 import { DecisionPanel } from './components/DecisionPanel';
 import { DownloadCvButton } from './components/DownloadCvButton';
@@ -99,10 +100,10 @@ export function CandidateDetailPage() {
 
   const name = application.candidateName ?? application.cvFileName;
   // Where this CV lives: its opening, or — for one sent from the jobs list that
-  // matched none (T35.1) — the list of those.
+  // matched none (T35.1) — the candidates list narrowed to those (T37).
   const home = application.job
     ? { to: paths.jobDetail(application.job.id), title: application.job.title }
-    : { to: paths.unmatched, title: "Didn't match any opening" };
+    : { to: `${paths.candidates}?opening=${NO_OPENING}`, title: "Didn't match any opening" };
 
   return (
     <div className="mx-auto max-w-[940px] p-4 sm:p-6 lg:p-10">

@@ -1,0 +1,123 @@
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter, Route, Routes } from 'react-router';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { paths } from '@/routes/paths';
+import type { CandidateSummary } from '@/types';
+import { CandidatesPage } from './CandidatesPage';
+
+/**
+ * Every candidate, across every opening (T37).
+ *
+ * What earns a test: **each row says which opening it is in** — including the
+ * ones that matched none, which used to have a page of their own — and the
+ * opening filter asks the server for exactly what was chosen, "Didn't match
+ * any opening" included. The decision, stage and sort controls are the job
+ * page's and are tested there.
+ */
+
+const { fetchCandidates, fetchJobs } = vi.hoisted(() => ({
+  fetchCandidates: vi.fn(),
+  fetchJobs: vi.fn(),
+}));
+vi.mock('./api', () => ({ fetchCandidates, NO_OPENING: 'none' }));
+vi.mock('@/features/jobs/api', () => ({ fetchJobs }));
+
+function candidate(overrides: Partial<CandidateSummary> = {}): CandidateSummary {
+  return {
+    id: 'app-1',
+    cvFileName: 'priya.pdf',
+    status: 'SCREENED',
+    failureReason: null,
+    candidateName: 'Priya Sharma',
+    candidateEmail: 'priya@example.test',
+    candidatePhoneNumber: null,
+    decision: 'PASS',
+    job: { id: 'job-1', title: 'Senior Backend Engineer' },
+    ...overrides,
+  };
+}
+
+function renderPage(query = '') {
+  render(
+    <MemoryRouter initialEntries={[`${paths.candidates}${query}`]}>
+      <Routes>
+        <Route path={paths.candidates} element={<CandidatesPage />} />
+      </Routes>
+    </MemoryRouter>,
+  );
+}
+
+beforeEach(() => {
+  fetchCandidates.mockReset();
+  fetchJobs.mockReset();
+  fetchCandidates.mockResolvedValue({ items: [], nextCursor: null });
+  fetchJobs.mockResolvedValue({
+    items: [
+      { id: 'job-1', title: 'Senior Backend Engineer' },
+      { id: 'job-2', title: 'DevOps Engineer' },
+    ],
+    nextCursor: null,
+  });
+});
+
+describe('CandidatesPage', () => {
+  it('lists every candidate with the opening they are in', async () => {
+    fetchCandidates.mockResolvedValue({
+      items: [
+        candidate(),
+        candidate({ id: 'app-2', candidateName: 'Meera Joshi', job: null, decision: 'REJECT' }),
+      ],
+      nextCursor: null,
+    });
+
+    renderPage();
+
+    const priya = (await screen.findByText('Priya Sharma')).closest('tr') as HTMLElement;
+    expect(within(priya).getByText('Senior Backend Engineer')).toBeVisible();
+    // The one that matched nothing is in the same list, and says so.
+    const meera = screen.getByText('Meera Joshi').closest('tr') as HTMLElement;
+    expect(within(meera).getByText("Didn't match any opening")).toBeVisible();
+  });
+
+  it('asks for one opening, or for the ones that matched none', async () => {
+    renderPage();
+    const filter = await screen.findByLabelText('Filter candidates by opening');
+    await screen.findByRole('option', { name: 'DevOps Engineer' });
+
+    await userEvent.selectOptions(filter, 'DevOps Engineer');
+    await vi.waitFor(() =>
+      expect(fetchCandidates).toHaveBeenLastCalledWith(
+        expect.objectContaining({ opening: 'job-2' }),
+        expect.any(AbortSignal),
+      ),
+    );
+
+    await userEvent.selectOptions(filter, "Didn't match any opening");
+    await vi.waitFor(() =>
+      expect(fetchCandidates).toHaveBeenLastCalledWith(
+        expect.objectContaining({ opening: 'none' }),
+        expect.any(AbortSignal),
+      ),
+    );
+  });
+
+  it('reads the opening out of the address, as the candidate page links to it', async () => {
+    renderPage('?opening=none');
+
+    await vi.waitFor(() =>
+      expect(fetchCandidates).toHaveBeenCalledWith(
+        expect.objectContaining({ opening: 'none' }),
+        expect.any(AbortSignal),
+      ),
+    );
+    expect(screen.getByLabelText('Filter candidates by opening')).toHaveValue('none');
+  });
+
+  it('says there is nobody yet rather than that nothing matched', async () => {
+    renderPage();
+
+    expect(await screen.findByText('No candidates yet')).toBeVisible();
+    expect(screen.queryByText('No candidates match these filters')).not.toBeInTheDocument();
+  });
+});
