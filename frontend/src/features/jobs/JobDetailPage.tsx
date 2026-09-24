@@ -7,6 +7,8 @@ import {
   Clock,
   Loader,
   MapPin,
+  Pause,
+  Play,
   RotateCcw,
   Search,
   SearchX,
@@ -15,12 +17,13 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import { BackButton } from '@/components/ui/BackButton';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { buttonStyles } from '@/components/ui/buttonStyles';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { Dialog } from '@/components/ui/Dialog';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { FilterTabs } from '@/components/ui/FilterTabs';
 import { Input, Select } from '@/components/ui/FormControls';
@@ -42,6 +45,7 @@ import {
   type ScreeningFilter,
 } from './constants';
 import { useApplicationStats } from './useApplicationStats';
+import { useRequirements } from './useRequirements';
 import { useApplications, type ApplicationsState } from './useApplications';
 import { useJob } from './useJob';
 
@@ -109,6 +113,13 @@ export function JobDetailPage() {
   });
   const stats = useApplicationStats(jobId, applications.revision);
 
+  // Opened by the create flow's navigation, once: a reload or a link to this
+  // page is somebody coming back to it, not somebody who has just made it.
+  const location = useLocation();
+  const [reviewing, setReviewing] = useState(
+    (location.state as { review?: boolean } | null)?.review === true,
+  );
+
   const isFiltered =
     filters.decision !== 'All' || filters.status !== '' || filters.search.trim() !== '';
   const archived = job?.archivedAt != null;
@@ -171,7 +182,7 @@ export function JobDetailPage() {
         <div className="min-w-0 flex-1">
           <div className="mb-1 flex flex-wrap items-center gap-x-2.5 gap-y-1">
             <h1 className="text-[22px] font-semibold tracking-[-0.5px] text-ink">{job.title}</h1>
-            <Badge status={job.status} />
+            <Badge status={archived ? 'ARCHIVED' : job.status} />
           </div>
           <div className="flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-ink-muted">
             {/* All three were added to `jobs` after rows existed, so an older
@@ -195,9 +206,27 @@ export function JobDetailPage() {
 
       {archived && <ArchivedBanner jobId={job.id} onRestored={retry} />}
 
-      <JobStats stats={stats} />
+      {/* Straight after creating it (T36): the summary as it is read out of the
+          description, to check and correct before anything is screened
+          against it, and the button that makes it take CVs. */}
+      <ReviewDialog
+        jobId={job.id}
+        title={job.title}
+        open={reviewing && job.status === 'DRAFT' && !archived}
+        onClose={() => setReviewing(false)}
+        onPublished={() => {
+          setReviewing(false);
+          retry();
+        }}
+      />
 
-      {/* **Side by side, and requirements on the left.** They were stacked,
+      {job.status === 'DRAFT' && !archived ? (
+        <DraftBody jobId={job.id} />
+      ) : (
+        <>
+          <JobStats stats={stats} />
+
+          {/* **Side by side, and requirements on the left.** They were stacked,
           which put a full-width drop zone between the list a CV is judged
           against and the candidates it produced — so checking the requirements
           against a decision meant scrolling past the thing you had already
@@ -206,91 +235,93 @@ export function JobDetailPage() {
           the list that has to be read. Reading order still holds at every
           width: on a phone they stack in the same order, requirements first
           (T13.3). */}
-      <div className="mb-5 grid items-start gap-5 lg:grid-cols-3">
-        <RequirementsCard
-          jobId={job.id}
-          jobStatus={job.status}
-          archived={archived}
-          className="mb-0 min-w-0 lg:col-span-2"
-        />
-        {/* The upload tells the list when CVs have landed, rather than the list
+          <div className="mb-5 grid items-start gap-5 lg:grid-cols-3">
+            <RequirementsCard
+              jobId={job.id}
+              jobStatus={job.status}
+              archived={archived}
+              className="mb-0 min-w-0 lg:col-span-2"
+            />
+            {/* The upload tells the list when CVs have landed, rather than the list
             finding out on its next poll — the rows should appear as the card
             says they were added, not four seconds later. */}
-        <CvUploadCard
-          jobId={job.id}
-          jobStatus={job.status}
-          archived={archived}
-          onUploaded={applications.refresh}
-          className="mb-0 min-w-0"
-        />
-      </div>
-
-      {/* Every control writes to the address bar and nothing else: the list is
-          the server's answer to what is in it, so there is no second copy of
-          the filter state to keep in step. */}
-      <div className="mb-3 flex flex-col gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <FilterTabs
-            label="Filter candidates by screening decision"
-            options={SCREENING_STATUS_FILTERS}
-            value={filters.decision}
-            onChange={(value) => filters.set('decision', value === 'All' ? '' : value)}
-            size="sm"
-          />
-          <div className="relative min-w-[180px] flex-1 sm:max-w-[280px]">
-            <Search
-              size={14}
-              strokeWidth={1.75}
-              className="absolute top-1/2 left-2.5 -translate-y-1/2 text-ink-subtle"
-            />
-            <Input
-              aria-label="Search candidates by name or skill"
-              value={filters.search}
-              onChange={(event) => filters.set('q', event.target.value)}
-              placeholder="Name or skill…"
-              className="pl-8"
+            <CvUploadCard
+              jobId={job.id}
+              jobStatus={job.status}
+              archived={archived}
+              onUploaded={applications.refresh}
+              className="mb-0 min-w-0"
             />
           </div>
-          <Select
-            aria-label="Filter candidates by status"
-            className="sm:w-auto"
-            value={filters.status}
-            onChange={(event) => filters.set('status', event.target.value)}
-          >
-            {Object.entries(APPLICATION_STATUS_FILTERS).map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </Select>
-          <Select
-            aria-label="Sort candidates"
-            className="sm:w-auto"
-            value={filters.sort}
-            onChange={(event) => filters.set('sort', event.target.value)}
-          >
-            {Object.entries(APPLICATION_SORTS).map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </Select>
-        </div>
-        <ListNote applications={applications} stats={stats} />
-      </div>
 
-      <CandidatesTable applications={applications.applications} isFiltered={isFiltered} />
+          {/* Every control writes to the address bar and nothing else: the list is
+          the server's answer to what is in it, so there is no second copy of
+          the filter state to keep in step. */}
+          <div className="mb-3 flex flex-col gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <FilterTabs
+                label="Filter candidates by screening decision"
+                options={SCREENING_STATUS_FILTERS}
+                value={filters.decision}
+                onChange={(value) => filters.set('decision', value === 'All' ? '' : value)}
+                size="sm"
+              />
+              <div className="relative min-w-[180px] flex-1 sm:max-w-[280px]">
+                <Search
+                  size={14}
+                  strokeWidth={1.75}
+                  className="absolute top-1/2 left-2.5 -translate-y-1/2 text-ink-subtle"
+                />
+                <Input
+                  aria-label="Search candidates by name or skill"
+                  value={filters.search}
+                  onChange={(event) => filters.set('q', event.target.value)}
+                  placeholder="Name or skill…"
+                  className="pl-8"
+                />
+              </div>
+              <Select
+                aria-label="Filter candidates by status"
+                className="sm:w-auto"
+                value={filters.status}
+                onChange={(event) => filters.set('status', event.target.value)}
+              >
+                {Object.entries(APPLICATION_STATUS_FILTERS).map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </Select>
+              <Select
+                aria-label="Sort candidates"
+                className="sm:w-auto"
+                value={filters.sort}
+                onChange={(event) => filters.set('sort', event.target.value)}
+              >
+                {Object.entries(APPLICATION_SORTS).map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </Select>
+            </div>
+            <ListNote applications={applications} stats={stats} />
+          </div>
 
-      {applications.hasMore && (
-        <div className="mt-4 flex justify-center">
-          <Button
-            variant="ghost"
-            onClick={applications.loadMore}
-            disabled={applications.isLoadingMore}
-          >
-            {applications.isLoadingMore ? 'Loading…' : 'Load more candidates'}
-          </Button>
-        </div>
+          <CandidatesTable applications={applications.applications} isFiltered={isFiltered} />
+
+          {applications.hasMore && (
+            <div className="mt-4 flex justify-center">
+              <Button
+                variant="ghost"
+                onClick={applications.loadMore}
+                disabled={applications.isLoadingMore}
+              >
+                {applications.isLoadingMore ? 'Loading…' : 'Load more candidates'}
+              </Button>
+            </div>
+          )}
+        </>
       )}
     </div>
   );
@@ -360,14 +391,25 @@ function ArchiveButton({
 }
 
 /**
- * Publishing and closing — the two moves an opening can make, forwards only.
+ * The moves an opening can make from where it is (T36): publish a draft, pause
+ * or resume recruiting, close.
  *
- * **Publish has no confirmation; Close does.** Publishing changes nothing an
- * HR would regret: an open opening takes CVs exactly as a draft does. Closing
- * stops CVs, freezes the requirements its candidates were judged against, and
- * cannot be undone — so it says all three before it happens, and points at
- * Archive for somebody who only wanted it off their list.
+ * **Only Close asks first.** Publishing, pausing and resuming change nothing an
+ * HR would regret — each is one click to undo or is the thing they came to do.
+ * Closing stops CVs, freezes the requirements its candidates were judged
+ * against, and cannot be undone, so it says all three before it happens and
+ * points at Archive for somebody who only wanted it off their list.
  */
+type Move = 'OPEN' | 'HOLD' | 'CLOSED';
+
+const ONE_CLICK: Record<Exclude<JobStatus, 'CLOSED'>, { to: Move; label: string; busy: string }> = {
+  DRAFT: { to: 'OPEN', label: 'Publish', busy: 'Publishing…' },
+  OPEN: { to: 'HOLD', label: 'Pause', busy: 'Pausing…' },
+  HOLD: { to: 'OPEN', label: 'Resume', busy: 'Resuming…' },
+};
+
+const ONE_CLICK_ICON = { DRAFT: Send, OPEN: Pause, HOLD: Play } as const;
+
 function StatusActions({
   jobId,
   status,
@@ -377,13 +419,13 @@ function StatusActions({
   status: JobStatus;
   onChanged: () => void;
 }) {
-  const [busy, setBusy] = useState<'OPEN' | 'CLOSED' | null>(null);
+  const [busy, setBusy] = useState<Move | null>(null);
   const [asking, setAsking] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
 
   if (status === 'CLOSED') return null;
 
-  const move = async (to: 'OPEN' | 'CLOSED') => {
+  const move = async (to: Move) => {
     setBusy(to);
     setFailed(null);
     try {
@@ -400,17 +442,24 @@ function StatusActions({
     }
   };
 
+  const next = ONE_CLICK[status];
+  const Icon = ONE_CLICK_ICON[status];
+
   // Not `text-right` on the wrapper: the dialog renders inside it and would
   // inherit it, which right-aligns a paragraph of prose.
   return (
     <div>
       <div className="flex gap-2">
-        {status === 'DRAFT' && (
-          <Button disabled={busy !== null} onClick={() => void move('OPEN')}>
-            <Send size={14} strokeWidth={1.75} aria-hidden />
-            {busy === 'OPEN' ? 'Publishing…' : 'Publish'}
-          </Button>
-        )}
+        <Button
+          // Publishing is the step a draft exists for, so it is the primary
+          // button; pausing and resuming are not the page's main action.
+          variant={status === 'DRAFT' ? 'primary' : 'ghost'}
+          disabled={busy !== null}
+          onClick={() => void move(next.to)}
+        >
+          <Icon size={14} strokeWidth={1.75} aria-hidden />
+          {busy === next.to ? next.busy : next.label}
+        </Button>
         <Button variant="ghost" disabled={busy !== null} onClick={() => setAsking(true)}>
           <CircleX size={14} strokeWidth={1.75} aria-hidden /> Close
         </Button>
@@ -429,10 +478,110 @@ function StatusActions({
         onCancel={() => setAsking(false)}
       >
         It stops taking CVs, and its requirements can no longer be changed. Its candidates stay.
-        This cannot be undone — to hire for it again, create a new opening. To only take it off your
-        list, archive it instead.
+        This cannot be undone — to hire for it again, create a new opening. To only pause it, use
+        Pause; to only take it off your list, archive it.
       </ConfirmDialog>
     </div>
+  );
+}
+
+/**
+ * A draft's page: the summary to review, and why there is nothing to upload
+ * to yet (T36). No stats, no candidate list — a draft has neither, and a list
+ * saying "no candidates yet" invites a CV the opening would refuse.
+ */
+function DraftBody({ jobId }: { jobId: string }) {
+  return (
+    <div className="grid items-start gap-5 lg:grid-cols-3">
+      <RequirementsCard jobId={jobId} jobStatus="DRAFT" className="mb-0 min-w-0 lg:col-span-2" />
+      <div className="rounded-md border border-dashed border-line-strong bg-surface-muted px-5 py-6 text-center">
+        <div className="text-[14px] font-semibold text-ink">Not taking CVs yet</div>
+        <p className="mx-auto mt-1.5 max-w-[34ch] text-[13px] leading-[1.6] text-ink-muted">
+          Check the job summary, then publish this opening to start adding candidate CVs.
+        </p>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Review, then publish — the step between creating an opening and sending CVs
+ * to it (T36).
+ *
+ * The summary is the requirements card itself, editable here as on the page.
+ * **Publish waits while the description is still being read**: CVs sent to an
+ * opening whose requirements nobody has read are screened against nothing,
+ * and come back as REVIEW for no reason the HR can see.
+ */
+function ReviewDialog({
+  jobId,
+  title,
+  open,
+  onClose,
+  onPublished,
+}: {
+  jobId: string;
+  title: string;
+  open: boolean;
+  onClose: () => void;
+  onPublished: () => void;
+}) {
+  // Only for "is it still being read" — the card below keeps its own copy for
+  // editing. Both poll while it is PENDING.
+  const { answer } = useRequirements(jobId);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
+  const stillReading = answer === null || answer.status === 'PENDING';
+
+  const publish = async () => {
+    setBusy(true);
+    setFailed(null);
+    try {
+      await changeJobStatus(jobId, 'OPEN');
+      onPublished();
+    } catch (cause: unknown) {
+      setFailed(cause instanceof ApiError ? cause.message : 'Could not publish this opening.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      aria-labelledby="review-title"
+      // `open:flex`, not `flex`: a plain display class beats the browser's
+      // own `dialog:not([open]) { display: none }`, and a closed dialog stays
+      // on the page.
+      className="inset-0 m-auto max-h-[min(88vh,860px)] w-[min(92vw,880px)] flex-col rounded-lg border border-line p-0 shadow-lg open:flex"
+    >
+      <div className="border-b border-line px-6 py-4">
+        <h2 id="review-title" className="text-[17px] font-semibold text-ink">
+          Review and publish
+        </h2>
+        <p className="mt-0.5 text-[13px] text-ink-muted">
+          {title} — check the summary, fix anything that is wrong, then publish to start taking CVs.
+        </p>
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto p-6">
+        <RequirementsCard jobId={jobId} jobStatus="DRAFT" className="mb-0" />
+      </div>
+      <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line px-6 py-4">
+        {failed && (
+          <p role="alert" className="mr-auto text-[12px] text-reject">
+            {failed}
+          </p>
+        )}
+        <Button variant="ghost" onClick={onClose} disabled={busy}>
+          Later
+        </Button>
+        <Button onClick={() => void publish()} disabled={busy || stillReading}>
+          <Send size={14} strokeWidth={1.75} aria-hidden />
+          {busy ? 'Publishing…' : stillReading ? 'Reading the description…' : 'Publish'}
+        </Button>
+      </div>
+    </Dialog>
   );
 }
 

@@ -103,18 +103,23 @@ describe('CreateJobPage', () => {
     expect(sent).not.toHaveProperty('status');
   });
 
-  it('launches, then goes to the list, which fetches and so shows the new draft', async () => {
+  it('launches, then opens the new opening with its review', async () => {
     createJob.mockResolvedValue(SAVED);
     renderForm();
 
     await fillAndSubmit();
 
-    // The celebration comes first and the list replaces it. Navigating
+    // The celebration comes first and the opening replaces it. Navigating
     // immediately would play the launch over a screen already moving.
     expect(await screen.findByText(/your opening is live/i)).toBeVisible();
     expect(navigate).not.toHaveBeenCalled();
 
-    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/jobs'), AFTER_LAUNCH);
+    // To the draft's own page, with the review popup open (T36): a draft takes
+    // no CVs, so checking its summary and publishing is what comes next.
+    await waitFor(
+      () => expect(navigate).toHaveBeenCalledWith('/jobs/job-1', { state: { review: true } }),
+      AFTER_LAUNCH,
+    );
   });
 
   it('puts a refused field next to the field that was refused', async () => {
@@ -167,7 +172,10 @@ describe('CreateJobPage', () => {
     await waitFor(() => expect(uploadJd).toHaveBeenCalled());
     expect(uploadJd.mock.calls[0][0]).toBe('job-1');
     expect((uploadJd.mock.calls[0][1] as File).name).toBe('jd.pdf');
-    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/jobs'), AFTER_LAUNCH);
+    await waitFor(
+      () => expect(navigate).toHaveBeenCalledWith('/jobs/job-1', { state: { review: true } }),
+      AFTER_LAUNCH,
+    );
   });
 
   it('keeps the saved opening when the file is refused, and says so', async () => {

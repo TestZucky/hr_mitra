@@ -108,14 +108,14 @@ export function archiveJob(jobId: string): Promise<Job> {
 }
 
 /**
- * Move an opening on: publish a draft, or close it.
+ * Move an opening on: publish a draft, pause or resume one, or close it.
  *
- * **Forwards only**, which the server enforces: DRAFT to OPEN or CLOSED, OPEN
- * to CLOSED, and nothing out of CLOSED — reopening is a new opening. Rejects
- * with `ApiError` 409 `INVALID_STATUS_CHANGE` for a move the job cannot make,
- * and 409 for one that is archived.
+ * The server enforces the moves: DRAFT to OPEN or CLOSED, OPEN and HOLD back
+ * and forth or to CLOSED, and nothing out of CLOSED — reopening is a new
+ * opening. Rejects with `ApiError` 409 `INVALID_STATUS_CHANGE` for a move the
+ * job cannot make, and 409 for one that is archived.
  */
-export function changeJobStatus(jobId: string, status: 'OPEN' | 'CLOSED'): Promise<Job> {
+export function changeJobStatus(jobId: string, status: 'OPEN' | 'HOLD' | 'CLOSED'): Promise<Job> {
   return request<Job>(`/jobs/${encodeURIComponent(jobId)}`, {
     method: 'PATCH',
     body: { status },

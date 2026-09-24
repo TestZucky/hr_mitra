@@ -237,8 +237,8 @@ function Reading({
       <div className="flex items-center gap-2">
         <Loader size={14} strokeWidth={2} className="animate-spin text-ink-faint" />
         <Note>
-          Reading the job description… this takes a few seconds. Reload to see it, or write the
-          requirements yourself.
+          Reading the job description… this takes a few seconds, and the summary appears here when
+          it is done.
         </Note>
       </div>
     );

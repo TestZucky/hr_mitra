@@ -93,4 +93,20 @@ describe('useRequirements', () => {
     await waitFor(() => expect(result.current.status).toBe('ready'));
     expect(result.current.answer?.requirements).toEqual([PYTHON]);
   });
+
+  it('asks again by itself while the description is still being read', async () => {
+    // The review popup opens the moment an opening is created, before the
+    // worker has finished (T36). It fills in on its own, without "loading"
+    // flashing between polls.
+    fetchRequirements
+      .mockResolvedValueOnce(EXTRACTED)
+      .mockResolvedValue({ status: 'READY', requirements: [PYTHON] });
+
+    const { result } = renderHook(() => useRequirements('job-1'));
+    await waitFor(() => expect(result.current.answer?.status).toBe('PENDING'));
+
+    await waitFor(() => expect(result.current.answer?.status).toBe('READY'), { timeout: 4000 });
+    expect(result.current.status).toBe('ready');
+    expect(fetchRequirements).toHaveBeenCalledTimes(2);
+  });
 });

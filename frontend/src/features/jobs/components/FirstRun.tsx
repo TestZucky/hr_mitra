@@ -18,12 +18,11 @@ import { OpeningForm } from './OpeningForm';
  * `/jobs/new`; on the screen somebody meets first, a textarea the size of a job
  * post next to an "or" is two decisions before a single field is filled in.
  *
- * **`onCreated` rather than a navigation.** This screen *is* `/jobs` — it is
- * what the list renders when there is nothing in it — so going to `/jobs` when
- * the opening is created changes the URL to the one already on screen and
- * nothing happens. The list has to be asked again, and only it can do that.
+ * **Created, then reviewed.** The form goes on to the new opening's page with
+ * its review open, the same as from `/jobs/new` (T36): a draft takes no CVs,
+ * so the list this screen replaces has nothing to offer until it is published.
  */
-export function FirstRun({ onCreated }: { onCreated: () => void }) {
+export function FirstRun() {
   return (
     <section className="mx-auto max-w-[980px] rounded-lg border border-primary-line/70 bg-surface p-5 shadow-[0_0_0_1px_var(--color-primary-line),0_0_0_7px_var(--color-primary-tint),0_26px_56px_-22px_rgb(23_98_74/0.55)] sm:p-8">
       <h1 className="text-[24px] leading-[1.2] font-semibold tracking-[-0.6px] text-ink sm:text-[27px]">
@@ -33,7 +32,7 @@ export function FirstRun({ onCreated }: { onCreated: () => void }) {
         Start with what the role needs. Every CV you send to it is read against that.
       </p>
 
-      <OpeningForm flat documentOnly submitLabel="Continue" onLaunched={onCreated} />
+      <OpeningForm flat documentOnly submitLabel="Continue" />
     </section>
   );
 }
