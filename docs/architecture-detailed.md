@@ -142,6 +142,62 @@ flowchart TD
     class llm1,llm2 llm
 ```
 
+#### Example
+
+The job is **Backend Developer, Pune**. The requirements read from its JD:
+
+| Requirement | Kind | Required? |
+| --- | --- | --- |
+| 3+ years of backend development | Experience | Required |
+| Python | Skill | Required |
+| PostgreSQL | Skill | Required |
+| Pune | Location | Required |
+| Kubernetes | Skill | Preferred |
+
+The HR uploads `asha_rao.pdf` on that job's page.
+
+1. **Upload.** The file goes to GCS, and a row is created with status
+   `UPLOADED`. The API puts a task on the queue and replies straight away.
+2. **Worker picks it up.** The status becomes `PROCESSING`, and pdfminer pulls
+   out about 4,000 characters of text. No model yet.
+3. **LLM call 1** reads who she is, with a quote from the CV for each field:
+   Asha Rao, Pune, 5 years in total, skills Python, Django, Postgres, Docker.
+4. **Has an opening?** Yes, she was uploaded on the job's page, so no job
+   picking is needed.
+5. **Rules check.** Plain code, strict on purpose:
+
+   | Requirement | Rule says | Why |
+   | --- | --- | --- |
+   | 3+ years backend | UNKNOWN | 5 ≥ 3, but the total doesn't say it was *backend* |
+   | Python | MET | Named in her skills |
+   | PostgreSQL | UNKNOWN | She wrote "Postgres"; the rules don't guess |
+   | Pune | MET | Her CV says Pune |
+   | Kubernetes | UNKNOWN | Not named |
+
+6. **LLM call 2** is asked only about the three UNKNOWNs, and must quote the CV:
+   - 3+ years backend → MATCHED, *"5 years building REST APIs in Python"*
+   - PostgreSQL → MATCHED, *"Postgres"*
+   - Kubernetes → UNCERTAIN, she mentions *"deployed on EKS"* but never says
+     Kubernetes
+7. **Decision (code).** No rule failed, and every *required* item is MATCHED.
+   Kubernetes is only preferred, so it doesn't hold her back → **PASS**.
+8. The row becomes `SCREENED` with the decision, the reasons and the quotes. The
+   HR's screen updates on its next poll.
+
+Two calls, about 4,500 tokens, roughly half a US cent.
+
+**How the same CV could have gone differently:**
+
+- **She has 2 years in total.** The rule says NOT_MET for a required item, so
+  the answer is **REJECT**: "2 years against a minimum of 3". This is the only
+  way to get rejected.
+- **The model can't find PostgreSQL anywhere.** That's MISSING, not a fail →
+  **REVIEW**. A person decides; wording alone never rejects anyone.
+- **The PDF is a scanned image with no text.** Step 2 finds almost nothing, so
+  it goes straight to **REVIEW** without calling the model.
+- **OpenAI times out.** The task is retried (3 attempts in total). If they all
+  fail, the row becomes **FAILED** and the HR can hit retry.
+
 ### A job
 
 ```mermaid
