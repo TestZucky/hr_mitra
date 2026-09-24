@@ -47,6 +47,23 @@ describe('useRequirements', () => {
     expect(result.current.answer).toEqual({ status: 'READY', requirements: [PYTHON] });
   });
 
+  it('asks nothing until there is an opening to ask about', async () => {
+    // The candidate page calls this before the CV (and so its opening) has
+    // loaded, and for a CV that matched no opening it never has one.
+    fetchRequirements.mockResolvedValue({ status: 'READY', requirements: [PYTHON] });
+
+    const { result, rerender } = renderHook(({ jobId }) => useRequirements(jobId), {
+      initialProps: { jobId: '' },
+    });
+
+    expect(fetchRequirements).not.toHaveBeenCalled();
+    expect(result.current.answer).toBeNull();
+
+    rerender({ jobId: 'job-1' });
+    await waitFor(() => expect(result.current.status).toBe('ready'));
+    expect(fetchRequirements).toHaveBeenCalledWith('job-1', expect.any(AbortSignal));
+  });
+
   it('keeps the answer the server sent after a save, not the list sent up', async () => {
     fetchRequirements.mockResolvedValue(EXTRACTED);
     // The server normalises and decides the status; a save that trusted its own
