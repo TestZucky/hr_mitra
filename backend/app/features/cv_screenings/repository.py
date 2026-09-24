@@ -72,6 +72,27 @@ def last_decided(scope: Scope, decision: ScreeningDecision) -> Select[tuple[UUID
     return select(latest.c.application_id).where(latest.c.decision == decision)
 
 
+def last_scored(scope: Scope) -> Select[tuple[UUID, int]]:
+    """Each application's latest screening and its match %, as a subquery —
+    **leaving out a latest screening that is a REJECT**, and one with no %.
+
+    What the strictness bar (T39.2, D17) is compared with. A REJECT is left out
+    here rather than at the comparison because it is this module's rule: a
+    rejection stands whatever its %, so no bar can be met by one. Same shape
+    and owner filter as `last_decided`, for the same reasons.
+    """
+    latest = (
+        select(CvScreening.application_id, CvScreening.decision, CvScreening.match_percent)
+        .where(CvScreening.hr_user_id == scope.hr_user_id)
+        .distinct(CvScreening.application_id)
+        .order_by(CvScreening.application_id, CvScreening.created_at.desc())
+        .subquery()
+    )
+    return select(latest.c.application_id, latest.c.match_percent).where(
+        latest.c.decision != ScreeningDecision.REJECT, latest.c.match_percent.is_not(None)
+    )
+
+
 def ever_screened(scope: Scope) -> Select[tuple[UUID]]:
     """The applications that have any screening at all, as a subquery.
 

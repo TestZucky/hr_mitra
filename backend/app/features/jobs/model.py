@@ -4,7 +4,7 @@ from enum import StrEnum
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import CheckConstraint, Numeric
+from sqlalchemy import CheckConstraint, Numeric, SmallInteger, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -16,6 +16,11 @@ from app.core.db import Base, Owned, TimestampMixin, allowed_values, uuid7
 # than on the schema because both writers need it: the API caps what a caller
 # may paste, and `attach_jd` caps what it reads out of a document.
 MAX_DESCRIPTION_LENGTH = 20_000
+
+# The strictness bar an opening starts with (T39.2, D17): the match % a
+# candidate needs to count as meeting it. Asked for when the opening is created,
+# and this is the answer when the HR leaves it alone.
+DEFAULT_MIN_MATCH_PERCENT = 60
 
 
 class JobStatus(StrEnum):
@@ -59,6 +64,7 @@ class Job(Owned, TimestampMixin, Base):
         # `NULL` on either side makes this unknown rather than false, which is
         # what lets the columns stay nullable below.
         CheckConstraint("salary_max_lpa >= salary_min_lpa", name="salary_range"),
+        CheckConstraint("min_match_percent BETWEEN 0 AND 100", name="min_match_percent_range"),
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid7)
@@ -83,6 +89,13 @@ class Job(Owned, TimestampMixin, Base):
     # version a machine can compare against lives in `requirements` (T13).
     experience: Mapped[str | None]
     notice_period: Mapped[str | None]
+
+    # How closely a candidate must match to meet this opening's bar (T39.2,
+    # D17). **A filter, never a decision**: changing it re-screens nothing, it
+    # only changes which candidates the list shows as meeting it.
+    min_match_percent: Mapped[int] = mapped_column(
+        SmallInteger, server_default=text(str(DEFAULT_MIN_MATCH_PERCENT))
+    )
 
     # The uploaded job description, if there is one (T09.2b). Separate from
     # `description`, which is the pasted text: a job may have either, both or

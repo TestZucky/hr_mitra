@@ -63,6 +63,7 @@ async def create_job(
         salary_max_lpa=body.salary_max_lpa,
         experience=body.experience,
         notice_period=body.notice_period,
+        min_match_percent=body.min_match_percent,
     )
     # The canonical URL of what was just made. `GET` on it arrives with
     # T08.2; the address is the resource's either way.

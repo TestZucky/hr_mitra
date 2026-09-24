@@ -47,6 +47,12 @@ def decided(scope: Scope, decision: ScreeningDecision) -> Select[tuple[UUID]]:
     return repository.last_decided(scope, decision)
 
 
+def scored(scope: Scope) -> Select[tuple[UUID, int]]:
+    """Each application's standing match % — the latest screening's, and never
+    a REJECT's (D17) — for the strictness bar to be compared with (T39.2)."""
+    return repository.last_scored(scope)
+
+
 def screened(scope: Scope) -> Select[tuple[UUID]]:
     """Which applications have been screened at all — what "pending" is the
     absence of."""

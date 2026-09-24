@@ -258,6 +258,45 @@ def test_lowering_only_the_maximum_cannot_invert_the_band() -> None:
     asyncio.run(check())
 
 
+def test_the_strictness_bar_starts_at_sixty_and_can_be_set_and_changed() -> None:
+    """T39.2. Asked for on the form — and 60 when it is not — then changed on
+    the opening like any other detail."""
+
+    async def check() -> None:
+        async with committing_api() as (client, db):
+            await _sign_in(client, db)
+            left_alone = await _a_job(client)
+            chosen = await client.post("/jobs", json={**A_JOB, "minMatchPercent": 75})
+
+            assert (await client.get(f"/jobs/{left_alone}")).json()["minMatchPercent"] == 60
+            assert chosen.json()["minMatchPercent"] == 75
+
+            changed = await _patch(client, left_alone, minMatchPercent=40)
+
+            assert changed.status_code == HTTPStatus.OK
+            assert changed.json()["minMatchPercent"] == 40
+
+    asyncio.run(check())
+
+
+@pytest.mark.parametrize("bar", [None, -1, 101])
+def test_a_bar_must_be_a_number_from_nought_to_a_hundred(bar: int | None) -> None:
+    """Every opening has one, so null is a 422 naming the field — not the
+    500 the NOT NULL behind it would otherwise produce."""
+
+    async def check() -> None:
+        async with committing_api() as (client, db):
+            await _sign_in(client, db)
+            job_id = await _a_job(client)
+
+            response = await _patch(client, job_id, minMatchPercent=bar)
+
+            assert response.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
+            assert "minMatchPercent" in response.text
+
+    asyncio.run(check())
+
+
 def test_another_hrs_job_cannot_be_edited() -> None:
     async def check() -> None:
         async with committing_api() as (client, db):

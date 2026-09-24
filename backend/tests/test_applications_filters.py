@@ -25,6 +25,7 @@ from uuid import UUID
 
 import pytest
 from httpx import AsyncClient, Response
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.documents import PDF_TYPE
@@ -105,6 +106,7 @@ async def _screen(
     decision: ScreeningDecision,
     *,
     at: datetime = NOW,
+    match_percent: int | None = None,
 ) -> None:
     """A screening row, written by hand because nothing produces one until T17.
 
@@ -118,6 +120,7 @@ async def _screen(
             application_id=UUID(application_id),
             decision=decision,
             reason=f"decided {decision}",
+            match_percent=match_percent,
             created_at=at,
         )
     )
@@ -398,9 +401,15 @@ def test_the_stats_count_the_opening_not_the_page() -> None:
             hr_user_id = await _sign_in(client, db)
             job_id = await _a_job(client)
             uploaded = await _upload(client, job_id, ["a.pdf", "b.pdf", "c.pdf", "d.pdf"])
-            await _screen(db, hr_user_id, uploaded["a.pdf"], ScreeningDecision.PASS)
-            await _screen(db, hr_user_id, uploaded["b.pdf"], ScreeningDecision.PASS)
-            await _screen(db, hr_user_id, uploaded["c.pdf"], ScreeningDecision.REVIEW)
+            await _screen(
+                db, hr_user_id, uploaded["a.pdf"], ScreeningDecision.PASS, match_percent=80
+            )
+            await _screen(
+                db, hr_user_id, uploaded["b.pdf"], ScreeningDecision.PASS, match_percent=50
+            )
+            await _screen(
+                db, hr_user_id, uploaded["c.pdf"], ScreeningDecision.REVIEW, match_percent=90
+            )
 
             response = await client.get(f"/jobs/{job_id}/applications/stats")
 
@@ -411,7 +420,131 @@ def test_the_stats_count_the_opening_not_the_page() -> None:
                 "review": 1,
                 "rejected": 0,
                 "pending": 1,
+                # a (80) and c (90) against the default bar of 60 (T39.2).
+                "meetsBar": 2,
             }
+
+    asyncio.run(check())
+
+
+def test_meeting_the_bar_is_at_or_above_it_and_never_a_rejection() -> None:
+    """T39.2, D17. The bar is a filter over the %, with one exception the
+    filter cannot argue with: a REJECT stands whatever its %."""
+
+    async def check() -> None:
+        async with committing_api() as (client, db):
+            hr_user_id = await _sign_in(client, db)
+            job_id = await _a_job(client)
+            assert (
+                await client.patch(f"/jobs/{job_id}", json={"minMatchPercent": 70})
+            ).status_code == HTTPStatus.OK
+            uploaded = await _upload(
+                client,
+                job_id,
+                [
+                    "exactly.pdf",
+                    "above.pdf",
+                    "below.pdf",
+                    "rejected.pdf",
+                    "no-percent.pdf",
+                ],
+            )
+            for name, decision, percent in [
+                ("exactly.pdf", ScreeningDecision.PASS, 70),
+                ("above.pdf", ScreeningDecision.REVIEW, 90),
+                ("below.pdf", ScreeningDecision.PASS, 69),
+                ("rejected.pdf", ScreeningDecision.REJECT, 95),
+                # Screened before T39: no %, so nothing to compare.
+                ("no-percent.pdf", ScreeningDecision.PASS, None),
+            ]:
+                await _screen(db, hr_user_id, uploaded[name], decision, match_percent=percent)
+
+            assert sorted(await _names(client, job_id, "?meetsBar=true")) == [
+                "above.pdf",
+                "exactly.pdf",
+            ]
+
+    asyncio.run(check())
+
+
+def test_changing_the_bar_changes_the_list_and_nothing_else() -> None:
+    """ "Updating the % will just be a filter change": no screening is written
+    or rewritten, and the same CV moves in and out of the list."""
+
+    async def check() -> None:
+        async with committing_api() as (client, db):
+            hr_user_id = await _sign_in(client, db)
+            job_id = await _a_job(client)
+            uploaded = await _upload(client, job_id, ["priya.pdf"])
+            await _screen(
+                db, hr_user_id, uploaded["priya.pdf"], ScreeningDecision.PASS, match_percent=65
+            )
+
+            assert await _names(client, job_id, "?meetsBar=true") == ["priya.pdf"]
+
+            await client.patch(f"/jobs/{job_id}", json={"minMatchPercent": 80})
+
+            assert await _names(client, job_id, "?meetsBar=true") == []
+            assert await db.scalar(select(func.count()).select_from(CvScreening)) == 1
+
+    asyncio.run(check())
+
+
+def test_every_cv_is_held_to_its_own_opening_s_bar() -> None:
+    """Across openings (T37), each row meets or misses its own opening's bar —
+    never another's. The same 60% clears a lenient opening and not a strict
+    one."""
+
+    async def check() -> None:
+        async with committing_api() as (client, db):
+            hr_user_id = await _sign_in(client, db)
+            lenient = await _a_job(client)
+            strict = (
+                await post_open_job(
+                    client, {**A_JOB, "title": "Staff Engineer", "minMatchPercent": 90}
+                )
+            ).json()["id"]
+            await client.patch(f"/jobs/{lenient}", json={"minMatchPercent": 50})
+            easy = await _upload(client, lenient, ["lenient.pdf"])
+            hard = await _upload(client, strict, ["strict.pdf"])
+            for uploaded, name in [(easy, "lenient.pdf"), (hard, "strict.pdf")]:
+                await _screen(
+                    db, hr_user_id, uploaded[name], ScreeningDecision.PASS, match_percent=60
+                )
+
+            response = await client.get("/applications?meetsBar=true")
+
+            assert [item["cvFileName"] for item in response.json()["items"]] == ["lenient.pdf"]
+
+    asyncio.run(check())
+
+
+def test_another_hr_s_screening_cannot_lift_a_cv_over_the_bar() -> None:
+    """The % half of the filter is a subquery built outside `Scope`, like the
+    decision one — so, like that one, it must only ever see the caller's rows."""
+
+    async def check() -> None:
+        async with committing_api() as (client, db):
+            mine = await _sign_in(client, db)
+            job_id = await _a_job(client)
+            uploaded = await _upload(client, job_id, ["priya.pdf"])
+            await _screen(db, mine, uploaded["priya.pdf"], ScreeningDecision.PASS, match_percent=10)
+
+            other = await register_hr(db, OTHER_EMAIL, PHRASE)
+            await db.commit()
+            db.add(
+                CvScreening(
+                    hr_user_id=other,
+                    application_id=UUID(uploaded["priya.pdf"]),
+                    decision=ScreeningDecision.PASS,
+                    reason="not theirs to decide",
+                    match_percent=100,
+                    created_at=NOW + timedelta(hours=1),
+                )
+            )
+            await db.commit()
+
+            assert await _names(client, job_id, "?meetsBar=true") == []
 
     asyncio.run(check())
 

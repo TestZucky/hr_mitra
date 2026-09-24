@@ -8,7 +8,12 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validator
 from pydantic.alias_generators import to_camel
 
-from app.features.jobs.model import MAX_DESCRIPTION_LENGTH, Job, JobStatus
+from app.features.jobs.model import (
+    DEFAULT_MIN_MATCH_PERCENT,
+    MAX_DESCRIPTION_LENGTH,
+    Job,
+    JobStatus,
+)
 from app.features.jobs.requirements import (
     MAX_REQUIREMENTS,
     ExtractedRequirements,
@@ -67,6 +72,10 @@ class NewJob(BaseModel):
     experience: str | None = Field(default=None, max_length=MAX_SHORT_TEXT_LENGTH)
     notice_period: str | None = Field(default=None, max_length=MAX_SHORT_TEXT_LENGTH)
 
+    # How closely candidates must match to meet this opening's bar (T39.2,
+    # D17). Asked on the form, and 60 when the caller leaves it out.
+    min_match_percent: int = Field(default=DEFAULT_MIN_MATCH_PERCENT, ge=0, le=100)
+
     @field_validator("salary_max_lpa")
     @classmethod
     def _band_runs_forwards(cls, maximum: Decimal, info: ValidationInfo) -> Decimal:
@@ -103,6 +112,7 @@ class JobResponse(BaseModel):
     salary_max_lpa: Decimal | None
     experience: str | None
     notice_period: str | None
+    min_match_percent: int
 
     # The name HR uploaded, so a client can say which file is attached.
     # `jd_storage_uri` is deliberately **not** here: the object's name is ours,
@@ -131,6 +141,7 @@ class JobResponse(BaseModel):
             salary_max_lpa=job.salary_max_lpa,
             experience=job.experience,
             notice_period=job.notice_period,
+            min_match_percent=job.min_match_percent,
             jd_file_name=job.jd_file_name,
             status=job.status,
             requirements_status=job.requirements_status,
@@ -291,11 +302,22 @@ class JobChanges(BaseModel):
     salary_max_lpa: Decimal | None = Field(default=None, ge=0, le=MAX_SALARY_LPA)
     experience: str | None = Field(default=None, max_length=MAX_SHORT_TEXT_LENGTH)
     notice_period: str | None = Field(default=None, max_length=MAX_SHORT_TEXT_LENGTH)
+    min_match_percent: int | None = Field(default=None, ge=0, le=100)
 
     # An unknown value here is a typo, and 422 says which field. Whether a
     # *known* one is reachable from where the job is now is a rule, not a
     # spelling mistake, and the service answers that with a 409.
     status: JobStatus | None = None
+
+    @field_validator("min_match_percent")
+    @classmethod
+    def _a_bar_is_a_number(cls, value: int | None) -> int:
+        """Every opening has a bar, so an explicit null is a 422 naming the
+        field rather than a 500 from the NOT NULL behind it. Runs only when
+        the field was sent: leaving it out still means "leave it alone"."""
+        if value is None:
+            raise ValueError("must be a number from 0 to 100")
+        return value
 
     def changes(self) -> dict[str, Any]:
         """Only what was actually sent — `None` included, when it was meant."""
