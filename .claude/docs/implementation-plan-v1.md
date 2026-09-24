@@ -58,8 +58,10 @@ from D7 — as do the two sub-tasks parked behind it, T29.3b (Secret Manager and
 the least-privilege database user) and T29.4b (the restore drill). There is no
 next story to pick up; there is a project to create.
 
-**T37 is next** (added 2026-09-24): one Candidates page for every candidate
-across every opening, which also takes over "Didn't match any opening".
+**T37 is done** (2026-09-24, PRs #223–#225). `/candidates` lists every
+candidate across every opening, each with the opening they are in, and
+"Didn't match any opening" is one value of its opening filter. The top bar
+links to Jobs and Candidates.
 
 **T36 is done** (2026-09-24, PRs #217–#220). An opening is a draft until it
 is reviewed and published, then actively recruiting, paused or closed, and
@@ -4492,7 +4494,7 @@ says what it filters.
 
 ### T37 · Every candidate, in one list
 
-**Status:** To do · added 2026-09-24 at the user's request.
+**Status: Done** 2026-09-24 (PRs #224, #225) · added the same day at the user's request.
 
 **Description.** Candidates have only ever been listed inside the opening they
 were sent to, and T35 added a second list on `/jobs` for the CVs that matched
@@ -4513,12 +4515,16 @@ than a link and a page of its own.
 
 #### T37.1 · The list across openings
 
+**Status: Done** (#224).
+
 Backend. `GET /applications` pages every application of the caller's, each
 with its opening's id and title, filtered by `opening` (a job id, or `none`)
 and the existing decision, status and sort. Replaces
 `GET /applications/unmatched` and its stats.
 
 #### T37.2 · The Candidates page
+
+**Status: Done** (#225).
 
 Frontend. `/candidates`, the top-bar links, the unmatched link and page
 removed, and a candidate with no opening links back to the page filtered to
