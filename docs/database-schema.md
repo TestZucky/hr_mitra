@@ -47,7 +47,7 @@ why, is recorded below so nobody re-adds it by reflex.
 | HR uploads a JD and their details → **onboarded** | `jobs` row; `hr_users.company_name`. "Onboarded" is simply "has a job" — no flag |
 | HR uploads CVs | One `applications` row per file |
 | HR Mitra screens them | `applications` updated; one `cv_screenings` row per run |
-| HR starts an AI call | One `calls` row per attempt |
+| HR sends an AI interview link (D21) | One `interviews` row per invite |
 | Anything security-relevant happens | `audit_logs` row |
 
 ## Which story builds what
@@ -57,7 +57,8 @@ why, is recorded below so nobody re-adds it by reflex.
 | `hr_users`, `jobs`, `audit_logs` | T04.2 · First migration |
 | `sessions` | T06 · Authentication |
 | `applications`, `cv_screenings` | T10 · Schema: applications and screenings |
-| `calls`, plus the three `phone_*` columns on `hr_users` | T22 · Schema: phone numbers and calls |
+| `interviews` | T44 · Schema: interviews (replaces T22, dropped with phone calling — D21) |
+| `task_runs` | T42.1 · Record every task (D20) — operational, not owned by an HR |
 
 ## Entity relationship diagram
 
@@ -67,13 +68,13 @@ erDiagram
     HR_USERS ||--o{ JOBS : "owns"
     HR_USERS ||--o{ APPLICATIONS : "owns"
     HR_USERS ||--o{ CV_SCREENINGS : "owns"
-    HR_USERS ||--o{ CALLS : "owns"
+    HR_USERS ||--o{ INTERVIEWS : "owns"
     HR_USERS ||--o{ AUDIT_LOGS : "acts in"
 
     JOBS ||--o{ APPLICATIONS : "receives"
 
     APPLICATIONS ||--o{ CV_SCREENINGS : "accumulates"
-    APPLICATIONS ||--o{ CALLS : "triggers"
+    APPLICATIONS ||--o{ INTERVIEWS : "invites to"
 
     HR_USERS {
         uuid id PK
@@ -83,9 +84,6 @@ erDiagram
         text password_hash "argon2id, null for an SSO-only HR"
         timestamptz email_verified_at "null until verified, open signup needs it"
         timestamptz locked_until "T06.3, null when not locked"
-        text phone_number "T22, E.164, the caller ID for AI calls"
-        text phone_provider_number_id "T22, provisional until the T21 spike"
-        text phone_verification_status "T22, CHECK: PENDING, VERIFIED, FAILED"
         timestamptz created_at
         timestamptz updated_at
     }
@@ -128,7 +126,7 @@ erDiagram
         text failure_reason "what HR is shown when status is FAILED"
         text candidate_name "personal data, extracted from the CV"
         citext candidate_email "personal data; the index with hr_user_id waits for T30"
-        text candidate_phone_number "personal data, E.164, needed for calls"
+        text candidate_phone_number "personal data, shown to the HR; nothing dials it since D21"
         text cv_file_name "as uploaded, shown to HR"
         text cv_storage_uri "private GCS object, never public"
         text cv_content_hash "unique with job_id, duplicate detection"
@@ -153,24 +151,24 @@ erDiagram
         timestamptz created_at "latest row wins"
     }
 
-    CALLS {
+    INTERVIEWS {
         uuid id PK
-        uuid hr_user_id FK "indexed, the owner and the requester"
+        uuid hr_user_id FK "indexed, the owner and the inviter"
         uuid application_id FK "indexed"
-        text provider "unique with provider_call_id"
-        text provider_call_id "a repeated webhook cannot create a second call"
-        text from_phone_number "the HR's verified number, set by the backend"
-        text to_phone_number "personal data, the number actually dialled"
-        text status "CHECK: REQUESTED, INITIATED, RINGING, ANSWERED, NO_ANSWER, BUSY, FAILED, COMPLETED"
-        bool consent_captured
+        bytea token_hash UK "the emailed link, only the hash is stored"
+        text status "CHECK: INVITED, OPENED, IN_PROGRESS, COMPLETED, EXPIRED, CANCELLED, FAILED"
+        timestamptz expires_at
+        text provider "unique with provider_session_id, D6 after the T43 spike"
+        text provider_session_id "a repeated webhook cannot create a second interview"
+        timestamptz consented_at "nothing starts without it"
         timestamptz started_at
-        timestamptz answered_at
         timestamptz ended_at
-        int duration_seconds "as reported by the provider"
-        text recording_uri "most sensitive, private storage"
-        text transcript "sensitive, never selected by list queries"
+        text end_reason
+        jsonb transcript "most sensitive, speaker turns, never selected by list queries"
+        jsonb answers "notice period, CTC, location, interest, the candidate's questions"
         text summary "sensitive"
-        jsonb answers "current_ctc, expected_ctc, notice_period, interested, location_ok, experience, frameworks"
+        text recommendation "CHECK: PROCEED, UNSURE, DO_NOT_PROCEED; the HR decides"
+        jsonb recommendation_reasons "each quotes the transcript"
         timestamptz created_at
         timestamptz updated_at
     }
@@ -196,7 +194,7 @@ erDiagram
 | `jobs` | Many openings per HR. |
 | `applications` | Many CVs per job. One row is one CV submitted to one job. |
 | `cv_screenings` | Many per application: a retry inserts a new row and history is kept. |
-| `calls` | Many per application: no answer, then call again. |
+| `interviews` | Many per application: an expired or cancelled link, then a new invite. |
 | `audit_logs` | Many per everything. Append-only. |
 
 ### The job detail columns (T08.1a)
@@ -245,6 +243,9 @@ checks shrink to one question — *is this row yours?*
 calls from their own number: one HR, one number. `calls.from_phone_number`
 snapshots the number actually used, so history stays true if the HR changes it.
 These columns are provisional until the T21 telephony spike names a provider.
+**Update 2026-09-25 (D21): gone too.** Phone calling is dropped for an
+interview link sent by email, so the HR has no number to store and `calls` is
+replaced by `interviews`.
 
 **Quota: `company_limits`, the limit columns, `usage_events` → gone.** There is
 no quota. Pricing is per resume and not built yet.

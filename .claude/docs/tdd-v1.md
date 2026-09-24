@@ -11,8 +11,15 @@
 > 2026-09-21 by decision **D10** in the plan: an HR registers independently,
 > there are no roles and no quota, and pricing is per resume. The agreed data
 > model is [`docs/database-schema.md`](../../docs/database-schema.md). Everything
-> else here — the product idea, the user journey, the screening philosophy, the
-> call flow and the worked examples — still stands.
+> else here — the product idea, the user journey, the screening philosophy and
+> the worked examples — still stands.
+>
+> **Phase 4 superseded, 2026-09-25 (D21).** There is no AI phone call.
+> Candidates the HR selects are emailed a link that opens a 3–5
+> minute voice interview with an AI agent in their browser; the transcript
+> becomes answers, a summary and a recommendation, and the HR decides. The
+> call's questions and consent rules carry over; telephony, caller ID and the
+> HR's phone number do not. See Epic 4 in the plan.
 
 ## What are we building?
 

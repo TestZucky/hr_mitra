@@ -12,6 +12,17 @@ Derived from [`tdd-v1.md`](tdd-v1.md). Last restructured 2026-09-21.
 > affected: T04.2, T05, T06, **T07 (dropped)**, T10, T20a, T22, T23, T30,
 > **T31 (dropped)**, **T32 (dropped)**, T33.
 
+> **2026-09-25 · No phone calls: pre-screening is a voice interview by link
+> (D21).** Calling candidates from the HR's number is not possible at the
+> moment. Instead the HR sends selected candidates an **interview link by
+> email**; the candidate opens it in their browser and talks to an **AI voice
+> agent** (Bolna AI or another — the T43 spike decides, D6) for 3–5 minutes.
+> The transcript is stored, turned into answers, a summary and a
+> recommendation, and the HR decides whether to move ahead. Epic 4 is rewritten
+> around it: **T21–T26 are dropped** (their IDs retired) and **T43–T48**
+> replace them. Telephony, HR phone verification, calling hours and
+> NO_ANSWER / BUSY retries are gone with them.
+
 The plan is organised the way a Jira board is:
 
 | Level        | ID            | What it is                                                                 |
@@ -45,10 +56,11 @@ renumbered. A story added later gets a letter (`T02a`, `T04a`).
 - House rules (`.claude/skills/`): smallest change that solves the task, no
   speculative abstractions, only tests that protect real behaviour, database
   changes treated as the riskiest part.
-- **Epic 4 (calling) is not in the first release.** It is built last, and only
-  if the pilot says to: the TDD is explicit that CV screening is the product to
-  prove first, and a release that waits for calling is a release that does not
-  happen. Nothing in E5 or the release depends on it.
+- **Epic 4 (the AI voice interview) is not in the first release.** It is built
+  last, and only if the pilot says to: the TDD is explicit that CV screening is
+  the product to prove first, and a release that waits for the interview is a
+  release that does not happen. Nothing in E5 or the release depends on it.
+  (It was phone calling until 2026-09-25; D21.)
 
 ## Board
 
@@ -66,6 +78,12 @@ SQL query. T28 already covers system health (metrics, Sentry, alerts, the
 the owner. Not release-blocking. **T42 follows it**: a live view of the task
 queue on the same page — every task, queued, running, retrying, succeeded or
 failed (D20).
+
+**Epic 4 is now a voice interview by link, not a phone call** (2026-09-25,
+D21, at the user's request). Selected candidates get an emailed link that
+opens a 3–5 minute conversation with an AI voice agent in their browser; the
+transcript becomes answers, a summary and a recommendation, and the HR
+decides. T21–T26 are dropped and T43–T48 replace them. Still after the pilot.
 
 **Candidate screens, tidied** (2026-09-25, PRs #259–#261, at the user's
 request; no new story). **Once the HR has decided, that verdict is the only
@@ -144,7 +162,7 @@ rather than prod.
 opened, decided on, and every one of those acts is in a trail the HR can read.
 That is the whole product loop, end to end, on real data. **Epic 2 is built and
 measured.** What stands between here and **Release 1 — the whole product except
-AI calling** (scope below) is the four E5 stories: the two deploys,
+the AI voice interview** (scope below) is the four E5 stories: the two deploys,
 observability, the security pass and deletion.
 
 > **There is CI now** (T27.1, pulled forward out of E5). Every pull request and
@@ -171,11 +189,11 @@ observability, the security pass and deletion.
 > find that drift mid-sub-task rather than before one. E2 and E3 are through it;
 > **E5 and E4 have not been read against it since the pivot**.
 
-### Release 1 — everything but calling
+### Release 1 — everything but the voice interview
 
 **Decided 2026-09-22.** The first release is the CV screening product, end to
-end, with no AI calling in it. Calling is built **last**, and only if the pilot
-says to.
+end, with no AI interview in it. The interview (Epic 4 — phone calling until
+D21) is built **last**, and only if the pilot says to.
 
 **What has to be true to release**
 
@@ -191,8 +209,9 @@ says to.
 
 **What is deliberately not in it**
 
-- **Epic 4, all of it.** T21–T26. Nothing in the release depends on any of them,
-  and the pilot is what decides whether they are ever built (D6 stays deferred).
+- **Epic 4, all of it.** T43–T48 (T21–T26 are dropped, D21). Nothing in the
+  release depends on any of them, and the pilot is what decides whether they
+  are ever built (D6 stays deferred).
 - **T33 · Billing.** Release 1 ships on the **free allowance** (D10: 500 CVs in
   prod, 25 in dev — raised from 25 on 2026-09-24 while nothing is charged).
   Pricing is not decided, and a price set before real HRs have used the product
@@ -204,7 +223,7 @@ says to.
   the frontend differs from the TDD*.
 
 **The order from here**: T27.2 → T27.3 → **release** → T33 → pilot
-→ the go / no-go on Epic 4. Only the two deploys wait on anything: T29 and T30
+→ the go / no-go on Epic 4, the voice interview. Only the two deploys wait on anything: T29 and T30
 need nothing that does not exist, so they can be done while the GCP project is
 being arranged.
 
@@ -246,15 +265,16 @@ being arranged.
 | E5   | T29   | Security hardening                            | 5 / 7     | Blocked · 2 left, both on D7 |
 | E5   | T30   | Data retention and deletion                   | 3 / 3     | Done        |
 | E5   | T34   | Transactional email                           | 4 / 4     | Done        |
-| —    | —     | **▶ Release 1 — everything but calling**      | —         | To do       |
+| —    | —     | **▶ Release 1 — everything but the interview** | —        | To do       |
 | E5   | T33   | Billing: pay per resume                       | —         | Blocked · after Release 1 |
-| —    | —     | **Pilot checkpoint** (go / no-go for calling) | —         | To do       |
-| E4   | T21   | Telephony spike                               | —         | After the pilot |
-| E4   | T22   | Schema: phone number and calls                | 0 / 2     | After the pilot |
-| E4   | T23   | HR phone number verification                  | 0 / 3     | After the pilot |
-| E4   | T24   | Start call, status webhooks, calls UI         | 0 / 5     | After the pilot |
-| E4   | T25   | Conversation script                           | 0 / 2     | After the pilot |
-| E4   | T26   | Post-call processing                          | 0 / 4     | After the pilot |
+| —    | —     | **Pilot checkpoint** (go / no-go for the interview) | —   | To do       |
+| E4   | T43   | Voice agent spike                             | —         | After the pilot |
+| E4   | T44   | Schema: interviews                            | 0 / 1     | After the pilot |
+| E4   | T45   | Interview invite by email                     | 0 / 3     | After the pilot |
+| E4   | T46   | The interview room                            | 0 / 3     | After the pilot |
+| E4   | T47   | After the interview: answers and recommendation | 0 / 3   | After the pilot |
+| E4   | T48   | The interview in the HR's screens             | 0 / 2     | After the pilot |
+| E4   | T21–T26 | ~~Phone calling~~                           | —         | **Dropped** (D21) |
 | E5   | T31   | ~~Usage limits~~                              | —         | **Dropped** (D10) |
 | E5   | T32   | ~~Permissions completion~~                    | —         | **Dropped** (D10) |
 
@@ -345,14 +365,14 @@ closed by the story noted.
 | Area             | Frontend today                               | TDD wants                                                                                   | Story    |
 | ---------------- | -------------------------------------------- | ------------------------------------------------------------------------------------------- | -------- |
 | Screening result | ~~Numeric score, "key strengths", "concerns"~~ | Decision + matched / missing / uncertain requirements + plain reason. No headline score.    | **Closed** (T14.5) |
-| Screening score, elsewhere | The landing page animates a score bar per candidate; the AI phone screen panel shows `Score: 82` | The landing page advertises a number the product will never produce. The call score is a different measurement on a feature behind the **pilot checkpoint** | Landing: unassigned · Call: E4 |
-| Data model       | ~~`candidate.jobId`~~                        | `applications` joins candidate and job                                                      | **Closed** (T14.4, T19.3). The candidate fixtures survive only for the calls page (E4) |
-| Call statuses    | Scheduled, Completed, In Progress, Cancelled | REQUESTED, INITIATED, RINGING, ANSWERED, NO_ANSWER, BUSY, FAILED, COMPLETED                 | T24      |
-| Calls page       | Flat list of calls                           | Summary counts + per-candidate table (CV / Call / Status)                                   | T24      |
-| Candidate page   | ~~HR decision PASS / REVIEW / REJECT~~       | Call answers, AI summary, transcript, **Move to Interview / Reject**                        | **Half closed** (T19.4: the two decisions, with the conflict check). Calls: T26 |
+| Screening score, elsewhere | The landing page animates a score bar per candidate; the AI phone screen panel shows `Score: 82` | The landing page advertises a number the product will never produce. The interview has a recommendation, not a score (T47), and is behind the **pilot checkpoint** | Landing: unassigned · Interview: E4 |
+| Data model       | ~~`candidate.jobId`~~                        | `applications` joins candidate and job                                                      | **Closed** (T14.4, T19.3). The candidate fixtures survive only for the old calls page, which T48 replaces |
+| Call statuses    | Scheduled, Completed, In Progress, Cancelled | **Superseded by D21**: interview statuses — Invited, Opened, In progress, Completed, Expired, Cancelled, Failed | T48      |
+| Calls page       | Flat list of calls                           | **Superseded by D21**: an interview column and filter on the candidate lists, not a page of its own | T48      |
+| Candidate page   | ~~HR decision PASS / REVIEW / REJECT~~       | Interview answers, AI summary and recommendation, transcript, **Move to Interview / Reject** | **Half closed** (T19.4: the two decisions, with the conflict check). Interview: T48 |
 | Accounts         | Single mock user                             | One registered HR per account; no roles (D10). The settings screen loses user management    | T06, T09a |
 | Landing pricing  | ₹0 free trial, ₹8/resume, ₹3,999/mo         | Nothing bills yet (T33 is blocked), and "up to 5 HR seats" contradicts D10 — one HR per account, no seats to sell | T33      |
-| Landing features | Advertises bulk CV upload and AI phone screens | **Bulk upload is now real** (T14). **Calling is not in Release 1**, may never be built, and the landing page will advertise it on the day the product ships without it — the sharpest form of the gap in the row above | **Half closed** (T14) · **needs an owner before Release 1** |
+| Landing features | Advertises bulk CV upload and AI phone screens | **Bulk upload is now real** (T14). **There will be no phone screen** (D21), and the AI interview that replaces it is not in Release 1 and may never be built, and the landing page will advertise it on the day the product ships without it — the sharpest form of the gap in the row above | **Half closed** (T14) · **needs an owner before Release 1** |
 
 ### Known gaps in the local stack
 
@@ -386,7 +406,7 @@ outcome here.
 | D3 | File storage             | **Google Cloud Storage via the native `google-cloud-storage` SDK**; `fake-gcs-server` locally. Keyless Workload Identity in prod (no HMAC keys to rotate) and native lifecycle rules for T30. Chosen over S3-compat/MinIO, which would have needed long-lived HMAC keys | T03.2     | **Confirmed** 2026-09-21 |
 | D4 | Auth mechanism           | Email + password; short-lived session in an `HttpOnly` `Secure` cookie; server-side revocation. **Google SSO is coming**: `hr_users.password_hash` is nullable from day one, so SSO later adds one nullable column — a metadata-only change in PostgreSQL, no live-data migration. Open signup means email verification is part of T06 | T06       | **Confirmed** 2026-09-21 (reworded for D10) |
 | D5 | LLM provider             | **OpenAI**, behind a thin internal interface; model name and prompt version stored per screening. The exact model is config-driven and picked at T12 against the T18 evaluation set, not from reputation. Volume is low, so accuracy outranks cost | T12       | **Confirmed** 2026-09-21 (model open) |
-| D6 | Voice / telephony        | Unknown — it is the outcome of the T21 spike. Must support calling from the HR's own verified number in India. **Deliberately deferred**; nothing before the pilot checkpoint depends on it | T21       | Deferred      |
+| D6 | Voice agent provider     | Unknown — it is the outcome of the T43 spike. **Bolna AI** is the first candidate; others are compared against it. Must hold a real 3–5 minute conversation in the **candidate's browser from a link** — no phone number, no app — in Indian English (Hindi a plus), and hand back a transcript. **Deliberately deferred**; nothing before the pilot checkpoint depends on it. *Was "Voice / telephony" (calling from the HR's own number) until D21* | T43       | Deferred      |
 | D7 | Hosting / deploy target  | **GCP.** API and frontend both as containers on Cloud Run; Cloud SQL for PostgreSQL 16; GCS for files. Two isolated environments per D9. Frontend ships as a container, so T03.3 stays in scope | T27       | **Confirmed** 2026-09-21 |
 | D8 | Candidate identity       | **Closed by D10.** There is no `candidates` table: one uploaded CV is one `applications` row, owned by the HR. Nothing in V1 reads a candidate across jobs, and splitting `candidates` out later is one `INSERT … SELECT DISTINCT` | T10 | **Closed** 2026-09-21 |
 | D9 | Environments             | Exactly two: **dev** and **prod**, no staging. Dev has its own database, bucket, Redis and secrets, uses synthetic data and provider sandboxes, and can be wiped. Prod holds real data only; the pilot runs on prod. **One exception, added 2026-09-23: email.** Dev sends nothing at all rather than sending to a sandbox — a mail sandbox still puts a working credential on a laptop, and one mistyped address reaches a real person. The real path is proved by a script run once, not by dev configuration (T34.3) | T04a | Agreed |
@@ -401,6 +421,7 @@ outcome here.
 | D18 | Model, and calls per document | **gpt-5.4-mini, in dev and prod, with reasoning effort set per prompt in code; one call per job description and one per CV.** Measured before it was chosen, against gpt-5-mini at its default effort and seven other settings, on the `testdata/` JDs and CVs: a JD in ~3 s (from ~34 s) at effort `none`, a CV in ~11 s (from ~71 s) at `low`, with the same answers — 16/16 experience totals, 4/4 planted instructions ignored — and the evaluation set 19/19 with no wrong rejects in 19 calls instead of 32 and 8.1k output tokens instead of 54.6k. `none` for CVs was faster still and counted career breaks as work (13/16), so a CV keeps a little reasoning. One CV call returns the candidate's facts **and** an answer per requirement — of its opening, or of every OPEN opening (newest 10) for a CV sent without one — and the rules still run first: the model's answer is used only where they say UNKNOWN. Changing the model means running the evaluation set first | T40 | **Confirmed** 2026-09-24 |
 | D19 | Who the owner is | **An allowlist of email addresses in config (`OWNER_EMAILS`), not a role.** The owner signs in with an ordinary HR account; an address on the list may also read `/admin`. D10 stands: no role column, no admin signup, nothing an HR can grant. Everyone else gets **404** on the page and the API, as for another HR's rows. Changing the list is a config change and a redeploy — for one or two people that is the right amount of ceremony. **Rejected:** a separate admin login (a second auth path to secure for one person), and a role column (reopens D10). Business counts are **not** Prometheus metrics: they are rows in the database, already exact, and a gauge per HR is an unbounded label (T28) | T41 | **Confirmed** 2026-09-25 |
 | D20 | Recording queue events | **A `task_runs` table in PostgreSQL, written by a taskiq middleware.** The queue itself cannot answer "what happened to this task": the Redis stream drops a message once it is acknowledged, taskiq keeps no results, and the T28 metrics are counts, not events. So the middleware writes one row per task when it is sent and updates it as it runs, retries, succeeds or fails. **Holds no personal data**: task name, the id it is about, the owning `hr_user_id`, state, attempt, timestamps, duration, and the error's type plus the HR-facing reason already written for the application (T15) — never an exception message, which can quote a CV. Stack traces stay in Sentry. Kept 30 days, purged by T30's job. **Rejected:** `taskiq-dashboard` and similar (a second service to host and secure, and history held in Redis), reading the stream (no history once acknowledged), and Grafana (counts per state, not one row per task) | T42 | **Confirmed** 2026-09-25 |
+| D21 | How candidates are pre-screened | **A voice interview in the browser, from a link sent by email — not a phone call.** Calling from the HR's own number is not possible at the moment (provider verification per individual HR, caller-ID rules), so telephony is dropped, not postponed. The HR picks candidates and sends each an expiring link (T34's mailer); the candidate opens it, consents, and talks to an AI voice agent (D6) for 3–5 minutes; the transcript is stored and turned into answers, a summary and a recommendation. **The agent recommends; the HR decides** — as with screening (T19), nothing moves a candidate on by itself. T21–T26 are dropped and their IDs retired; T43–T48 replace them | T43–T48 | **Confirmed** 2026-09-25 |
 
 ---
 
@@ -732,7 +753,8 @@ Alembic set up, taking its URL from `Settings`.
 
 Models and the migration for `hr_users`, `jobs` and `audit_logs` (D10 — no
 `companies`, no `role`). The three `phone_*` columns on `hr_users` are the only
-part of these tables left for a later story (T22).
+part of these tables left for a later story (T22) — **no longer needed**: T22
+was dropped with phone calling (D21), and the HR has no phone number to store.
 
 - `hr_users.email` is `citext` and unique, so a different case is the same
   address; `password_hash` is nullable (D4).
@@ -771,7 +793,7 @@ storage bucket, the secrets, nor any provider account.
 | Data                      | Seeded demo HR, jobs and synthetic CVs. Wiped and rebuilt with one command          | Real data only. No seed data, no test accounts, no reset command                  |
 | Database / Redis / bucket | `hr_mitra_dev`, own Redis, own bucket                                              | Separate instances and credentials, least-privilege user                          |
 | LLM                       | Fake client by default; a real key with a low spend cap when prompt work needs it  | Real provider                                                                     |
-| Telephony                 | Provider sandbox; calls only to an allow-list of team numbers                      | Verified HR numbers, real candidates                                              |
+| Voice interview (E4)      | Provider sandbox; invites only to an allow-list of team email addresses            | Real candidates                                                                   |
 | Safety                    | Debug helpers allowed; "DEV" badge in the UI                                       | Debug off; destructive commands refuse to run; refuses to boot with dev-style config |
 
 Rules this story sets for every later one:
@@ -2867,8 +2889,8 @@ The prompt and schema for candidate fields.
 - **A phone number loses its formatting but is not made E.164.** Two CVs
   writing the same number differently now store the same string. A number with
   no country code cannot be made into one without guessing the country, and
-  **guessing wrong dials a stranger** — T22 finishes it, with the HR in front
-  of it. The column comment claims E.164 and is now honest about getting part
+  **guessing wrong dials a stranger** — T22 was to finish it; since D21 nothing
+  dials it, and the invite goes to the candidate's email instead. The column comment claims E.164 and is now honest about getting part
   way.
 - **A model that cannot answer leaves the row alone** rather than failing the
   task, as the JD extractor does: a candidate nobody could parse is a thinner
@@ -2923,7 +2945,7 @@ Isolation of CV text from instructions.
   to T18.
 - **Duplication between a JSONB column and real columns is worth it, and the
   test is that they cannot disagree.** `candidate_name` exists because T20
-  sorts on it and T22 dials it; filling it in the same call from the same
+  sorts on it (and T22 was to dial it, before D21); filling it in the same call from the same
   answer is what makes the copy safe.
 
 ### T17 · Screening engine: rules + LLM
@@ -3301,7 +3323,7 @@ is protected against one silently overwriting the other.
   (T17.4).
 - **Three fixture panels came off the candidate page rather than being left to
   lie**: the old three-way decision control (replaced by T19.4), the AI phone
-  screen (**T26**) and the role summary card (the API sends a title, not a
+  screen (**T26**, now the voice interview, T48 — D21) and the role summary card (the API sends a title, not a
   job). A control that looks live and does nothing is worse than one that is
   not there yet; all three are in the history when their task comes up.
 - **The candidate page is reached by application id alone** —
@@ -3556,7 +3578,7 @@ A simple activity page in settings.
 
 ---
 
-# ▶ Pilot checkpoint — go / no-go for calling
+# ▶ Pilot checkpoint — go / no-go for the voice interview
 
 **Status:** To do · **Needs:** **Release 1**, which is the whole of E1–E3 and E5
 except T33 — the pilot is now run on the released product rather than on a
@@ -3571,276 +3593,274 @@ disagrees with the AI's decision. Feed what is learned back into T17 and T18
 first. **It is also what the per-resume price gets set from** (T33), which is a
 second reason not to guess one beforehand.
 
-**The decision to build Epic 4 is made here, not before.** Calling is the last
-thing this plan builds, and it may never be built at all.
+**The decision to build Epic 4 is made here, not before.** The voice interview
+(D21) is the last thing this plan builds, and it may never be built at all.
+Worth asking the pilot HRs directly: after screening, what do they do with a
+PASS today, and would they send it a link?
 
 ---
 
-# Epic E4 · AI calling
+# Epic E4 · AI voice interview
 
-**Outcome:** for a candidate who passed screening, HR starts a short AI phone
-screen from their own verified number and gets the answers, a summary and the
-transcript on the candidate page. (TDD Phase 4.)
+**Outcome:** the HR sends selected candidates an interview link by email; the
+candidate opens it in their browser and has a 3–5 minute spoken conversation
+with an AI agent; the HR gets the transcript, the answers, a summary and a
+recommendation on the candidate page, and decides whether to move ahead. That
+completes pre-screening. (Replaces the TDD's Phase 4 phone call — D21.)
 
-**Not in the first release, and last in this plan** (decided 2026-09-22). Built
-only after Release 1 is out and the pilot checkpoint says go — which it may
-not.
+**Not in the first release, and last in this plan** (decided 2026-09-22, kept
+by D21). Built only after Release 1 is out and the pilot checkpoint says go —
+which it may not.
 
-### T21 · Telephony spike
+**Rewritten 2026-09-25.** This epic was phone calling from the HR's own number
+(T21–T26). That is not possible at the moment, so it is dropped rather than
+postponed, and those IDs are retired — never reused. What survives from it:
+consent before anything is recorded, the least possible data sent to the voice
+provider, webhooks that are safe when late, repeated or out of order, and
+transcripts treated as the most sensitive thing the product holds.
+
+```mermaid
+sequenceDiagram
+    actor HR
+    participant App as HR Mitra
+    participant Mail as Email (T34)
+    actor C as Candidate
+    participant Agent as Voice agent (D6)
+    HR->>App: Send interview link (T45)
+    App->>Mail: Expiring link
+    Mail->>C: Email
+    C->>App: Opens link, consents, mic check (T46)
+    App->>Agent: Short-lived session: first name, job title, questions
+    C->>Agent: 3–5 minute conversation in the browser
+    Agent->>App: Signed webhook: ended, transcript (T47)
+    App->>App: Worker: answers, summary, recommendation
+    HR->>App: Reads it, moves ahead or rejects (T48)
+```
+
+**Which questions.** The candidate's own pre-screening questions (T40.2) —
+written from their CV, the opening and what screening left open — plus the few
+every HR asks: interest in the role, notice period, current and expected CTC,
+location or relocation. Written on invite if the HR has not generated them yet.
+
+### T43 · Voice agent spike
 
 **Status:** To do · **Produces:** D6
 
-**Description.** Answer the TDD's open question before building anything: *can
-we reliably place the AI screening call from the HR's own authorised number?*
-Under D10 this is harder than the company case it was written for: the number
-belongs to an individual, so provider verification must work per HR and at
-self-service scale, not as an onboarding step someone does by hand. Evaluate two
-or three providers on caller ID from a verified Indian number, call-status
-webhooks, real-time conversation quality and latency, recording and transcript,
-cost per minute, and the current Indian rules on caller ID, consent, recording
-and telecom. This is a time-boxed spike: the code is throwaway and never merged.
-Every experiment runs against provider sandbox credentials in dev.
+**Description.** Choose the voice agent before building anything. **Bolna AI**
+is the first candidate; compare it against two or three others (for example
+Vapi, Retell, ElevenLabs Conversational AI, or OpenAI's Realtime API behind
+LiveKit). Time-boxed; the code is throwaway and never merged. Every experiment
+runs against sandbox or trial credentials in dev.
+
+Evaluate each on:
+
+- **A browser session from a link**: WebRTC in desktop and mobile Chrome and
+  Safari, no install, no phone number; started with a short-lived token our
+  backend mints, so no provider key reaches the browser.
+- **The conversation**: latency, interruptions, Indian English accents (Hindi
+  and Hinglish a plus), silence and off-topic answers, a hard cap on length.
+- **Per-candidate instructions**: the questions injected per session.
+- **What comes back**: a transcript with speaker turns, an end reason, signed
+  webhooks; recording optional.
+- **Data**: where it is processed, how long the provider keeps transcripts and
+  audio, whether it trains on them, and whether we can delete them (T30).
+- **Cost** per 5-minute interview.
 
 **Acceptance criteria**
 
 - A written recommendation naming one provider, with the evidence behind it.
-- A clear go / no-go on calling from an individual HR's number in India, and
-  how many manual steps their verification takes.
-- The legal and consent requirements the product must meet are listed.
+- The consent and disclosure the interview must show (recording, AI agent,
+  data use) are listed for India.
+- A go / no-go on storing audio, or transcripts only.
 - No sub-tasks: the only PR is the write-up.
 
-### T22 · Schema: phone number and calls
+### T44 · Schema: interviews
 
 **Status:** To do · **Needs:** D6
 
-**Description.** The tables behind calling. Transcripts and recordings are the
-most sensitive data the product holds, so they are flagged as such and given a
+**Description.** One table behind the interview. Transcripts are the most
+sensitive data the product holds, so they are flagged as such and given a
 retention period from the start.
 
 **Acceptance criteria**
 
-- Both migrations pass `/review-db-change`.
+- The migration passes `/review-db-change`.
 - Sensitive columns are flagged with their retention period.
 
-#### T22.1 · HR phone number
+#### T44.1 · Interviews table
 
 **Status:** To do
 
-The `phone_number`, `phone_provider_number_id` and `phone_verification_status`
-columns on `hr_users` — one HR, one number, so no table (D10).
+`interviews` migration and model, owned by `hr_user_id` like every table.
 
-- Verification state on the HR row; the exact columns are confirmed against the
-  provider chosen in T21 before the migration is written.
+- One row per invite, on an application.
+- `status`: INVITED, OPENED, IN_PROGRESS, COMPLETED, EXPIRED, CANCELLED,
+  FAILED.
+- The link's token is stored **hashed**, never in clear; `expires_at`.
+- `(provider, provider_session_id)` unique, so a repeated webhook cannot
+  create a second interview.
+- `consented_at`, `started_at`, `ended_at`, the end reason.
+- Transcript (JSONB of turns), answers (JSONB), summary and recommendation
+  (PROCEED, UNSURE, DO_NOT_PROCEED) with its reasons.
 
-#### T22.2 · Calls table
-
-**Status:** To do
-
-`calls` migration and model.
-
-- `status` constrained to the eight TDD statuses.
-- `(provider, provider_call_id)` is unique, so a repeated webhook cannot create
-  a second call.
-- `from_phone_number` snapshots the number actually dialled from, so history
-  stays true if the HR later changes their number.
-- Answers as JSONB (`current_ctc`, `expected_ctc`, `notice_period`,
-  `interested`, `location_ok`, experience, frameworks) and a consent-captured
-  flag.
-
-### T23 · HR phone number verification
+### T45 · Interview invite by email
 
 **Status:** To do
 
-**Description.** The HR adds their own number and verifies it through the
-provider. The caller ID for a call is always read by the backend from the HR's
-verified number — the API never accepts one from the client, because that would
-let anyone spoof a number. With open signup this is also an abuse surface: an
-unverified or fraudulent account must not be able to place calls.
+**Description.** The HR picks candidates — one from the candidate page, or
+several from a list — and sends each an interview link. The link is the only
+credential the candidate has, so it is long, random, single-purpose and
+expiring, and it opens nothing but that one interview.
 
 **Acceptance criteria**
 
-- An HR can add, verify, replace and remove their own number.
-- No endpoint accepts a `from_number` from the client.
-- An HR with no verified number cannot start a call, and is told why.
+- An invite can be sent only when: the application is the HR's, screening has
+  finished, the candidate has an email, the HR has not decided yet, and there
+  is no live invite already.
+- The link expires (7 days by default, configurable) and can be cancelled or
+  resent; resending invalidates the old link.
+- In dev, invites go only to an allow-list of team addresses.
+- Sending is rate-limited and audit-logged.
 
-#### T23.1 · Provider number client
-
-**Status:** To do
-
-Add, verify and deactivate through the provider chosen in T21.
-
-- Ships with its sandbox mode for dev.
-- The prod boot guard refuses sandbox credentials.
-
-#### T23.2 · Number API
+#### T45.1 · Invite API
 
 **Status:** To do
 
-Number management endpoints, on the calling HR's own row.
+`POST /applications/{id}/interview` (send or resend) and `DELETE` (cancel);
+the pre-checks above, each failing with its own error code. Writes the
+candidate's pre-screen questions (T40.2) if they are not written yet.
 
-- Ownership-checked and audit-logged; rate-limited, since each verification
-  attempt costs money and can be used to harass a number.
-- `from_number` is read server-side from the HR's verified number.
-
-#### T23.3 · Settings UI
+#### T45.2 · The email
 
 **Status:** To do
 
-The phone number section in settings.
+Through T34's mailer: who it is from (the HR's name and company), the role,
+what the interview is — a short spoken conversation with an AI assistant,
+about five minutes — and when the link expires. Plain text alongside HTML.
 
-- Shows verification state and lets the HR add, verify and replace their
-  number.
-
-### T24 · Start call, status webhooks, calls UI
+#### T45.3 · Send from the HR's screens
 
 **Status:** To do
 
-**Description.** HR starts a call on a PASS candidate. The backend runs the TDD's
-pre-checks, records the call and hands it to the provider, which reports
-progress through webhooks. Webhooks arrive late, twice and out of order, so the
-handler has to be safe against all three. The frontend gets the start button,
-live status, and the calls dashboard in the TDD's shape.
+A **Send interview link** button on the candidate page, and select-and-send on
+the candidate lists, with the per-candidate result for a batch (sent, or why
+not).
+
+### T46 · The interview room
+
+**Status:** To do
+
+**Description.** A public page the link opens — no account, no login. It
+says who the interview is for and with, asks for consent, checks the
+microphone, and then runs the conversation with the voice agent. The agent
+opens by saying it is an AI assistant, and ends politely at the time limit.
 
 **Acceptance criteria**
 
-- A call can be started only when every pre-check passes: candidate phone
-  present, application owned by the caller, the HR's own number verified, inside
-  calling hours, none already in progress, under the retry cap.
-- A webhook delivered twice, or out of order, leaves the call in the correct
-  state.
-- The calls dashboard shows summary counts and the per-candidate table.
+- Nothing starts and nothing is recorded without consent; the consent is
+  stored.
+- Only the candidate's first name, the job title, the HR's company and the
+  questions are sent to the voice provider.
+- The conversation ends by 5 minutes whatever happens.
+- A dropped connection can rejoin while the link is valid; a completed,
+  expired or cancelled link says so and starts nothing.
+- Works on a phone's browser as well as a laptop's.
 
-#### T24.1 · Start call
-
-**Status:** To do
-
-`POST /applications/{id}/calls`.
-
-- The pre-checks above; each failure returns a specific error code.
-- Creates the `calls` row as REQUESTED, then hands off to the provider.
-- In dev, calls go only to an allow-list of team numbers.
-
-#### T24.2 · Status webhook
+#### T46.1 · Session API
 
 **Status:** To do
 
-`POST /webhooks/calls`.
+`GET /interviews/{token}` (what the page shows) and
+`POST /interviews/{token}/session` (records consent, mints the provider's
+short-lived session with the questions). A wrong or expired token is 404;
+rate-limited per IP.
 
-- The signature is verified before anything else happens.
-- Idempotent and safe against out-of-order delivery; invalid status
-  transitions are rejected and logged.
-
-#### T24.3 · Read endpoints
-
-**Status:** To do
-
-`GET /applications/{id}/calls`, `GET /calls/{id}` and summary counts.
-
-- Scoped by owner; paginated where it is a list.
-
-#### T24.4 · Call action UI
+#### T46.2 · The page
 
 **Status:** To do
 
-Start AI Screening Call on PASS candidates.
+`/interview/:token`: the introduction, consent, microphone check, the live
+conversation (who is speaking, time left, end), and the finished state.
 
-- Live status while the call is in progress.
-- The old call statuses are replaced by the TDD's eight.
-
-#### T24.5 · Calls dashboard
+#### T46.3 · The agent's script
 
 **Status:** To do
 
-The calls page in the TDD's shape.
+The system prompt and flow: disclose it is an AI, confirm consent, ask the
+questions, cope with a real person — "not a good time" (end, and the link
+still works), silence, off-topic answers, a question back about the role
+(answer from the opening, or say the HR will follow up) — and close.
 
-- Counts for Completed, Pending, No Answer, Busy and Failed.
-- The per-candidate CV / Call / Status table.
-
-### T25 · Conversation script
+### T47 · After the interview: answers and recommendation
 
 **Status:** To do
 
-**Description.** The three-to-five-minute conversation. It opens by saying who is
-calling and asking for consent to proceed and to record, asks the seven TDD
-questions, and copes with a real person: "not a good time", off-topic answers,
-silence, voicemail. Only the job title, the candidate's first name and the
-location are sent to the voice provider.
+**Description.** The provider says the conversation ended; a worker fetches
+the transcript and turns it into structured answers, a summary and a
+recommendation. Webhooks arrive late, twice and out of order, so the handler
+is safe against all three.
 
 **Acceptance criteria**
 
-- The call does not continue without consent, and the consent is recorded.
-- All seven questions are asked, and the answers are captured.
-- "Not a good time" ends politely with a callback offer.
+- A webhook's signature is verified before anything else; one delivered twice
+  or out of order leaves the interview in the right state.
+- Answers are schema-validated; a recommendation quotes the transcript for
+  each reason, and invalid output is flagged, not stored.
+- A failed processing run is retried, and shows in T42's queue monitor and
+  T28's alerts.
+- Transcripts are purged with the application (T30), the provider's copy is
+  deleted where it allows it, and `docs/data-processing.md` names the
+  provider.
 
-#### T25.1 · Core script
-
-**Status:** To do
-
-Introduction, consent and the seven questions.
-
-- Only job title, first name and location are injected.
-- A refusal of consent ends the call and is stored as such.
-
-#### T25.2 · Edge cases
+#### T47.1 · Webhook
 
 **Status:** To do
 
-Everything that is not the happy path.
+`POST /webhooks/interviews`: signature, idempotency, allowed transitions.
 
-- "Not a good time" with a callback offer; off-script answers; silence;
-  voicemail detection.
-- Each ends the call cleanly with the right status.
-
-### T26 · Post-call processing
+#### T47.2 · Processing worker
 
 **Status:** To do
 
-**Description.** After the call a worker turns the transcript into structured
-answers and a summary, updates the call and the application, and the candidate
-page shows them. Calls that did not connect are retried, within limits.
-Recordings and transcripts are the most sensitive thing the product stores, so
-every access to them is permission-checked and audit-logged.
+Transcript → answers → summary → recommendation, in one model call (D18's
+shape), and the interview updated in one transaction.
+
+#### T47.3 · Retention and alerts
+
+**Status:** To do
+
+T30's purge and erasure cover `interviews`; the provider-side delete; an alert
+on webhook failures and on interviews stuck IN_PROGRESS.
+
+### T48 · The interview in the HR's screens
+
+**Status:** To do
+
+**Description.** Where the HR sees the result and decides. **The agent
+recommends; the HR decides** (D21) — Move to Interview and Reject stay the
+HR's buttons.
 
 **Acceptance criteria**
 
-- A completed call shows its answers, summary and transcript on the candidate
-  page.
-- NO_ANSWER, BUSY and FAILED calls are retried up to a cap, with spacing.
-- Every recording or transcript access is in the audit log.
+- The candidate page shows the interview's status and, once completed, the
+  recommendation with its reasons, the answers, the summary and the full
+  transcript.
+- The candidate lists show an interview column and filter by its status.
+- Every read of a transcript is audit-logged.
 
-#### T26.1 · Post-call worker
-
-**Status:** To do
-
-Transcript → answers → summary.
-
-- Answers are schema-validated; invalid output is flagged, not stored.
-- The call and the application are updated in one transaction.
-
-#### T26.2 · Call retries
+#### T48.1 · Read endpoints
 
 **Status:** To do
 
-Retry for NO_ANSWER, BUSY and FAILED.
+The interview on `GET /applications/{id}`; interview status on the lists and
+as a filter. Scoped by owner.
 
-- A cap on attempts and spacing between them; calling hours are respected.
-
-#### T26.3 · Recording and transcript access
-
-**Status:** To do
-
-Permission-checked endpoints with signed URLs.
-
-- Every access is audit-logged.
-- URLs expire quickly.
-
-#### T26.4 · Candidate page call sections
+#### T48.2 · Candidate page and lists
 
 **Status:** To do
 
-The AI CALL and AI SUMMARY sections and the transcript viewer.
-
-- Loading, empty ("no call yet") and error states.
+The interview section with loading, empty ("no interview yet"), invited,
+expired and error states; the transcript viewer; the list column and filter.
 
 ---
 
@@ -3965,7 +3985,7 @@ users feel, not on causes like CPU, and each one links to a runbook.
 **Acceptance criteria**
 
 - Rate, errors and duration are visible for requests, worker jobs and LLM
-  calls. ✅ (Phone calls when E4 exists.)
+  calls. ✅ (Voice interviews when E4 exists.)
 - Every alert is actionable and has a runbook. ✅
 
 **What this story settled**
@@ -4018,8 +4038,8 @@ Frontend and backend error tracking (D14).
 Alerts on error rate, screening backlog, applications stuck in PROCESSING,
 failing tasks, failing model calls and unusual spend — each with a runbook.
 
-- **Webhook failures are deliberately absent**: they belong to telephony (T24)
-  and there are no webhooks to fail. A rule over a metric nobody publishes is
+- **Webhook failures are deliberately absent**: they belong to the voice
+  interview (T47, D21) and there are no webhooks to fail. A rule over a metric nobody publishes is
   green because nothing is happening.
 - A test holds `ops/` and the code to one vocabulary: every metric named in a
   rule or a panel is one the product registers, so a rename breaks the build
@@ -4246,7 +4266,8 @@ The CSP on the SPA, and the headers `nginx.conf` is still missing.
 **Status:** **Done** 2026-09-23
 
 Rate limits on upload, screening retry and start call (signup and login were
-done in T06.3).
+done in T06.3). *Start call went with D21; sending interview invites is
+limited in T45.*
 
 - A limited request answers 429 with `Retry-After`.
 - With open signup every expensive endpoint is limited per account as well as
@@ -4423,8 +4444,8 @@ A document per external provider.
   used for training.
 - **Four providers today**, not three: this list said OpenAI (D5), Resend (D15)
   and Google Cloud Storage, and missed **Sentry**, which takes crash reports
-  from the API, the worker and the browser (T28.2). Telephony arrives with Epic
-  4 or not at all. The answers are in
+  from the API, the worker and the browser (T28.2). The voice agent (D6)
+  arrives with Epic 4 or not at all, and T47 adds it to that document. The answers are in
   [`docs/data-processing.md`](../../docs/data-processing.md).
 
 ### T35 · Upload CVs without choosing an opening
@@ -5002,5 +5023,5 @@ Small things noticed while building that did not belong in the PR at hand.
 
 Job-portal integrations, LinkedIn sourcing, WhatsApp, interview scheduling, AI
 technical interviews, candidate ranking, interviewer feedback, automated
-follow-ups, analytics, multi-language calls, OCR for scanned CVs. If a story
+follow-ups, analytics, multi-language interviews, OCR for scanned CVs. If a story
 starts drifting toward one of these, stop and note it as a follow-up.
