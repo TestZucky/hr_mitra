@@ -72,6 +72,26 @@ async def decisions_of(scope: Scope, application_ids: Sequence[UUID]) -> dict[UU
     return {screening.application_id: screening.decision for screening in newest}
 
 
+def fit(requirements: list[dict[str, Any]], parsed_data: dict[str, Any] | None) -> int:
+    """How well a CV fits an opening, as a number to compare openings by (T35.1).
+
+    Each requirement the rules find `MET` scores 2 if it is required and 1 if
+    it is preferred; nothing else scores. **Rules only, no model**: this is
+    asked once per opening for every CV uploaded without one, and the one
+    screening that follows is where the model is paid for. The rules are
+    strict — a near miss is `UNKNOWN`, not `MET` — so a score is evidence the
+    CV actually says these things, and 0 means it says none of them.
+
+    Never a decision. A high score picks which opening to screen against; the
+    screening is what decides.
+    """
+    return sum(
+        2 if checked.requirement.get("necessity") == "REQUIRED" else 1
+        for checked in rules.check_all(requirements, parsed_data)
+        if checked.verdict is Verdict.MET
+    )
+
+
 async def record(
     scope: Scope,
     *,

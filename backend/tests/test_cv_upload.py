@@ -511,3 +511,77 @@ def test_a_signed_out_caller_gets_nowhere() -> None:
             assert response.status_code == HTTPStatus.UNAUTHORIZED
 
     asyncio.run(check())
+
+
+async def _upload_without_an_opening(
+    client: AsyncClient, files: list[tuple[str, bytes, str]]
+) -> Response:
+    return await client.post(
+        "/applications",
+        files=[("files", (name, content, content_type)) for name, content, content_type in files],
+    )
+
+
+def test_cvs_sent_from_the_jobs_list_are_stored_with_no_opening() -> None:
+    """T35.1: the worker picks the opening, so the row starts without one — and
+    the same file twice is still one CV."""
+
+    async def check() -> None:
+        async with committing_api() as (client, db):
+            await _sign_in(client, db)
+
+            first = await _upload_without_an_opening(client, [_a_cv("priya.pdf")])
+            again = await _upload_without_an_opening(
+                client, [_a_cv("priya.pdf"), _a_cv("rahul.pdf")]
+            )
+
+            assert first.status_code == HTTPStatus.ACCEPTED
+            assert [item["code"] for item in again.json()["rejected"]] == ["DUPLICATE_FILE"]
+            db.expire_all()
+            rows = (await db.scalars(select(Application))).all()
+            assert len(rows) == 2
+            assert all(row.job_id is None for row in rows)
+
+    asyncio.run(check())
+
+
+def test_cvs_from_the_jobs_list_spend_the_same_allowance() -> None:
+    async def check() -> None:
+        async with committing_api() as (client, db):
+            await _sign_in(client, db)
+            await _upload(
+                client,
+                await _a_job(client),
+                [_a_cv(f"a-{index}.pdf") for index in range(ALLOWANCE)],
+            )
+
+            refused = await _upload_without_an_opening(client, [_a_cv("one-more.pdf")])
+
+            assert refused.status_code == HTTPStatus.FORBIDDEN
+
+    asyncio.run(check())
+
+
+def test_the_cvs_with_no_opening_are_listed_and_counted_for_their_owner_only() -> None:
+    async def check() -> None:
+        async with committing_api() as (client, db):
+            await _sign_in(client, db)
+            await _upload(client, await _a_job(client), [_a_cv("in-an-opening.pdf")])
+            await _upload_without_an_opening(client, [_a_cv("priya.pdf"), _a_cv("rahul.pdf")])
+
+            listed = (await client.get("/applications/unmatched")).json()
+            counted = (await client.get("/applications/unmatched/stats")).json()
+
+            assert sorted(item["cvFileName"] for item in listed["items"]) == [
+                "priya.pdf",
+                "rahul.pdf",
+            ]
+            assert counted["total"] == 2
+
+            await client.post("/auth/logout")
+            await _sign_in(client, db, email=OTHER_EMAIL)
+
+            assert (await client.get("/applications/unmatched")).json()["items"] == []
+            assert (await client.get("/applications/unmatched/stats")).json()["total"] == 0
+
+    asyncio.run(check())

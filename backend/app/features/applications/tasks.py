@@ -45,9 +45,10 @@ def screen_application_task(
 ) -> Callable[[str, str], Awaitable[None]]:
     """Build the task that takes one uploaded CV all the way to a decision.
 
-    Three steps, in order, each picking up where the last left off: read the
+    Four steps, in order, each picking up where the last left off: read the
     text out of the file (T15.2), read the candidate out of the text (T16.1),
-    and screen the candidate against the opening (T17.3). **This is the task
+    give a CV uploaded without an opening the one it fits best (T35.1), and
+    screen the candidate against the opening (T17.3). **This is the task
     `POST /jobs/{id}/applications` has been enqueuing since T14.1** — until now
     nothing answered to the name, and every uploaded CV sat at UPLOADED.
 
@@ -76,6 +77,10 @@ def screen_application_task(
 
         async with session_factory() as session:
             await service.parse_candidate(session, Scope(session, owner), llm, application)
+            await session.commit()
+
+        async with session_factory() as session:
+            await service.match_opening(session, Scope(session, owner), application)
             await session.commit()
 
         async with session_factory() as session:

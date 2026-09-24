@@ -78,8 +78,11 @@ async def mark_failed(scope: Scope, application_id: UUID, reason: str) -> Applic
     return application
 
 
-async def by_content_hash(scope: Scope, job_id: UUID, content_hash: str) -> Application | None:
-    """The application this job already has for these exact bytes, if any.
+async def by_content_hash(
+    scope: Scope, job_id: UUID | None, content_hash: str
+) -> Application | None:
+    """The application this job already has for these exact bytes, if any —
+    or, for `job_id=None`, one of the CVs with no opening (T35.1).
 
     What T14.1 reports a duplicate from. The unique constraint on
     `(job_id, cv_content_hash)` is what actually enforces it — this read is how
@@ -88,7 +91,7 @@ async def by_content_hash(scope: Scope, job_id: UUID, content_hash: str) -> Appl
     whether another HR has seen a file.
     """
     return await scope.first(
-        Application, Application.job_id == job_id, Application.cv_content_hash == content_hash
+        Application, of_job(job_id), Application.cv_content_hash == content_hash
     )
 
 
@@ -147,10 +150,14 @@ def _escaped(search: str) -> str:
     return search.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
-def of_job(job_id: UUID) -> ColumnExpressionArgument[bool]:
-    """This opening's applications. Here rather than written out at each call
-    site, so the list, the page count and the stats cannot drift apart."""
-    return Application.job_id == job_id
+def of_job(job_id: UUID | None) -> ColumnExpressionArgument[bool]:
+    """This opening's applications — or, for `None`, the ones with no opening
+    (T35.1). Here rather than written out at each call site, so the list, the
+    page count and the stats cannot drift apart.
+
+    `IS NULL` spelled out for `None`: `job_id = NULL` is never true in SQL, so
+    comparing with it would quietly match nothing."""
+    return Application.job_id.is_(None) if job_id is None else Application.job_id == job_id
 
 
 def with_status(status: ApplicationStatus) -> ColumnExpressionArgument[bool]:
@@ -220,7 +227,7 @@ async def count_for_caller(scope: Scope) -> int:
 async def insert(
     scope: Scope,
     *,
-    job_id: UUID,
+    job_id: UUID | None,
     cv_file_name: str,
     cv_storage_uri: str,
     cv_content_hash: str,

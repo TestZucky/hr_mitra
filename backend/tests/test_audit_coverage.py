@@ -83,6 +83,7 @@ AUDITED: dict[tuple[str, str], str] = {
     ("PUT", "/jobs/{job_id}/jd"): JD_UPLOADED,
     ("PUT", "/jobs/{job_id}/requirements"): REQUIREMENTS_CORRECTED,
     ("POST", "/jobs/{job_id}/applications"): CV_UPLOADED,
+    ("POST", "/applications"): CV_UPLOADED,
     ("POST", "/applications/{application_id}/screening/retry"): SCREENING_RETRIED,
     ("PUT", "/applications/{application_id}/decision"): SHORTLISTED,
     ("POST", "/candidates/erasure"): CANDIDATE_ERASED,

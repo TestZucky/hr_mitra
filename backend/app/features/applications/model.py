@@ -75,7 +75,12 @@ class Application(Owned, TimestampMixin, Base):
     # `job_id`, so it already answers "this job's applications" and indexing
     # the column again would only slow every insert down. RESTRICT needs that
     # index too — without one, deleting a job would scan this whole table.
-    job_id: Mapped[UUID] = mapped_column(ForeignKey("jobs.id", ondelete="RESTRICT"))
+    #
+    # **Null for a CV that belongs to no opening** (T35.1): uploaded from the
+    # jobs list, it has none until the worker matches it, and keeps none if it
+    # matches nothing. The unique constraint above treats nulls as distinct, so
+    # it still refuses one file twice for one opening and is silent otherwise.
+    job_id: Mapped[UUID | None] = mapped_column(ForeignKey("jobs.id", ondelete="RESTRICT"))
 
     status: Mapped[str] = mapped_column(server_default=ApplicationStatus.UPLOADED)
     # What the HR is shown when `status` is FAILED — "the PDF has no text in

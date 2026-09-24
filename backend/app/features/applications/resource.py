@@ -355,7 +355,8 @@ class ApplicationDetailResponse(BaseModel):
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
 
     id: UUID
-    job: JobBrief
+    # Null for a CV uploaded from the jobs list that matched no opening (T35.1).
+    job: JobBrief | None
     cv_file_name: str
     status: str
     failure_reason: str | None
@@ -381,7 +382,7 @@ class ApplicationDetailResponse(BaseModel):
         screenings = [ScreeningResponse.of(item) for item in detail.screenings]
         return cls(
             id=application.id,
-            job=JobBrief(id=detail.job.id, title=detail.job.title),
+            job=JobBrief(id=detail.job.id, title=detail.job.title) if detail.job else None,
             cv_file_name=application.cv_file_name,
             status=application.status,
             failure_reason=application.failure_reason,
