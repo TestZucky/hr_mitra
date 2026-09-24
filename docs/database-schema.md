@@ -123,7 +123,7 @@ erDiagram
     APPLICATIONS {
         uuid id PK
         uuid hr_user_id FK "indexed, the owner"
-        uuid job_id FK "indexed"
+        uuid job_id FK "indexed, null when uploaded from the jobs list and matched to none"
         text status "CHECK: UPLOADED, PROCESSING, SCREENED, FAILED, SHORTLISTED, REJECTED"
         text failure_reason "what HR is shown when status is FAILED"
         text candidate_name "personal data, extracted from the CV"
@@ -332,7 +332,14 @@ objects do not** — no `DELETE` reaches them, so T30.2 removes them itself or a
 CV outlives the row that named it.
 
 `applications.job_id` is `ON DELETE RESTRICT`, not cascade: deleting an opening
-would otherwise destroy every CV sent to it from one statement. `hr_user_id`
+would otherwise destroy every CV sent to it from one statement.
+
+`applications.job_id` is **nullable** (T35.1). A CV uploaded from the jobs list
+at `POST /applications` has no opening until the worker matches it to the open
+one it fits best, and keeps none if it fits nothing — it is still the HR's CV,
+listed at `GET /applications/unmatched`. The duplicate index treats nulls as
+distinct, so it guards CVs with an opening only; the upload checks the ones
+without. `hr_user_id`
 cascades on every owned table, so closing an account still removes everything.
 
 | Table | Columns | Sensitivity |

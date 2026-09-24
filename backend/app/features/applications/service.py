@@ -61,6 +61,8 @@ CV_SCREENED = "application.screened"
 CV_NOT_SCREENED = "application.not_screened"
 CANDIDATE_PARSED = "application.candidate_parsed"
 CANDIDATE_NOT_PARSED = "application.candidate_not_parsed"
+CV_MATCHED = "application.matched"
+CV_NOT_MATCHED = "application.not_matched"
 
 # What a phone number keeps once the formatting a CV used is taken off. The
 # column wants E.164 because T22 dials it, and **this does not get all the way
@@ -77,6 +79,21 @@ _PHONE_SEPARATORS = str.maketrans("", "", " -().\u00a0")
 UNREADABLE_CV_REASON = (
     "We could not read any text from this CV — it is most likely a scan or a "
     "photo. Open the file to screen this candidate yourself."
+)
+
+# What the HR reads about a CV uploaded from the jobs list that fits none of
+# their open openings (T35.1). A REJECT, as agreed: it is kept, and listed, but
+# it is not a candidate for anything they are hiring for today.
+NO_MATCH_REASON = (
+    "This CV did not match any of your open openings, so it was not screened against one."
+)
+
+# The same CV, when nothing could be read out of it to match with. **A REVIEW,
+# not a REJECT** — a model that failed to read the candidate is thin evidence,
+# and the product does not reject on thin evidence (T17).
+UNREAD_FOR_MATCHING_REASON = (
+    "We could not read enough of this CV to match it to an opening. Open the "
+    "file to decide yourself."
 )
 
 # The prefix every CV object is stored under, and what prod's lifecycle rules
@@ -121,7 +138,8 @@ class ApplicationDetail:
     """
 
     application: Application
-    job: Job
+    # `None` for a CV that matched no opening (T35.1).
+    job: Job | None
     # Newest first, so the one that stands is `[0]`.
     screenings: Sequence[CvScreening]
 
@@ -156,12 +174,17 @@ async def upload_cvs(
     store: ObjectStore,
     queue: TaskQueue,
     ip: str,
-    job_id: UUID,
+    job_id: UUID | None,
     *,
     files: list[IncomingFile],
     free_cv_allowance: int,
 ) -> tuple[list[Accepted], list[Rejected]]:
-    """Take a batch of CVs for one of the caller's openings.
+    """Take a batch of CVs for one of the caller's openings — or for none.
+
+    **`job_id=None` is an upload from the jobs list** (T35.1): the CVs are
+    stored with no opening, and the worker matches each one to the open
+    opening it fits best (`match_opening`) before screening it. Everything
+    else about the batch is the same, the allowance included.
 
     Raises `ForbiddenError` for an unconfirmed address or an exhausted
     allowance, `NotFoundError` for a job that is not the caller's,
@@ -203,18 +226,19 @@ async def upload_cvs(
     # whose it is, so without this an application can be attached to another
     # HR's opening (T10). Through the jobs service, which answers 404 for
     # somebody else's exactly as for one that never existed.
-    job = await jobs.get(scope, job_id)
-    if job.archived_at is not None:
-        # An archived opening is one the HR has put away. Taking CVs for it
-        # would spend their allowance on a job they cannot see.
-        raise ConflictError(
-            "This job is archived. Restore it before sending more CVs.", code="JOB_ARCHIVED"
-        )
-    if job.status == JobStatus.CLOSED:
-        # The same answer attaching a job description gets, for the same
-        # reason: a closed opening is a record of what happened, not one to
-        # keep sending candidates to.
-        raise ConflictError("This job is closed.", code="JOB_CLOSED")
+    if job_id is not None:
+        job = await jobs.get(scope, job_id)
+        if job.archived_at is not None:
+            # An archived opening is one the HR has put away. Taking CVs for it
+            # would spend their allowance on a job they cannot see.
+            raise ConflictError(
+                "This job is archived. Restore it before sending more CVs.", code="JOB_ARCHIVED"
+            )
+        if job.status == JobStatus.CLOSED:
+            # The same answer attaching a job description gets, for the same
+            # reason: a closed opening is a record of what happened, not one to
+            # keep sending candidates to.
+            raise ConflictError("This job is closed.", code="JOB_CLOSED")
 
     # Before the allowance and before a byte is stored, so a refused caller
     # costs nothing — the same order as the login guard, and the reason it works.
@@ -243,7 +267,7 @@ async def upload_cvs(
         extra={
             "event": CV_UPLOADED,
             "hrUserId": str(scope.hr_user_id),
-            "jobId": str(job_id),
+            "jobId": str(job_id) if job_id else None,
             "accepted": len(accepted),
             "rejected": len(rejected),
         },
@@ -331,7 +355,7 @@ class Stats:
 
 async def list_page(
     scope: Scope,
-    job_id: UUID,
+    job_id: UUID | None,
     *,
     after: UUID | None,
     limit: int,
@@ -339,7 +363,8 @@ async def list_page(
     oldest_first: bool = False,
 ) -> tuple[Sequence[Application], dict[UUID, str], UUID | None]:
     """A page of one opening's applications, what each was last decided to be,
-    and the cursor for the next page.
+    and the cursor for the next page. `job_id=None` is the CVs that matched no
+    opening (T35.1).
 
     Raises `NotFoundError` for a job that is not the caller's — the same answer
     uploading to it gives, and for the same reason: a 403 would confirm the id
@@ -360,7 +385,8 @@ async def list_page(
     # themselves are scoped too, so this is not what makes the read safe — it is
     # what makes an opening that is not the caller's answer 404 rather than an
     # empty page, which is a different and misleading thing to say.
-    await jobs.get(scope, job_id)
+    if job_id is not None:
+        await jobs.get(scope, job_id)
 
     narrowed = (filters or Filters()).criteria(scope)
     found = await repository.list_page(
@@ -377,8 +403,9 @@ async def list_page(
     return page, decisions, next_cursor
 
 
-async def stats(scope: Scope, job_id: UUID) -> Stats:
-    """How this opening's CVs are doing, counted in the database.
+async def stats(scope: Scope, job_id: UUID | None) -> Stats:
+    """How this opening's CVs are doing, counted in the database — or, for
+    `job_id=None`, the CVs that matched no opening (T35.1).
 
     Five counts rather than one grouped query. A single statement would need a
     join `Scope` does not build, and `Scope` building every statement itself is
@@ -389,7 +416,8 @@ async def stats(scope: Scope, job_id: UUID) -> Stats:
     Raises `NotFoundError` for an opening that is not the caller's, like the
     list it sits above.
     """
-    await jobs.get(scope, job_id)
+    if job_id is not None:
+        await jobs.get(scope, job_id)
     mine = repository.of_job(job_id)
 
     async def counted(narrowing: Narrowing | None = None) -> int:
@@ -412,7 +440,7 @@ async def _take_one(
     store: ObjectStore,
     queue: TaskQueue,
     ip: str,
-    job_id: UUID,
+    job_id: UUID | None,
     index: int,
     file: IncomingFile,
     seen: set[str],
@@ -771,6 +799,105 @@ def _dialable(number: str | None) -> str | None:
     return stripped or None
 
 
+async def match_opening(db: AsyncSession, scope: Scope, application_id: UUID) -> None:
+    """Give a CV uploaded without an opening the one it fits best (T35.1).
+
+    The worker step between `parse_candidate` and `screen_cv`, against the same
+    claimed row. **A CV that already has an opening is left alone**, which is
+    every CV uploaded on an opening's own page: for those this is a read and a
+    return.
+
+    Every open opening is scored by `cv_screenings.fit` — the rules only, no
+    model — and the highest score wins; ties go to the newest opening, which is
+    the order they arrive in. The CV is then screened against the winner by
+    `screen_cv` exactly as if it had been uploaded there.
+
+    Three ways it ends without an opening, each finished here so `screen_cv`
+    has nothing left to do:
+
+    - **Nothing could be read out of it** — REVIEW, because a model that failed
+      to read a candidate is not evidence against them.
+    - **It scores 0 everywhere**, or there is no open opening — REJECT with
+      `NO_MATCH_REASON`. Kept and listed, not deleted.
+    - **The winner already has this file** — FAILED with a sentence naming the
+      opening, the way an upload there would have called it a duplicate.
+    """
+    application = await repository.get_by_id(scope, application_id)
+    if (
+        application is None
+        or application.status != ApplicationStatus.PROCESSING
+        or application.job_id is not None
+    ):
+        return
+
+    if application.cv_parsed_data is None:
+        await _finish_unmatched(
+            scope, application, ScreeningDecision.REVIEW, UNREAD_FOR_MATCHING_REASON, "unread"
+        )
+        return
+
+    best: Job | None = None
+    best_score = 0
+    for job in await jobs.open_for_matching(scope):
+        score = cv_screenings.fit(job.requirements or [], application.cv_parsed_data)
+        # Strictly greater, so the first of equals — the newest — keeps it.
+        if score > best_score:
+            best, best_score = job, score
+
+    if best is None:
+        await _finish_unmatched(
+            scope, application, ScreeningDecision.REJECT, NO_MATCH_REASON, "no_fit"
+        )
+        return
+
+    if await repository.by_content_hash(scope, best.id, application.cv_content_hash):
+        application.status = ApplicationStatus.FAILED
+        application.failure_reason = f"This CV is already in {best.title}."
+        await db.flush()
+        _log_not_matched(scope, application, "duplicate")
+        return
+
+    application.job_id = best.id
+    await db.flush()
+    logger.info(
+        "a CV was matched to an opening",
+        extra={
+            "event": CV_MATCHED,
+            "hrUserId": str(scope.hr_user_id),
+            "applicationId": str(application.id),
+            "jobId": str(best.id),
+            "score": best_score,
+        },
+    )
+
+
+async def _finish_unmatched(
+    scope: Scope,
+    application: Application,
+    decision: ScreeningDecision,
+    reason: str,
+    cause: str,
+) -> None:
+    """Record why a CV has no opening, and take it out of the pipeline."""
+    await cv_screenings.record(
+        scope, application_id=application.id, decision=decision, reason=reason
+    )
+    application.status = ApplicationStatus.SCREENED
+    _log_not_matched(scope, application, cause)
+
+
+def _log_not_matched(scope: Scope, application: Application, cause: str) -> None:
+    logger.info(
+        "a CV matched no opening",
+        extra={
+            "event": CV_NOT_MATCHED,
+            "hrUserId": str(scope.hr_user_id),
+            "applicationId": str(application.id),
+            "cause": cause,
+        },
+    )
+
+
 async def screen_cv(db: AsyncSession, scope: Scope, llm: LlmClient, application_id: UUID) -> None:
     """Decide one CV against the opening it was sent to (T17.3).
 
@@ -799,6 +926,20 @@ async def screen_cv(db: AsyncSession, scope: Scope, llm: LlmClient, application_
                 "hrUserId": str(scope.hr_user_id),
                 "applicationId": str(application_id),
                 "cause": "not_in_progress",
+            },
+        )
+        return
+
+    if application.job_id is None:
+        # `match_opening` either gave it one or finished it, so a CV with no
+        # opening that is still in progress is one that step never ran on.
+        logger.info(
+            "nothing to screen against",
+            extra={
+                "event": CV_NOT_SCREENED,
+                "hrUserId": str(scope.hr_user_id),
+                "applicationId": str(application_id),
+                "cause": "no_opening",
             },
         )
         return
@@ -944,7 +1085,7 @@ async def detail(scope: Scope, application_id: UUID) -> ApplicationDetail:
     return ApplicationDetail(
         application=application,
         # Through the jobs service, not a query of its table.
-        job=await jobs.get(scope, application.job_id),
+        job=await jobs.get(scope, application.job_id) if application.job_id else None,
         screenings=await cv_screenings.history_of(scope, application.id),
     )
 

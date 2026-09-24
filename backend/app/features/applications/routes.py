@@ -182,6 +182,75 @@ async def list_applications(
 
 
 @application_router.post(
+    "",
+    status_code=status.HTTP_202_ACCEPTED,
+    responses=problems(401, 403, 413, 422),
+)
+async def upload_cvs_without_opening(
+    db: Session,
+    scope: CallerScope,
+    client: RedisClient,
+    store: Store,
+    queue: Queue,
+    settings: AppSettings,
+    request: Request,
+    files: Annotated[list[UploadFile], File(description="The CVs, PDF or .docx")],
+) -> UploadResult:
+    """Send a batch of CVs without choosing an opening (T35.1).
+
+    What the jobs list uploads. Each CV is matched on the worker to the open
+    opening it fits best and then screened against it, exactly as if it had
+    been sent there; one that fits none is kept and listed by
+    `GET /applications/unmatched`. Otherwise the same as uploading to an
+    opening — the same limits, the same allowance, the same per-file answers.
+    """
+    accepted, rejected = await service.upload_cvs(
+        db,
+        scope,
+        client,
+        store,
+        queue,
+        client_ip(request),
+        None,
+        files=list(files),
+        free_cv_allowance=settings.free_cv_allowance,
+    )
+    return UploadResult.of(accepted, rejected)
+
+
+# Before `/{application_id}`: a literal segment registered after it would be
+# read as an id first, and refused as one that is not a uuid.
+@application_router.get("/unmatched/stats", responses=problems(401, 422))
+async def unmatched_stats(scope: CallerScope) -> ApplicationStats:
+    """How many CVs matched no opening (T35.1), counted like an opening's."""
+    return ApplicationStats.of(await service.stats(scope, None))
+
+
+@application_router.get("/unmatched", responses=problems(401, 422))
+async def list_unmatched(
+    scope: CallerScope,
+    cursor: UUID | None = None,
+    limit: Annotated[int, Query(ge=1, le=MAX_PAGE_SIZE)] = DEFAULT_PAGE_SIZE,
+) -> ApplicationPage:
+    """The CVs uploaded from the jobs list that matched no opening, newest
+    first — and the ones still waiting to be matched, which are the same rows
+    until the worker reaches them (T35.1).
+
+    Paged like an opening's list. Not filtered: the all-candidates page will
+    take this over, and a list that is only ever a handful long does not need
+    a search box yet.
+    """
+    page, decisions, next_cursor = await service.list_page(scope, None, after=cursor, limit=limit)
+    return ApplicationPage(
+        items=[
+            ApplicationSummary.of(application, decisions.get(application.id))
+            for application in page
+        ],
+        next_cursor=next_cursor,
+    )
+
+
+@application_router.post(
     "/{application_id}/screening/retry",
     status_code=status.HTTP_202_ACCEPTED,
     responses=problems(401, 403, 404, 409, 422),

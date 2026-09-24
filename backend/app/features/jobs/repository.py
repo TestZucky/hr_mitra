@@ -14,6 +14,10 @@ from sqlalchemy import ColumnExpressionArgument
 from app.core.ownership import Scope
 from app.features.jobs.model import Job, JobStatus
 
+# The most openings one CV is matched against — the newest ones, if an HR ever
+# has more open at once.
+MAX_OPEN_FOR_MATCHING = 200
+
 
 async def get_by_id(scope: Scope, job_id: UUID) -> Job | None:
     """`None` for another HR's job, exactly as for one that was never created:
@@ -63,6 +67,23 @@ async def list_page(
         criteria.append(Job.id < after)
 
     return await scope.all(Job, *criteria, order_by=Job.id.desc(), limit=limit)
+
+
+async def open_ones(scope: Scope) -> Sequence[Job]:
+    """The caller's openings that are OPEN and not archived, newest first.
+
+    Not paged: this is what a CV with no opening is matched against (T35.1),
+    and every one of them is a candidate for it. An HR's live openings are
+    tens; the ceiling is there so a runaway account cannot make one CV's
+    matching read an unbounded list.
+    """
+    return await scope.all(
+        Job,
+        Job.status == JobStatus.OPEN,
+        Job.archived_at.is_(None),
+        order_by=Job.id.desc(),
+        limit=MAX_OPEN_FOR_MATCHING,
+    )
 
 
 async def insert(
