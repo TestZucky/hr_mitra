@@ -3,7 +3,7 @@ from enum import StrEnum
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import ForeignKey, Index, func, text
+from sqlalchemy import CheckConstraint, ForeignKey, Index, SmallInteger, func, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -46,6 +46,7 @@ class CvScreening(Owned, Base):
     __tablename__ = "cv_screenings"
     __table_args__ = (
         allowed_values("decision", ScreeningDecision),
+        CheckConstraint("match_percent BETWEEN 0 AND 100", name="match_percent_range"),
         # The only way this table is read: one application's screenings, latest
         # first. It also indexes the foreign key, which leads it, so deleting
         # an application does not scan this whole table.
@@ -78,6 +79,11 @@ class CvScreening(Owned, Base):
     # The plain-language explanation the HR actually reads. Always written: a
     # decision the person cannot understand is not a decision they can act on.
     reason: Mapped[str]
+
+    # How much of the opening's requirements this run found (T39.1, D17).
+    # Arithmetic after the decision, never an input to it. Null for a run that
+    # examined no requirements, and for every run before T39.
+    match_percent: Mapped[int | None] = mapped_column(SmallInteger)
 
     # Which model and which prompt produced this, so a quality change can be
     # traced to what changed (T18). Null when no model was called — the rules

@@ -163,9 +163,12 @@ class ApplicationSummary(BaseModel):
     # evidence behind it is not here: a list shows the verdict, and what matched
     # or was missing is the detail page's (T19) and T14.5's.
     decision: str | None
+    # That screening's match % (T39.1, D17), or null when there is no
+    # screening or it predates T39.
+    match_percent: int | None
 
     @classmethod
-    def of(cls, application: Application, decision: str | None) -> "ApplicationSummary":
+    def of(cls, application: Application, screening: CvScreening | None) -> "ApplicationSummary":
         return cls(
             id=application.id,
             cv_file_name=application.cv_file_name,
@@ -174,7 +177,8 @@ class ApplicationSummary(BaseModel):
             candidate_name=application.candidate_name,
             candidate_email=application.candidate_email,
             candidate_phone_number=application.candidate_phone_number,
-            decision=decision,
+            decision=screening.decision if screening else None,
+            match_percent=screening.match_percent if screening else None,
         )
 
 
@@ -242,9 +246,9 @@ class ScreenedRequirement(BaseModel):
 class ScreeningResponse(BaseModel):
     """One run of the screening engine, as the page reads it.
 
-    **No score.** The TDD is explicit that a percentage is a summary of a
-    judgement nobody can check; what an HR can act on is which requirements
-    were met, which were not, which could not be told, and why (T14.5).
+    **The % is arithmetic, not a judgement** (D17). The TDD rejected a score
+    as a summary of a judgement nobody can check; this one is worked out from
+    the lists beside it, by weights anyone can check, and decides nothing.
     """
 
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
@@ -255,6 +259,7 @@ class ScreeningResponse(BaseModel):
     missing_requirements: list[ScreenedRequirement]
     uncertain_requirements: list[ScreenedRequirement]
     reason: str
+    match_percent: int | None
     # Null when no model ran — the rules settled it, or nothing could be read
     # (T17.3). A screening nobody can attribute to a prompt is one nobody can
     # improve on, so both travel with it.
@@ -271,6 +276,7 @@ class ScreeningResponse(BaseModel):
             missing_requirements=_items(screening.missing_requirements),
             uncertain_requirements=_items(screening.uncertain_requirements),
             reason=screening.reason,
+            match_percent=screening.match_percent,
             model_name=screening.model_name,
             prompt_version=screening.prompt_version,
             created_at=screening.created_at,
@@ -445,7 +451,7 @@ class CandidatePageResponse(BaseModel):
         items = []
         for application in page.applications:
             job = page.openings.get(application.job_id) if application.job_id else None
-            summary = ApplicationSummary.of(application, page.decisions.get(application.id))
+            summary = ApplicationSummary.of(application, page.screenings.get(application.id))
             items.append(
                 CandidateSummary(
                     **summary.model_dump(),

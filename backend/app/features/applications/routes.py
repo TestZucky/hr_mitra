@@ -165,7 +165,7 @@ async def list_applications(
     dashboard, the same as listing jobs. Opening a *file* is the action worth
     accounting for, and that is a different endpoint.
     """
-    page, decisions, next_cursor = await service.list_page(
+    page, screenings, next_cursor = await service.list_page(
         scope,
         job_id,
         after=cursor,
@@ -175,7 +175,7 @@ async def list_applications(
     )
     return ApplicationPage(
         items=[
-            ApplicationSummary.of(application, decisions.get(application.id))
+            ApplicationSummary.of(application, screenings.get(application.id))
             for application in page
         ],
         next_cursor=next_cursor,
@@ -285,8 +285,8 @@ async def retry_screening(
     )
     # The decision on it is still the *previous* one until the worker writes a
     # new row, which is the truth and is what the list would show anyway.
-    decisions = await cv_screenings.decisions_of(scope, [application.id])
-    return ApplicationSummary.of(application, decisions.get(application.id))
+    screenings = await cv_screenings.latest_screenings_of(scope, [application.id])
+    return ApplicationSummary.of(application, screenings.get(application.id))
 
 
 @application_router.get("/{application_id}", responses=problems(401, 404, 422))

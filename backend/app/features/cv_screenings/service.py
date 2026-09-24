@@ -53,8 +53,11 @@ def screened(scope: Scope) -> Select[tuple[UUID]]:
     return repository.ever_screened(scope)
 
 
-async def decisions_of(scope: Scope, application_ids: Sequence[UUID]) -> dict[UUID, str]:
-    """What each of these applications was last decided to be.
+async def latest_screenings_of(
+    scope: Scope, application_ids: Sequence[UUID]
+) -> dict[UUID, CvScreening]:
+    """The screening that stands for each of these applications — its decision,
+    and since T39.1 its match %, which is why the row and not only the decision.
 
     An application that has not been screened is **absent from the result**
     rather than mapped to a value meaning "none": a caller that has to invent
@@ -69,7 +72,7 @@ async def decisions_of(scope: Scope, application_ids: Sequence[UUID]) -> dict[UU
         return {}
 
     newest = await repository.newest_for(scope, application_ids)
-    return {screening.application_id: screening.decision for screening in newest}
+    return {screening.application_id: screening for screening in newest}
 
 
 def fit(requirements: list[dict[str, Any]], parsed_data: dict[str, Any] | None) -> int:
@@ -101,6 +104,7 @@ async def record(
     matched: list[dict[str, Any]] | None = None,
     missing: list[dict[str, Any]] | None = None,
     uncertain: list[dict[str, Any]] | None = None,
+    match_percent: int | None = None,
     model_name: str | None = None,
     prompt_version: str | None = None,
 ) -> CvScreening:
@@ -127,6 +131,7 @@ async def record(
         matched_requirements=matched,
         missing_requirements=missing,
         uncertain_requirements=uncertain,
+        match_percent=match_percent,
         model_name=model_name,
         prompt_version=prompt_version,
     )
@@ -140,6 +145,7 @@ async def record(
             "matched": len(matched or []),
             "missing": len(missing or []),
             "uncertain": len(uncertain or []),
+            "matchPercent": match_percent,
             "model": model_name,
             "promptVersion": prompt_version,
         },
@@ -203,6 +209,7 @@ async def screen(
         matched=[item.stored() for item in decided.matched],
         missing=[item.stored() for item in decided.missing],
         uncertain=[item.stored() for item in decided.uncertain],
+        match_percent=decided.match_percent,
         model_name=model_name,
         prompt_version=prompt_version,
     )
@@ -211,7 +218,7 @@ async def screen(
 async def history_of(scope: Scope, application_id: UUID) -> Sequence[CvScreening]:
     """Every screening of one application, newest first — the latest is [0].
 
-    The same rule `decisions_of` applies, in the shape one application's page
+    The same rule `latest_screenings_of` applies, in the shape one application's page
     needs (T19.1). **The history is the point**, not a byproduct: a retry
     leaves the old decision in place (T17.4), and "the model used to say REJECT
     and now says REVIEW" is only visible if somebody kept both.

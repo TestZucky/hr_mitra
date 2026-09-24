@@ -92,6 +92,7 @@ async def insert(
     matched_requirements: list[dict[str, Any]] | None = None,
     missing_requirements: list[dict[str, Any]] | None = None,
     uncertain_requirements: list[dict[str, Any]] | None = None,
+    match_percent: int | None = None,
     model_name: str | None = None,
     prompt_version: str | None = None,
 ) -> CvScreening:
@@ -112,6 +113,7 @@ async def insert(
             matched_requirements=matched_requirements or [],
             missing_requirements=missing_requirements or [],
             uncertain_requirements=uncertain_requirements or [],
+            match_percent=match_percent,
             model_name=model_name,
             prompt_version=prompt_version,
         )
