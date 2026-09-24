@@ -4363,15 +4363,21 @@ guess is wrong as often as it is right, so the list's upload stops naming an
 opening at all: **the product works out which opening each CV belongs to.**
 
 The worker already reads each CV into skills, experience and location (T16).
-A new step between that and the screening scores the CV against every **open**
-opening the HR has — not drafts, not closed, not archived — using the existing
+A new step between that and the screening scores the CV against every opening
+the HR has that takes CVs — not closed, not archived — using the existing
 rule layer (T17.1): each requirement the rules find `MET` scores 2 if it is
 required and 1 if it is preferred. The highest score wins, and the CV is then
 screened against that opening exactly as if it had been uploaded there. **No
 model call is spent on the choice**; the one screening that follows is the
 only one.
 
-A CV that scores 0 against every opening, or arrives when the HR has none open,
+**Drafts included** (corrected 2026-09-24). The first version of this story
+said OPEN only, so a CV would not land in an opening still being written — but
+nothing in the product publishes an opening, so every one an HR has made is a
+draft and that rule would match nothing. It is now the rule an upload on the
+opening's own page already follows.
+
+A CV that scores 0 against every opening, or arrives when none takes CVs,
 belongs to none. It is kept — the HR paid for it and may open a matching role
 next week — as a REJECT screening with the reason "Didn't match any of your
 openings", and it is listed from a link on `/jobs` ("Didn't match any opening
@@ -4384,9 +4390,8 @@ reported the way the opening's own upload reports one.
 
 - Uploading on `/jobs/:id` still sends every CV to that opening.
 - Uploading on `/jobs` asks for no opening and shows none on the card.
-- Each CV from `/jobs` is screened against the open opening it scores highest
-  on, and its screening is indistinguishable from an upload on that opening.
-- A CV that matches no open opening is kept, marked REJECT with a reason, and
+- Each CV from `/jobs` is screened against the opening it scores highest on, and its screening is indistinguishable from an upload on that opening.
+- A CV that matches no opening is kept, marked REJECT with a reason, and
   reachable from `/jobs`.
 - The free allowance (T14.1) counts these CVs like any other.
 
@@ -4395,7 +4400,7 @@ reported the way the opening's own upload reports one.
 `applications.job_id` becomes nullable, and the duplicate rule (`job_id`,
 `cv_content_hash`) keeps holding for CVs that have one. A new
 `POST /applications` takes a batch with no opening, and a worker step between
-reading the candidate and screening them scores the CV against the HR's open
+reading the candidate and screening them scores the CV against the HR's
 openings, assigns the winner and screens it; a CV that wins nothing gets its
 REJECT screening. `GET /applications/unmatched` and its count list what
 matched nothing.
