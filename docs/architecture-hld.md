@@ -107,6 +107,7 @@ environments are still to be provisioned.
 
 ## More detail
 
+- [Architecture in detail](architecture-detailed.md) — LLM calls, concurrency, cost, dev vs prod
 - [Environments](environments.md)
 - [Database schema](database-schema.md)
 - [Where data goes](data-processing.md)
