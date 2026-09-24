@@ -9,11 +9,10 @@ import { UploadPanel } from './UploadPanel';
 /**
  * Sending CVs from the jobs list, without opening an opening first.
  *
- * One thing earns a test above all: **the batch goes to the opening the card
- * names.** There is no picker any more — it is always the newest opening — so
- * the name in the card and the id in the request are two separate pieces of
- * code saying the same thing, and a folder of CVs landing on the wrong opening
- * would look like nothing went wrong at all.
+ * One thing earns a test above all: **the batch goes to no opening** (T35.1).
+ * The server matches each CV to the opening it fits best; a card that quietly
+ * sent them to the newest one would put a folder of CVs in the wrong place and
+ * look like nothing went wrong at all.
  */
 
 const { uploadCvs } = vi.hoisted(() => ({ uploadCvs: vi.fn() }));
@@ -54,9 +53,7 @@ beforeEach(() => {
 });
 
 describe('UploadPanel', () => {
-  it('sends the batch to the newest opening, which is the one it names', async () => {
-    // `useUploadTargets` keeps the API's order, newest first, and the opening
-    // somebody is hiring for is nearly always the one they just made.
+  it('sends the batch to no opening, and names none', async () => {
     renderPanel({
       jobs: [
         job({ id: 'newest', title: 'Staff Platform Engineer' }),
@@ -64,14 +61,14 @@ describe('UploadPanel', () => {
       ],
     });
 
-    expect(screen.getByText(/for Staff Platform Engineer/i)).toBeVisible();
+    // No "For Staff Platform Engineer": with several openings the newest was
+    // wrong as often as it was right.
+    expect(screen.queryByText(/for staff platform engineer/i)).not.toBeInTheDocument();
 
     await userEvent.upload(screen.getByLabelText(/choose cvs/i), A_CV());
     await userEvent.click(screen.getByRole('button', { name: /upload 1 cv/i }));
 
-    // The name on the card and the id in the request have to be the same
-    // opening: a folder landing on the wrong one looks like nothing happened.
-    expect(uploadCvs).toHaveBeenCalledWith('newest', [expect.any(File)]);
+    expect(uploadCvs).toHaveBeenCalledWith(null, [expect.any(File)]);
   });
 
   it('asks nothing about where the CVs are going', () => {
@@ -100,16 +97,5 @@ describe('UploadPanel', () => {
 
     expect(screen.getByText('Loading openings…')).toBeVisible();
     expect(screen.queryByText('Nowhere to send CVs yet')).not.toBeInTheDocument();
-  });
-  it('offers the way through to the results once a batch has landed', async () => {
-    renderPanel({ jobs: [job({ id: 'job-1' })] });
-
-    await userEvent.upload(screen.getByLabelText(/choose cvs/i), A_CV());
-    await userEvent.click(screen.getByRole('button', { name: /upload 1 cv/i }));
-
-    // The candidate list is not on this screen, and somebody who has just sent
-    // thirty CVs is going to look at them.
-    const link = await screen.findByRole('link', { name: /see candidates/i });
-    expect(link).toHaveAttribute('href', '/jobs/job-1');
   });
 });

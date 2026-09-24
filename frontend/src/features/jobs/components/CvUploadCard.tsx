@@ -51,8 +51,11 @@ function megabytes(bytes: number): string {
 }
 
 interface CvUploadCardProps {
-  jobId: string;
-  jobStatus: JobStatus;
+  /** `null` on the jobs list: the CVs go to no opening, and the server matches
+   * each one to the opening it fits best (T35.1). */
+  jobId: string | null;
+  /** Left out with no opening, where there is no status to be shut by. */
+  jobStatus?: JobStatus;
   /** Whether the opening has been put away. Its own prop rather than a fourth
    * status, because archiving is not one: a draft, an open and a closed
    * opening can each be archived. */
@@ -63,13 +66,6 @@ interface CvUploadCardProps {
   /** Rendered inside the card, above the drop zone. Nothing uses it today; it
    * is the seam for anything that has to be said before the files matter. */
   above?: ReactNode;
-  /** Which opening these are going to, said rather than asked. Left out on an
-   * opening's own page, where the answer is the page. */
-  destination?: string;
-  /** Rendered in the footer once a batch has landed. The jobs list puts a way
-   * through to the opening here — the results are not on that screen, and an
-   * HR who has just sent thirty CVs is going somewhere to look at them. */
-  whenAdded?: ReactNode;
   className?: string;
 }
 
@@ -79,8 +75,6 @@ export function CvUploadCard({
   archived = false,
   onUploaded,
   above,
-  destination,
-  whenAdded,
   className,
 }: CvUploadCardProps) {
   const {
@@ -188,12 +182,6 @@ export function CvUploadCard({
         <div className="text-[15px] font-semibold tracking-[-0.1px] text-ink">
           {dragging ? 'Drop them here' : 'Add candidate CVs'}
         </div>
-        {/* The destination is stated, not chosen. There was a dropdown here
-            asking which opening to send to; it was answered by its own default
-            almost every time, which makes it a question nobody was asking. */}
-        {destination && (
-          <p className="mt-1 text-[13px] font-medium text-primary">For {destination}</p>
-        )}
         {/* One or a hundred: the old wording only ever described the bulk
             case, which made uploading a single CV feel like the wrong tool. */}
         <p className="mx-auto mt-1.5 max-w-[380px] text-[13px] leading-[1.6] text-ink-muted">
@@ -275,7 +263,6 @@ export function CvUploadCard({
                 : `${files.length} ${files.length === 1 ? 'file' : 'files'} chosen.`}
             </p>
             <div className="flex items-center gap-1.5">
-              {addedCount > 0 && whenAdded}
               <Button variant="quiet" size="sm" onClick={reset} disabled={uploading}>
                 <Trash2 size={13} strokeWidth={2} /> Clear list
               </Button>

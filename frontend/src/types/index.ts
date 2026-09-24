@@ -201,7 +201,8 @@ export interface JobBrief {
  */
 export interface ApplicationDetail {
   id: string;
-  job: JobBrief;
+  /** `null` for a CV sent from the jobs list that matched no opening (T35.1). */
+  job: JobBrief | null;
   cvFileName: string;
   status: ApplicationStatus;
   failureReason: string | null;

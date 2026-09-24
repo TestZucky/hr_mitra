@@ -38,7 +38,7 @@ export function CandidateDetailPage() {
   // location. The screening carries labels only. Empty until it arrives, and
   // after a failure: the questions fall back to wording that is true of any
   // requirement rather than the card disappearing.
-  const { answer: jobRequirements } = useRequirements(application?.job.id ?? '');
+  const { answer: jobRequirements } = useRequirements(application?.job?.id ?? '');
 
   // Only when there is nothing to show. A refresh — after a decision conflict,
   // or from the note above — keeps the candidate on screen and updates
@@ -98,14 +98,16 @@ export function CandidateDetailPage() {
   }
 
   const name = application.candidateName ?? application.cvFileName;
+  // Where this CV lives: its opening, or — for one sent from the jobs list that
+  // matched none (T35.1) — the list of those.
+  const home = application.job
+    ? { to: paths.jobDetail(application.job.id), title: application.job.title }
+    : { to: paths.unmatched, title: "Didn't match any opening" };
 
   return (
     <div className="mx-auto max-w-[940px] p-4 sm:p-6 lg:p-10">
       <div className="mb-6 flex items-center gap-2">
-        <BackButton
-          to={paths.jobDetail(application.job.id)}
-          label={`Back to ${application.job.title}`}
-        />
+        <BackButton to={home.to} label={`Back to ${home.title}`} />
         <nav
           aria-label="Breadcrumb"
           className="flex min-w-0 items-center text-[13px] whitespace-nowrap text-ink-muted"
@@ -120,10 +122,10 @@ export function CandidateDetailPage() {
             {' / '}
           </span>
           <Link
-            to={paths.jobDetail(application.job.id)}
+            to={home.to}
             className="min-w-12 shrink-[99] truncate text-ink-subtle hover:text-ink-muted touch:py-3"
           >
-            {application.job.title}
+            {home.title}
           </Link>
           <span aria-hidden="true" className="whitespace-pre">
             {' / '}

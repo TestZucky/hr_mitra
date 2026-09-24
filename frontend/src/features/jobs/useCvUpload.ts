@@ -106,7 +106,7 @@ function isPending(cv: PickedCv): boolean {
   return cv.state === 'waiting' || cv.state === 'failed';
 }
 
-export function useCvUpload(jobId: string): CvUploadState {
+export function useCvUpload(jobId: string | null): CvUploadState {
   const [files, setFiles] = useState<PickedCv[]>([]);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);

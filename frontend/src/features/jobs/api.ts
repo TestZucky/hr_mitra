@@ -188,7 +188,9 @@ export interface CvUploadResult {
 }
 
 /**
- * Send a batch of CVs to an opening.
+ * Send a batch of CVs to an opening — or, with `jobId` null, to none: the
+ * jobs list's upload, where the server matches each CV to the opening it fits
+ * best (T35.1).
  *
  * **202, and a per-file report.** The rows exist but nothing has screened them
  * yet, and one bad file in a hundred is a line in `rejected` rather than a
@@ -199,15 +201,13 @@ export interface CvUploadResult {
  * is not the caller's, 409 `JOB_CLOSED`, 422 for no files or too many, and 413
  * when the batch is larger than the server accepts.
  */
-export function uploadCvs(jobId: string, files: File[]): Promise<CvUploadResult> {
+export function uploadCvs(jobId: string | null, files: File[]): Promise<CvUploadResult> {
   const formData = new FormData();
   // Repeated under one name, which is what the server reads as a list — and the
   // order they are appended in is the order its `index` counts.
   for (const file of files) formData.append('files', file);
-  return request<CvUploadResult>(`/jobs/${encodeURIComponent(jobId)}/applications`, {
-    method: 'POST',
-    formData,
-  });
+  const path = jobId === null ? '/applications' : `/jobs/${encodeURIComponent(jobId)}/applications`;
+  return request<CvUploadResult>(path, { method: 'POST', formData });
 }
 
 /** One page of an opening's CVs, and how to ask for the next. */
@@ -282,4 +282,22 @@ export function fetchApplicationStats(
   return request<ApplicationStats>(`/jobs/${encodeURIComponent(jobId)}/applications/stats`, {
     signal,
   });
+}
+
+/**
+ * The CVs sent from the jobs list that matched no opening, newest first — and
+ * the ones the worker has not matched yet, which have no opening until it has
+ * (T35.1).
+ */
+export function fetchUnmatched(
+  cursor: string | null,
+  signal?: AbortSignal,
+): Promise<ApplicationPage> {
+  const query = cursor ? `?cursor=${encodeURIComponent(cursor)}` : '';
+  return request<ApplicationPage>(`/applications/unmatched${query}`, { signal });
+}
+
+/** How many CVs have no opening — the number on the jobs list's link to them. */
+export function fetchUnmatchedStats(signal?: AbortSignal): Promise<ApplicationStats> {
+  return request<ApplicationStats>('/applications/unmatched/stats', { signal });
 }

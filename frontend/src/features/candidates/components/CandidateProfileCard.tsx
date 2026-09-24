@@ -89,14 +89,22 @@ export function CandidateProfileCard({
               .filter(Boolean)
               .join(' · ') || 'No contact details were found in the CV'}
           </div>
+          {/* No opening for a CV sent from the jobs list that matched none
+              (T35.1) — the screening below says why. */}
           <div className="mt-2 text-[12px] text-ink-muted">
-            Applying for{' '}
-            <Link
-              to={paths.jobDetail(application.job.id)}
-              className="underline underline-offset-2 hover:text-ink"
-            >
-              {application.job.title}
-            </Link>
+            {application.job ? (
+              <>
+                Applying for{' '}
+                <Link
+                  to={paths.jobDetail(application.job.id)}
+                  className="underline underline-offset-2 hover:text-ink"
+                >
+                  {application.job.title}
+                </Link>
+              </>
+            ) : (
+              "Didn't match any of your openings"
+            )}
           </div>
         </div>
 
