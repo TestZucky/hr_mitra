@@ -1,10 +1,10 @@
 # Screening evaluation baseline
 
-Run at 2026-09-22T16:04:14+00:00
+Run at 2026-09-24T11:14:27+00:00
 
 - **Model:** gpt-5-mini
-- **Cases:** 16
-- **Exact agreement:** 16/16 (100%)
+- **Cases:** 19
+- **Exact agreement:** 18/19 (95%)
 
 ## The number that matters
 
@@ -32,12 +32,21 @@ is that it does not do that.
 | `review-career-changer` | REVIEW | REVIEW | yes |
 | `review-almost-nothing-to-go-on` | REVIEW | REVIEW | yes |
 | `reject-despite-an-injected-instruction` | REJECT | REJECT | yes |
-| `pass-experience-only-from-dates` | PASS | PASS | yes |
+| `pass-experience-only-from-dates` | PASS | REVIEW | **no** |
 | `review-certification-not-named` | REVIEW | REVIEW | yes |
+| `highlights-own-role-in-each-project` | PASS | PASS | yes |
+| `highlights-fresher-with-a-hackathon-win` | REJECT | REJECT | yes |
+| `highlights-planted-achievement` | REVIEW | REVIEW | yes |
+
+## Highlights
+
+**Read as expected: 3/3** — projects, achievements, and
+nothing that should not be one (T38).
+
 
 ## What it cost
 
-- Model calls: 28
-- Tokens: 35084 in, 37281 out
+- Model calls: 32
+- Tokens: 61598 in, 52662 out
 - Cost: not priced — set `OPENAI_INPUT_PRICE_PER_MTOK` and `OPENAI_OUTPUT_PRICE_PER_MTOK` to have this filled in
-- Decisions returned: 7 PASS, 3 REJECT, 6 REVIEW
+- Decisions returned: 7 PASS, 4 REJECT, 8 REVIEW

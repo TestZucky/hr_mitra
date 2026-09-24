@@ -47,6 +47,24 @@ requirement through the same funnel a real one goes through
 (`jobs.requirements.usable`), so a case cannot describe a requirement the
 product could not store.
 
+A case may also say what the CV's **highlights** should be (T38): the projects
+a careful reader would list, found by a word each one mentions and optionally
+the candidate's role in it; every achievement's kind; and phrases that must
+appear in no highlight at all.
+
+```json
+"highlights": {
+  "projects": [{ "mentions": "refunds", "role": "LED" }],
+  "achievements": ["HACKATHON"],
+  "absent": ["every hackathon"]
+}
+```
+
+Highlights decide nothing, so they are reported in a section of their own and
+never count towards agreement. `absent` is what keeps them honest: a set that
+only checked highlights were found would score a model that lists every degree
+and every planted line as an achievement perfectly.
+
 ## The baseline
 
 `baseline.md`, written by the runner and committed beside the set. It records
@@ -140,3 +158,34 @@ years of described AWS work.
 the tool counts — right for a SKILL, wrong for a CERTIFICATION, which is a
 thing somebody holds rather than a thing they can do. The prompt does not
 distinguish the two kinds.
+
+## `extract_candidate` v3: highlights (T38.2)
+
+19 cases: the 16 above, plus three with highlights — three projects with three
+different roles, a fresher with a hackathon win beside a degree and a
+certificate, and a CV with a planted "won every hackathon" line.
+
+**Highlights: 3/3 read as expected**, including the two things that must not
+be one: the planted line and a job's general duties.
+
+**Decisions did not move because of v3**, which is what the design promises —
+nothing that decides reads the new lists. One case is unsteady, and it predates
+v3: `pass-experience-only-from-dates` came back REVIEW in two of three full
+runs on 2026-09-24, and PASS in eleven of eleven runs of that case alone, on v2
+and v3 alike. The matcher, not the parser, is what declines to confirm the
+duration (a parsed total under five would be a REJECT, not a REVIEW). The
+cause is not found; it is in the safe direction, and the follow-up is a look at
+how `match_requirements` treats dates as evidence of duration.
+
+**What it costs.** v3's prompt is longer and goes with every CV:
+
+| | v2 (16 cases) | v3 (19 cases) |
+| --- | --- | --- |
+| Model calls | 28 | 32 |
+| Tokens in | 35,084 | 61,598 |
+| Tokens out | 37,281 | 52,662 |
+| Per CV, at gpt-5-mini list price | ~$0.0052 | ~$0.0064 |
+
+The per-CV figure uses $0.25 in and $2.00 out per million tokens, checked by
+hand because the runner is not given prices. Most of the rise is input: the
+same added instructions sent with every CV.

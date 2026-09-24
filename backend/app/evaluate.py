@@ -42,6 +42,7 @@ from app.features.cv_screenings.evaluation import (
     Case,
     MalformedEvaluationSet,
     load,
+    missed_highlights,
 )
 from app.features.cv_screenings.model import ScreeningDecision
 
@@ -70,6 +71,9 @@ class Result:
     model_name: str | None
     # Why the engine could not be run at all, for a case that failed outright.
     error: str | None = None
+    # Where the highlights differ from the case's (T38.2). `None` when the case
+    # expects none or the CV could not be read; empty when they matched.
+    highlights_missed: list[str] | None = None
 
     @property
     def agreed(self) -> bool:
@@ -149,7 +153,17 @@ async def run_case(llm: LlmClient, case: Case) -> Result:
     decided, model_name, _ = await cv_screenings.decide_about(
         llm, requirements=case.requirements, parsed_data=read.parsed, cv_text=case.cv
     )
-    return Result(case, decided.decision, decided.reason, model_name or read.model_name)
+    return Result(
+        case,
+        decided.decision,
+        decided.reason,
+        model_name or read.model_name,
+        # Off the same read the decision used: highlights cost no call of
+        # their own in the product, so they cost none here either.
+        highlights_missed=(
+            missed_highlights(case.highlights, read.parsed) if case.highlights else None
+        ),
+    )
 
 
 async def run(llm: LlmClient, cases: list[Case]) -> list[Result]:
@@ -231,6 +245,8 @@ def report(results: list[Result], usage: Usage) -> str:
             f"{'yes' if result.agreed else '**no**'} |"
         )
 
+    lines += _highlights_section(results)
+
     counted = Counter(result.actual for result in results if result.error is None)
     lines += [
         "",
@@ -251,6 +267,28 @@ def report(results: list[Result], usage: Usage) -> str:
         ]
         lines += [f"- `{result.case.id}`: {result.error}" for result in errors]
     return "\n".join(lines) + "\n"
+
+
+def _highlights_section(results: list[Result]) -> list[str]:
+    """How the highlights were read, beside the decisions rather than inside
+    them: a highlight decides nothing, so it has no place in the agreement
+    figure, and folding it in would let a parsing change hide a decision one."""
+    checked = [result for result in results if result.highlights_missed is not None]
+    if not checked:
+        return []
+    right = [result for result in checked if not result.highlights_missed]
+    lines = [
+        "",
+        "## Highlights",
+        "",
+        f"**Read as expected: {len(right)}/{len(checked)}** — projects, achievements, and",
+        "nothing that should not be one (T38).",
+        "",
+    ]
+    for result in checked:
+        for miss in result.highlights_missed or []:
+            lines.append(f"- `{result.case.id}`: {miss}")
+    return lines
 
 
 def _percent(part: int, whole: int) -> str:
