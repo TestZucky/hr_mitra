@@ -58,6 +58,13 @@ from D7 — as do the two sub-tasks parked behind it, T29.3b (Secret Manager and
 the least-privilege database user) and T29.4b (the restore drill). There is no
 next story to pick up; there is a project to create.
 
+**T39 is planned** (2026-09-24): every screening gets a match % — arithmetic
+over the opening's own requirements — and every opening a strictness bar the HR
+sets when creating it and can change later, which only filters the list. The
+candidate page gets pre-screening questions per opening instead of "What to
+check", the verdict badge beside the name, and quotes behind a disclosure
+arrow (D17).
+
 **T38 is done** (2026-09-24, PRs #236–#239). The candidate page has a
 Highlights card: projects with the candidate's own part in them, scale and
 outcome, and achievements such as hackathons, each with its quote from the CV.
@@ -197,6 +204,7 @@ being arranged.
 | E3   | T20   | Candidate list: filters and search            | 2 / 2     | Done        |
 | E3   | T20a  | Audit log                                     | 3 / 3     | Done        |
 | E3   | T38   | Candidate highlights: projects, achievements  | 4 / 4     | Done        |
+| E3   | T39   | Match %, strictness bar, pre-screen questions | 0 / 5     | To do       |
 | E5   | T27   | CI/CD                                         | 1 / 3     | In progress |
 | E5   | T28   | Observability                                 | 3 / 3     | Done        |
 | E5   | T29   | Security hardening                            | 5 / 7     | Blocked · 2 left, both on D7 |
@@ -353,6 +361,7 @@ outcome here.
 | D14 | Error tracking           | **Sentry**, behind a DSN, with nothing sent unless one is configured. There is no first-party option on GCP, and the choice matters less than what is *not* sent: a stack frame in this product holds a CV and the auth path holds a password, so frame locals, request bodies and user identity are all stripped before a report leaves (T28.2). The seam is the house pattern — a no-op unless configured, like the LLM client's `fake` — so replacing it is one module. **Accepted trade-off:** crash reports reach a third-party processor, which is why the module is mostly subtraction and why `send_default_pii` is off | T28.2 | **Confirmed** 2026-09-23 |
 | D15 | Transactional email      | **Resend**, on the free tier to begin with (3,000 a month, 100 a day, custom domains included). **GCP has no transactional email service**, so this was never going to be one vendor — and deliverability follows the *domain's* reputation, not the hosting, so choosing a weaker provider to consolidate a bill would cost the thing that decides whether customers can sign up at all. Postmark and SES were the alternatives: Postmark bills from the first email, SES is cheapest but starts in a sandbox needing manual review. The key lives in Secret Manager, which is the part that is actually GCP-shaped. **Accepted trade-off:** the 100-a-day cap is the real limit on Free and bites on a launch day of more than about fifty signups; moving to Pro is a billing change, not a code change | T34 | **Confirmed** 2026-09-23 |
 | D16 | Signals beyond the requirements | **Projects and achievements are extracted and shown; employer reputation is not a signal.** A project's scale and the candidate's own part in it, and things like hackathons or open source, are what a recruiter reads for beyond the requirements, so T38 pulls them out with evidence and puts them on the candidate page. **They never change the decision** — PASS / REVIEW / REJECT stays the rules and the requirements, which is what the evaluation set protects. "From a reputed company" was proposed and turned down: it filters out people from startups, small firms and smaller cities, mostly repeats what college and background already decided, and breaks the rule that a CV is judged only against the requirements. The employer names are on the CV for the HR to read; a job that truly needs, say, product-company experience says so as a requirement, visible and applied to everyone. Judging how complex a project "really" is is also left to the HR: the model sees only how confidently it was written up | T38 | **Confirmed** 2026-09-24 |
+| D17 | Match % and the strictness bar | **A screening carries a match %, and an opening a bar the HR sets.** This reverses the earlier "no score" stance (the TDD's "AI Score: 87% is not useful"), at the user's request, and the difference is what the number is: **arithmetic over the opening's own requirements, done by code** — required items weigh 2 and preferred 1; MATCHED scores in full, UNCERTAIN half, MISSING or a failed rule nothing — so the HR can check it against the met / not-met lists on the same page. It never counts highlights or employers (D16), and **it never changes PASS / REVIEW / REJECT**: the bar is a filter. A REJECT never meets the bar, whatever its %, so the filter cannot contradict a decision. Changing the bar re-screens nothing and costs nothing | T39 | **Confirmed** 2026-09-24 |
 
 ---
 
@@ -4611,6 +4620,77 @@ Backend. `GET /applications/{id}` returns the highlights in its
 
 Frontend. A **Highlights** section on the candidate page: projects first, then
 achievements, each with its quote, and nothing when the CV has neither.
+
+### T39 · Match %, the strictness bar, and pre-screening questions
+
+**Status:** To do · added 2026-09-24 at the user's request (D17).
+
+**Description.** Five changes the HR asked for after using the candidate
+pages, in one story because three of them share the match %:
+
+1. **A match % on every screening**, shown as a column in an opening's
+   candidate list and as a ring on the candidate page.
+2. **A strictness bar on every opening.** Asked when the opening is created —
+   "How closely should candidates match?" as a percentage — with a note to be
+   honest (a very strict bar means fewer candidates clear it) and that it can
+   be changed later. Stored on the opening; changing it only changes which
+   candidates the list shows as meeting it.
+3. **Pre-screening questions instead of "What to check".** 5–10 questions an
+   HR can ask on a first call — HR, communication and technical — written
+   from the opening's title, description and requirements, once per opening.
+4. **The "CV screening" header goes.** Its title, verdict sentence and reason
+   are removed; the PASS / REVIEW / REJECT badge moves to the top right of the
+   candidate's name. The met / not-met lists stay.
+5. **Quotes behind a disclosure arrow.** Everywhere a finding or highlight
+   shows the CV's words, it shows the finding and a down arrow; the quote opens
+   on a click. Still there, still one click away, not a wall of block quotes.
+
+**Acceptance criteria**
+
+- A new screening stores its match %, computed as D17 says; a retry computes
+  it again. Screenings from before T39 show no % rather than a made-up one.
+- Creating an opening asks for the bar (default 60%), with the note and the
+  "you can change this later" line; the opening's page can change it.
+- An opening's candidate list shows each candidate's %, and can narrow to
+  those who meet the bar; a REJECT never meets it.
+- The candidate page shows the % as a circular ring at the right, the verdict
+  badge by the name, pre-screening questions grouped HR / Communication /
+  Technical, and no "What to check" and no "CV screening" header.
+- Quotes open and close from an arrow, by keyboard as well as by mouse.
+- The evaluation set is unaffected: the % is computed after the decision and
+  cannot change it.
+
+#### T39.1 · Match % on the screening
+
+Backend. `cv_screenings.match_percent` (nullable smallint, migration), computed
+in the policy from the outcomes it already has and stored with the decision.
+Returned on the detail and on every candidate list row.
+
+#### T39.2 · The strictness bar
+
+Backend. `jobs.min_match_percent` (smallint, default 60, 0–100, migration). Set
+on create, changed on update, returned on the opening. The candidate lists take
+a `meetsBar` narrowing: % at or above the bar, and not REJECT.
+
+#### T39.3 · Bar and % in the UI
+
+Frontend. The question on the create form, with its note; changing it on the
+opening's page; the % column and the "meets your bar" filter on the candidate
+list; the ring on the candidate page.
+
+#### T39.4 · Pre-screening questions
+
+Backend. A new prompt (`prescreen_questions.v1`) writing 5–10 questions tagged
+HR, COMMUNICATION or TECHNICAL from the opening's title, description and
+requirements; run by the worker after requirements are read, stored on the
+opening (`jobs.prescreen_questions`, JSONB), returned with it. Nothing about a
+candidate is sent. One call per opening.
+
+#### T39.5 · Candidate page
+
+Frontend. Pre-screening questions replace "What to check"; the "CV screening"
+header goes and the badge moves beside the name; quotes go behind a
+disclosure arrow on the screening lists and the highlights.
 
 ### T31 · ~~Usage limits~~
 
