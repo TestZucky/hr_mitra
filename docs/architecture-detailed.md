@@ -107,6 +107,8 @@ Three LLM calls exist in the whole product. Everything else is plain code.
 | Settle what the rules couldn't | **LLM** | `match_requirements.v2` | Only if something is left |
 | PASS / REVIEW / REJECT | Code (`policy.py`) | — | Every CV |
 
+The full logic, with an example of three CVs: [how screening decides](how-screening-decides.md).
+
 **The model never makes the decision.** It reads, and it answers questions
 about single requirements. The verdict is always code.
 
