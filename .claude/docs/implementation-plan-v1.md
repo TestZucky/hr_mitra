@@ -58,16 +58,27 @@ from D7 — as do the two sub-tasks parked behind it, T29.3b (Secret Manager and
 the least-privilege database user) and T29.4b (the restore drill). There is no
 next story to pick up; there is a project to create.
 
+**T40 is done** (2026-09-24–25, PRs #254, #257). Reading a job description
+and reading a CV are **one model call each**, on **gpt-5.4-mini** in dev and
+prod (D18): a JD in ~3 s instead of ~80 s, a CV in ~10 s instead of 60–130 s,
+with the evaluation set still 19/19 and no wrong rejects. **Pre-screening
+questions belong to the candidate now**: written on demand, when the HR presses
+a button on the candidate page, from that CV, the opening and what the
+screening left open — no longer once per opening. Highlights are gone; projects
+count as evidence for a requirement instead (D16, revised).
+`jobs.prescreen_questions` is dropped.
+
 **T39 is done** (2026-09-24, PRs #245–#249). Every screening carries a match
 % — arithmetic over the opening's own requirements — shown as a column and a
 ring, and every opening a strictness bar (60% by default) asked on the create
 form and changeable on the opening, which only filters the list; a REJECT never
-meets it (D17). Each opening gets 5 to 10 pre-screening questions (HR,
-communication, technical), shown on the candidate page in place of "What to
-check"; the verdict badge sits beside the name, the "CV screening" header and
+meets it (D17). Each opening got 5 to 10 pre-screening questions (HR,
+communication, technical) — per candidate and on demand since T40 — shown on the
+candidate page in place of "What to check"; the verdict badge sits beside the name, the "CV screening" header and
 reason are gone, and quotes open from a down arrow.
 
-**T38 is done** (2026-09-24, PRs #236–#239). The candidate page has a
+**T38 is done** (2026-09-24, PRs #236–#239), **and undone by T40**, which
+removed highlights to make reading a CV one fast call. The candidate page had a
 Highlights card: projects with the candidate's own part in them, scale and
 outcome, and achievements such as hackathons, each with its quote from the CV.
 Shown, never scored: PASS / REVIEW / REJECT does not change, and employer
@@ -207,6 +218,7 @@ being arranged.
 | E3   | T20a  | Audit log                                     | 3 / 3     | Done        |
 | E3   | T38   | Candidate highlights: projects, achievements  | 4 / 4     | Done        |
 | E3   | T39   | Match %, strictness bar, pre-screen questions | 5 / 5     | Done        |
+| E3   | T40   | One LLM call per JD/CV; questions per CV      | 3 / 3     | Done        |
 | E5   | T27   | CI/CD                                         | 1 / 3     | In progress |
 | E5   | T28   | Observability                                 | 3 / 3     | Done        |
 | E5   | T29   | Security hardening                            | 5 / 7     | Blocked · 2 left, both on D7 |
@@ -362,8 +374,9 @@ outcome here.
 | D13 | CV parsing libraries     | **`pdfminer.six` and `python-docx`, both MIT.** PyMuPDF is measurably the best of them at layout and is **AGPL**, which for a hosted product means publishing the service's source or buying a commercial licence — not a trade to make for a text extractor. Neither choice adds a native binary beyond the `lxml` that comes with python-docx. **Accepted trade-off:** pure-Python parsing is slower and its layout analysis is good rather than excellent, so a CV whose columns are unusually close together may still read across the gutter | T15.1 | **Confirmed** 2026-09-22 |
 | D14 | Error tracking           | **Sentry**, behind a DSN, with nothing sent unless one is configured. There is no first-party option on GCP, and the choice matters less than what is *not* sent: a stack frame in this product holds a CV and the auth path holds a password, so frame locals, request bodies and user identity are all stripped before a report leaves (T28.2). The seam is the house pattern — a no-op unless configured, like the LLM client's `fake` — so replacing it is one module. **Accepted trade-off:** crash reports reach a third-party processor, which is why the module is mostly subtraction and why `send_default_pii` is off | T28.2 | **Confirmed** 2026-09-23 |
 | D15 | Transactional email      | **Resend**, on the free tier to begin with (3,000 a month, 100 a day, custom domains included). **GCP has no transactional email service**, so this was never going to be one vendor — and deliverability follows the *domain's* reputation, not the hosting, so choosing a weaker provider to consolidate a bill would cost the thing that decides whether customers can sign up at all. Postmark and SES were the alternatives: Postmark bills from the first email, SES is cheapest but starts in a sandbox needing manual review. The key lives in Secret Manager, which is the part that is actually GCP-shaped. **Accepted trade-off:** the 100-a-day cap is the real limit on Free and bites on a launch day of more than about fifty signups; moving to Pro is a billing change, not a code change | T34 | **Confirmed** 2026-09-23 |
-| D16 | Signals beyond the requirements | **Projects and achievements are extracted and shown; employer reputation is not a signal.** A project's scale and the candidate's own part in it, and things like hackathons or open source, are what a recruiter reads for beyond the requirements, so T38 pulls them out with evidence and puts them on the candidate page. **They never change the decision** — PASS / REVIEW / REJECT stays the rules and the requirements, which is what the evaluation set protects. "From a reputed company" was proposed and turned down: it filters out people from startups, small firms and smaller cities, mostly repeats what college and background already decided, and breaks the rule that a CV is judged only against the requirements. The employer names are on the CV for the HR to read; a job that truly needs, say, product-company experience says so as a requirement, visible and applied to everyone. Judging how complex a project "really" is is also left to the HR: the model sees only how confidently it was written up | T38 | **Confirmed** 2026-09-24 |
+| D16 | Signals beyond the requirements | **Projects and achievements are extracted and shown; employer reputation is not a signal.** A project's scale and the candidate's own part in it, and things like hackathons or open source, are what a recruiter reads for beyond the requirements, so T38 pulls them out with evidence and puts them on the candidate page. **They never change the decision** — PASS / REVIEW / REJECT stays the rules and the requirements, which is what the evaluation set protects. **Revised 2026-09-24 (T40): projects and achievements are no longer extracted or shown.** Listing them was most of the output a CV read produced, and so most of the time it took; projects now count only as **evidence for a requirement** (a side project that used Kafka shows Kafka, quoted like a job), which the user asked for — "not a great influence but good to have". Employer reputation is still not a signal. "From a reputed company" was proposed and turned down: it filters out people from startups, small firms and smaller cities, mostly repeats what college and background already decided, and breaks the rule that a CV is judged only against the requirements. The employer names are on the CV for the HR to read; a job that truly needs, say, product-company experience says so as a requirement, visible and applied to everyone. Judging how complex a project "really" is is also left to the HR: the model sees only how confidently it was written up | T38, T40 | **Revised** 2026-09-24 |
 | D17 | Match % and the strictness bar | **A screening carries a match %, and an opening a bar the HR sets.** This reverses the earlier "no score" stance (the TDD's "AI Score: 87% is not useful"), at the user's request, and the difference is what the number is: **arithmetic over the opening's own requirements, done by code** — required items weigh 2 and preferred 1; MATCHED scores in full, UNCERTAIN half, MISSING or a failed rule nothing — so the HR can check it against the met / not-met lists on the same page. It never counts highlights or employers (D16), and **it never changes PASS / REVIEW / REJECT**: the bar is a filter. A REJECT never meets the bar, whatever its %, so the filter cannot contradict a decision. Changing the bar re-screens nothing and costs nothing | T39 | **Confirmed** 2026-09-24 |
+| D18 | Model, and calls per document | **gpt-5.4-mini, in dev and prod, with reasoning effort set per prompt in code; one call per job description and one per CV.** Measured before it was chosen, against gpt-5-mini at its default effort and seven other settings, on the `testdata/` JDs and CVs: a JD in ~3 s (from ~34 s) at effort `none`, a CV in ~11 s (from ~71 s) at `low`, with the same answers — 16/16 experience totals, 4/4 planted instructions ignored — and the evaluation set 19/19 with no wrong rejects in 19 calls instead of 32 and 8.1k output tokens instead of 54.6k. `none` for CVs was faster still and counted career breaks as work (13/16), so a CV keeps a little reasoning. One CV call returns the candidate's facts **and** an answer per requirement — of its opening, or of every OPEN opening (newest 10) for a CV sent without one — and the rules still run first: the model's answer is used only where they say UNKNOWN. Changing the model means running the evaluation set first | T40 | **Confirmed** 2026-09-24 |
 
 ---
 
@@ -4555,7 +4568,7 @@ them.
 
 ### T38 · Candidate highlights: projects and achievements
 
-**Status: Done** 2026-09-24 (PRs #236–#239) · added the same day at the user's request (D16).
+**Status: Done** 2026-09-24 (PRs #236–#239) · added the same day at the user's request (D16) · **superseded by T40**, which removed highlights.
 
 **Description.** Screening reads a CV only against the opening's requirements,
 and that is what decides. But a recruiter reading the same CV notices more:
@@ -4688,7 +4701,8 @@ list; the ring on the candidate page.
 
 #### T39.4 · Pre-screening questions
 
-**Status: Done** (#248).
+**Status: Done** (#248) · **superseded by T40.2**: the questions are per
+candidate and written on demand now, and `jobs.prescreen_questions` is gone.
 
 Backend. A new prompt (`prescreen_questions.v1`) writing 5–10 questions tagged
 HR, COMMUNICATION or TECHNICAL from the opening's title, description and
@@ -4703,6 +4717,73 @@ candidate is sent. One call per opening.
 Frontend. Pre-screening questions replace "What to check"; the "CV screening"
 header goes and the badge moves beside the name; quotes go behind a
 disclosure arrow on the screening lists and the highlights.
+
+### T40 · One model call per JD and per CV; questions per candidate
+
+**Status: Done** 2026-09-24–25 (PRs #254, #257) · added at the user's request (D18).
+
+**Description.** Both slow things the product does were slow for the same
+reason. Reading a job description made two model calls one after the other —
+requirements, then pre-screening questions — and showed nothing until both had
+finished: ~80 s. Reading a CV made two — the candidate, then the requirements
+the rules could not settle — at a minute or two, and 6 of 9 local CVs failed on
+the 60 s timeout. Most of each call was a reasoning model thinking at its
+default effort. This story makes each one call on a faster setting (D18), and
+moves what did not belong to the job — the questions — to the candidate.
+
+**Pre-screening questions are the candidate's.** Two people applying for the
+same job need different first calls: the questions are written from the CV,
+the opening and what that candidate's screening left open. And they are written
+only when the HR asks — most candidates never reach a first call, and a
+question nobody reads is a model call nobody needed.
+
+**Acceptance criteria**
+
+- Creating an opening makes one model call, with no reasoning, and its
+  requirements are ready in seconds. No questions are written for it.
+- Screening a CV makes one model call, whether it was sent to an opening or
+  from the jobs list; a CV sent without one is placed from the same answers.
+  What the rules settle is not overridden by the model.
+- The candidate page has a **Generate questions** button once screening has
+  finished; the questions are specific to the candidate, kept, and can be
+  regenerated. A model that does not answer writes nothing and says so.
+- The evaluation set still agrees on every case with no wrong rejects.
+- A relocating candidate is not marked as missing the location: the JD prompt
+  keeps "or willing to relocate" as an alternative.
+
+#### T40.1 · One call per JD and per CV, on gpt-5.4-mini
+
+**Status: Done** (#254).
+
+Backend. `extract_requirements.v2` (effort `none`): one call per opening, the
+questions call removed from the task, a line of the description kept as one
+requirement and relocation kept as an alternative; labels may be 160
+characters. `read_cv.v1` (effort `low`) replaces `extract_candidate` and
+`match_requirements`: the candidate's facts and a verdict per numbered
+requirement, across every OPEN opening (newest 10) for a CV sent without one.
+Highlights removed from the schema, the API and the page (D16 revised). A
+`reasoning_effort` per call on the LLM client; `OPENAI_MODEL=gpt-5.4-mini` in
+compose and both env examples. Evaluation set re-baselined.
+
+#### T40.2 · Pre-screening questions per candidate, on demand
+
+**Status: Done** (#254).
+
+Backend and frontend. `applications.prescreen_questions` (JSONB, migration);
+`POST /applications/{id}/prescreen-questions` asks the model in the request
+(`prescreen_questions.v2`, effort `low`, ~5 s) from the CV — sent as its own
+message — the opening and the screening's missing and uncertain items; 409
+while the CV is still being screened or has no opening, 503 when the model does
+not answer, 30 an hour per account, audited. The candidate page's card has
+**Generate questions** and **Regenerate**.
+
+#### T40.3 · Drop `jobs.prescreen_questions`
+
+**Status: Done** (#257).
+
+Backend. The contract step: #254 stopped mapping the column; this migration
+drops it. The per-opening questions it held are shown nowhere and were not
+exported.
 
 ### T31 · ~~Usage limits~~
 
@@ -4753,7 +4834,8 @@ Small things noticed while building that did not belong in the PR at hand.
 | Noticed in | Follow-up                                                                                                       |
 | ---------- | --------------------------------------------------------------------------------------------------------------- |
 | T02.2      | Starlette warns that `httpx` is deprecated for its test client in favour of `httpx2`. Dev tooling only; swap it before the warning becomes an error. |
-| T39.4      | Pre-screening questions are written when the description is read, and not again when the HR hand-edits the requirements (`correct_requirements`). Editing the description refreshes both; whether a requirements edit should too is for the pilot to say. |
+| T40.1      | Whole-line requirements that CVs rarely spell out ("Git, code review and CI/CD") leave many otherwise strong candidates at REVIEW. Honest, and the HR can edit the requirement — but if pilots find the pile too big, marking such practices PREFERRED on extraction is the lever. |
+| T40.1      | gpt-5.4-mini's per-token price is not recorded, so calls log tokens with a null cost. Set `OPENAI_INPUT_PRICE_PER_MTOK` / `OPENAI_OUTPUT_PRICE_PER_MTOK` before quoting a per-resume price (T33). |
 | T39.5      | On a REJECT, the removed reason sentence was where the arithmetic was spelled out ("The CV shows 2.1 years… a minimum of 4"). It is now the ✕ experience item with its evidence behind the arrow. If HRs miss it, bring the sentence back as that item's detail. |
 | T38.2      | `backend/evaluation/README.md` says to run `uv run --project backend python -m app.evaluate` from the repo root; that fails with "No module named app". It only runs from `backend/`. |
 
