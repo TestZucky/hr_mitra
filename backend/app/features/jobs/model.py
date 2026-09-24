@@ -111,11 +111,6 @@ class Job(Owned, TimestampMixin, Base):
     requirements: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONB)
     requirements_status: Mapped[str] = mapped_column(server_default=RequirementsStatus.PENDING)
 
-    # `prescreen_questions` is still a column on the table and is deliberately
-    # not mapped: the questions moved to the candidate (see
-    # `applications.questions`), and a column is dropped a release after the
-    # code stops reading it, so a rolling deploy never meets a missing one.
-
     status: Mapped[str] = mapped_column(server_default=JobStatus.DRAFT)
 
     # When the HR put this opening away — null while it is in their list.
