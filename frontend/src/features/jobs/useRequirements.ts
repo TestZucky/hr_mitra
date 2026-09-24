@@ -45,6 +45,10 @@ export function useRequirements(jobId: string): RequirementsState {
   const question = useMemo(() => ({ jobId, attempt }), [jobId, attempt]);
 
   useEffect(() => {
+    // No opening, nothing to ask about: a candidate page before its answer
+    // arrives, or for a CV that matched no opening (T35.1). Asking anyway sent
+    // `GET /jobs//requirements` and a 404 on every such page.
+    if (!question.jobId) return;
     const controller = new AbortController();
 
     fetchRequirements(question.jobId, controller.signal)
