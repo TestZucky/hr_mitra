@@ -13,6 +13,7 @@ import { NO_OPENING } from './api';
 import { CandidateProfileCard } from './components/CandidateProfileCard';
 import { DecisionPanel } from './components/DecisionPanel';
 import { DownloadCvButton } from './components/DownloadCvButton';
+import { HighlightsCard } from './components/HighlightsCard';
 import { ScreeningHistoryCard } from './components/ScreeningHistoryCard';
 import { ScreeningSummaryCard } from './components/ScreeningSummaryCard';
 import { WhatToCheckCard } from './components/WhatToCheckCard';
@@ -173,6 +174,9 @@ export function CandidateDetailPage() {
             screening={application.screening}
             requirements={jobRequirements?.requirements}
           />
+          {/* After the screening, not beside it: this is what a recruiter reads
+              for next, and it decides nothing (T38). */}
+          <HighlightsCard candidate={application.candidate} />
         </>
       )}
       <ScreeningHistoryCard runs={application.history} />

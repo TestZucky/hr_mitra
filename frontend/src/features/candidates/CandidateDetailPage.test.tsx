@@ -55,6 +55,8 @@ function detail(overrides: Partial<ApplicationDetail> = {}): ApplicationDetail {
       location: 'Pune',
       totalExperienceYears: 6.083333333333333,
       skills: ['Python', 'FastAPI'],
+      projects: [],
+      achievements: [],
     },
     screening: run(),
     history: [run()],
@@ -112,7 +114,14 @@ describe('CandidateDetailPage', () => {
         candidatePhoneNumber: null,
         screening: null,
         history: [],
-        candidate: { currentRole: null, location: null, totalExperienceYears: null, skills: [] },
+        candidate: {
+          currentRole: null,
+          location: null,
+          totalExperienceYears: null,
+          skills: [],
+          projects: [],
+          achievements: [],
+        },
       }),
     );
 
