@@ -38,7 +38,7 @@ export const NARROWING_BY_FILTER = {
  * are read, and mapped to the API's values at the one place that asks.
  */
 export const APPLICATION_STATUS_FILTERS = {
-  '': 'Any status',
+  '': 'All stages',
   UPLOADED: 'Waiting to be screened',
   PROCESSING: 'Being screened',
   SCREENED: 'Screened',
