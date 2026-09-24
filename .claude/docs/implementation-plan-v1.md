@@ -144,7 +144,8 @@ says to.
 
 - **Epic 4, all of it.** T21–T26. Nothing in the release depends on any of them,
   and the pilot is what decides whether they are ever built (D6 stays deferred).
-- **T33 · Billing.** Release 1 ships on the **free allowance** (D10: 25 CVs).
+- **T33 · Billing.** Release 1 ships on the **free allowance** (D10: 500 CVs in
+  prod, 25 in dev — raised from 25 on 2026-09-24 while nothing is charged).
   Pricing is not decided, and a price set before real HRs have used the product
   is a guess; the release is what produces the evidence to set it from. T33
   follows the release rather than blocking it — which does mean **no revenue on
@@ -4551,6 +4552,10 @@ exists. The ID is retired, never reused.
 before real HRs have used the product is a guess — the release is what produces
 the evidence to set it from. The cost of that choice is **no revenue on day
 one**, and it is why this is the first thing after.
+
+**Until then** (2026-09-24): prod's `FREE_CV_ALLOWANCE` is 500, so no real HR
+hits it in the first month, while still capping model spend per account (about
+$2.50). The refusal tells the HR how many to remove, or that none are left.
 
 **Description.** Last, and only once pricing is decided. The HR pays per resume
 screened, after a free allowance (D10). This is the story that introduces the
