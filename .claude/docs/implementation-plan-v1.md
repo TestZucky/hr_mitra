@@ -58,6 +58,9 @@ from D7 — as do the two sub-tasks parked behind it, T29.3b (Secret Manager and
 the least-privilege database user) and T29.4b (the restore drill). There is no
 next story to pick up; there is a project to create.
 
+**T37 is next** (added 2026-09-24): one Candidates page for every candidate
+across every opening, which also takes over "Didn't match any opening".
+
 **T36 is done** (2026-09-24, PRs #217–#220). An opening is a draft until it
 is reviewed and published, then actively recruiting, paused or closed, and
 archived on top of any of them. Drafts take no CVs, and `/jobs` matches CVs to
@@ -4486,6 +4489,40 @@ a draft, and the review-and-publish popup after creating an opening.
 Frontend. The job page's candidate filters lose the search box; the decision
 tabs sit left and the status and sort dropdowns right, and the status dropdown
 says what it filters.
+
+### T37 · Every candidate, in one list
+
+**Status:** To do · added 2026-09-24 at the user's request.
+
+**Description.** Candidates have only ever been listed inside the opening they
+were sent to, and T35 added a second list on `/jobs` for the CVs that matched
+none. The HR wants one place to track everybody: a **Candidates** page listing
+every candidate across every opening, with the opening each one is in — and
+"Didn't match any opening" becomes one value of its opening filter rather
+than a link and a page of its own.
+
+**Acceptance criteria**
+
+- `/candidates` lists every candidate of the HR's, newest first, with the
+  opening they are in (or "Didn't match any opening").
+- It filters by opening (all, one, or none), decision, stage, and sorts
+  newest or oldest first — the same filters an opening's own list has.
+- Jobs and Candidates are both reachable from the top bar.
+- `/jobs` no longer shows "Didn't match any opening"; `/jobs/unmatched` and
+  `GET /applications/unmatched` are gone.
+
+#### T37.1 · The list across openings
+
+Backend. `GET /applications` pages every application of the caller's, each
+with its opening's id and title, filtered by `opening` (a job id, or `none`)
+and the existing decision, status and sort. Replaces
+`GET /applications/unmatched` and its stats.
+
+#### T37.2 · The Candidates page
+
+Frontend. `/candidates`, the top-bar links, the unmatched link and page
+removed, and a candidate with no opening links back to the page filtered to
+them.
 
 ### T31 · ~~Usage limits~~
 
