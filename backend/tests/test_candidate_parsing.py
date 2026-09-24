@@ -7,9 +7,11 @@ looking exactly like one that was read off the page. So `usable()` drops it,
 and most of what is worth testing here is what it drops.
 
 The three `candidate_*` columns are filled from the same answer rather than
-asked for separately. That duplication is deliberate — those are what a list
-query sorts on (T20) and what T22 dials — so what needs a test is that the two
-cannot disagree.
+asked for separately, and the answer is the one call a CV gets — the same one
+that judges the requirements (`test_cv_matching.py` covers that half). The
+duplication into columns is deliberate — those are what a list query sorts on
+(T20) and what T22 dials — so what needs a test is that the two cannot
+disagree.
 
 The model is the fake throughout. What a real one makes of a real CV is
 **T18's** to measure, and no test standing in front of a script can say
@@ -27,20 +29,17 @@ from app.core.ownership import Scope
 from app.features.applications import repository as applications
 from app.features.applications.candidates import (
     MAX_EXPERIENCE_YEARS,
-    MAX_PROJECTS,
     MAX_SKILLS,
     MAX_VALUE_LENGTH,
-    Achievement,
-    AchievementKind,
+    REASONING_EFFORT,
+    CvReading,
     Detail,
     Experience,
     ParsedCandidate,
-    Project,
-    ProjectRole,
     usable,
 )
 from app.features.applications.model import Application, ApplicationStatus
-from app.features.applications.service import parse_candidate
+from app.features.applications.service import screen_cv
 from app.features.jobs import repository as jobs
 from app.features.jobs.model import JobStatus
 from tests.cv_worker import worker_session
@@ -63,18 +62,6 @@ def detail(value: str, evidence: str = "as written on the CV") -> Detail:
     return Detail(value=value, evidence=evidence)
 
 
-def a_project(**overrides: Any) -> Project:
-    fields: dict[str, Any] = {
-        "name": "Checkout rebuild",
-        "role": ProjectRole.LED,
-        "scale": "2M requests a day",
-        "technologies": ["Python", "Kafka"],
-        "outcome": "cut p99 latency by 40%",
-        "evidence": "Led the checkout rebuild, 2M requests a day, cut p99 latency by 40%",
-    }
-    return Project(**{**fields, **overrides})
-
-
 def answer(**overrides: Any) -> ParsedCandidate:
     """A complete answer, which is the only kind the model may give — every
     field is nullable and none is optional."""
@@ -86,8 +73,6 @@ def answer(**overrides: Any) -> ParsedCandidate:
         "location": detail("Pune"),
         "total_experience": Experience(years=5.25, evidence="Flipkart, 2019 to 2024"),
         "skills": [detail("Python"), detail("PostgreSQL")],
-        "projects": [],
-        "achievements": [],
     }
     return ParsedCandidate(**{**fields, **overrides})
 
@@ -109,14 +94,16 @@ async def an_application(scope: Scope, *, text: str | None = A_CV) -> Applicatio
     application.cv_parsed_text = text
     # The state `extract_cv_text` leaves behind: claimed, with the text on it.
     # Setting the text without the claim models a row the pipeline never
-    # produces, and `parse_candidate` rightly does nothing with one.
+    # produces, and `screen_cv` rightly does nothing with one.
     application.status = ApplicationStatus.PROCESSING
     return application
 
 
-def answering(*responses: ParsedCandidate) -> LlmClient:
+def answering(*candidates: ParsedCandidate) -> LlmClient:
+    """The one call's answer: this candidate, and nothing to say about
+    requirements — the opening here asks for none."""
     fake = FakeLlmClient()
-    fake.script(*responses)
+    fake.script(*(CvReading(candidate=candidate, matches=[]) for candidate in candidates))
     return fake
 
 
@@ -189,60 +176,6 @@ class TestUsable:
 
         assert [skill["value"] for skill in parsed["skills"]] == ["Python", "SQL"]
 
-    def test_a_project_keeps_the_candidates_role_and_the_words_it_came_from(self) -> None:
-        parsed = usable(answer(projects=[a_project()]))
-
-        assert parsed["projects"] == [
-            {
-                "name": "Checkout rebuild",
-                "role": "LED",
-                "scale": "2M requests a day",
-                "technologies": ["Python", "Kafka"],
-                "outcome": "cut p99 latency by 40%",
-                "evidence": "Led the checkout rebuild, 2M requests a day, cut p99 latency by 40%",
-            }
-        ]
-
-    def test_a_project_with_no_evidence_is_dropped(self) -> None:
-        """The rule every other value lives by. A project nobody can point at
-        is one the model described for the candidate."""
-        parsed = usable(answer(projects=[a_project(evidence="  "), a_project(name="Search")]))
-
-        assert [project["name"] for project in parsed["projects"]] == ["Search"]
-
-    def test_what_the_cv_does_not_say_about_a_project_stays_unsaid(self) -> None:
-        """No role, no figure, no outcome is a real answer — and a blank string
-        from the model means the same thing, so it is stored the same way."""
-        parsed = usable(answer(projects=[a_project(role=None, scale="", outcome=None)]))
-
-        project = parsed["projects"][0]
-        assert (project["role"], project["scale"], project["outcome"]) == (None, None, None)
-
-    def test_the_projects_list_is_bounded(self) -> None:
-        parsed = usable(
-            answer(projects=[a_project(name=f"project {n}") for n in range(MAX_PROJECTS + 5)])
-        )
-
-        assert len(parsed["projects"]) == MAX_PROJECTS
-
-    def test_an_achievement_keeps_its_kind_and_evidence_or_is_dropped(self) -> None:
-        won = Achievement(
-            kind=AchievementKind.HACKATHON,
-            description="Won Smart India Hackathon 2022",
-            evidence="Winner, Smart India Hackathon 2022",
-        )
-        unquoted = Achievement(kind=AchievementKind.AWARD, description="Best employee", evidence="")
-
-        parsed = usable(answer(achievements=[won, unquoted]))
-
-        assert parsed["achievements"] == [
-            {
-                "kind": "HACKATHON",
-                "description": "Won Smart India Hackathon 2022",
-                "evidence": "Winner, Smart India Hackathon 2022",
-            }
-        ]
-
     def test_a_field_holding_a_paragraph_is_cut_to_a_field(self) -> None:
         parsed = usable(answer(current_role=detail("Engineer " * 200)))
 
@@ -250,19 +183,38 @@ class TestUsable:
         assert len(parsed["current_role"]["value"]) == MAX_VALUE_LENGTH
 
 
-class TestParseCandidate:
+class TestReadingTheCandidate:
     def test_the_candidate_lands_on_the_row_with_its_evidence(self) -> None:
         async def check() -> None:
             async with worker_session() as (db, mine, _):
                 application = await an_application(mine)
 
-                await parse_candidate(db, mine, answering(answer()), application.id)
+                await screen_cv(db, mine, answering(answer()), application.id)
 
                 assert application.cv_parsed_data is not None
                 assert application.cv_parsed_data["name"]["value"] == "Priya Sharma"
                 assert application.cv_parsed_data["skills"][0]["value"] == "Python"
 
         asyncio.run(check())
+
+    def test_the_cv_is_read_in_one_call_with_a_little_reasoning(self) -> None:
+        """**One call per CV**, and at low effort: the provider's default spent
+        over a minute thinking about a CV, and none at all counted a career
+        break as work. The CV goes as its own message (T16.2)."""
+        fake = FakeLlmClient()
+        fake.script(CvReading(candidate=answer(), matches=[]))
+
+        async def check() -> None:
+            async with worker_session() as (db, mine, _):
+                application = await an_application(mine)
+
+                await screen_cv(db, mine, fake, application.id)
+
+        asyncio.run(check())
+
+        assert len(fake.asked) == 1
+        assert fake.asked[0].reasoning_effort == REASONING_EFFORT == "low"
+        assert fake.asked[0].data == A_CV
 
     def test_the_three_columns_are_filled_from_the_same_answer(self) -> None:
         """They are a copy of what is in `cv_parsed_data`, because a list query
@@ -273,7 +225,7 @@ class TestParseCandidate:
             async with worker_session() as (db, mine, _):
                 application = await an_application(mine)
 
-                await parse_candidate(db, mine, answering(answer()), application.id)
+                await screen_cv(db, mine, answering(answer()), application.id)
 
                 assert application.cv_parsed_data is not None
                 assert application.candidate_name == "Priya Sharma"
@@ -292,7 +244,7 @@ class TestParseCandidate:
             async with worker_session() as (db, mine, _):
                 application = await an_application(mine)
 
-                await parse_candidate(db, mine, answering(answer()), application.id)
+                await screen_cv(db, mine, answering(answer()), application.id)
 
                 assert application.candidate_phone_number == "+919820134567"
 
@@ -304,7 +256,7 @@ class TestParseCandidate:
                 application = await an_application(mine)
                 scripted = answer(phone_number=detail("0091 98201 34567"))
 
-                await parse_candidate(db, mine, answering(scripted), application.id)
+                await screen_cv(db, mine, answering(scripted), application.id)
 
                 assert application.candidate_phone_number == "+919820134567"
 
@@ -319,7 +271,7 @@ class TestParseCandidate:
                 application = await an_application(mine)
                 scripted = answer(email=None, phone_number=None)
 
-                await parse_candidate(db, mine, answering(scripted), application.id)
+                await screen_cv(db, mine, answering(scripted), application.id)
 
                 assert application.candidate_name == "Priya Sharma"
                 assert application.candidate_email is None
@@ -329,9 +281,8 @@ class TestParseCandidate:
 
     def test_a_cv_that_is_already_decided_is_not_parsed_again(self) -> None:
         """A redelivered task (T11.2a) arrives at a row that already has text
-        *and* a decision. Parsing it again would pay for a model call to
-        overwrite what is there — found by composing the three steps (T17.3),
-        not by testing this one on its own."""
+        *and* a decision. Reading it again would pay for a model call to
+        overwrite what is there."""
         fake = FakeLlmClient()
 
         async def check() -> None:
@@ -339,7 +290,7 @@ class TestParseCandidate:
                 application = await an_application(mine)
                 application.status = ApplicationStatus.SCREENED
 
-                await parse_candidate(db, mine, fake, application.id)
+                await screen_cv(db, mine, fake, application.id)
 
                 assert fake.asked == []
                 assert application.cv_parsed_data is None
@@ -356,13 +307,13 @@ class TestParseCandidate:
             async with worker_session() as (db, mine, _):
                 application = await an_application(mine, text=None)
 
-                await parse_candidate(db, mine, fake, application.id)
+                await screen_cv(db, mine, fake, application.id)
 
                 assert application.cv_parsed_data is None
 
         asyncio.run(check())
 
-    def test_a_model_that_cannot_answer_leaves_the_row_alone(self) -> None:
+    def test_a_model_that_cannot_answer_leaves_the_candidate_unread(self) -> None:
         """Not re-raised, so the queue does not retry: the SDK has already
         retried what was worth retrying inside that call (T12.2). A candidate
         the model could not read is a thinner screening, not a failed one — and
@@ -373,7 +324,7 @@ class TestParseCandidate:
                 application = await an_application(mine)
 
                 # Nothing scripted, so the fake refuses rather than inventing.
-                await parse_candidate(db, mine, FakeLlmClient(), application.id)
+                await screen_cv(db, mine, FakeLlmClient(), application.id)
 
                 assert application.cv_parsed_data is None
                 assert application.candidate_name is None
@@ -385,7 +336,7 @@ class TestParseCandidate:
             async with worker_session() as (db, mine, theirs):
                 application = await an_application(mine)
 
-                await parse_candidate(db, theirs, answering(answer()), application.id)
+                await screen_cv(db, theirs, answering(answer()), application.id)
 
                 assert application.cv_parsed_data is None
 

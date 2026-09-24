@@ -134,6 +134,7 @@ erDiagram
         text cv_content_hash "unique with job_id, duplicate detection"
         text cv_parsed_text "personal data, never selected by list queries"
         jsonb cv_parsed_data "personal data, extracted fields"
+        jsonb prescreen_questions "first-call questions, written when the HR asks"
         timestamptz created_at
         timestamptz updated_at
     }
@@ -346,7 +347,7 @@ cascades on every owned table, so closing an account still removes everything.
 | --- | --- | --- |
 | `hr_users` | `name`, `email`, `phone_number` | Personal — the customer |
 | `applications` | `candidate_name`, `candidate_email`, `candidate_phone_number` | Personal |
-| `applications` | `cv_storage_uri` (the file), `cv_parsed_text`, `cv_parsed_data` | Personal — the CV itself |
+| `applications` | `cv_storage_uri` (the file), `cv_parsed_text`, `cv_parsed_data`, `prescreen_questions` | Personal — the CV itself, and questions written from it |
 | `cv_screenings` | `matched_requirements` (quotes CV evidence), `reason` | Personal |
 | `calls` | `to_phone_number`, `transcript`, `summary`, `answers` | Sensitive |
 | `calls` | `recording_uri` (the audio) | Most sensitive |

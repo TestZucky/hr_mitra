@@ -19,11 +19,10 @@ from uuid import UUID
 
 from sqlalchemy import Select
 
-from app.core.llm import LlmClient
 from app.core.ownership import Scope
 from app.features.cv_screenings import matching, policy, repository, rules
+from app.features.cv_screenings.matching import MatchVerdict
 from app.features.cv_screenings.model import CvScreening, ScreeningDecision
-from app.features.cv_screenings.rules import Verdict
 
 logger = logging.getLogger(__name__)
 
@@ -81,23 +80,28 @@ async def latest_screenings_of(
     return {screening.application_id: screening for screening in newest}
 
 
-def fit(requirements: list[dict[str, Any]], parsed_data: dict[str, Any] | None) -> int:
+def fit(
+    requirements: list[dict[str, Any]],
+    parsed_data: dict[str, Any] | None,
+    answered: list[matching.Resolved],
+) -> int:
     """How well a CV fits an opening, as a number to compare openings by (T35.1).
 
-    Each requirement the rules find `MET` scores 2 if it is required and 1 if
-    it is preferred; nothing else scores. **Rules only, no model**: this is
-    asked once per opening for every CV uploaded without one, and the one
-    screening that follows is where the model is paid for. The rules are
-    strict — a near miss is `UNKNOWN`, not `MET` — so a score is evidence the
-    CV actually says these things, and 0 means it says none of them.
+    Each requirement the CV is shown to meet scores 2 if it is required and 1
+    if it is preferred; nothing else scores. "Shown to meet" is what the
+    screening itself would count as matched — the rules' `MET`, or the model's
+    `MATCHED` with a quote where the rules could not tell — so the opening a CV
+    is placed in is the one its screening will find the most in. **No call of
+    its own**: the answers come from the one read of the CV that asked about
+    every recruiting opening at once. 0 means the CV shows none of it.
 
     Never a decision. A high score picks which opening to screen against; the
     screening is what decides.
     """
     return sum(
-        2 if checked.requirement.get("necessity") == "REQUIRED" else 1
-        for checked in rules.check_all(requirements, parsed_data)
-        if checked.verdict is Verdict.MET
+        policy.REQUIRED_WEIGHT if outcome.required else policy.PREFERRED_WEIGHT
+        for outcome in policy.combine(rules.check_all(requirements, parsed_data), answered)
+        if outcome.verdict is MatchVerdict.MATCHED
     )
 
 
@@ -121,8 +125,8 @@ async def record(
     with a reason and no requirements examined and no model consulted. Making
     it pass three empty lists to say so would be ceremony.
 
-    **`model_name` and `prompt_version` are null when no model ran** — the
-    rules settled everything, or nothing could be read. Naming a model there
+    **`model_name` and `prompt_version` are null when no model answered** —
+    the CV had no text, or the model could not read it. Naming a model there
     would claim something that never happened, and T18 reads these rows.
 
     The decision is logged; **the reason is not**, beyond the fact of it. It is
@@ -159,54 +163,49 @@ async def record(
     return screening
 
 
-async def decide_about(
-    llm: LlmClient,
+def decide_about(
     *,
     requirements: list[dict[str, Any]],
     parsed_data: dict[str, Any] | None,
-    cv_text: str,
-) -> tuple[policy.Decision, str | None, str | None]:
+    answered: list[matching.Resolved],
+) -> policy.Decision:
     """The three layers, and nothing written down.
 
-    Rules first (T17.1), the model only for what they could not settle (T17.2),
-    then the policy that turns both into PASS, REJECT or REVIEW (T17.3).
-    Answers the decision and the model and prompt that contributed to it.
+    Rules first (T17.1), the model's answers only for what they could not
+    settle (T17.2), then the policy that turns both into PASS, REJECT or REVIEW
+    (T17.3). **No model call here**: the answers came with the one read of the
+    CV (`applications.candidates.read`), so this is arithmetic over data and
+    the same inputs always decide the same way.
 
     **Separate from writing it so that T18 can measure the engine rather than a
     copy of it.** An evaluation runner that reassembled these three calls itself
     would drift from the product the first time the order changed, and would
     report a score for something nobody ships.
-
-    The model name and prompt version are `None` when no model ran — the
-    ordinary case for an opening whose requirements the rules settled outright.
     """
     checked = rules.check_all(requirements, parsed_data)
-    unresolved = [item.requirement for item in checked if item.verdict == Verdict.UNKNOWN]
-    resolved, model_name, prompt_version = await matching.resolve(
-        llm, requirements=unresolved, cv_text=cv_text
-    )
-    decided = policy.decide(policy.combine(checked, resolved), parsed_data)
-    return decided, model_name, prompt_version
+    return policy.decide(policy.combine(checked, answered), parsed_data)
 
 
 async def screen(
     scope: Scope,
-    llm: LlmClient,
     *,
     application_id: UUID,
     requirements: list[dict[str, Any]],
     parsed_data: dict[str, Any] | None,
-    cv_text: str,
+    answered: list[matching.Resolved],
+    model_name: str | None,
+    prompt_version: str | None,
 ) -> CvScreening:
     """Decide one CV against one opening, and write the decision down.
 
     **The only way in for the product**: `applications` asks this and gets a
     row back, and cannot reach past any of the three layers. The deciding
     itself is `decide_about` above, which T18 runs without writing anything.
+
+    `model_name` and `prompt_version` are the read's, and null when the model
+    could not read the CV — nothing it said went into this decision then.
     """
-    decided, model_name, prompt_version = await decide_about(
-        llm, requirements=requirements, parsed_data=parsed_data, cv_text=cv_text
-    )
+    decided = decide_about(requirements=requirements, parsed_data=parsed_data, answered=answered)
     return await record(
         scope,
         application_id=application_id,

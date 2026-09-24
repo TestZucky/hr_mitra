@@ -111,10 +111,10 @@ class Job(Owned, TimestampMixin, Base):
     requirements: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONB)
     requirements_status: Mapped[str] = mapped_column(server_default=RequirementsStatus.PENDING)
 
-    # 5 to 10 questions for a first call, `{category, text}`, written once the
-    # requirements are read (T39.4). Null until they have been written — or
-    # when writing them failed, which leaves the opening working without them.
-    prescreen_questions: Mapped[list[dict[str, str]] | None] = mapped_column(JSONB)
+    # `prescreen_questions` is still a column on the table and is deliberately
+    # not mapped: the questions moved to the candidate (see
+    # `applications.questions`), and a column is dropped a release after the
+    # code stops reading it, so a rolling deploy never meets a missing one.
 
     status: Mapped[str] = mapped_column(server_default=JobStatus.DRAFT)
 

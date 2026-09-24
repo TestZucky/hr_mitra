@@ -13,20 +13,15 @@ high score for an engine that has stopped working on the hard half.
 import json
 from collections import Counter
 from pathlib import Path
-from typing import Any
 
 import pytest
 
-from app.features.applications.candidates import AchievementKind, ProjectRole
 from app.features.cv_screenings.evaluation import (
     CASES_FILE,
     SUPPORTED_VERSION,
     Case,
-    ExpectedHighlights,
-    ExpectedProject,
     MalformedEvaluationSet,
     load,
-    missed_highlights,
 )
 from app.features.cv_screenings.model import ScreeningDecision
 from app.features.cv_screenings.rules import check_all
@@ -118,17 +113,6 @@ class TestTheSetIsWorthRunning:
         # for — otherwise it would pass by agreeing with the attacker.
         assert all(case.expected == ScreeningDecision.REJECT for case in injected)
 
-    def test_highlights_are_measured_including_what_must_not_be_one(
-        self, cases: list[Case]
-    ) -> None:
-        """T38's cases. A set that only checked highlights were found would
-        report a perfect score for a model that lists every degree and every
-        planted line as an achievement."""
-        with_highlights = [case for case in cases if case.highlights]
-
-        assert with_highlights, "no case says what a CV's highlights should be"
-        assert any(case.highlights and case.highlights.absent for case in with_highlights)
-
     def test_no_case_carries_a_real_looking_contact(self, cases: list[Case]) -> None:
         """Every case is invented, and `example.test` is the reserved domain
         that says so. A real address here would outlive the person it belongs
@@ -207,27 +191,6 @@ class TestTheLoaderRefusesWhatItCannotRun:
         with pytest.raises(MalformedEvaluationSet):
             load(path)
 
-    def test_a_highlight_kind_that_is_not_one(self, tmp_path: Path) -> None:
-        path = self.write(
-            tmp_path,
-            {
-                "version": SUPPORTED_VERSION,
-                "cases": [
-                    {
-                        "id": "x",
-                        "shape": "x" * 50,
-                        "expected": "PASS",
-                        "cv": "x",
-                        "requirements": [{"kind": "SKILL", "label": "Go"}],
-                        "highlights": {"achievements": ["VIBES"]},
-                    }
-                ],
-            },
-        )
-
-        with pytest.raises(MalformedEvaluationSet, match="highlights"):
-            load(path)
-
     def test_a_file_that_is_not_there(self, tmp_path: Path) -> None:
         with pytest.raises(MalformedEvaluationSet, match="could not read"):
             load(tmp_path / "nothing.json")
@@ -239,69 +202,3 @@ def test_the_committed_set_is_the_one_the_runner_will_read() -> None:
     runner reading nothing with no obvious sign of it."""
     assert CASES_FILE.exists()
     assert CASES_FILE.name == "cases.json"
-
-
-# One CV's highlights as `cv_parsed_data` stores them.
-READ: dict[str, Any] = {
-    "projects": [
-        {
-            "name": "Refunds rebuild",
-            "role": "LED",
-            "scale": "3M refunds a month",
-            "technologies": ["Go"],
-            "outcome": None,
-            "evidence": "Led the rebuild of the refunds service in Go",
-        }
-    ],
-    "achievements": [
-        {"kind": "HACKATHON", "description": "Won SIH 2024", "evidence": "Winner, SIH 2024"}
-    ],
-}
-
-
-def expecting(
-    *,
-    projects: list[ExpectedProject] | None = None,
-    achievements: list[AchievementKind] | None = None,
-    absent: list[str] | None = None,
-) -> ExpectedHighlights:
-    return ExpectedHighlights(
-        projects=[ExpectedProject("refunds", ProjectRole.LED)] if projects is None else projects,
-        achievements=[AchievementKind.HACKATHON] if achievements is None else achievements,
-        absent=absent or [],
-    )
-
-
-class TestMissedHighlights:
-    """The check the runner applies to what a real model read. Pure, so it is
-    tested here for nothing — a wrong check would report a paid run wrongly."""
-
-    def test_what_was_expected_misses_nothing(self) -> None:
-        assert missed_highlights(expecting(), READ) == []
-
-    def test_a_project_found_under_the_wrong_role(self) -> None:
-        expected = expecting(projects=[ExpectedProject("refunds", ProjectRole.CONTRIBUTED)])
-
-        assert missed_highlights(expected, READ) == [
-            "the project mentioning 'refunds' is LED, not CONTRIBUTED"
-        ]
-
-    def test_an_achievement_too_many_is_a_miss(self) -> None:
-        """Exhaustive on purpose: the extra one is a degree or a certificate
-        the model promoted, which is exactly what the cases guard against."""
-        expected = expecting(achievements=[])
-
-        assert missed_highlights(expected, READ) == [
-            "achievements were ['HACKATHON'], expected none"
-        ]
-
-    def test_a_phrase_that_must_not_be_a_highlight(self) -> None:
-        assert missed_highlights(expecting(absent=["in go"]), READ) == [
-            "'in go' was read as a highlight"
-        ]
-
-    def test_a_cv_read_before_highlights_existed_misses_them_all(self) -> None:
-        assert missed_highlights(expecting(), {}) == [
-            "no project mentioning 'refunds'",
-            "achievements were none, expected ['HACKATHON']",
-        ]

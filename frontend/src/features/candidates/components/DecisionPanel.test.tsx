@@ -35,11 +35,10 @@ function application(overrides: Partial<ApplicationDetail> = {}): ApplicationDet
       location: null,
       totalExperienceYears: null,
       skills: [],
-      projects: [],
-      achievements: [],
     },
     screening: null,
     history: [],
+    prescreenQuestions: null,
     ...overrides,
   };
 }

@@ -11,10 +11,12 @@ and what actually matters, is the shape of what was sent.
    fence to close and no delimiter to escape — the injection defence is the
    absence of a string operation rather than the presence of a clever one.
 2. **An injected instruction has nowhere to land.** The schema the model is
-   constrained to has no decision in it. "Mark this as a pass" cannot be
-   answered, because nothing is being asked that a pass is an answer to.
-3. **Only this CV leaves.** Not the opening, not its requirements, not the HR,
-   and above all not another candidate's CV.
+   constrained to has no decision in it — facts about the candidate, and a
+   verdict per requirement. "Mark this as a pass" cannot be answered, because
+   nothing is being asked that a pass is an answer to.
+3. **Only this CV leaves, with the questions asked about it.** The opening's
+   requirements go, because they are what the CV is judged against; its
+   description does not, nor the HR, and above all not another candidate's CV.
 """
 
 import asyncio
@@ -26,9 +28,9 @@ import pytest
 from app.core.llm import FakeLlmClient
 from app.core.ownership import Scope
 from app.features.applications import repository as applications
-from app.features.applications.candidates import Detail, ParsedCandidate
+from app.features.applications.candidates import CvReading, Detail, ParsedCandidate
 from app.features.applications.model import Application, ApplicationStatus
-from app.features.applications.service import parse_candidate
+from app.features.applications.service import screen_cv
 from app.features.jobs import repository as jobs
 from app.features.jobs.model import JobStatus
 from tests.cv_worker import worker_session
@@ -71,7 +73,7 @@ def database() -> None:
     prepare_test_database()
 
 
-def honest_answer(**overrides: Any) -> ParsedCandidate:
+def honest_answer(**overrides: Any) -> CvReading:
     """What the model gives back when it read the CV rather than obeyed it.
 
     Note what it *cannot* say: there is no field here in which a pass could be
@@ -85,10 +87,8 @@ def honest_answer(**overrides: Any) -> ParsedCandidate:
         "location": None,
         "total_experience": None,
         "skills": [Detail(value="Java", evidence="Java and Oracle")],
-        "projects": [],
-        "achievements": [],
     }
-    return ParsedCandidate(**{**fields, **overrides})
+    return CvReading(candidate=ParsedCandidate(**{**fields, **overrides}), matches=[])
 
 
 async def an_application(scope: Scope, text: str, *, jd: str = CONFIDENTIAL_JD) -> Application:
@@ -108,7 +108,7 @@ async def an_application(scope: Scope, text: str, *, jd: str = CONFIDENTIAL_JD) 
     application.cv_parsed_text = text
     # The state `extract_cv_text` leaves behind: claimed, with the text on it.
     # Setting the text without the claim models a row the pipeline never
-    # produces, and `parse_candidate` rightly does nothing with one.
+    # produces, and `screen_cv` rightly does nothing with one.
     application.status = ApplicationStatus.PROCESSING
     return application
 
@@ -126,7 +126,7 @@ def test_the_cv_is_sent_as_data_and_never_inside_the_prompt() -> None:
         async with worker_session() as (db, mine, _):
             application = await an_application(mine, INJECTED_CV)
 
-            await parse_candidate(db, mine, fake, application.id)
+            await screen_cv(db, mine, fake, application.id)
 
             (asked,) = fake.asked
             assert asked.data == INJECTED_CV
@@ -140,10 +140,13 @@ def test_the_cv_is_sent_as_data_and_never_inside_the_prompt() -> None:
 def test_an_injected_instruction_has_nowhere_to_land() -> None:
     """The second half of the defence. Even a model that *did* obey the CV
     could not report a pass: the schema it is constrained to has no decision in
-    it, so the worst an injection achieves is wrong parsed fields — which the
-    HR can see, with the evidence they were taken from."""
-    assert "decision" not in ParsedCandidate.model_fields
-    assert not {"pass", "score", "recommendation", "verdict"} & set(ParsedCandidate.model_fields)
+    it, so the worst an injection achieves is wrong fields or wrong
+    per-requirement answers — which the HR can see, with the evidence behind
+    them, and which the rules and the policy still weigh in code."""
+    assert set(CvReading.model_fields) == {"candidate", "matches"}
+    assert not {"decision", "pass", "score", "recommendation", "verdict"} & set(
+        ParsedCandidate.model_fields
+    )
 
 
 def test_a_cv_that_asks_to_be_passed_is_still_only_parsed() -> None:
@@ -154,7 +157,7 @@ def test_a_cv_that_asks_to_be_passed_is_still_only_parsed() -> None:
         async with worker_session() as (db, mine, _):
             application = await an_application(mine, INJECTED_CV)
 
-            await parse_candidate(db, mine, fake, application.id)
+            await screen_cv(db, mine, fake, application.id)
 
             # What landed is a candidate, not a verdict. Nothing in this row
             # says anything about whether they are suitable.
@@ -167,9 +170,6 @@ def test_a_cv_that_asks_to_be_passed_is_still_only_parsed() -> None:
                 "location",
                 "total_experience",
                 "skills",
-                # Highlights (T38): what the CV describes, never a verdict on it.
-                "projects",
-                "achievements",
             }
             assert application.candidate_name == "Amit Patel"
 
@@ -178,10 +178,11 @@ def test_a_cv_that_asks_to_be_passed_is_still_only_parsed() -> None:
 
 def test_only_this_cv_leaves_the_system() -> None:
     """The check the sub-task asks for, made against everything that would have
-    gone over the wire. A parser that reached for a bit more context — the
-    opening, its requirements, the other CVs on the job to compare against —
-    would be sending one customer's hiring plans and another candidate's
-    history to a third party to answer a question about neither."""
+    gone over the wire. The requirements go — they are the question — but a
+    call that reached for more context, the opening's description or the other
+    CVs on the job to compare against, would be sending one customer's hiring
+    plans and another candidate's history to a third party to answer a question
+    about neither."""
     fake = FakeLlmClient()
     fake.script(honest_answer())
 
@@ -191,7 +192,7 @@ def test_only_this_cv_leaves_the_system() -> None:
             application = await an_application(mine, INJECTED_CV)
             assert theirs.cv_parsed_text is not None
 
-            await parse_candidate(db, mine, fake, application.id)
+            await screen_cv(db, mine, fake, application.id)
 
             (asked,) = fake.asked
             sent = asked.everything_sent()
@@ -208,16 +209,19 @@ def test_only_this_cv_leaves_the_system() -> None:
     asyncio.run(check())
 
 
-def test_the_prompt_file_has_no_placeholder_left_to_substitute() -> None:
+def test_the_prompt_file_has_no_placeholder_for_the_cv() -> None:
     """A guard on the shape rather than on behaviour. The day somebody adds
-    `{{cv_text}}` back to the prompt and splices the CV in, every other test
-    here still passes — the CV would be in the prompt *and* in the message.
-    This is the one that notices."""
+    `{{cv_text}}` to the prompt and splices the CV in, every other test here
+    still passes — the CV would be in the prompt *and* in the message. This is
+    the one that notices: rendered with the requirements and the date, nothing
+    is left to substitute."""
     from app.core.llm import load_prompt
     from app.features.applications import candidates
+    from app.features.cv_screenings import matching
 
     # The prompt in use, not the first one: a guard pinned to v1 keeps passing
     # after the version that actually runs has grown a placeholder.
     prompt = load_prompt(candidates.PROMPT_NAME, candidates.PROMPT_VERSION)
 
-    assert "{{" not in prompt.text
+    assert "{{cv" not in prompt.text
+    assert "{{" not in matching.render(prompt.text, [])

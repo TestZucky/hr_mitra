@@ -1,20 +1,19 @@
-"""Pre-screening questions for an opening, and how they are written (T39.4).
+"""Pre-screening questions for one candidate, and how they are written.
 
 5 to 10 questions an HR can put to a candidate on a first call — about the role,
-how they communicate, and the technical ground the opening covers — written
-once per opening from its title, description and requirements. They replace
-"What to check" on the candidate page (T39.5).
+how they communicate, and the technical ground the opening covers.
 
-**Per opening, not per candidate.** Nothing about any candidate is sent: the
-questions are the opening's, the same for everybody it screens, which is what
-makes them one call per opening rather than one per CV — and what keeps a CV
-out of a prompt that has no need of it.
+**Per candidate, and only when asked for.** Two people applying for the same
+job need different first calls — the one whose CV settles the Kafka requirement
+and the one whose CV leaves it open — so the questions are written from the CV
+and the opening together, leaning on what the screening left unsettled. And
+they are written when the HR presses the button rather than for every CV that
+arrives: most candidates never reach a first call, and a question nobody reads
+is a model call nobody needed.
 
-**Stored whole, like the requirements.** `jobs.prescreen_questions` is JSONB
-because nothing queries across it; it is read with the opening and shown.
-`None` means none have been written yet, which is a real state and not an empty
-list: a failed call leaves it there rather than claiming there is nothing to
-ask.
+**Stored whole** on the application, as JSONB, because nothing queries across
+it. `None` means none have been written yet, which is a real state and not an
+empty list.
 """
 
 import json
@@ -23,14 +22,25 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
+from app.core.llm import ReasoningEffort
+
 # The prompt, by name and version. A change is a new file and a new version
-# here — never an edit in place.
+# here — never an edit in place. v2 is the per-candidate one; v1 wrote the
+# same questions for everybody an opening screened.
 PROMPT_NAME = "prescreen_questions"
-PROMPT_VERSION = "v1"
+PROMPT_VERSION = "v2"
+
+# Low: the HR is waiting on the button, and writing questions is not arithmetic
+# — but tailoring them to what a CV leaves open is a little more than copying.
+REASONING_EFFORT: ReasoningEffort = "low"
 
 TITLE_PLACEHOLDER = "{{title}}"
 DESCRIPTION_PLACEHOLDER = "{{description}}"
 REQUIREMENTS_PLACEHOLDER = "{{requirements}}"
+UNSETTLED_PLACEHOLDER = "{{unsettled}}"
+
+# What the prompt says when the screening settled everything, or has not run.
+NOTHING_UNSETTLED = "nothing — every requirement was settled"
 
 # What the HR asked for: "may be 5-10 good questions". More than ten is a
 # questionnaire rather than a call, so an answer that keeps going is cut.
@@ -66,9 +76,15 @@ class PrescreenQuestions(BaseModel):
 
 
 def render(
-    prompt_text: str, *, title: str, description: str, requirements: list[dict[str, Any]] | None
+    prompt_text: str,
+    *,
+    title: str,
+    description: str,
+    requirements: list[dict[str, Any]] | None,
+    unsettled: list[str],
 ) -> str:
-    """Put this opening into the prompt.
+    """Put the opening, and what this candidate's screening left open, into
+    the prompt. **The CV is not in it** — it goes as the message (T16.2).
 
     `str.replace`, like the requirements extractor: a job description can carry
     braces of its own. The requirements go in as JSON — the labels and kinds
@@ -88,8 +104,11 @@ def render(
     )
     return (
         prompt_text.replace(TITLE_PLACEHOLDER, title)
-        .replace(DESCRIPTION_PLACEHOLDER, description)
         .replace(REQUIREMENTS_PLACEHOLDER, listed)
+        .replace(UNSETTLED_PLACEHOLDER, ", ".join(unsettled) or NOTHING_UNSETTLED)
+        # Last, so a description that happens to contain a placeholder's text
+        # is left as the HR wrote it rather than filled in.
+        .replace(DESCRIPTION_PLACEHOLDER, description)
     )
 
 

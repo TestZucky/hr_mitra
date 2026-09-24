@@ -18,6 +18,8 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
+from app.core.llm import ReasoningEffort
+
 # What the worker's side of this is called on the queue (`tasks.py`). Here
 # rather than there because both the service that queues it and the worker that
 # registers it need the string, and `tasks.py` imports the service to run it —
@@ -28,7 +30,12 @@ EXTRACTION_TASK = "extract_job_requirements"
 # screening that used it, so changing the prompt means a new file beside this
 # one and a new version here — never an edit in place.
 PROMPT_NAME = "extract_requirements"
-PROMPT_VERSION = "v1"
+PROMPT_VERSION = "v2"
+
+# None: this is copying a list out of a document, not working anything out, and
+# at the provider's default the thinking took 34 s of a 37 s call. Measured on
+# the four `testdata/` JDs with the same requirements found either way.
+REASONING_EFFORT: ReasoningEffort = "none"
 
 # What the rendered prompt puts the job in place of.
 TITLE_PLACEHOLDER = "{{title}}"
@@ -40,11 +47,15 @@ DESCRIPTION_PLACEHOLDER = "{{description}}"
 # hand anyway (T13.3).
 MAX_REQUIREMENTS = 40
 
-# A label is a line on a screen. Here rather than on the HTTP contract that
-# enforces it because `usable()` has to hold a model's answer to it too: a
-# stored label the contract would refuse is a job whose requirements cannot be
-# read back.
-MAX_LABEL_LENGTH = 100
+# A label is a line on a screen — and since v2 of the extraction prompt, often a
+# whole line of the job description ("Bachelor's degree in Computer Science,
+# Information Technology, Engineering, Mathematics or a related field" is 106).
+# Long enough that a real one is kept whole, because the label is also what a
+# CV is judged against, and a cut one loses the words it ends on. Here rather
+# than on the HTTP contract that enforces it because `usable()` has to hold a
+# model's answer to it too: a stored label the contract would refuse is a job
+# whose requirements cannot be read back.
+MAX_LABEL_LENGTH = 160
 
 # How many ways one requirement may be met — a field that is otherwise a list
 # somebody could send a thousand of.

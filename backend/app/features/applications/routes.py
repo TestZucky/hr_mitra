@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import Settings, app_settings
 from app.core.db import db_session
 from app.core.http import client_ip
+from app.core.llm import Llm
 from app.core.openapi import problems
 from app.core.ownership import CallerScope
 from app.core.queue import Queue
@@ -363,6 +364,37 @@ async def decide_about_candidate(
         application_id,
         verdict=body.decision,
         expected_updated_at=body.expected_updated_at,
+    )
+    return ApplicationDetailResponse.of(detail)
+
+
+@application_router.post(
+    "/{application_id}/prescreen-questions",
+    responses=problems(401, 403, 404, 409, 422, 429, 503),
+)
+async def write_prescreen_questions(
+    db: Session,
+    scope: CallerScope,
+    client: RedisClient,
+    llm: Llm,
+    request: Request,
+    application_id: UUID,
+) -> ApplicationDetailResponse:
+    """Write the questions for a first call with this candidate.
+
+    **The HR waits on this one**: it asks the model in the request and answers
+    in seconds, rather than queueing work and making the page poll for it.
+    Asking again writes a new set over the old one.
+
+    Answers the application as it now stands, questions included, so the page
+    that asked needs no second request.
+
+    409 while the CV is still being screened, and for one in no opening or with
+    no text to write from; 503 when the model does not answer, with nothing
+    written — pressing the button again is the whole of what to do.
+    """
+    detail = await service.write_prescreen_questions(
+        db, scope, client, llm, client_ip(request), application_id
     )
     return ApplicationDetailResponse.of(detail)
 

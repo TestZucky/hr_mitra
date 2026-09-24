@@ -35,9 +35,10 @@ import time
 from collections import deque
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Protocol
+from typing import Annotated, Literal, Protocol
 
-from openai import APIStatusError, AsyncOpenAI, OpenAIError
+from fastapi import Depends, Request
+from openai import APIStatusError, AsyncOpenAI, OpenAIError, omit
 from pydantic import BaseModel, ValidationError
 
 from app.core.config import ConfigurationError, Settings
@@ -77,6 +78,13 @@ MAX_HTTP_RETRIES = 2
 # ask usually lands — and a third mostly spends money to reach the same place
 # a human review would have reached sooner.
 INVALID_OUTPUT_ATTEMPTS = 2
+
+# How long a reasoning model thinks before it answers, chosen per call by the
+# feature asking: reading requirements out of a JD needs none, reading a CV
+# needs a little. Those hidden tokens are most of a call's latency — at the
+# provider's default a CV took over a minute — so this is the setting that
+# decides how long a screening takes. `None` leaves the provider's default.
+type ReasoningEffort = Literal["none", "minimal", "low", "medium", "high"]
 
 
 class LlmError(Exception):
@@ -169,7 +177,13 @@ class LlmClient(Protocol):
     """What the rest of the application is allowed to know about the model."""
 
     async def complete[T: BaseModel](
-        self, *, prompt: str, data: str | None = None, prompt_version: str, expecting: type[T]
+        self,
+        *,
+        prompt: str,
+        data: str | None = None,
+        prompt_version: str,
+        expecting: type[T],
+        reasoning_effort: ReasoningEffort | None = None,
     ) -> Completion[T]:
         """Ask the model, and return its answer parsed into `expecting`.
 
@@ -188,6 +202,9 @@ class LlmClient(Protocol):
         JD extractor, whose text at least came from the signed-in customer —
         may still pass everything as `prompt`.
 
+        `reasoning_effort` is how much the model may think first; see
+        `ReasoningEffort`. A client whose model does not reason ignores it.
+
         Raises `LlmError` when no answer matching `expecting` could be had.
         """
         ...
@@ -204,6 +221,7 @@ class Asked:
     prompt: str
     data: str | None
     prompt_version: str
+    reasoning_effort: ReasoningEffort | None = None
 
     def everything_sent(self) -> str:
         """Every character that would have left this process for the provider."""
@@ -240,9 +258,22 @@ class FakeLlmClient:
         self._scripted.extend(responses)
 
     async def complete[T: BaseModel](
-        self, *, prompt: str, data: str | None = None, prompt_version: str, expecting: type[T]
+        self,
+        *,
+        prompt: str,
+        data: str | None = None,
+        prompt_version: str,
+        expecting: type[T],
+        reasoning_effort: ReasoningEffort | None = None,
     ) -> Completion[T]:
-        self.asked.append(Asked(prompt=prompt, data=data, prompt_version=prompt_version))
+        self.asked.append(
+            Asked(
+                prompt=prompt,
+                data=data,
+                prompt_version=prompt_version,
+                reasoning_effort=reasoning_effort,
+            )
+        )
         if not self._scripted:
             raise LlmError(
                 f"the fake client has nothing scripted for {expecting.__name__} — "
@@ -302,12 +333,22 @@ class OpenAiLlmClient:
         self._output_price_per_mtok = output_price_per_mtok
 
     async def complete[T: BaseModel](
-        self, *, prompt: str, data: str | None = None, prompt_version: str, expecting: type[T]
+        self,
+        *,
+        prompt: str,
+        data: str | None = None,
+        prompt_version: str,
+        expecting: type[T],
+        reasoning_effort: ReasoningEffort | None = None,
     ) -> Completion[T]:
         for attempt in range(1, INVALID_OUTPUT_ATTEMPTS + 1):
             try:
                 return await self._ask(
-                    prompt=prompt, data=data, prompt_version=prompt_version, expecting=expecting
+                    prompt=prompt,
+                    data=data,
+                    prompt_version=prompt_version,
+                    expecting=expecting,
+                    reasoning_effort=reasoning_effort,
                 )
             except InvalidOutputError:
                 if attempt == INVALID_OUTPUT_ATTEMPTS:
@@ -329,7 +370,13 @@ class OpenAiLlmClient:
         raise AssertionError("INVALID_OUTPUT_ATTEMPTS must be at least one")
 
     async def _ask[T: BaseModel](
-        self, *, prompt: str, data: str | None, prompt_version: str, expecting: type[T]
+        self,
+        *,
+        prompt: str,
+        data: str | None,
+        prompt_version: str,
+        expecting: type[T],
+        reasoning_effort: ReasoningEffort | None,
     ) -> Completion[T]:
         """One question, one answer, and the line that says what it cost.
 
@@ -357,6 +404,9 @@ class OpenAiLlmClient:
                 # continue, so the only thing the default buys is a second
                 # place the candidate's data lives.
                 store=False,
+                # Left out rather than sent as null when the caller has no
+                # preference, so the provider's default is really the default.
+                reasoning={"effort": reasoning_effort} if reasoning_effort else omit,
             )
         except APIStatusError as exc:
             # **Counted before it is raised** (T28.1): a call that never
@@ -504,3 +554,13 @@ def create_llm_client(settings: Settings) -> LlmClient:
         input_price_per_mtok=settings.openai_input_price_per_mtok,
         output_price_per_mtok=settings.openai_output_price_per_mtok,
     )
+
+
+async def llm_of(request: Request) -> LlmClient:
+    """The instance's model client, chosen at startup (`create_app`)."""
+    llm: LlmClient = request.app.state.llm
+    return llm
+
+
+# What a route handler depends on: `llm: Llm`.
+Llm = Annotated[LlmClient, Depends(llm_of)]

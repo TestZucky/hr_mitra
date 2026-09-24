@@ -15,6 +15,7 @@ from app.core.error_handlers import UnhandledErrorMiddleware, register_error_han
 from app.core.error_reporting import init_error_reporting
 from app.core.health import add_readiness_check
 from app.core.health import router as health_router
+from app.core.llm import LlmClient, create_llm_client
 from app.core.logs import configure_logging
 from app.core.metrics_routes import router as metrics_router
 from app.core.openapi import describe_problems_correctly
@@ -120,6 +121,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # `app/core/storage.py` says why.
     object_store: ObjectStore = create_object_store(settings)
     app.state.object_store = object_store
+
+    # The model, for the one thing a request asks of it directly: pre-screening
+    # questions, written when the HR presses the button (they wait on them).
+    # Everything else the model does happens on the worker. Building it opens
+    # no connection, like everything above.
+    llm: LlmClient = create_llm_client(settings)
+    app.state.llm = llm
 
     # The published schema must describe the errors this API actually sends,
     # not FastAPI's defaults — see `app/core/openapi.py`.

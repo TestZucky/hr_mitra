@@ -28,6 +28,7 @@ from app.features.applications.service import (
     CANDIDATE_ERASED,
     CV_DOWNLOADED,
     CV_UPLOADED,
+    QUESTIONS_WRITTEN,
     REJECTED_BY_HR,
     SCREENING_RETRIED,
     SHORTLISTED,
@@ -89,6 +90,7 @@ AUDITED: dict[tuple[str, str], str] = {
     ("POST", "/applications"): CV_UPLOADED,
     ("POST", "/applications/{application_id}/screening/retry"): SCREENING_RETRIED,
     ("PUT", "/applications/{application_id}/decision"): SHORTLISTED,
+    ("POST", "/applications/{application_id}/prescreen-questions"): QUESTIONS_WRITTEN,
     ("POST", "/candidates/erasure"): CANDIDATE_ERASED,
 }
 

@@ -174,7 +174,7 @@ export interface Screening {
  */
 export interface ScreeningRun extends Screening {
   id: string;
-  /** Null when no model ran: the rules settled it, or nothing could be read. */
+  /** Null when no model answered: the CV had no text, or could not be read. */
   modelName: string | null;
   promptVersion: string | null;
   /** ISO date-time. What orders the history — newest first. */
@@ -192,36 +192,6 @@ export interface ParsedCandidate {
   location: string | null;
   totalExperienceYears: number | null;
   skills: string[];
-  /** Highlights (T38). Empty for a CV read before they existed. */
-  projects: ProjectHighlight[];
-  achievements: AchievementHighlight[];
-}
-
-/** The candidate's own part in a project, as the CV words it. */
-export type ProjectRole = 'LED' | 'BUILT' | 'CONTRIBUTED';
-
-/**
- * One piece of work the CV describes (T38). **Unlike the profile fields, it
- * carries its quote**: "led" is a claim the HR weighs, and the CV's own words
- * are how they check the model did not promote "part of the team".
- */
-export interface ProjectHighlight {
-  name: string;
-  /** `null` where the CV does not say what their part was. */
-  role: ProjectRole | null;
-  scale: string | null;
-  technologies: string[];
-  outcome: string | null;
-  evidence: string;
-}
-
-export type AchievementKind = 'HACKATHON' | 'OPEN_SOURCE' | 'AWARD' | 'PUBLICATION' | 'OTHER';
-
-/** Something the candidate did or won beyond the job (T38), with its quote. */
-export interface AchievementHighlight {
-  kind: AchievementKind;
-  description: string;
-  evidence: string;
 }
 
 /** Enough of the opening to say what this CV was sent to. The detail endpoint
@@ -265,6 +235,9 @@ export interface ApplicationDetail {
    * `history` is this same run, so a timeline needs no splicing. */
   screening: ScreeningRun | null;
   history: ScreeningRun[];
+  /** Questions for a first call with this candidate, or `null` until the HR
+   * has asked for them — written from their CV and the opening, on demand. */
+  prescreenQuestions: PrescreenQuestion[] | null;
 }
 
 /** The four tabs above the candidate list, as they are written on screen. Not
@@ -297,9 +270,6 @@ export interface Job {
   /** The strictness bar (T39.2): the match % a candidate needs to meet it. A
    * filter only — changing it screens nothing again. */
   minMatchPercent: number;
-  /** 5 to 10 questions for a first call (T39.4), or null until they have been
-   * written — which happens when the description is read. */
-  prescreenQuestions: PrescreenQuestion[] | null;
   /** The uploaded JD's name, or null when none was uploaded (T09.2b). */
   jdFileName: string | null;
   status: JobStatus;
@@ -317,7 +287,7 @@ export interface Job {
 
 export type QuestionCategory = 'HR' | 'COMMUNICATION' | 'TECHNICAL';
 
-/** One question for a first call, and which part of it it is for (T39.4). */
+/** One question for a first call, and which part of it it is for. */
 export interface PrescreenQuestion {
   category: QuestionCategory;
   text: string;

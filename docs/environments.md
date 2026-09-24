@@ -30,7 +30,7 @@ both environments follow; where something is not built yet, it says so.
 | Database | Its own: `hr_mitra` in the local stack, later its own Cloud SQL instance | Separate instance and credentials, least-privilege user |
 | Redis | Its own. Rate-limit counters (T06.3) and the task queue (T11.1) | Its own Memorystore instance |
 | Object storage | Its own. A `fake-gcs-server` container, holding the uploaded JDs (T09) | Its own private GCS bucket |
-| LLM | OpenAI `gpt-5-mini`, the same as prod, on a key with a low spend cap. The fake client is for the test suite only | OpenAI `gpt-5-mini` |
+| LLM | OpenAI `gpt-5.4-mini`, the same as prod, on a key with a low spend cap. The fake client is for the test suite only | OpenAI `gpt-5.4-mini` |
 | Email | **Sends nothing, ever.** `EMAIL_PROVIDER=log` writes the verification link to the API's log; compose hardcodes it and there is no key — T34 | Resend, from `send.hrmitra.online`. The only environment that sends |
 | Telephony | Provider sandbox; calls only to an allow-list of team numbers — T22 | Verified HR numbers, real candidates |
 | Secrets | Local values in `.env`, safe to read | Secret Manager. Nothing real is ever in a file |

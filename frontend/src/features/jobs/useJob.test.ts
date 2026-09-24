@@ -25,7 +25,6 @@ const A_JOB: Job = {
   experience: '5 to 8 years',
   noticePeriod: '60 days',
   minMatchPercent: 60,
-  prescreenQuestions: null,
   jdFileName: null,
   status: 'OPEN',
   requirementsStatus: 'PENDING',

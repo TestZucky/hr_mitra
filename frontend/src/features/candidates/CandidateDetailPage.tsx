@@ -8,12 +8,11 @@ import { Card } from '@/components/ui/Card';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { cn } from '@/lib/cn';
 import { paths } from '@/routes/paths';
-import { useJob } from '@/features/jobs/useJob';
+import type { ApplicationDetail } from '@/types';
 import { NO_OPENING } from './api';
 import { CandidateProfileCard } from './components/CandidateProfileCard';
 import { DecisionPanel } from './components/DecisionPanel';
 import { DownloadCvButton } from './components/DownloadCvButton';
-import { HighlightsCard } from './components/HighlightsCard';
 import { PrescreenQuestionsCard } from './components/PrescreenQuestionsCard';
 import { ScreeningHistoryCard } from './components/ScreeningHistoryCard';
 import { ScreeningSummaryCard } from './components/ScreeningSummaryCard';
@@ -35,9 +34,6 @@ export function CandidateDetailPage() {
   const { applicationId = '' } = useParams();
   const state = useApplication(applicationId);
   const { application } = state;
-  // The opening, for its pre-screening questions (T39.4). Nothing is asked
-  // for a CV that matched no opening.
-  const opening = useJob(application?.job?.id ?? '');
 
   // Only when there is nothing to show. A refresh — after a decision conflict,
   // or from the note above — keeps the candidate on screen and updates
@@ -165,20 +161,26 @@ export function CandidateDetailPage() {
       ) : (
         <>
           <ScreeningSummaryCard screening={application.screening} />
-          {/* After the findings: what to ask on the first call (T39.5). */}
-          {application.job && (
+          {/* After the findings: what to ask on the first call. Only once the
+              screening has finished — the questions lean on what it left open —
+              and only for a CV that is in an opening. */}
+          {application.job && !inFlight(application) && (
             <PrescreenQuestionsCard
-              questions={opening.job ? opening.job.prescreenQuestions : undefined}
+              applicationId={application.id}
+              questions={application.prescreenQuestions}
+              onWritten={state.apply}
             />
           )}
-          {/* After the screening, not beside it: this is what a recruiter reads
-              for next, and it decides nothing (T38). */}
-          <HighlightsCard candidate={application.candidate} />
         </>
       )}
       <ScreeningHistoryCard runs={application.history} />
     </div>
   );
+}
+
+/** The worker still has this CV, so there is no screening to write from yet. */
+function inFlight(application: ApplicationDetail): boolean {
+  return application.status === 'UPLOADED' || application.status === 'PROCESSING';
 }
 
 /** The page's own chrome, so every state keeps the way back. Before the answer

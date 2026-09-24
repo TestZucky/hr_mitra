@@ -115,3 +115,8 @@ class Application(Owned, TimestampMixin, Base):
     # that size out of line, so it costs the list nothing to have it here.
     cv_parsed_text: Mapped[str | None]
     cv_parsed_data: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+
+    # 5 to 10 questions for a first call with this candidate, `{category,
+    # text}`, written from the CV and the opening when the HR asks for them.
+    # Null until they have been asked for.
+    prescreen_questions: Mapped[list[dict[str, str]] | None] = mapped_column(JSONB)
