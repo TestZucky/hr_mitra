@@ -58,6 +58,17 @@ from D7 — as do the two sub-tasks parked behind it, T29.3b (Secret Manager and
 the least-privilege database user) and T29.4b (the restore drill). There is no
 next story to pick up; there is a project to create.
 
+**Candidate screens, tidied** (2026-09-25, PRs #259–#261, at the user's
+request; no new story). **Once the HR has decided, that verdict is the only
+status**: the list shows "Shortlisted" rather than "Shortlisted · screened
+REVIEW", the badge beside the name is the HR's verdict, and Move to Interview /
+Reject are gone — the UI no longer changes a decision once made (the API still
+would). **`/candidates` filters by search, opening and screening decision
+only**: stage and sort are gone, and `GET /applications` takes `search`, which
+now matches the candidate's email too (on an opening's list as well). The
+"Review and publish" dialog is mounted only while it is open — closed, it made
+every opening's page ask for its requirements three times.
+
 **T40 is done** (2026-09-24–25, PRs #254, #257). Reading a job description
 and reading a CV are **one model call each**, on **gpt-5.4-mini** in dev and
 prod (D18): a JD in ~3 s instead of ~80 s, a CV in ~10 s instead of 60–130 s,
@@ -3372,6 +3383,10 @@ Move to Interview and Reject buttons.
 - **Two decisions, not three.** The engine answers PASS, REJECT or REVIEW
   because the honest answer to a thin CV is neither yes nor no (T17); a person
   has no such problem.
+- **Final in the UI** (2026-09-25, #259). Once a candidate is shortlisted or
+  rejected the buttons are gone and the HR's verdict is the one badge, on the
+  page and in the list — the engine's answer beside it read as a second,
+  competing status. The API still accepts a change; nothing offers one.
 
 ### T20 · Candidate list: filters and search
 
@@ -4545,6 +4560,9 @@ than a link and a page of its own.
   opening they are in (or "Didn't match any opening").
 - It filters by opening (all, one, or none), decision, stage, and sorts
   newest or oldest first — the same filters an opening's own list has.
+  **Revised 2026-09-25 (#260):** search (email or name), opening and decision,
+  and nothing else; stage and sort were noise here, and it is always newest
+  first.
 - Jobs and Candidates are both reachable from the top bar.
 - `/jobs` no longer shows "Didn't match any opening"; `/jobs/unmatched` and
   `GET /applications/unmatched` are gone.
