@@ -63,6 +63,10 @@ interface CvUploadCardProps {
   /** Called once a batch has landed, so the list below shows the new rows as
    * the card says they were added rather than on its next poll. */
   onUploaded?: () => void;
+  /** Why nothing can be uploaded yet. The card is shown as it will be — dimmed,
+   * its buttons disabled and drops ignored — and says this on hover, rather
+   * than being replaced by a different card that has to be learned twice. */
+  unavailable?: string;
   /** Rendered inside the card, above the drop zone. Nothing uses it today; it
    * is the seam for anything that has to be said before the files matter. */
   above?: ReactNode;
@@ -75,6 +79,7 @@ export function CvUploadCard({
   archived = false,
   onUploaded,
   above,
+  unavailable,
   className,
 }: CvUploadCardProps) {
   const {
@@ -116,28 +121,46 @@ export function CvUploadCard({
     <Card className={cn('mb-5 overflow-hidden', className)}>
       {above}
       <div
+        aria-disabled={unavailable ? true : undefined}
         onDragOver={(event: DragEvent) => {
           // Without this the browser opens the file instead of letting the page
-          // have it, and no drop event is ever fired.
+          // have it, and no drop event is ever fired — which is also why an
+          // unavailable card still takes the event, and then does nothing.
           event.preventDefault();
-          setDragging(true);
+          if (!unavailable) setDragging(true);
         }}
         onDragLeave={() => setDragging(false)}
         onDrop={(event: DragEvent) => {
           event.preventDefault();
           setDragging(false);
+          if (unavailable) return;
           // `filesFromDrop` reads the transfer synchronously and resolves
           // later, which it has to: a `DataTransfer` is emptied the moment
           // this handler returns.
           void filesFromDrop(event.dataTransfer).then(add);
         }}
         className={cn(
-          'm-3 rounded-control border border-dashed px-6 py-9 text-center transition-colors',
-          dragging
-            ? 'border-primary bg-primary-tint'
-            : 'border-line-strong bg-surface-muted hover:border-primary-line',
+          'group relative m-3 rounded-control border border-dashed px-6 py-9 text-center transition-colors',
+          unavailable
+            ? 'cursor-not-allowed border-line-strong bg-surface-muted'
+            : dragging
+              ? 'border-primary bg-primary-tint'
+              : 'border-line-strong bg-surface-muted hover:border-primary-line',
         )}
       >
+        {/* Drawn by the page, not the browser's `title`: a disabled button
+            fires no mouse events, so a native tooltip on it never appears.
+            Hovering anywhere on the zone shows it; a screen reader gets it
+            from the buttons' description instead. */}
+        {unavailable && (
+          <span
+            id="cv-upload-unavailable"
+            role="tooltip"
+            className="pointer-events-none absolute top-3 left-1/2 z-10 -translate-x-1/2 rounded-control bg-ink px-2.5 py-1.5 text-[12px] font-medium whitespace-nowrap text-canvas opacity-0 shadow-md transition-opacity group-hover:opacity-100"
+          >
+            {unavailable}
+          </span>
+        )}
         <input
           ref={fileInputRef}
           type="file"
@@ -145,6 +168,7 @@ export function CvUploadCard({
           accept=".pdf,.docx"
           className="sr-only"
           aria-label="Choose CVs"
+          disabled={unavailable !== undefined}
           onChange={(event) => {
             add([...(event.target.files ?? [])]);
             // Cleared so picking the same file again still fires a change — the
@@ -165,6 +189,7 @@ export function CvUploadCard({
           multiple
           className="sr-only"
           aria-label="Choose a folder of CVs"
+          disabled={unavailable !== undefined}
           onChange={(event) => {
             add(cvsFromFolder([...(event.target.files ?? [])]));
             event.target.value = '';
@@ -179,7 +204,12 @@ export function CvUploadCard({
         >
           <Upload size={20} strokeWidth={1.75} aria-hidden />
         </span>
-        <div className="text-[15px] font-semibold tracking-[-0.1px] text-ink">
+        <div
+          className={cn(
+            'text-[15px] font-semibold tracking-[-0.1px] text-ink',
+            unavailable && 'text-ink-muted',
+          )}
+        >
           {dragging ? 'Drop them here' : 'Add candidate CVs'}
         </div>
         {/* One or a hundred: the old wording only ever described the bulk
@@ -191,7 +221,8 @@ export function CvUploadCard({
           <Button
             variant={files.length === 0 ? 'primary' : 'ghost'}
             onClick={() => fileInputRef.current?.click()}
-            disabled={uploading}
+            disabled={uploading || unavailable !== undefined}
+            aria-describedby={unavailable ? 'cv-upload-unavailable' : undefined}
           >
             <FileText size={14} strokeWidth={2} /> Choose files
           </Button>
@@ -200,7 +231,8 @@ export function CvUploadCard({
           <Button
             variant="ghost"
             onClick={() => folderInputRef.current?.click()}
-            disabled={uploading}
+            disabled={uploading || unavailable !== undefined}
+            aria-describedby={unavailable ? 'cv-upload-unavailable' : undefined}
           >
             <FolderOpen size={14} strokeWidth={2} /> Choose a folder
           </Button>

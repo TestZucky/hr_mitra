@@ -1,8 +1,4 @@
-import { Plus } from 'lucide-react';
-import { Link } from 'react-router';
-import { buttonStyles } from '@/components/ui/buttonStyles';
 import { Card } from '@/components/ui/Card';
-import { paths } from '@/routes/paths';
 import type { UploadTargets } from '../useUploadTargets';
 import { CvUploadCard } from './CvUploadCard';
 
@@ -35,19 +31,17 @@ export function UploadPanel({
   }
 
   // Nothing to match a CV to, so every one would come back as "didn't match".
-  // Said before the upload rather than after thirty of them.
+  // The card is still shown, as it will be once there is — just not usable,
+  // with the reason on hover. This screen only exists once an opening does
+  // (the first run replaces it), so the step missing is publishing one, not
+  // creating one.
   if (targets.jobs.length === 0) {
     return (
-      <Card className="px-5 py-8 text-center">
-        <div className="text-[14px] font-semibold text-ink">Nowhere to send CVs yet</div>
-        <p className="mx-auto mt-1.5 max-w-[36ch] text-[13px] leading-[1.6] text-ink-muted">
-          CVs dropped here go to an opening that is actively recruiting, and none is. Publish a
-          draft or resume a paused one, or create a new opening.
-        </p>
-        <Link to={paths.createJob} className={buttonStyles({ className: 'mt-5' })}>
-          <Plus size={15} strokeWidth={2} /> Create opening
-        </Link>
-      </Card>
+      <CvUploadCard
+        jobId={null}
+        unavailable="Publish at least 1 job opening to add CVs"
+        className="mb-0"
+      />
     );
   }
 
