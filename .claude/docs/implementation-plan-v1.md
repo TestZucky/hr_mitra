@@ -58,6 +58,10 @@ from D7 — as do the two sub-tasks parked behind it, T29.3b (Secret Manager and
 the least-privilege database user) and T29.4b (the restore drill). There is no
 next story to pick up; there is a project to create.
 
+**T36 is next** (added 2026-09-24): an opening's life — draft, actively
+recruiting, paused, closed, archived — with a review-and-publish step after
+creating one.
+
 **T35 is done** (2026-09-24, PRs #211–#213). CVs uploaded from the jobs list
 are matched to the opening they fit best instead of going to the newest one,
 and the ones that fit none are listed at `/jobs/unmatched`. Matching includes
@@ -4421,6 +4425,60 @@ and the stuck-work alert fires on them. Neither is useful without the other.
 The `/jobs` card calls `POST /applications`, drops the "For …" line and the
 newest-opening guess, and `/jobs` gets the "Didn't match any opening" link and
 its list.
+
+### T36 · An opening's life: draft, publish, pause, close
+
+**Status:** To do · added 2026-09-24 at the user's request.
+
+**Description.** Until now nothing in the product moved an opening out of
+DRAFT, so every opening took CVs as a draft and T35's matching had to include
+drafts. Publish and Close buttons arrived on 2026-09-24 (#216); this story
+gives the life an opening has a shape an HR can read:
+
+| Shown as | Stored as | Takes CVs on its page | Matched from `/jobs` |
+| --- | --- | --- | --- |
+| Draft | `DRAFT` | **No** — review and publish first | No |
+| Actively recruiting | `OPEN` | Yes | **Yes** |
+| Recruitment paused | `HOLD` (new) | Yes | **No** |
+| Recruiting closed | `CLOSED` | No | No |
+| Archived | `archived_at` set | No | No |
+
+**Archived stays a flag, shown as a state.** It is kept on `archived_at`
+rather than folded into `status`, because restoring puts an opening back
+exactly as it was — a paused opening comes back paused — and a status column
+would have to remember the one before. To the HR it is one of the five.
+
+Moves, forwards except for the pause: DRAFT → OPEN (publish) or CLOSED;
+OPEN ⇄ HOLD (pause and resume); OPEN or HOLD → CLOSED.
+
+**Creating an opening ends in a review, not a list.** The opening is created as
+a draft and a popup shows its job summary as it is read out of the description,
+editable, with **Publish** — the only way a draft becomes one that takes CVs. A
+draft's page shows the summary and Publish, and no CV upload.
+
+**Acceptance criteria**
+
+- Five states, labelled as in the table; HOLD can be paused into and resumed
+  from, and closed.
+- A draft refuses CVs (409), on its page and through the API.
+- CVs uploaded from `/jobs` are matched against OPEN openings only.
+- Creating an opening opens the review popup; publishing from it makes it OPEN.
+
+#### T36.1 · HOLD, and drafts that take no CVs
+
+Backend. `HOLD` added to the status CHECK, with its transitions and audit
+actions; uploads to a DRAFT refused; T35's matching narrowed to OPEN.
+
+#### T36.2 · Labels, pause and resume, and the review popup
+
+Frontend. The five labels, Pause/Resume beside Publish and Close, no upload on
+a draft, and the review-and-publish popup after creating an opening.
+
+#### T36.3 · Candidate filters
+
+Frontend. The job page's candidate filters lose the search box; the decision
+tabs sit left and the status and sort dropdowns right, and the status dropdown
+says what it filters.
 
 ### T31 · ~~Usage limits~~
 
