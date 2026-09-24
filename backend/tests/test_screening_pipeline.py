@@ -176,6 +176,9 @@ def test_a_cv_that_meets_the_opening_comes_out_a_pass() -> None:
             assert all(item["evidence"] for item in screening.matched_requirements)
             assert [item["label"] for item in screening.missing_requirements] == ["AWS"]
             assert screening.reason
+            # D17, stored with the decision: three required items matched (6)
+            # and the preferred AWS not shown (0 of 1) — 6 of 7.
+            assert screening.match_percent == 86
 
     asyncio.run(check())
 

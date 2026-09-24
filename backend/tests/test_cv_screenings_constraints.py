@@ -41,6 +41,20 @@ def test_a_decision_outside_the_set_is_refused() -> None:
     asyncio.run(check())
 
 
+def test_a_match_percent_outside_nought_to_a_hundred_is_refused() -> None:
+    """The bar (T39.2) compares against it, so a 120 would clear every bar and
+    a -5 none. Refused for every writer, not only the policy (D17)."""
+
+    async def check() -> None:
+        async with two_hrs() as (mine, _):
+            application = await _an_upload(mine)
+
+            with pytest.raises(IntegrityError, match="ck_cv_screenings_match_percent_range"):
+                await _a_screening(mine, application.id, match_percent=101)
+
+    asyncio.run(check())
+
+
 def test_a_retry_keeps_the_previous_decision_rather_than_replacing_it() -> None:
     """Append-only, which is the whole reason there is no `updated_at` here:
     what the engine used to think about a candidate survives a re-run, and
@@ -156,11 +170,13 @@ async def _a_screening(
     application_id: UUID,
     *,
     decision: str = ScreeningDecision.PASS,
+    match_percent: int | None = None,
 ) -> CvScreening:
     return await scope.insert(
         CvScreening(
             application_id=application_id,
             decision=decision,
+            match_percent=match_percent,
             reason="Meets every required skill, with five years of Python.",
             model_name="claude-sonnet-5",
             prompt_version="v1",

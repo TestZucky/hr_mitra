@@ -364,7 +364,7 @@ async def list_page(
     limit: int,
     filters: Filters | None = None,
     oldest_first: bool = False,
-) -> tuple[Sequence[Application], dict[UUID, str], UUID | None]:
+) -> tuple[Sequence[Application], dict[UUID, CvScreening], UUID | None]:
     """A page of one opening's applications, what each was last decided to be,
     and the cursor for the next page.
 
@@ -409,7 +409,7 @@ class CandidatePage:
     to be, the opening each is in, and the cursor for the next page."""
 
     applications: Sequence[Application]
-    decisions: dict[UUID, str]
+    screenings: dict[UUID, CvScreening]
     # Keyed by job id. A row with no opening has none here, which is what it
     # means.
     openings: dict[UUID, Job]
@@ -444,13 +444,13 @@ async def list_across_openings(
     else:
         where = [repository.of_job(None)]
 
-    page, decisions, next_cursor = await _page(
+    page, screenings, next_cursor = await _page(
         scope, where, after=after, limit=limit, filters=filters, oldest_first=oldest_first
     )
     job_ids = {application.job_id for application in page if application.job_id is not None}
     return CandidatePage(
         applications=page,
-        decisions=decisions,
+        screenings=screenings,
         openings=await jobs.by_ids(scope, job_ids),
         next_cursor=next_cursor,
     )
@@ -464,7 +464,7 @@ async def _page(
     limit: int,
     filters: Filters | None,
     oldest_first: bool,
-) -> tuple[Sequence[Application], dict[UUID, str], UUID | None]:
+) -> tuple[Sequence[Application], dict[UUID, CvScreening], UUID | None]:
     """One page under these predicates and filters, its decisions, and the
     cursor for the next.
 
@@ -482,8 +482,10 @@ async def _page(
     )
     page = found[:limit]
     next_cursor = page[-1].id if len(found) > limit else None
-    decisions = await cv_screenings.decisions_of(scope, [application.id for application in page])
-    return page, decisions, next_cursor
+    screenings = await cv_screenings.latest_screenings_of(
+        scope, [application.id for application in page]
+    )
+    return page, screenings, next_cursor
 
 
 async def stats(scope: Scope, job_id: UUID) -> Stats:

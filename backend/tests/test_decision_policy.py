@@ -163,6 +163,44 @@ class TestTheReason:
         assert "does not settle 4 years" in decided.reason
 
 
+class TestTheMatchPercent:
+    """D17: arithmetic over the opening's own requirements, beside the verdict
+    and never inside it. Required weighs 2, preferred 1; a match earns in full,
+    an unsettled item half, a missing one nothing."""
+
+    def test_everything_matched_is_a_hundred(self) -> None:
+        assert decide([matched("Python"), matched("SQL")]).match_percent == 100
+
+    def test_an_unsettled_item_earns_half_and_a_missing_one_nothing(self) -> None:
+        # Four required items, weight 8: 2 + 2 + 1 + 0 = 5 of 8.
+        decided = decide([matched("Python"), matched("SQL"), uncertain("Go"), missing("Rust")])
+
+        assert decided.match_percent == 63  # 62.5: halves round up, as a person would
+
+    def test_a_preferred_item_weighs_half_a_required_one(self) -> None:
+        # Required matched (2) + preferred missing (0 of 1) = 2 of 3.
+        decided = decide([matched("Python"), missing("AWS", necessity="PREFERRED")])
+
+        assert decided.match_percent == 67
+        # And it still passes: a preferred item decides nothing.
+        assert decided.decision == ScreeningDecision.PASS
+
+    def test_a_rejection_keeps_the_percent_it_earned(self) -> None:
+        """The % says how much was found and the verdict what that means. A
+        REJECT at 50% is still a REJECT — the bar (T39.2) excludes it, not the
+        number."""
+        decided = decide([matched("Python"), failed_a_rule("4 years", minimum_years=4)])
+
+        assert decided.decision == ScreeningDecision.REJECT
+        assert decided.match_percent == 50
+
+    def test_no_requirements_is_no_percent_rather_than_zero(self) -> None:
+        decided = decide([])
+
+        assert decided.match_percent is None
+        assert decided.decision == ScreeningDecision.REVIEW
+
+
 class TestCombine:
     """Folding the model's answers into the rules' own."""
 

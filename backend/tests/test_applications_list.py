@@ -93,6 +93,7 @@ async def _screen(
     decision: ScreeningDecision,
     *,
     at: datetime,
+    match_percent: int | None = None,
 ) -> None:
     """A screening row, written by hand because nothing produces one until T17.
 
@@ -107,6 +108,7 @@ async def _screen(
             application_id=UUID(application_id),
             decision=decision,
             reason=f"decided {decision}",
+            match_percent=match_percent,
             created_at=at,
         )
     )
@@ -258,6 +260,7 @@ def test_an_unscreened_cv_reports_no_decision() -> None:
             item = (await _list(client, job_id)).json()["items"][0]
 
             assert item["decision"] is None
+            assert item["matchPercent"] is None
             assert item["failureReason"] is None
             assert item["candidateName"] is None
 
@@ -276,7 +279,12 @@ def test_the_latest_screening_is_the_decision_that_stands() -> None:
             (application,) = await _upload(client, job_id, ["priya.pdf"])
             earlier = datetime.now(UTC) - timedelta(minutes=5)
             await _screen(
-                db, hr_user_id, application["applicationId"], ScreeningDecision.REJECT, at=earlier
+                db,
+                hr_user_id,
+                application["applicationId"],
+                ScreeningDecision.REJECT,
+                at=earlier,
+                match_percent=40,
             )
             await _screen(
                 db,
@@ -284,11 +292,14 @@ def test_the_latest_screening_is_the_decision_that_stands() -> None:
                 application["applicationId"],
                 ScreeningDecision.PASS,
                 at=datetime.now(UTC),
+                match_percent=90,
             )
 
             item = (await _list(client, job_id)).json()["items"][0]
 
             assert item["decision"] == ScreeningDecision.PASS
+            # The % travels with the decision it belongs to (T39.1).
+            assert item["matchPercent"] == 90
 
     asyncio.run(check())
 

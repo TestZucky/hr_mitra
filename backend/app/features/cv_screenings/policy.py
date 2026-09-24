@@ -19,13 +19,17 @@ The rules it encodes, in the order they are applied:
 so the HR can see them, and that is all — which is what makes the TDD's own
 example a PASS with AWS missing.
 
+**The match % is worked out here too, after the verdict and from the same
+outcomes** (T39.1, D17), so it can be checked against the lists on the page and
+cannot move the decision: nothing that decides reads it.
+
 When in doubt the answer is REVIEW, and the shape of this module is what makes
 that true rather than aspirational: `PASS` needs every required item positively
 matched *with evidence*, and everything that is not a match or a proven
 shortfall falls through to a person.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from app.features.cv_screenings.matching import MatchVerdict, Resolved
@@ -33,6 +37,14 @@ from app.features.cv_screenings.model import ScreeningDecision
 from app.features.cv_screenings.rules import Checked, Verdict
 
 REQUIRED = "REQUIRED"
+
+# D17. A required item weighs twice a preferred one, and an item the CV leaves
+# unsettled earns half: "cannot tell" is not "does not have", and scoring it
+# as nothing would make a thin CV read as a failing one — the mistake T17
+# exists to avoid, in a number instead of a verdict.
+REQUIRED_WEIGHT = 2
+PREFERRED_WEIGHT = 1
+CREDIT = {MatchVerdict.MATCHED: 1.0, MatchVerdict.UNCERTAIN: 0.5, MatchVerdict.MISSING: 0.0}
 
 
 @dataclass(frozen=True, slots=True)
@@ -84,6 +96,8 @@ class Decision:
     missing: list[Item]
     uncertain: list[Item]
     reason: str
+    # `None` when there were no requirements to score against.
+    match_percent: int | None = None
 
 
 def combine(checked: list[Checked], resolved: list[Resolved]) -> list[Outcome]:
@@ -114,6 +128,33 @@ def combine(checked: list[Checked], resolved: list[Resolved]) -> list[Outcome]:
 
 
 def decide(outcomes: list[Outcome], parsed: dict[str, Any] | None = None) -> Decision:
+    """The verdict, then the % beside it — in that order, so the % cannot be
+    an input to the verdict."""
+    verdict = _verdict(outcomes, parsed)
+    return replace(verdict, match_percent=match_percent(outcomes))
+
+
+def match_percent(outcomes: list[Outcome]) -> int | None:
+    """How much of what the opening asks for this CV showed, 0 to 100 (D17).
+
+    A failed rule is MISSING here like any other absence: the % says how much
+    was found, and the verdict says what that means. `None` for an opening
+    with no requirements, where a % of nothing would be a number about nothing.
+    """
+    total = sum(_weight(item) for item in outcomes)
+    if not total:
+        return None
+    earned = sum(_weight(item) * CREDIT[item.verdict] for item in outcomes)
+    # Halves round up, as a person checking the sum would: 62.5 is 63, where
+    # `round()` would give the even 62.
+    return int(100 * earned / total + 0.5)
+
+
+def _weight(outcome: Outcome) -> int:
+    return REQUIRED_WEIGHT if outcome.required else PREFERRED_WEIGHT
+
+
+def _verdict(outcomes: list[Outcome], parsed: dict[str, Any] | None = None) -> Decision:
     """PASS, REJECT or REVIEW, and the sentence that explains it.
 
     `parsed` is read only to write a better reason — the candidate's own years,
