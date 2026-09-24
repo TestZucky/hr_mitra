@@ -80,14 +80,20 @@ describe('UploadPanel', () => {
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
   });
 
-  it('says there is nowhere to send them rather than offering a dead drop zone', () => {
-    // Closed and archived openings are refused by the API with a 409, so
-    // listing them would be a choice whose only outcome is a refusal.
+  it('shows the upload but will not take CVs until an opening is recruiting', async () => {
+    // Every CV would come back "didn't match" with nothing to match it to. The
+    // card is still there, as it will be — just not usable, and it says why.
     renderPanel({ jobs: [] });
 
-    expect(screen.getByText('Nowhere to send CVs yet')).toBeVisible();
-    expect(screen.queryByLabelText(/choose cvs/i)).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /create opening/i })).toBeVisible();
+    expect(screen.getByText('Add candidate CVs')).toBeVisible();
+    const choose = screen.getByRole('button', { name: /choose files/i });
+    expect(choose).toBeDisabled();
+    expect(screen.getByRole('button', { name: /choose a folder/i })).toBeDisabled();
+    expect(choose).toHaveAccessibleDescription('Publish at least 1 job opening to add CVs');
+
+    await userEvent.upload(screen.getByLabelText(/choose cvs/i), A_CV());
+    expect(screen.queryByText('priya.pdf')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /upload 1 cv/i })).not.toBeInTheDocument();
   });
 
   it('waits rather than claiming the account has no openings', () => {
@@ -96,6 +102,6 @@ describe('UploadPanel', () => {
     renderPanel({ jobs: [], isLoading: true });
 
     expect(screen.getByText('Loading openings…')).toBeVisible();
-    expect(screen.queryByText('Nowhere to send CVs yet')).not.toBeInTheDocument();
+    expect(screen.queryByText('Add candidate CVs')).not.toBeInTheDocument();
   });
 });
