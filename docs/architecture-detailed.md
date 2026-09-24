@@ -96,17 +96,20 @@ email, no Sentry, API docs switched on, and so on (`prod_violations()` in
 
 ## Where the model is called and where code decides
 
-Three LLM calls exist in the whole product. Everything else is plain code.
+Four LLM calls exist in the whole product: two once per job, two per CV. Everything else is plain code.
 
 | Step | Who does it | Prompt | When |
 | --- | --- | --- | --- |
 | Read requirements from a JD | **LLM** | `extract_requirements.v1` | Once per job |
+| Write pre-screening questions | **LLM** | `prescreen_questions.v1` | Once per job, right after |
 | Pull text out of the CV file | Code (pdfminer, docx) | — | Every CV |
 | Read who the candidate is, plus projects and achievements | **LLM** | `extract_candidate.v3` | Every CV |
 | Pick an opening for a CV uploaded without one | Code (rules only) | — | Only those CVs |
 | Check requirements the easy way | Code (`rules.py`) | — | Every CV |
 | Settle what the rules couldn't | **LLM** | `match_requirements.v3` | Only if something is left |
 | PASS / REVIEW / REJECT | Code (`policy.py`) | — | Every CV |
+| Match % | Code (`policy.py`), after the decision | — | Every CV |
+| Meets the job's bar? | Code (a list filter) | — | When the HR filters |
 
 The full logic, with an example of three CVs: [how screening decides](how-screening-decides.md).
 
@@ -184,10 +187,10 @@ The HR uploads `asha_rao.pdf` on that job's page.
      Kubernetes
 7. **Decision (code).** No rule failed, and every *required* item is MATCHED.
    Kubernetes is only preferred, so it doesn't hold her back → **PASS**.
-8. The row becomes `SCREENED` with the decision, the reasons and the quotes. The
-   HR's screen updates on its next poll.
+8. The row becomes `SCREENED` with the decision, the match %, the met /
+   not-met lists and the quotes. The HR's screen updates on its next poll.
 
-Two calls, about 4,500 tokens, roughly half a US cent.
+Two calls, about 6,000 tokens, roughly two-thirds of a US cent.
 
 **How the same CV could have gone differently:**
 
@@ -283,7 +286,7 @@ $2.00 out; check OpenAI's pricing page before quoting it):
 | One CV | ~$0.0064 (about two-thirds of a US cent) |
 | 1,000 CVs | ~$6.40 |
 | One HR using all 500 free CVs | ~$3.20 |
-| One JD | Not measured. One call, likely under a cent |
+| One JD | Not measured. Two calls (requirements, then questions), likely about a cent together |
 
 A retry costs the same again, which is why retries are rate limited. Every call
 logs its tokens and cost, and there's an alert when an hour burns 10× the same
