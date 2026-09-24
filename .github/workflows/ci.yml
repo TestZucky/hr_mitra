@@ -1,5 +1,13 @@
-# Every check a developer runs locally, run again on every pull request and on
-# main (T27.1).
+# Every check a developer runs locally, run again on GitHub — **on demand
+# only** (T27.1).
+#
+# **Manual since 2026-09-24.** It ran on every pull request and push to main,
+# and that spent most of the private repo's free Actions minutes. The checks a
+# change needs now run on the developer's machine before every push (the
+# pre-push hooks in `.pre-commit-config.yaml`); this is the full set, images
+# and scans included, for when a clean environment is worth paying for —
+# before a release, or when a local result is in doubt. Actions → CI → Run
+# workflow, on any branch.
 #
 # **The commands are the same ones**, not CI-only variants: `make test` is the
 # suite, the hooks are the hooks, and the images are built from the same
@@ -18,9 +26,7 @@
 name: CI
 
 on:
-  pull_request:
-  push:
-    branches: [main]
+  workflow_dispatch:
 
 # A second push to the same branch makes the first one's answer worthless, so it
 # is cancelled rather than left to finish. `main` is never cancelled: its result
