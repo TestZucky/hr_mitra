@@ -139,8 +139,8 @@ Redis and the GCS emulator are not wired up yet — that arrives with the worker
 ## Commit hooks
 
 `make install` installs [pre-commit](https://pre-commit.com/) hooks, configured
-in [.pre-commit-config.yaml](.pre-commit-config.yaml). On every commit they run
-against **staged files only** and reject the commit when something is wrong:
+in [.pre-commit-config.yaml](.pre-commit-config.yaml). On every **commit** they
+run against **staged files only** and reject the commit when something is wrong:
 
 - **Formatting and linting** — ruff on the backend, prettier and eslint on the
   frontend, through the same versions `make` uses. The formatters fix the file
@@ -152,16 +152,22 @@ against **staged files only** and reject the commit when something is wrong:
   markers, oversized files and invalid YAML/TOML/JSON.
 - **Committing to `main`** is blocked; work on a branch.
 
-`mypy` and the tests are deliberately left out so committing stays fast — run
-`make test` and `uv run --project backend mypy` before pushing, and CI runs
-both. To run every hook against the whole repo:
-`uv run --project backend pre-commit run --all-files`.
+On every **push** they run the slow checks, for whichever half of the repo the
+push touches: `mypy` and `make test` for the backend; typecheck, tests, build
+and the CSP check for the frontend. The backend tests need `make up` — without
+the stack the database suites skip. To run every hook against the whole repo:
+`uv run --project backend pre-commit run --all-files` (commit set) and the same
+with `--hook-stage pre-push` (push set).
 
-To get past a hook you believe is wrong, `git commit --no-verify` works, but CI
-will still run: fix the cause rather than the symptom.
+**This is the CI.** The GitHub workflow no longer runs on its own, to keep the
+private repo inside its free Actions minutes; it is run by hand (Actions → CI
+→ Run workflow) when a clean environment is worth it, and it is the only place
+the image build and scans run. So `--no-verify` skips the only check a change
+gets: fix the cause rather than the symptom.
 ## Scanning
 
-Two scans gate every pull request, and **neither covers the other**:
+Two scans run on the manual CI workflow (and the dependency scan locally, below),
+and **neither covers the other**:
 
 | Runs on          | Finds                                                                   | Where                                             |
 | ---------------- | ----------------------------------------------------------------------- | ------------------------------------------------- |

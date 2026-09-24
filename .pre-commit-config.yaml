@@ -1,9 +1,18 @@
-# Cheap checks that run on every commit, on staged files only. Slow checks
-# (mypy, tests) deliberately stay out so committing stays fast — `make test` and
-# CI run those (`.github/workflows/ci.yml`, T27.1).
+# Two sets of hooks. **On every commit**, cheap checks on staged files only.
+# **On every push**, the slow ones CI used to run on GitHub — mypy, the test
+# suites and the frontend build — so a branch is checked before it leaves the
+# machine and no Actions minutes are spent on it. CI itself is manual now
+# (`.github/workflows/ci.yml`).
 #
-# Installed by `make install`; run against the whole repo with
-# `uv run --project backend pre-commit run --all-files`.
+# Installed by `make install` (both hook types, from
+# `default_install_hook_types`). Run the commit set against the whole repo with
+# `uv run --project backend pre-commit run --all-files`, and the push set with
+# `uv run --project backend pre-commit run --all-files --hook-stage pre-push`.
+
+default_install_hook_types: [pre-commit, pre-push]
+# Every hook below is a commit hook unless it says otherwise, so the formatters
+# do not run a second time on push.
+default_stages: [pre-commit]
 
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
@@ -78,3 +87,52 @@ repos:
         entry: bash -c 'cd frontend && exec npx eslint "${@#frontend/}"' --
         types_or: [ts, tsx]
         files: ^frontend/src/
+
+      # **The push set.** What the CI's Backend and Frontend jobs run, the same
+      # commands. Each runs only when the push touches its half of the repo,
+      # and whole-project rather than per-file: a type error or a failing test
+      # is rarely in the file that was changed. The images and the two scans
+      # stay on the manual CI run — slow, and rarely changed by a feature.
+      - id: backend-mypy
+        name: mypy (backend)
+        language: system
+        entry: bash -c 'cd backend && exec uv run mypy app --strict'
+        files: ^backend/
+        pass_filenames: false
+        stages: [pre-push]
+
+      # Needs `make up`: without PostgreSQL and Redis the database suites skip
+      # rather than fail, which is a pass that checked nothing.
+      - id: backend-tests
+        name: tests (backend)
+        language: system
+        entry: make test
+        files: ^backend/
+        pass_filenames: false
+        stages: [pre-push]
+
+      - id: frontend-typecheck
+        name: typecheck (frontend)
+        language: system
+        entry: npm --prefix frontend run typecheck
+        files: ^frontend/
+        pass_filenames: false
+        stages: [pre-push]
+
+      - id: frontend-tests
+        name: tests (frontend)
+        language: system
+        entry: npm --prefix frontend test
+        files: ^frontend/
+        pass_filenames: false
+        stages: [pre-push]
+
+      # The build, then the check that reads what it produced — the CSP's
+      # no-inline-script premise (T29.1b).
+      - id: frontend-build
+        name: build + CSP check (frontend)
+        language: system
+        entry: bash -c 'npm --prefix frontend run build && cd frontend && ../tools/check-no-inline-assets.sh'
+        files: ^frontend/
+        pass_filenames: false
+        stages: [pre-push]
