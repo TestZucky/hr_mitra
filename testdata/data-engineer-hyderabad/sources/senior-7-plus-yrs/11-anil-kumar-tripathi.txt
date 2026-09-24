@@ -1,0 +1,58 @@
+# Anil Kumar Tripathi
+Senior Data Professional | Bengaluru, Karnataka | anil.tripathi@example.com | +91 97400 52698
+
+## Professional summary
+Results-driven data professional with 8+ years of rich experience across the data lifecycle. Proven track record of delivering scalable, robust and high-performance data solutions for global clients in BFSI, retail and healthcare. Adept at leveraging modern data stack technologies to drive business value. Open to opportunities in Hyderabad and other locations for the right role.
+
+## Key skills
+- Big data technologies and distributed processing
+- Modern data stack and cloud data warehousing
+- Data pipelines, ETL/ELT and orchestration tools
+- Programming and scripting languages
+- Data modelling and data architecture
+- Real-time and batch data processing
+- Data governance and data quality frameworks
+- DevOps and CI/CD practices
+- Agile, stakeholder management, team leadership
+
+## Professional experience
+### Lead Data Engineer, Aakash Global Technologies - Bengaluru (May 2022 - Present)
+- Leading data engineering initiatives for a leading US-based retail client.
+- Responsible for end-to-end design and delivery of data pipelines on the cloud.
+- Driving adoption of modern data stack tools and best practices across the team.
+- Working closely with business stakeholders to understand requirements and translate them into technical solutions.
+- Improved pipeline performance significantly through various optimisation techniques.
+- Mentoring team members and conducting knowledge sharing sessions.
+
+### Senior Data Engineer, Nexora Consulting Services - Bengaluru (April 2018 - April 2022)
+- Worked on multiple data engineering projects for BFSI and healthcare clients.
+- Developed and maintained ETL pipelines processing large volumes of data.
+- Involved in migration of on-premise systems to a cloud platform.
+- Handled real-time data processing use cases.
+- Ensured data quality and implemented governance processes.
+
+## Key projects
+### Enterprise data platform modernisation (US retail client)
+- Modernised the client's legacy data platform onto a cloud-based architecture, delivering improved scalability and reduced costs.
+
+### Real-time analytics solution (BFSI client)
+- Delivered a real-time analytics capability enabling faster business decisions.
+
+### Data quality framework (healthcare client)
+- Designed a reusable data quality framework adopted across multiple projects.
+
+## Education
+- B.E. in Engineering, Visvesvaraya Technological University, 2017.
+
+## Certifications
+- Multiple cloud and data certifications.
+
+## Awards and recognition
+- Client appreciation on several occasions.
+- Star of the Month, Aakash Global Technologies.
+
+## Languages
+- Hindi, English, Kannada
+
+## Hobbies and interests
+- Reading, travelling, music and exploring new technologies.

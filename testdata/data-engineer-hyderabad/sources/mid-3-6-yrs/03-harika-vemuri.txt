@@ -1,0 +1,60 @@
+# Harika Vemuri
+Senior Data Engineer | Hyderabad, Telangana | harika.vemuri@example.com | +91 98490 55123 | linkedin.com/in/harikavemuri | github.com/hvemuri
+
+## Summary
+Data engineer with four and a half years building batch and streaming pipelines for food delivery and retail analytics. Day to day I write PySpark and SQL, model data in dbt on Snowflake, and run everything through Airflow. I care about pipelines that page someone before the numbers are wrong, and I have owned an on-call rotation for the last two years. Notice period 30 days.
+
+## Skills
+- Languages: Python, SQL, some Scala
+- Processing: Apache Spark (PySpark, Structured Streaming) on Databricks and EMR, pandas
+- Streaming: Apache Kafka (Confluent Cloud), Kafka Connect, Debezium CDC
+- Orchestration: Apache Airflow 2 (MWAA)
+- Warehouse and lakehouse: Snowflake, Delta Lake, S3
+- Modelling and quality: dbt Core, dimensional modelling (Kimball), SCD type 2 snapshots, Great Expectations, dbt tests, Monte Carlo
+- Engineering: Git, GitHub Actions, Docker, Terraform (basic), pytest
+
+## Experience
+### Senior Data Engineer, Rasoi Cloud Kitchens - Hyderabad (July 2023 - Present)
+- Own the order and kitchen-operations pipelines for 180 cloud kitchens across six cities: about 1.8 TB a day of order events, kitchen display system pings and rider GPS.
+- Built the streaming path from Kafka into Delta Lake with Spark Structured Streaming on Databricks, giving the ops team kitchen prep-time metrics with under 3 minutes of lag instead of next-day.
+- Designed the core star schema in dbt on Snowflake - fct_order_line, fct_kitchen_ticket, dim_menu_item and dim_outlet as type 2 snapshots - now used by 40+ Looker dashboards.
+- Run 71 Airflow DAGs on MWAA with a 6 AM freshness SLA for finance; hit 99.4% of SLAs over the last four quarters.
+- Introduced Great Expectations suites on landing tables and dbt tests on marts; 380 checks gate every deploy and block bad loads rather than alerting after the fact.
+- Moved Snowflake transforms to incremental models and right-sized warehouses, saving roughly 31 lakh rupees a year in credits.
+- Built the daily feature table the data science team uses for demand forecasting per outlet and hour.
+- Mentor two junior engineers and run the team's monthly incident review.
+
+### Data Engineer, Veritas Insight Analytics - Hyderabad (February 2022 - June 2023)
+- Built PySpark batch jobs on EMR that processed point-of-sale feeds from 14 retail clients (about 300 GB a day) into Snowflake.
+- Wrote Debezium CDC connectors streaming MySQL changes into Kafka for two clients' inventory systems.
+- Replaced a set of stored procedures with dbt models and tests, reducing a client's month-end close report from two days to four hours.
+- Set up the GitHub Actions pipeline that runs dbt build against a zero-copy clone on every pull request.
+
+## Projects
+### Open-source: dbt macro for SCD type 2 on Delta (2024)
+- Small dbt package that generates merge statements for type 2 dimensions on Databricks; 140 GitHub stars and used by at least three companies that have opened issues.
+
+### Hyderabad air quality lakehouse (personal, 2025)
+- Streams CPCB station readings every 15 minutes through a Kafka topic into Delta tables, with a Streamlit page showing the worst-hour map. Runs on a single small VM for about 900 rupees a month.
+
+### Talk
+- "Testing data like you test code" at the Hyderabad Data Engineering meetup, March 2025.
+
+## Certifications
+- Databricks Certified Data Engineer Associate (issued May 2025, valid to May 2027)
+- SnowPro Core Certification (issued August 2023, valid to August 2025 - lapsed)
+
+## Education
+- B.Tech. Electronics and Communication Engineering, Vasavi College of Engineering, Hyderabad, 2021. CGPA 8.9/10.
+
+## Achievements
+- Rasoi Cloud Kitchens Engineering Excellence Award, 2024, for the real-time kitchen metrics platform.
+- Top 5% in the Snowflake Summit hackathon (virtual), 2024.
+
+## Languages
+- Telugu (native), English (fluent), Hindi (fluent), Kannada (basic)
+
+## Hobbies and interests
+- Birdwatching; I log sightings on eBird and go to Kawal Tiger Reserve and Ameenpur Lake whenever I can. 212 species so far.
+- Kuchipudi dancer since age eight; still perform at Ravindra Bharathi once or twice a year.
+- Organise the monthly Hyderabad data engineering meetup with three friends.

@@ -1,0 +1,52 @@
+# Divya Subramanian
+Senior SDET | Chennai, Tamil Nadu | divya.subramanian@example.com | +91 98404 72936 | linkedin.com/in/divyasubramanian-qa
+
+## Profile
+Test automation engineer with four and a half years of experience building automation frameworks for web, API and mobile. I write a lot of Java, but my code tests other people's services rather than running in production. Looking to grow into a platform-quality or SDET lead role. Open to Bengaluru.
+
+## Skills
+- Automation: Selenium WebDriver, Playwright, Appium, REST Assured, Karate
+- Languages: Java, TypeScript (Playwright tests), Python (scripts)
+- Performance: JMeter, k6
+- CI and tooling: Jenkins, GitHub Actions, Docker (for test grids), Allure reports, TestRail
+- Data: SQL for test data setup on MySQL and PostgreSQL
+- Methods: BDD with Cucumber, contract testing with Pact, shift-left testing
+
+## Experience
+### Senior SDET, Thiran Payments - Chennai (April 2024 - Present)
+- Lead a four person automation team covering the merchant dashboard and 60+ payment APIs.
+- Built a REST Assured and Pact contract-testing suite across nine microservices; integration defects caught before staging went up 3x.
+- Moved the UI suite from Selenium to Playwright in TypeScript, cutting the regression run from 3 hours to 38 minutes.
+- Run the Selenium grid and Playwright runners as Docker containers in Jenkins.
+- Wrote k6 load tests that found a connection pool leak before the Diwali sale.
+
+### Software Engineer in Test, Coromandel Infosystems - Chennai (February 2022 - March 2024)
+- Wrote Selenium and TestNG suites for an insurance policy admin portal.
+- Built an Appium suite for the Android and iOS agent apps.
+- Maintained the MySQL seed scripts for the test environments.
+
+## Projects
+### api-snapshot-diff (side project, 2025)
+- A Java CLI that records API responses and diffs them across builds; used by two teams at Thiran for release sign-off.
+
+### Accessibility audit bot (hackathon, 2023)
+- Playwright plus axe-core bot that files Jira tickets for WCAG failures; won "most useful" at the company hackathon.
+
+## Certifications
+- ISTQB Certified Tester, Foundation Level (2022)
+- ISTQB Advanced Level Test Automation Engineer (2024)
+
+## Education
+- B.E. Electronics and Communication Engineering, Sri Venkateswara College of Engineering, Sriperumbudur, 2021. CGPA 8.4/10.
+
+## Achievements
+- Thiran "Quality Champion" award, 2025.
+- Talk at Selenium Conf India 2025: "Contract tests that product managers can read".
+
+## Languages
+- Tamil (native), English (fluent), Hindi (basic)
+
+## Hobbies and Interests
+- Carnatic violin: trained under a Mylapore guru for twelve years, perform at the December season kutcheris when I can get a slot.
+- Weekend birding at Pallikaranai marsh; 212 species on my eBird list.
+- Solving the Hindu crossword every morning.

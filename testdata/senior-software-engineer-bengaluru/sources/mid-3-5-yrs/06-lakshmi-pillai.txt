@@ -1,0 +1,49 @@
+# Lakshmi Pillai
+Senior Android Engineer | Bengaluru, Karnataka | lakshmi.pillai@example.com | +91 81237 55094 | linkedin.com/in/lakshmipillai-android | github.com/lakshmi-p
+
+## Summary
+Mobile engineer with close to five years building Android apps used by millions of people, most recently a food delivery app in Bengaluru. Kotlin and Jetpack Compose are my daily tools; I also maintain the team's Flutter partner app. I have written small Node.js BFF endpoints, but backend is not my area.
+
+## Skills
+- Android: Kotlin, Jetpack Compose, Coroutines, Flow, Hilt, Room, WorkManager
+- Cross-platform: Flutter, Dart
+- Networking: Retrofit, OkHttp, GraphQL (Apollo Kotlin), REST
+- Quality: Espresso, JUnit, Robolectric, Firebase Crashlytics, Firebase Performance
+- CI: Bitrise, GitHub Actions, Fastlane
+- Some Node.js and Express
+
+## Experience
+### Senior Android Engineer, Tiffinwala - Bengaluru (March 2024 - Present)
+- Own the checkout and payments module of an app with 11 million monthly active users.
+- Rewrote checkout in Jetpack Compose; crash-free sessions on that screen went from 98.7% to 99.8%.
+- Cut cold start time from 2.9 s to 1.4 s with baseline profiles and lazy module loading.
+- Mentor three Android engineers and run the weekly mobile code review session.
+
+### Android Engineer, Namma Rides - Bengaluru (November 2021 - February 2024)
+- Built the driver app's trip flow and offline mode for low-connectivity routes.
+- Maintained the Flutter partner app for fleet owners.
+- Integrated the Apollo GraphQL client against the backend team's gateway.
+
+## Projects
+- Kolam Studio: a Compose Multiplatform app for drawing kolam patterns on a dot grid; 45,000 Play Store downloads, 4.7 rating.
+- Talk-to-Timetable: an offline Android app that reads BMTC bus timings aloud for visually impaired commuters; built with a friend from an NGO.
+
+## Certifications
+- Google Associate Android Developer (2022)
+
+## Education
+- B.Tech Computer Science, College of Engineering Trivandrum, 2021. CGPA 8.7/10.
+
+## Achievements
+- Google Developer Expert nominee, Android, 2025.
+- Droidcon India 2024 speaker: "Compose performance on Rs 8,000 phones".
+
+## Languages
+- Malayalam (native), English, Kannada (conversational), Tamil (understand)
+
+## Hobbies and Interests
+- Mohiniyattam: still practise weekly and performed at a Bengaluru Onam event in 2025.
+- Trekking in the Western Ghats; Kudremukh, Tadiandamol and Chembra so far.
+- Reading Malayalam short fiction in the original.
+
+Notice period: 60 days.

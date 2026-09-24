@@ -1,0 +1,51 @@
+# Rahul Verma
+Software Engineer II | Hyderabad, Telangana - open to relocating to Bengaluru | rahul.verma@example.com | +91 90000 48217 | linkedin.com/in/rahulverma-dev | github.com/rverma
+
+## Summary
+Full stack engineer with a little over four years of experience, mostly on the backend. I build Python services on Django and FastAPI with React front ends, and I have run them on Kubernetes on AWS for the last two years. I have mentored two interns and want a role where I can take on more design ownership. Notice period: 60 days.
+
+## Skills
+- Backend: Python, Django, Django REST Framework, FastAPI, Celery
+- Frontend: TypeScript, React, Next.js, React Testing Library
+- Data: PostgreSQL, Redis, Kafka (producer and consumer side)
+- Platform: Docker, Kubernetes (EKS), AWS (EKS, RDS, SQS, S3, Lambda), Terraform (basic)
+- Quality: pytest, Playwright, GitHub Actions, Sentry, Datadog
+
+## Experience
+### Software Engineer II, Arogya Health Tech - Hyderabad (January 2024 - Present)
+- Build the claims adjudication service in FastAPI and PostgreSQL that processes about 90,000 insurance claims a month.
+- Split the claims module out of the Django monolith into two services that talk over Kafka; deploy frequency for claims went from fortnightly to daily.
+- Built the React and TypeScript reviewer console for claim investigators, including a document viewer with inline annotations.
+- Wrote the idempotency layer for claim events so replays from Kafka no longer create duplicate payouts.
+- Mentor two interns each cycle; both of the 2025 interns converted to full-time.
+
+### Software Engineer, Zestcart Retail - Hyderabad (June 2022 - December 2023)
+- Built Django REST Framework APIs for the order and returns flows of a grocery app.
+- Cut the returns page load time from 3.1 s to 800 ms by fixing N+1 queries and adding Redis caching.
+- Moved the team from Heroku to Docker on AWS ECS, then helped with the later move to EKS.
+
+## Projects
+### Open-source: django-audit-trail (2024 - Present)
+- Maintainer of a small Django package that records model changes to an append-only PostgreSQL table; four merged contributions from outside the company.
+
+### Personal: Shuttle Tracker for Gachibowli (2023)
+- React and FastAPI app that shows live office-shuttle positions from a driver's phone; used by around 300 people at two tech parks.
+
+## Certifications
+- AWS Certified Solutions Architect - Associate: exam booked for 14 October 2026.
+- AWS Cloud Practitioner (issued 2023).
+
+## Education
+- B.Tech Computer Science and Engineering, JNTU Hyderabad, 2022. 78%.
+
+## Awards
+- Arogya "Builder of the Quarter", Q1 2026.
+- Speaker, PyCon India 2025 lightning talk: "Idempotency keys are not optional".
+
+## Languages
+- Hindi (native), English (fluent), Telugu (conversational)
+
+## Hobbies and Interests
+- Distance running: Hyderabad Half Marathon 2025 in 1:52.
+- Mentor at a weekend coding club for government school students in Kondapur.
+- Amateur astrophotography from the rooftop, with mixed results.

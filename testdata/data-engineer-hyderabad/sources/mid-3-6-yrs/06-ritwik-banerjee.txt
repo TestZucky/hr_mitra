@@ -1,0 +1,58 @@
+# Ritwik Banerjee
+Lakehouse Engineer | Kolkata, West Bengal | ritwik.banerjee@example.com | +91 98300 44619 | github.com/ritwikb-lakehouse
+
+Based in Kolkata and not open to relocation - looking for fully remote roles only. Notice period: 30 days.
+
+## About me
+Databricks specialist. For four years I have built lakehouses end to end on Databricks for an insurance analytics consultancy and a jute-to-textiles manufacturer: Delta Lake, Unity Catalog, Structured Streaming, Delta Live Tables and Databricks Workflows. I am happiest tuning a Spark job that someone else has given up on.
+
+## Skills
+- Databricks: Workflows (jobs), Delta Live Tables, Unity Catalog, Databricks SQL, Photon, Auto Loader, MLflow
+- Apache Spark: PySpark and Spark SQL, Structured Streaming, performance tuning (AQE, skew hints, Z-ordering, liquid clustering)
+- Delta Lake (medallion architecture), Apache Iceberg (reading only, via UniForm)
+- Apache Kafka (Azure Event Hubs Kafka endpoint), Azure Data Lake Storage Gen2, Azure Data Factory
+- Python, SQL
+- DLT expectations for data quality
+- Git, Azure DevOps Pipelines, Databricks Asset Bundles, Terraform (Databricks provider)
+
+## Experience
+### Senior Data Engineer, Bhagirathi Risk Analytics - Kolkata (March 2024 - Present)
+- Lead engineer for a general insurance client's claims lakehouse on Azure Databricks: 1.1 TB a day across policy admin extracts, claims events from Kafka and hospital TPA feeds.
+- Designed the bronze/silver/gold medallion layout in Delta Lake and the gold-layer star schema (fact_claim, fact_premium, dim_policy with type 2 history via APPLY CHANGES, dim_hospital).
+- Built streaming claims ingestion with Auto Loader and Structured Streaming from Event Hubs (Kafka protocol), landing fraud-scoring features within 90 seconds of a claim being lodged.
+- Orchestrate 52 pipelines with Databricks Workflows and Delta Live Tables; no separate orchestrator is used on this programme.
+- Cut the client's DBU spend by 29% with Photon, job cluster right-sizing and liquid clustering on the four biggest tables.
+- Enforce data quality with DLT expectations (about 220 rules), with failures routed to a quarantine table and a Teams alert.
+- Set up Unity Catalog governance and lineage for 14 workspaces.
+
+### Data Engineer, Hooghly Fabrics Ltd. - Kolkata (June 2022 - February 2024)
+- Moved plant sensor and ERP data off an on-premise SQL Server warehouse into Azure Databricks; about 80 GB a day.
+- Wrote PySpark jobs for loom efficiency and yarn wastage reporting, scheduled in Azure Data Factory.
+- Built the first Power BI semantic model on Databricks SQL for the plant heads.
+
+## Projects
+### spark-skew-doctor (open source, 2025)
+- Python CLI that reads Spark event logs and flags skewed stages with suggested fixes. 310 GitHub stars; featured in a Databricks community newsletter.
+
+### Durga Puja pandal footfall (personal, 2024)
+- Streamed anonymised crowd-counter readings from 12 pandals through a Kafka topic into Delta tables during Puja week for a local volunteer group, to route visitors away from crushes.
+
+## Certifications
+- Databricks Certified Data Engineer Associate (issued January 2025, valid to January 2027)
+- Databricks Certified Data Engineer Professional (issued August 2025, valid to August 2027)
+- Microsoft Certified: Azure Data Engineer Associate (DP-203, 2023)
+
+## Education
+- B.Tech. Information Technology, Jadavpur University, Kolkata, 2022. CGPA 8.45/10.
+
+## Achievements
+- Databricks Community "Champion" recognition, 2025.
+- Winner, Bhagirathi internal hackathon 2024 (claims fraud feature store prototype).
+
+## Languages
+- Bengali (native), English (fluent), Hindi (fluent)
+
+## Hobbies and interests
+- Quiz circuit regular in Kolkata; captain of a team that won the 2025 Jadavpur alumni open.
+- Photograph old north Kolkata houses and their doorways; an Instagram series of about 400 so far.
+- Follow East Bengal through every season, however painful.

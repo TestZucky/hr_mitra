@@ -1,0 +1,51 @@
+# Kavya Rathore
+Senior Software Engineer (Remote) | Jaipur, Rajasthan | kavya.rathore@example.com | +91 94140 83725 | github.com/kavyarathore
+
+## Summary
+Backend-leaning full stack engineer with seven years of hands-on experience in Java, Spring Boot, React and Kafka. I returned to work in September 2023 after a two-year career break to care for a parent, and have worked fully remote from Jaipur since. I am looking for a remote-first role; I am not open to relocation and can visit an office once a quarter at most. Notice period: 30 days.
+
+## Skills
+- Java 17, Spring Boot, Spring Batch, Hibernate
+- TypeScript, React, Angular (older projects)
+- PostgreSQL, MySQL, Kafka, Redis
+- Docker, Kubernetes, AWS (EKS, RDS, S3, Lambda), GitLab CI
+- Grafana, Prometheus, ELK
+- Mentoring, design reviews, remote collaboration across time zones
+
+## Experience
+### Senior Software Engineer, Marwar Cloud Systems - Remote (September 2023 - Present)
+- Build Spring Boot microservices for a hotel channel manager that syncs rates and availability to 30+ booking sites.
+- Designed the Kafka-based rate sync pipeline that cut the delay between a hotel's price change and the OTA update from 15 minutes to under 30 seconds.
+- Built the React and TypeScript rate calendar used by 6,000 hotels.
+- Moved the team's services from EC2 to EKS with Docker and Helm.
+- Mentor two engineers across India and Portugal.
+
+### Career break (July 2021 - August 2023)
+- Full-time caregiver for my father during his cancer treatment. Kept up with a React and Kafka course and built the side project below.
+
+### Software Engineer, Pinkcity Softworks - Jaipur (July 2017 - June 2021)
+- Built Java and Spring services for a tour operator booking platform on MySQL.
+- Migrated the admin portal from AngularJS to Angular, then led the first React module.
+- Wrote the Spring Batch jobs for nightly supplier inventory imports.
+
+## Projects
+- Dawa Reminder (2022): a React Native and Spring Boot app that reminds elderly patients to take medicines and alerts a family member when a dose is missed; 3,000 users.
+- Contributor to an Apache-licensed Spring Batch extension (one merged pull request).
+
+## Certifications
+- Oracle Certified Professional: Java SE 11 Developer (2020)
+
+## Education
+- B.Tech Computer Science, Malaviya National Institute of Technology Jaipur, 2017. CGPA 8.0/10.
+
+## Achievements
+- Marwar Cloud Systems "Remote Star" award, 2025.
+- Women Techmakers Jaipur speaker, 2024: "Coming back after a career break".
+
+## Languages
+- Hindi, Marwari, English
+
+## Hobbies and Interests
+- Block printing: I learned Sanganeri printing from a local artisan and sell a few table runners each year.
+- Heritage walks: volunteer guide for Jaipur's walled city walks on Sunday mornings.
+- Chess: 1810 FIDE classical, played the Rajasthan state women's championship in 2024.

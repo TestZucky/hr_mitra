@@ -1,0 +1,56 @@
+# Mohammed Zaid Farooqui
+Backend Engineer (moving to Data Engineering) | Hyderabad, Telangana | zaid.farooqui@example.com | +91 99590 84412 | github.com/zaidfarooqui
+
+Notice period: 45 days.
+
+## Summary
+Backend engineer with five years of experience in Java and Python on high-volume event systems, and the last year spent increasingly on the data side of my team. I have run Kafka producers and consumers in production for four years and moved our reporting jobs into Airflow. I have not yet worked with Spark or a cloud warehouse at work - that is exactly the gap I want this move to close.
+
+## Skills
+- Languages: Java 17, Python, SQL
+- Backend: Spring Boot, FastAPI, REST, gRPC
+- Streaming: Apache Kafka (producers, consumer groups, exactly-once semantics, Schema Registry with Avro), Kafka Connect (JDBC sink)
+- Data: PostgreSQL (partitioning, logical replication), Redis, ClickHouse (read replicas for reporting)
+- Orchestration: Apache Airflow 2 (about one year, production)
+- Infrastructure: Docker, Kubernetes, AWS (EC2, RDS, S3, MSK), Git, GitHub Actions
+- Spark: coursework only (Coursera "Big Data with Spark", 2025)
+
+## Experience
+### Senior Software Engineer, Qaseeda Payments - Hyderabad (April 2023 - Present)
+- Built and run the payment event pipeline: Java services publish 30 million events a day to Amazon MSK (Kafka), consumed by eight downstream services including ledger and fraud.
+- Designed the Avro schemas and Schema Registry compatibility rules; zero breaking schema changes in two years.
+- Since August 2025, own the team's reporting data flow: moved 27 cron jobs into Airflow DAGs that load settlement data from PostgreSQL into ClickHouse for merchant reports, with retries and SLA alerts.
+- Wrote the SQL behind the merchant settlement summary tables (a simple fact table and three dimensions) that power the partner dashboard.
+- Added data checks (row counts, sum reconciliation against the ledger) to every DAG; they catch about two upstream issues a month.
+- Reduced p99 latency of the payment status API from 420 ms to 95 ms by moving hot reads to Redis.
+
+### Software Engineer, Charminar Telecom Software - Hyderabad (August 2021 - March 2023)
+- Java Spring Boot services for a telecom order management system on PostgreSQL.
+- Wrote the Kafka consumers that synced order status to the CRM; about 2 million messages a day.
+- On-call for the order services on a weekly rotation.
+
+## Projects
+### Redshift Serverless weekend project (2026)
+- Loaded public Indian Railways punctuality data into Redshift Serverless with a Python script and modelled a small star schema; about 5 GB. Ran it for the free trial month.
+
+### kafka-lag-bot (open source, 2024)
+- A Slack bot that reports consumer group lag and fires alerts on thresholds; used by two other teams at work, 60 GitHub stars.
+
+## Education
+- B.E. Computer Science and Engineering, Muffakham Jah College of Engineering and Technology, Hyderabad, 2021. CGPA 7.8/10.
+
+## Certifications
+- Confluent Certified Developer for Apache Kafka (issued July 2024, valid to July 2026 - expired)
+- AWS Certified Developer - Associate (2023)
+
+## Achievements
+- Qaseeda Payments "Reliability Champion", 2024, for the zero-downtime Kafka cluster upgrade.
+- Finalist, Hyderabad Hackathon by T-Hub, 2022.
+
+## Languages
+- Urdu (native), Hindi (native), English (fluent), Telugu (conversational), Arabic (basic reading)
+
+## Hobbies and interests
+- Urdu poetry; recite at the monthly mushaira in the Old City and have translated a dozen Makhdoom ghazals into English.
+- Cycling; ride the Gandipet loop most Sundays.
+- Heritage walks around Qutb Shahi Tombs and Paigah Tombs, and I guide friends on them.

@@ -1,0 +1,59 @@
+# Gurpreet Singh Sandhu
+Data Engineer | Gurugram, Haryana | gurpreet.sandhu@example.com | +91 98110 67530 | linkedin.com/in/gurpreetsandhu-data
+
+Relocating to Hyderabad in November 2026 (spouse transferring). Notice period: 30 days.
+
+## Summary
+Five and a half years as a data engineer at two Gurugram companies, both on AWS. Airflow is my home turf - I have run it for 150+ DAGs and written custom operators and a pluggable backfill framework for it. I have moved one warehouse from Redshift onto an Iceberg lakehouse queried from Redshift Spectrum and Athena, and I manage the infrastructure behind it in Terraform.
+
+## Core skills
+- Languages: Python, SQL, Scala (Spark jobs)
+- Spark: PySpark and Scala Spark on EMR, Spark Structured Streaming
+- Orchestration: Apache Airflow 2 (self-hosted on EKS, custom operators, dataset-aware scheduling)
+- Warehouse and lake: Amazon Redshift (RA3), Redshift Spectrum, Athena, S3, Apache Iceberg
+- Streaming: Apache Kafka (self-managed, then Amazon MSK), Kafka Streams (small services), Schema Registry
+- Modelling: dimensional modelling, SCD type 2, one big table patterns for ML
+- Quality: Great Expectations, custom SQL assertion framework
+- Infra and delivery: Terraform, Docker, Kubernetes (EKS), Git, Jenkins, GitHub Actions
+
+## Experience
+### Data Engineer II, Chakra Travel Technologies - Gurugram (August 2023 - Present)
+- Own the bookings and pricing data platform: about 3.2 TB a day of search, booking and fare events from Kafka into an Iceberg lakehouse on S3, queried through Redshift Spectrum and Athena.
+- Led the migration of 14 TB of Redshift tables onto Iceberg, cutting storage cost by 61% and letting data science query history without a warehouse seat.
+- Run 158 Airflow DAGs on EKS with dataset-aware scheduling; built the backfill framework the team uses to replay any partition range with one command.
+- Designed the bookings star schema (fct_booking, fct_search_session, dim_route, dim_airline, dim_customer type 2) in Redshift.
+- Transformations are SQL files executed by our in-house Python framework with Great Expectations checkpoints; the team is evaluating dbt for 2027 but I have not used it in production.
+- Manage all MSK, EMR, Redshift and IAM resources in Terraform; wrote the module other teams now reuse.
+- Built the feature export that feeds the fare-prediction model's training data every six hours.
+
+### Data Engineer, Dhruv Adtech Pvt. Ltd. - Gurugram (March 2021 - July 2023)
+- Built Scala Spark jobs on EMR aggregating 5 billion ad impressions a day into hourly campaign tables in Redshift.
+- Ran self-managed Kafka (six brokers) until the move to MSK; wrote the runbook for broker failure.
+- Built the first Airflow deployment for the company, replacing about 90 cron jobs.
+- Jenkins pipelines ran unit tests and deployed Spark jars on every merge.
+
+## Projects
+### airflow-iceberg-sensor (open source, 2025)
+- Airflow sensor and dataset listener for Iceberg snapshot commits. Merged into a community providers repository; about 90 stars.
+
+### Punjab groundwater dashboard (personal, 2024)
+- Loaded 20 years of Central Ground Water Board well readings into Iceberg tables on MinIO and built a small Superset dashboard of block-level decline for a farmers' collective in my home district.
+
+## Education
+- B.Tech. Computer Engineering, Punjab Engineering College, Chandigarh, 2020. CGPA 7.9/10.
+
+## Certifications
+- AWS Certified Data Engineer - Associate (issued June 2024, valid to June 2027)
+- HashiCorp Certified: Terraform Associate (2023)
+
+## Achievements
+- Chakra Travel Technologies "Platform Hero" award, 2024, for the Iceberg migration.
+- Speaker, Airflow Summit 2025 community track: "Backfills without tears".
+
+## Languages
+- Punjabi (native), Hindi (native), English (fluent)
+
+## Hobbies and interests
+- Play field hockey on Sunday mornings at a Gurugram club; right half.
+- Restore old Hero and Atlas bicycles and give them to kids in the neighbourhood.
+- Volunteer at the gurdwara langar on weekends.

@@ -1,0 +1,49 @@
+# Harpreet Kaur
+Senior Backend Engineer | Berlin, Germany - relocating back to Bengaluru, India | harpreet.kaur@example.com | +49 151 2345 6789 | +91 98722 40163 | linkedin.com/in/harpreetkaur-backend
+
+## Summary
+Backend-leaning full stack engineer with about seven years of experience, the last four and a half in Berlin at a B2B SaaS company. I work in Python (FastAPI) with React and TypeScript on Azure. My family and I are moving back to Bengaluru; my German contract has a three-month notice period, so I can join 90 days after an offer.
+
+## Skills
+- Python, FastAPI, SQLAlchemy, Pydantic, asyncio; some Java from earlier roles
+- TypeScript, React, Vite, Storybook
+- PostgreSQL, Redis, Kafka (Azure Event Hubs Kafka endpoint), RabbitMQ
+- Docker, Kubernetes (AKS), Helm, Azure (AKS, Azure Database for PostgreSQL, Blob Storage, Key Vault), Terraform
+- OpenTelemetry, Grafana, Azure Monitor
+- System design, design reviews, mentoring, hiring panels
+
+## Experience
+### Senior Backend Engineer, Feldwerk Software GmbH - Berlin (April 2022 - Present)
+- Lead engineer on the scheduling service for a field-service SaaS used by 2,300 companies across Germany and Austria.
+- Split the Python monolith into six FastAPI microservices on AKS, communicating over Kafka; release frequency went from monthly to several times a day.
+- Designed the multi-tenant PostgreSQL schema with row-level security that let us onboard enterprise customers who needed data isolation.
+- Built the React and TypeScript dispatcher board with drag and drop scheduling and live updates over WebSockets.
+- Mentor two mid-level engineers and sit on the backend hiring panel.
+
+### Software Engineer, Suryoday Fintech - Bengaluru (August 2019 - March 2022)
+- Built Java Spring Boot and later Python services for a lending platform on MySQL.
+- Owned the loan disbursal workflow and its integrations with three banks.
+- Built React screens for the credit operations team.
+
+## Projects
+- GDPR Subject Access Request exporter: an internal tool I later open-sourced; a FastAPI service that gathers a person's data across services into one archive. 210 stars.
+- Contributor to a Python OpenTelemetry instrumentation package (two merged pull requests for the FastAPI integration).
+- Weekend project: a React app for tracking Berlin Kita waitlists, shared in two parents' groups.
+
+## Certifications
+- Microsoft Certified: Azure Developer Associate (AZ-204), 2023
+
+## Education
+- B.E. Computer Science, Thapar Institute of Engineering and Technology, Patiala, 2019. CGPA 8.2/10.
+- German language B1 certificate, Goethe-Institut, 2023.
+
+## Awards
+- Feldwerk "Customer Hero" award 2024 for the enterprise data-isolation work.
+
+## Languages
+- Punjabi, Hindi, English, German (B1)
+
+## Hobbies and Interests
+- Long-distance cycling: rode the Berlin Wall Trail (160 km) in a day.
+- Bhangra: taught a beginners' class at a Berlin community centre for two years.
+- Baking sourdough, and failing at German rye bread.

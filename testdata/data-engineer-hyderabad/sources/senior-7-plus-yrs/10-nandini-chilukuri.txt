@@ -1,0 +1,57 @@
+# Nandini Rao Chilukuri
+Staff Data Engineer | Singapore (relocating to Hyderabad, India in January 2027) | nandini.chilukuri@example.com | +91 99490 15862 | +65 8123 4567 | linkedin.com/in/nandinichilukuri
+
+## Summary
+Staff data engineer with over nine years of experience, the last five in Singapore building the data platform behind a Southeast Asian ride-hailing and food delivery super-app. I have led teams of up to seven, but I still write code most days. My family is moving back to Hyderabad at the end of 2026 and I am looking for a hands-on senior role there. Notice period: 30 days.
+
+## Skills
+Languages - Python, SQL, Scala, Go (tooling)
+Processing - Apache Spark (PySpark, Scala), Apache Flink (evaluation), Apache Beam on Dataflow
+Streaming - Apache Kafka (Confluent Platform, 60+ brokers), Kafka Connect, ksqlDB, Debezium
+Orchestration - Apache Airflow (Cloud Composer, 400+ DAGs), Dagster (pilot)
+Warehouse and lakehouse - Google BigQuery, Snowflake (earlier role), Apache Iceberg on GCS, BigLake
+Modelling and quality - dbt Core, dimensional modelling, data contracts, Great Expectations, Monte Carlo
+ML data - Feast, Vertex AI Feature Store, training data pipelines
+Infrastructure - Terraform, Kubernetes (GKE), Helm, Argo CD, GitHub Actions
+
+## Experience
+### Staff Data Engineer, Lintas Mobility Pte. Ltd. - Singapore (August 2021 - Present)
+- Technical lead for the core data platform serving 14 million monthly users across four countries: 22 TB a day of trip, order, payment and telemetry events.
+- Designed the Kafka to Iceberg streaming ingestion (Kafka Connect plus Spark Structured Streaming), replacing a batch export and cutting data latency from 6 hours to 4 minutes.
+- Own the platform's Airflow estate on Cloud Composer (430 DAGs) and the SLA tooling around it; freshness SLA attainment went from 91% to 99.6% in 18 months.
+- Led the dbt programme on BigQuery: 1,100 models in a data mesh layout, with contracts and tests enforced in CI; wrote the modelling standards for the company's star schemas.
+- Built the offline and online feature pipelines for the ETA and surge pricing models with Feast on BigQuery and Redis.
+- Saved about 1.4 million SGD a year across BigQuery reservations, GCS lifecycle rules and Spark autoscaling.
+- Managed a team of seven data engineers for two years before moving back to the individual contributor track.
+
+### Senior Data Engineer, Lintas Mobility Pte. Ltd. - Singapore (March 2021 - July 2021)
+- Joined to rebuild the payments data mart in dbt and BigQuery; promoted to Staff after five months.
+
+### Data Engineer, Kaleido Retail Analytics - Hyderabad (July 2017 - February 2021)
+- Built PySpark pipelines on EMR loading 40 retail clients' sales and loyalty data into Snowflake.
+- Introduced Airflow and dbt to the team in 2019; wrote the first 200 models.
+- Designed retail star schemas with SCD type 2 customer and product dimensions.
+
+## Projects and community
+- Co-author of an open-source dbt package for BigQuery cost attribution (1,200+ GitHub stars).
+- Mentor with a Singapore women-in-data programme, 2022-2026; 18 mentees.
+- Speaker at Current (Kafka Summit) 2024 and dbt Coalesce 2025.
+
+## Certifications
+- Google Cloud Professional Data Engineer (issued February 2025, valid to February 2027)
+- Confluent Certified Developer for Apache Kafka (2023)
+
+## Education
+- M.Tech. Computer Science, IIIT Hyderabad, 2017. CGPA 8.9/10.
+- B.Tech. Computer Science, Chaitanya Bharathi Institute of Technology, Hyderabad, 2015. CGPA 9.0/10.
+
+## Awards
+- Lintas Mobility CTO Award, 2023, for the streaming ingestion rebuild.
+
+## Languages
+- Telugu (native), English (fluent), Hindi (fluent), Malay (basic)
+
+## Hobbies and interests
+- Long-distance swimmer; did the Singapore straits open-water 5 km twice.
+- Tabla, learning again after a fifteen-year gap.
+- Cooking Hyderabadi haleem for my Singapore friends every Ramzan season, with mixed reviews.

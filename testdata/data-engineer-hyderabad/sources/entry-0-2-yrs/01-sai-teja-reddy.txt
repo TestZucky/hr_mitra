@@ -1,0 +1,59 @@
+# Sai Teja Reddy Mandadi
+Data Engineer | Hyderabad, Telangana | saiteja.mandadi@example.com | +91 90009 41276 | github.com/saitejamandadi | linkedin.com/in/saitejamandadi
+
+## Summary
+Data engineer a year and a half into my first full-time role, at a Hyderabad healthtech startup. I build PySpark and Airflow pipelines that land pharmacy and teleconsult data in BigQuery, and I own the daily revenue tables finance reads every morning. Looking for a bigger platform team where I can work on streaming and learn proper data modelling from people who have done it at scale.
+
+## Technical skills
+- Languages: Python, SQL, Bash
+- Processing: PySpark (on Dataproc), pandas
+- Orchestration: Apache Airflow (Cloud Composer 2)
+- Warehouse and storage: Google BigQuery, Cloud Storage, PostgreSQL
+- Tooling: Git, GitHub Actions, Docker, Looker Studio
+- Currently learning: Kafka and dbt (Udemy courses, not yet used at work)
+
+## Experience
+### Data Engineer, Nirogi Health Labs - Hyderabad (April 2025 - Present)
+- Maintain 23 Airflow DAGs on Cloud Composer that pull from the PostgreSQL order database, three pharmacy partner SFTP drops and the Razorpay settlement API.
+- Rewrote the daily orders PySpark job on Dataproc to partition by order date and prune columns early; runtime fell from 48 minutes to 11 and the monthly Dataproc bill dropped by about 38,000 rupees.
+- Built the fct_daily_revenue and dim_pharmacy tables in BigQuery that the finance team reconciles against every morning; the 7 AM freshness SLA has been missed twice in the last six months.
+- Added row count and null checks as Airflow tasks after each load, which caught a partner file truncation before it reached the revenue report.
+- Set up a GitHub Actions workflow that runs flake8 and a DAG import test on every pull request.
+
+### Data Engineering Intern, Nirogi Health Labs - Hyderabad (January 2025 - March 2025)
+- Final semester internship, converted to a full-time offer.
+- Migrated eleven cron-scheduled Python scripts into Airflow DAGs with retries and Slack alerts.
+
+### Summer Intern, Deccan Analytics Services - Hyderabad (May 2024 - July 2024)
+- Ten week internship cleaning survey data with pandas and building a Power BI report for a state agriculture client.
+
+## Projects
+### IPL ball-by-ball warehouse (personal, 2025)
+- Scraped 17 seasons of IPL scorecards into Cloud Storage, modelled them into a star schema in BigQuery (fact_delivery, dim_player, dim_match, dim_venue) and built a Looker Studio dashboard of strike rates by phase of play.
+- Airflow DAG refreshes the tables nightly during the season; about 280,000 deliveries.
+
+### Hyderabad Metro ridership forecast (final year project, JNTUH, 2025)
+- Team of four. Used two years of station-level ridership published by the operator to forecast weekday footfall with Prophet; MAPE of 9.4% on the held-out quarter.
+
+### Contributions
+- Two merged documentation pull requests to the Apache Airflow repository (Composer-specific connection examples).
+
+## Education
+- B.Tech. Computer Science and Engineering, JNTUH College of Engineering, Hyderabad, 2025. CGPA 8.2/10.
+- Intermediate (MPC), Sri Chaitanya Junior College, Hyderabad, 2021. 96.4%.
+
+## Certifications
+- Google Cloud Associate Cloud Engineer (issued February 2026, valid to February 2029)
+- Preparing for Google Cloud Professional Data Engineer (exam booked for November 2026)
+
+## Achievements
+- Runner-up, Smart India Hackathon 2024 regional round (agri supply chain problem statement).
+- Spot award for the Dataproc cost reduction, Nirogi Health Labs, 2025.
+
+## Languages
+- Telugu (native), English (fluent), Hindi (conversational)
+
+## Hobbies and interests
+- Run a small blog that breaks down IPL batting stats by phase of play; most-read post was on death-over hitting in 2025.
+- Weekend trekking around Ananthagiri Hills and Bhongir Fort with college friends.
+- Learning to cook my grandmother's Gongura recipes, badly.

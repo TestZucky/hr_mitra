@@ -1,0 +1,55 @@
+# Tanvi Hegde
+Associate Software Engineer | Bengaluru, Karnataka | tanvi.hegde@example.com | +91 97411 20583 | linkedin.com/in/tanvihegde | github.com/tanvihegde
+
+## Summary
+Full stack engineer a little over a year into my first full-time job, building Java and React features for a B2B invoicing product. I like owning a feature from the API contract to the last pixel, and I am looking for a team where I can work on larger systems with experienced engineers around me.
+
+## Skills
+- Languages: Java 17, TypeScript, JavaScript, SQL, some Python
+- Backend: Spring Boot, Spring Data JPA, REST APIs, JUnit 5, Mockito
+- Frontend: React, Redux Toolkit, React Query, Tailwind CSS
+- Data: PostgreSQL, Redis (basics)
+- Tools: Git, GitHub Actions, Docker, Postman, Jira
+- Currently learning: Kubernetes (Minikube at home) and Kafka, through the Confluent developer course
+
+## Experience
+### Associate Software Engineer, Ledgerly Technologies - Bengaluru (July 2025 - Present)
+- Build Spring Boot REST endpoints and matching React screens for the invoice approval workflow used by around 1,800 finance teams.
+- Added bulk approve and reject to the approvals queue; approvers now clear a 200-invoice batch in under two minutes instead of fifteen.
+- Wrote the PostgreSQL migration and the composite index that took the "pending for me" query from 1.4 s to 90 ms.
+- Replaced three hand-rolled fetch hooks with React Query, removing about 600 lines and the stale-data bugs that came with them.
+- Raised backend test coverage on the approvals module from 41% to 73% with JUnit and Testcontainers.
+
+### Software Engineering Intern, Ledgerly Technologies - Bengaluru (January 2025 - June 2025)
+- Six month final-semester internship; built the CSV export for the invoice list and fixed UI bugs across the React console.
+- Converted the internship into a full-time offer.
+
+### Summer Intern, Brindavan Softlabs - Mysuru (May 2024 - July 2024)
+- Eight week internship building an internal leave tracker in Spring Boot and Thymeleaf.
+
+## Projects
+### Metro Mate (personal, 2025)
+- A React Native and Spring Boot app that estimates Namma Metro travel time with walking legs included; uses the open GTFS feed and PostgreSQL with PostGIS.
+- About 350 installs from friends and college groups; I learned more about time zones than I expected to.
+
+### Campus Canteen Queue (final-year project, 2024)
+- Order-ahead system for the college canteen: React front end, Spring Boot API, MySQL, and a small Python script that predicted the lunch rush.
+- Cut the average lunchtime queue from 18 minutes to 7 over a four week trial.
+
+## Education
+- B.E. Computer Science and Engineering, Siddaganga Institute of Technology, Tumakuru, 2025. CGPA 8.9/10.
+- Pre-University (PCMC), Vidyavardhaka PU College, Mysuru, 2021. 94.2%.
+
+## Achievements
+- Second place, Ledgerly internal hackathon 2025, for a Slack bot that nudges approvers about overdue invoices.
+- Smart India Hackathon 2024 finalist (team of six).
+
+## Languages
+- Kannada (native), English (fluent), Hindi (working), Konkani (conversational)
+
+## Hobbies and Interests
+- Yakshagana: trained for six years as a child and still help backstage for the troupe in my hometown, Sirsi.
+- Weekend cycling; rode the 200 km Bengaluru - Mysuru - Bengaluru brevet in 2025.
+- Collecting old Kannada film posters.
+
+Notice period: 30 days.

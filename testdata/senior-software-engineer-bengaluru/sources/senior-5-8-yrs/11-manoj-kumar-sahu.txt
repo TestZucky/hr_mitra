@@ -1,0 +1,64 @@
+# Manoj Kumar Sahu
+Senior Software Engineer | Bengaluru | manoj.sahu@example.com | +91 90361 27458
+
+## Career objective
+Seeking a challenging position in a reputed organisation where I can utilise my skills for the growth of the organisation as well as myself.
+
+## Profile summary
+- Around 6 years of experience in the IT industry in software development.
+- Experience in full stack development using modern technologies.
+- Good exposure to backend technologies and frameworks.
+- Worked on cloud platforms and deployment activities.
+- Knowledge of databases and data handling.
+- Experience in agile methodology.
+- Good communication and interpersonal skills, a quick learner and a team player.
+
+## Technical skills
+- Programming: backend languages, scripting
+- Web: modern frontend frameworks, HTML, CSS
+- Databases: SQL and NoSQL databases
+- Cloud: cloud platforms, containers
+- Tools: JIRA, Confluence, version control tools
+- Messaging: messaging systems
+
+## Professional experience
+### Senior Software Engineer, Utkal Infotech Services - Bengaluru (2022 - Present)
+- Working on a large enterprise application for a US-based client.
+- Involved in development of backend modules and integration with the frontend.
+- Handling deployment activities to the cloud environment.
+- Participating in sprint planning, daily stand-ups and retrospectives.
+- Guiding junior team members.
+
+### Software Engineer, Konark Technologies - Bhubaneswar (2020 - 2022)
+- Involved in development and maintenance of web applications.
+- Worked on database related activities and performance improvements.
+- Coordinated with the testing team for defect fixing.
+
+## Projects
+### Project 1: Enterprise Portal
+- Client: US-based insurance company.
+- Role: Developer.
+- Description: Portal for internal users with various modules.
+- Responsibilities: development, unit testing, bug fixing.
+
+### Project 2: Order Management System
+- Client: Retail domain.
+- Role: Team member.
+- Description: System for managing orders.
+
+## Education
+- B.Tech, Biju Patnaik University of Technology, Odisha, 2019. 72%.
+- Class XII, CHSE Odisha, 2015. 81%.
+
+## Awards
+- Received appreciation from the client for timely delivery.
+- Spot award, 2023.
+
+## Languages known
+- Odia, Hindi, English
+
+## Hobbies
+- Reading, listening to music, travelling, playing cricket.
+
+## Declaration
+I hereby declare that the above information is true to the best of my knowledge.

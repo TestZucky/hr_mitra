@@ -1,0 +1,54 @@
+# Joel D'Souza
+Technical Writer and former Copywriter | Panaji, Goa (working remotely) | joel.dsouza@example.com | +91 98224 76105 | joeldsouza.example.com | linkedin.example.com/in/joeldsouzawrites
+
+Prefer remote. Can travel to Mumbai once a month.
+
+## Summary
+Writer with six years across two very different jobs: two and a half years writing ad copy at a Mumbai agency, then three and a half years writing developer documentation for a payments API company from home in Goa. I can make a sentence sell and I can make a sentence precise. I am looking for a role that asks for both - B2B content in fintech would be ideal.
+
+## Skills
+- Technical writing: API reference, integration guides, quickstarts, changelogs, release notes, knowledge base articles
+- Copywriting: print and digital ads, radio scripts, taglines, website copy, brand manifestos
+- Docs tooling: Markdown, Docusaurus, Git and GitHub, OpenAPI, Postman, Confluence, Algolia search analytics
+- Web and analytics: WordPress (agency client microsites), Google Analytics 4 on the docs site
+- Domains: payments APIs, payouts, reconciliation, UPI; earlier FMCG, real estate and auto brands
+
+## Experience
+### Technical Writer, Stackrail Payments - Remote, Goa (March 2023 - Present)
+- Sole writer for the developer docs of a payments API used by 2,000 Indian businesses; around 400 pages.
+- Rewrote the quickstart; median time to first successful API call dropped from 3 days to 40 minutes.
+- Cut docs-related support tickets by 35% by rewriting the ten most-searched pages, found through Algolia and GA4.
+- Write the monthly product changelog and the developer newsletter (6,000 subscribers, 45% open rate).
+- Docs are written in Markdown, reviewed as pull requests on GitHub, and published with Docusaurus.
+
+### Copywriter, Inkpot Advertising - Mumbai (July 2020 - February 2023)
+- Wrote ad copy, radio spots and social campaigns for FMCG, real estate and auto clients.
+- Wrote the launch campaign for Sagar Masala's "Taste of Home" line, which won a regional ad award.
+- Built and wrote three client microsites in WordPress.
+
+## Portfolio / Selected work
+- "Accept Your First UPI Payment in Ten Minutes" - Stackrail docs quickstart, 2024. The most-visited page on the docs site.
+- "Payouts API: Handling Failures and Retries" - Stackrail docs, 2025. Referenced in 300+ support replies.
+- "Taste of Home" launch campaign - Sagar Masala, Inkpot Advertising, 2022. Silver, West Coast Creative Awards 2022.
+- "Why Good Docs Are Marketing" - personal blog, 2025. Picked up by a developer newsletter with 40,000 readers.
+
+## Projects
+- Susegad Sundays: a Konkani-English zine about Goan village life, four issues, sold at Panaji bookshops.
+- Guitarist and lyricist for a Goan indie band; lyrics in English and Konkani.
+
+## Education
+- B.A. English, St. Xavier's College, Mapusa, Goa University, 2020. 69%.
+
+## Certifications
+- Google Technical Writing One and Two, 2023
+
+## Awards
+- Stackrail Customer Obsession Award, 2024.
+
+## Languages
+- English (native), Konkani (native), Hindi (fluent), Portuguese (basic)
+
+## Hobbies and Interests
+- Surfing at Arambol when the swell allows.
+- Restoring a 1978 Yezdi motorcycle.
+- Tiatr, the Konkani musical theatre, every festival season.

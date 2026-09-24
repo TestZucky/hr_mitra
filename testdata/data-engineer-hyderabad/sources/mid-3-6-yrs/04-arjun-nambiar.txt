@@ -1,0 +1,57 @@
+# Arjun Nambiar
+Data Engineer II | Bengaluru, Karnataka | arjun.nambiar@example.com | +91 99860 72214 | github.com/arjunnambiar
+
+Willing to relocate to Hyderabad. Notice period: 30 days.
+
+## What I do
+I build data platforms on Google Cloud. For the last five years that has meant Dagster for orchestration, BigQuery as the warehouse, PySpark on Dataproc for the heavy lifting and dbt for the modelling layer. Most recently I led the move of a mobility company's analytics stack off a pile of cron jobs and scheduled queries onto a proper asset-based platform.
+
+## Toolbox
+- Python, SQL, a bit of Go for internal CLIs
+- Dagster (software-defined assets, sensors, partitions), previously Apache Airflow for about a year
+- Google BigQuery, Cloud Storage, Pub/Sub, Dataproc, Dataflow (Apache Beam, light use)
+- Apache Spark (PySpark), Apache Kafka, Kafka Connect
+- dbt Core, Soda Core, dbt tests
+- Data modelling: star schemas, SCD type 2, data vault basics
+- Terraform, GitHub Actions, Docker, Cloud Build
+- Apache Iceberg (BigLake tables, evaluation stage)
+
+## Experience
+### Data Engineer II, Pinnacle Mobility Solutions - Bengaluru (June 2023 - Present)
+- Lead engineer on the migration of 340 scheduled BigQuery queries and cron scripts to Dagster assets with partitions and freshness policies; the migration finished in five months with no missed finance reports.
+- Built the Kafka to BigQuery streaming ingestion for 2.4 billion ride and telemetry events a month using Kafka Connect and a small PySpark Structured Streaming job for enrichment.
+- Modelled the trips and payouts marts in dbt (fct_trip, fct_driver_payout, dim_driver type 2, dim_city); about 90 analysts query them daily.
+- Cut BigQuery on-demand spend by 42% (around 18 lakh rupees a year) by partitioning and clustering the six biggest tables and moving heavy users onto reservations.
+- Added Soda Core checks and dbt tests to every asset; failures open a Slack thread with the owning team automatically.
+- Manage the platform's Terraform for BigQuery datasets, IAM and Dataproc templates.
+
+### Data Engineer, Karavan Logistics - Bengaluru (July 2021 - May 2023)
+- Wrote PySpark jobs on Dataproc processing about 400 GB a day of shipment scans into BigQuery.
+- Ran Airflow on Cloud Composer for a year before the team moved to Dagster; wrote the migration guide the team followed.
+- Built a type 2 dimension for customer contracts that settled a two-year argument between finance and sales about historic pricing.
+- Set up CI with GitHub Actions running dbt build on a sandbox dataset for every pull request.
+
+## Selected projects
+### dagster-soda integration (open source, 2024)
+- Contributed the first version of a community integration that runs Soda scans as Dagster asset checks. Maintainer for eight months.
+
+### Namma Metro commute dataset (personal, 2025)
+- Scraped and cleaned two years of Bengaluru metro ridership releases, published them as a public BigQuery dataset with a dbt project and documentation. Cited in two college theses.
+
+## Certifications
+- Google Cloud Professional Data Engineer (issued March 2022, expired March 2024; not renewed)
+- Astronomer Certification for Apache Airflow Fundamentals (2022)
+
+## Education
+- B.Tech. Computer Science, National Institute of Technology Calicut, 2021. CGPA 8.1/10.
+
+## Awards
+- Pinnacle Mobility "Builder of the Year", 2024.
+
+## Languages
+- Malayalam (native), English (fluent), Kannada (conversational), Hindi (conversational)
+
+## Hobbies and interests
+- Long-distance cycling; rode Bengaluru to Mysuru and back in a day twice, and want to do Hyderabad to Srisailam if I move.
+- Play chenda in a small melam group that performs during Onam.
+- Keep a spreadsheet of every filter coffee place in Bengaluru, rated on six criteria. It is too long.
