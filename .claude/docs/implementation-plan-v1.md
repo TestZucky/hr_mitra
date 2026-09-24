@@ -58,12 +58,14 @@ from D7 — as do the two sub-tasks parked behind it, T29.3b (Secret Manager and
 the least-privilege database user) and T29.4b (the restore drill). There is no
 next story to pick up; there is a project to create.
 
-**T39 is planned** (2026-09-24): every screening gets a match % — arithmetic
-over the opening's own requirements — and every opening a strictness bar the HR
-sets when creating it and can change later, which only filters the list. The
-candidate page gets pre-screening questions per opening instead of "What to
-check", the verdict badge beside the name, and quotes behind a disclosure
-arrow (D17).
+**T39 is done** (2026-09-24, PRs #245–#249). Every screening carries a match
+% — arithmetic over the opening's own requirements — shown as a column and a
+ring, and every opening a strictness bar (60% by default) asked on the create
+form and changeable on the opening, which only filters the list; a REJECT never
+meets it (D17). Each opening gets 5 to 10 pre-screening questions (HR,
+communication, technical), shown on the candidate page in place of "What to
+check"; the verdict badge sits beside the name, the "CV screening" header and
+reason are gone, and quotes open from a down arrow.
 
 **T38 is done** (2026-09-24, PRs #236–#239). The candidate page has a
 Highlights card: projects with the candidate's own part in them, scale and
@@ -204,7 +206,7 @@ being arranged.
 | E3   | T20   | Candidate list: filters and search            | 2 / 2     | Done        |
 | E3   | T20a  | Audit log                                     | 3 / 3     | Done        |
 | E3   | T38   | Candidate highlights: projects, achievements  | 4 / 4     | Done        |
-| E3   | T39   | Match %, strictness bar, pre-screen questions | 0 / 5     | To do       |
+| E3   | T39   | Match %, strictness bar, pre-screen questions | 5 / 5     | Done        |
 | E5   | T27   | CI/CD                                         | 1 / 3     | In progress |
 | E5   | T28   | Observability                                 | 3 / 3     | Done        |
 | E5   | T29   | Security hardening                            | 5 / 7     | Blocked · 2 left, both on D7 |
@@ -4623,7 +4625,7 @@ achievements, each with its quote, and nothing when the CV has neither.
 
 ### T39 · Match %, the strictness bar, and pre-screening questions
 
-**Status:** To do · added 2026-09-24 at the user's request (D17).
+**Status: Done** 2026-09-24 (PRs #245–#249) · added the same day at the user's request (D17).
 
 **Description.** Five changes the HR asked for after using the candidate
 pages, in one story because three of them share the match %:
@@ -4662,11 +4664,15 @@ pages, in one story because three of them share the match %:
 
 #### T39.1 · Match % on the screening
 
+**Status: Done** (#245).
+
 Backend. `cv_screenings.match_percent` (nullable smallint, migration), computed
 in the policy from the outcomes it already has and stored with the decision.
 Returned on the detail and on every candidate list row.
 
 #### T39.2 · The strictness bar
+
+**Status: Done** (#246).
 
 Backend. `jobs.min_match_percent` (smallint, default 60, 0–100, migration). Set
 on create, changed on update, returned on the opening. The candidate lists take
@@ -4674,11 +4680,15 @@ a `meetsBar` narrowing: % at or above the bar, and not REJECT.
 
 #### T39.3 · Bar and % in the UI
 
+**Status: Done** (#247).
+
 Frontend. The question on the create form, with its note; changing it on the
 opening's page; the % column and the "meets your bar" filter on the candidate
 list; the ring on the candidate page.
 
 #### T39.4 · Pre-screening questions
+
+**Status: Done** (#248).
 
 Backend. A new prompt (`prescreen_questions.v1`) writing 5–10 questions tagged
 HR, COMMUNICATION or TECHNICAL from the opening's title, description and
@@ -4687,6 +4697,8 @@ opening (`jobs.prescreen_questions`, JSONB), returned with it. Nothing about a
 candidate is sent. One call per opening.
 
 #### T39.5 · Candidate page
+
+**Status: Done** (#249).
 
 Frontend. Pre-screening questions replace "What to check"; the "CV screening"
 header goes and the badge moves beside the name; quotes go behind a
@@ -4741,6 +4753,8 @@ Small things noticed while building that did not belong in the PR at hand.
 | Noticed in | Follow-up                                                                                                       |
 | ---------- | --------------------------------------------------------------------------------------------------------------- |
 | T02.2      | Starlette warns that `httpx` is deprecated for its test client in favour of `httpx2`. Dev tooling only; swap it before the warning becomes an error. |
+| T39.4      | Pre-screening questions are written when the description is read, and not again when the HR hand-edits the requirements (`correct_requirements`). Editing the description refreshes both; whether a requirements edit should too is for the pilot to say. |
+| T39.5      | On a REJECT, the removed reason sentence was where the arithmetic was spelled out ("The CV shows 2.1 years… a minimum of 4"). It is now the ✕ experience item with its evidence behind the arrow. If HRs miss it, bring the sentence back as that item's detail. |
 | T38.2      | `backend/evaluation/README.md` says to run `uv run --project backend python -m app.evaluate` from the repo root; that fails with "No module named app". It only runs from `backend/`. |
 
 ## Not in V1
