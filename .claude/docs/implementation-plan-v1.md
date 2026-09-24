@@ -4390,21 +4390,22 @@ reported the way the opening's own upload reports one.
   reachable from `/jobs`.
 - The free allowance (T14.1) counts these CVs like any other.
 
-#### T35.1 · CVs without an opening
+#### T35.1 · CVs without an opening, matched on the worker
 
 `applications.job_id` becomes nullable, and the duplicate rule (`job_id`,
 `cv_content_hash`) keeps holding for CVs that have one. A new
-`POST /applications` takes a batch with no opening and queues it through the
-same pipeline; until T35.2 lands the worker leaves such a CV where it stopped,
-so the endpoint is not called by the frontend yet.
+`POST /applications` takes a batch with no opening, and a worker step between
+reading the candidate and screening them scores the CV against the HR's open
+openings, assigns the winner and screens it; a CV that wins nothing gets its
+REJECT screening. `GET /applications/unmatched` and its count list what
+matched nothing.
 
-#### T35.2 · Matching step on the worker
+**One sub-task, not two** (decided while scoping, 2026-09-24). The endpoint and
+the matching step were planned apart, but an endpoint that creates CVs the
+worker cannot finish is half a feature on `main` — they sit claimable forever
+and the stuck-work alert fires on them. Neither is useful without the other.
 
-Scores a CV with no opening against the HR's open openings, assigns the winner
-and screens it; a CV that wins nothing gets its REJECT screening. Pure scoring
-function, tested on its own, plus the worker step.
-
-#### T35.3 · Upload from the jobs list
+#### T35.2 · Upload from the jobs list
 
 The `/jobs` card calls `POST /applications`, drops the "For …" line and the
 newest-opening guess, and `/jobs` gets the "Didn't match any opening" link and
