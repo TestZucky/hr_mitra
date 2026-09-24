@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { ListStatus } from '@/features/jobs/useJobList';
+import { SEARCH_DEBOUNCE_MS } from '@/features/jobs/useApplications';
+import { useDebounced, type ListStatus } from '@/features/jobs/useJobList';
 import { ApiError } from '@/lib/api';
 import type { CandidateSummary } from '@/types';
 import { fetchCandidates, type CandidateQuery } from './api';
@@ -36,15 +37,26 @@ interface Answer {
   error: ApiError | null;
 }
 
-export function useCandidates({ opening, decision, status, sort }: CandidateQuery): CandidateList {
+export function useCandidates({
+  opening,
+  decision,
+  status,
+  search,
+  sort,
+}: CandidateQuery): CandidateList {
   const [attempt, setAttempt] = useState(0);
   const [answer, setAnswer] = useState<Answer | null>(null);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
+  // A typed word is one request, not one per keystroke.
+  const debouncedSearch = useDebounced(search ?? '', SEARCH_DEBOUNCE_MS);
   // Spelled out field by field so the question only changes when a filter
   // does, not whenever the caller builds a new object.
   const question = useMemo<Question>(
-    () => ({ query: { opening, decision, status, sort }, attempt }),
-    [opening, decision, status, sort, attempt],
+    () => ({
+      query: { opening, decision, status, search: debouncedSearch || undefined, sort },
+      attempt,
+    }),
+    [opening, decision, status, debouncedSearch, sort, attempt],
   );
 
   useEffect(() => {

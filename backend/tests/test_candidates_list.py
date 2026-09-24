@@ -19,6 +19,7 @@ from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.documents import PDF_TYPE
+from app.features.applications.model import Application
 from app.features.cv_screenings.model import CvScreening, ScreeningDecision
 from app.features.hr_users.model import HrUser
 from tests.database import (
@@ -144,6 +145,26 @@ def test_the_decision_filter_applies_across_openings() -> None:
             await db.commit()
 
             assert [row["cvFileName"] for row in await _rows(client, "?decision=PASS")] == [
+                "rahul.pdf"
+            ]
+
+    asyncio.run(check())
+
+
+def test_search_finds_a_candidate_by_email_across_openings() -> None:
+    async def check() -> None:
+        async with committing_api() as (client, db):
+            await _sign_in(client, db)
+            ids = {
+                **await _upload(client, await _an_opening(client, "Backend"), ["priya.pdf"]),
+                **await _upload(client, await _an_opening(client, "DevOps"), ["rahul.pdf"]),
+            }
+            rahul = await db.get(Application, UUID(ids["rahul.pdf"]))
+            assert rahul is not None
+            rahul.candidate_email = "rahul.verma@example.test"
+            await db.commit()
+
+            assert [row["cvFileName"] for row in await _rows(client, "?search=RAHUL.VERMA@")] == [
                 "rahul.pdf"
             ]
 

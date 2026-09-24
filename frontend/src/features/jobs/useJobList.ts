@@ -142,7 +142,7 @@ function asApiError(cause: unknown): ApiError {
  * the network feels like — so the list can settle on the results for "seni"
  * after those for "senior".
  */
-function useDebounced<T>(value: T, delay: number): T {
+export function useDebounced<T>(value: T, delay: number): T {
   const [settled, setSettled] = useState(value);
 
   useEffect(() => {

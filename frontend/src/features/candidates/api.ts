@@ -101,6 +101,8 @@ export interface CandidateQuery {
   opening?: string;
   decision?: ScreeningNarrowing;
   status?: ApplicationStatus;
+  /** Name, email, file name or skill — the same box an opening's list has. */
+  search?: string;
   sort?: ApplicationSort;
   cursor?: string;
 }
