@@ -15,13 +15,14 @@ import { JobsPage } from './JobsPage';
  * product having lost their data.
  */
 
-const { fetchJobs, uploadCvs, createJob, uploadJd } = vi.hoisted(() => ({
+const { fetchJobs, uploadCvs, createJob, uploadJd, fetchUnmatchedStats } = vi.hoisted(() => ({
   fetchJobs: vi.fn(),
   uploadCvs: vi.fn(),
   createJob: vi.fn(),
   uploadJd: vi.fn(),
+  fetchUnmatchedStats: vi.fn(),
 }));
-vi.mock('./api', () => ({ fetchJobs, uploadCvs, createJob, uploadJd }));
+vi.mock('./api', () => ({ fetchJobs, uploadCvs, createJob, uploadJd, fetchUnmatchedStats }));
 
 function job(overrides: Partial<Job> = {}): Job {
   return {
@@ -54,7 +55,13 @@ beforeEach(() => {
   fetchJobs.mockReset();
   createJob.mockReset();
   fetchJobs.mockResolvedValue({ items: [], nextCursor: null });
+  fetchUnmatchedStats.mockReset();
+  fetchUnmatchedStats.mockResolvedValue(unmatched(0));
 });
+
+function unmatched(total: number) {
+  return { total, passed: 0, review: 0, rejected: total, pending: 0 };
+}
 
 describe('JobsPage', () => {
   it('sets up the first opening when the account has none', async () => {
@@ -63,6 +70,26 @@ describe('JobsPage', () => {
     expect(await screen.findByRole('heading', { name: /create opening/i })).toBeVisible();
     // No list chrome over a screen that is not a list.
     expect(screen.queryByRole('heading', { name: 'Jobs' })).not.toBeInTheDocument();
+  });
+
+  it('links to the CVs that matched no opening, with how many', async () => {
+    fetchJobs.mockResolvedValue({ items: [job()], nextCursor: null });
+    fetchUnmatchedStats.mockResolvedValue(unmatched(3));
+
+    renderPage();
+
+    expect(
+      await screen.findByRole('link', { name: "Didn't match any opening (3)" }),
+    ).toHaveAttribute('href', '/jobs/unmatched');
+  });
+
+  it('shows no such link while every CV has found an opening', async () => {
+    fetchJobs.mockResolvedValue({ items: [job()], nextCursor: null });
+
+    renderPage();
+
+    await screen.findByText('Senior Backend Engineer');
+    expect(screen.queryByRole('link', { name: /didn't match/i })).not.toBeInTheDocument();
   });
 
   it('says a search matched nothing rather than starting over', async () => {
@@ -147,8 +174,8 @@ describe('JobsPage', () => {
     await user.click(screen.getByRole('button', { name: /continue/i }));
 
     expect(
-      await screen.findByText(/for Staff Platform Engineer/i, undefined, { timeout: 4000 }),
-    ).toBeVisible();
+      await screen.findByLabelText(/choose cvs/i, undefined, { timeout: 4000 }),
+    ).toBeInTheDocument();
     expect(screen.queryByText('Nowhere to send CVs yet')).not.toBeInTheDocument();
   });
 });

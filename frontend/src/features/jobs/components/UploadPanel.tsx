@@ -1,4 +1,4 @@
-import { ArrowRight, Plus } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { Link } from 'react-router';
 import { buttonStyles } from '@/components/ui/buttonStyles';
 import { Card } from '@/components/ui/Card';
@@ -11,16 +11,13 @@ import { CvUploadCard } from './CvUploadCard';
  *
  * **Why it is here at all.** Uploading is the thing an HR does most often, and
  * it used to live one level down: open the list, find the opening, click into
- * it, scroll past the requirements, drop the files. Beside the list it is the
- * files and one dropdown — and the dropdown is usually already right, because
- * the opening somebody is hiring for is almost always the one they made last.
+ * it, scroll past the requirements, drop the files.
  *
- * **There is no picker.** There was one — "Uploading for", above the drop zone
- * — and its default was right nearly every time, because the opening somebody
- * is hiring for is almost always the one they made last. A question whose
- * answer is already known is a click charged for nothing. The destination is
- * named inside the card instead, and an opening that is not the newest is
- * loaded from its own page, where the answer cannot be in doubt.
+ * **No opening is chosen, or named** (T35.1). It used to send every CV to the
+ * newest opening and say so in a line under the title — right when an HR has
+ * one opening and wrong as often as not when they have several. Now the CVs go
+ * to none, and the server matches each one to the opening it fits best, so the
+ * card is the same one an opening's own page shows.
  */
 export function UploadPanel({
   targets,
@@ -31,18 +28,15 @@ export function UploadPanel({
    * nothing about them, but the candidate counts inside them do move. */
   onUploaded?: () => void;
 }) {
-  // The newest opening. `useUploadTargets` keeps the API's order, which is
-  // newest first, and the one you are hiring for is almost always the one you
-  // just created.
-  const chosen = targets.jobs[0];
-
   if (targets.isLoading) {
     return (
       <Card className="px-5 py-14 text-center text-[13px] text-ink-muted">Loading openings…</Card>
     );
   }
 
-  if (!chosen) {
+  // Nothing to match a CV to, so every one would come back as "didn't match".
+  // Said before the upload rather than after thirty of them.
+  if (targets.jobs.length === 0) {
     return (
       <Card className="px-5 py-8 text-center">
         <div className="text-[14px] font-semibold text-ink">Nowhere to send CVs yet</div>
@@ -57,23 +51,5 @@ export function UploadPanel({
     );
   }
 
-  return (
-    <CvUploadCard
-      jobId={chosen.id}
-      jobStatus={chosen.status}
-      onUploaded={onUploaded}
-      className="mb-0"
-      whenAdded={
-        // The results are not on this screen. Somebody who has just sent thirty
-        // CVs is going to look at them, and this is the one click it takes.
-        <Link
-          to={paths.jobDetail(chosen.id)}
-          className={buttonStyles({ variant: 'quiet', size: 'sm' })}
-        >
-          See candidates <ArrowRight size={13} strokeWidth={2} aria-hidden />
-        </Link>
-      }
-      destination={chosen.title}
-    />
-  );
+  return <CvUploadCard jobId={null} onUploaded={onUploaded} className="mb-0" />;
 }

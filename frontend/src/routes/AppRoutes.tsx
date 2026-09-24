@@ -8,6 +8,7 @@ import { ArchivedJobsPage } from '@/features/jobs/ArchivedJobsPage';
 import { CreateJobPage } from '@/features/jobs/CreateJobPage';
 import { JobDetailPage } from '@/features/jobs/JobDetailPage';
 import { JobsPage } from '@/features/jobs/JobsPage';
+import { UnmatchedPage } from '@/features/jobs/UnmatchedPage';
 import { LandingPage } from '@/features/marketing/LandingPage';
 import { ProfilePage } from '@/features/profile/ProfilePage';
 import { AppLayout } from '@/layouts/AppLayout';
@@ -28,6 +29,7 @@ export function AppRoutes() {
           {/* Before the `:jobId` route in the file, though the router ranks a
               static segment above a dynamic one whatever the order. */}
           <Route path={paths.archivedJobs} element={<ArchivedJobsPage />} />
+          <Route path={paths.unmatched} element={<UnmatchedPage />} />
           <Route path={paths.createJob} element={<CreateJobPage />} />
           <Route path={paths.jobDetail(':jobId')} element={<JobDetailPage />} />
           <Route path={paths.application(':applicationId')} element={<CandidateDetailPage />} />
