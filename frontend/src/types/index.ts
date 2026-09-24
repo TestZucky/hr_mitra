@@ -183,6 +183,36 @@ export interface ParsedCandidate {
   location: string | null;
   totalExperienceYears: number | null;
   skills: string[];
+  /** Highlights (T38). Empty for a CV read before they existed. */
+  projects: ProjectHighlight[];
+  achievements: AchievementHighlight[];
+}
+
+/** The candidate's own part in a project, as the CV words it. */
+export type ProjectRole = 'LED' | 'BUILT' | 'CONTRIBUTED';
+
+/**
+ * One piece of work the CV describes (T38). **Unlike the profile fields, it
+ * carries its quote**: "led" is a claim the HR weighs, and the CV's own words
+ * are how they check the model did not promote "part of the team".
+ */
+export interface ProjectHighlight {
+  name: string;
+  /** `null` where the CV does not say what their part was. */
+  role: ProjectRole | null;
+  scale: string | null;
+  technologies: string[];
+  outcome: string | null;
+  evidence: string;
+}
+
+export type AchievementKind = 'HACKATHON' | 'OPEN_SOURCE' | 'AWARD' | 'PUBLICATION' | 'OTHER';
+
+/** Something the candidate did or won beyond the job (T38), with its quote. */
+export interface AchievementHighlight {
+  kind: AchievementKind;
+  description: string;
+  evidence: string;
 }
 
 /** Enough of the opening to say what this CV was sent to. The detail endpoint
