@@ -25,7 +25,8 @@ from docx import Document
 from fastapi import BackgroundTasks
 from httpx import AsyncClient
 from pydantic import BaseModel
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from app.core.llm import (
     Completion,
@@ -52,6 +53,7 @@ from app.features.jobs.requirements import (
 from app.features.jobs.resource import RequirementBody
 from tests.database import (
     PHRASE,
+    TEST_DATABASE_URL,
     TEST_REDIS_URL,
     committing_api,
     emptied_redis,
@@ -500,6 +502,46 @@ def test_creating_a_job_really_puts_a_message_on_the_stream() -> None:
                 await redis.aclose()
 
     asyncio.run(check())
+
+
+def test_the_task_is_sent_only_once_the_job_it_is_about_is_committed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """**The race that left CVs at UPLOADED and jobs at PENDING for good.** A
+    worker is fast enough to take a message in the millisecond it is sent, so
+    a message sent before the request's transaction commits reaches a worker
+    that cannot see its row, finds nothing to do, and acknowledges it. Checked
+    from another connection at the moment of sending, which is exactly what
+    the worker sees."""
+    visible: list[int | None] = []
+
+    async def publish(
+        self: TaskQueue, task_name: str, labels: dict[str, str], arguments: dict[str, Any]
+    ) -> None:
+        engine = create_async_engine(TEST_DATABASE_URL)
+        try:
+            async with engine.connect() as connection:
+                visible.append(
+                    await connection.scalar(
+                        text("SELECT count(*) FROM jobs WHERE id = :id"),
+                        {"id": arguments["job_id"]},
+                    )
+                )
+        finally:
+            await engine.dispose()
+
+    monkeypatch.setattr(TaskQueue, "_publish", publish)
+
+    async def check() -> None:
+        async with committing_api() as (client, db):
+            await _sign_in(client, db)
+
+            response = await client.post("/jobs", json=A_JOB)
+            assert response.status_code == HTTPStatus.CREATED
+
+    asyncio.run(check())
+
+    assert visible == [1]
 
 
 def test_the_prompt_the_extractor_asks_for_ships_with_the_release() -> None:
