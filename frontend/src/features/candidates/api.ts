@@ -1,5 +1,12 @@
 import { request } from '@/lib/api';
-import type { ApplicationDetail, HrVerdict } from '@/types';
+import type {
+  ApplicationDetail,
+  ApplicationSort,
+  ApplicationStatus,
+  CandidateSummary,
+  HrVerdict,
+  ScreeningNarrowing,
+} from '@/types';
 
 /**
  * One CV of the caller's, with the screening that stands and every one before it.
@@ -63,5 +70,44 @@ export function decide(
   return request<ApplicationDetail>(`/applications/${encodeURIComponent(applicationId)}/decision`, {
     method: 'PUT',
     body: { decision, expectedUpdatedAt },
+  });
+}
+
+/** The value of the opening filter that means "matched none" — the API's own. */
+export const NO_OPENING = 'none';
+
+/** What the list across openings can be narrowed to (T37). `opening` is a job
+ * id, or `'none'` for the CVs that matched no opening; left out, it is all. */
+export interface CandidateQuery {
+  opening?: string;
+  decision?: ScreeningNarrowing;
+  status?: ApplicationStatus;
+  sort?: ApplicationSort;
+  cursor?: string;
+}
+
+export interface CandidatePage {
+  items: CandidateSummary[];
+  nextCursor: string | null;
+}
+
+/**
+ * Every candidate of the caller's, across every opening, newest first — each
+ * with the opening they are in.
+ *
+ * Rejects with `ApiError` 404 for an `opening` that is not the caller's, and
+ * 422 for one that is neither an id nor `'none'`.
+ */
+export function fetchCandidates(
+  query: CandidateQuery = {},
+  signal?: AbortSignal,
+): Promise<CandidatePage> {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(query)) {
+    if (value) params.set(key, value);
+  }
+  const queryString = params.toString();
+  return request<CandidatePage>(`/applications${queryString ? `?${queryString}` : ''}`, {
+    signal,
   });
 }

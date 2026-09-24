@@ -298,21 +298,3 @@ export function fetchApplicationStats(
     signal,
   });
 }
-
-/**
- * The CVs sent from the jobs list that matched no opening, newest first — and
- * the ones the worker has not matched yet, which have no opening until it has
- * (T35.1).
- */
-export function fetchUnmatched(
-  cursor: string | null,
-  signal?: AbortSignal,
-): Promise<ApplicationPage> {
-  const query = cursor ? `?cursor=${encodeURIComponent(cursor)}` : '';
-  return request<ApplicationPage>(`/applications/unmatched${query}`, { signal });
-}
-
-/** How many CVs have no opening — the number on the jobs list's link to them. */
-export function fetchUnmatchedStats(signal?: AbortSignal): Promise<ApplicationStats> {
-  return request<ApplicationStats>('/applications/unmatched/stats', { signal });
-}

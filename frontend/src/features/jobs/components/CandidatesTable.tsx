@@ -6,7 +6,7 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { Table, TableCell, TableMessageRow, TableRow } from '@/components/ui/Table';
 import { cn } from '@/lib/cn';
 import { paths } from '@/routes/paths';
-import type { ApplicationSummary } from '@/types';
+import type { ApplicationSummary, CandidateSummary } from '@/types';
 
 /**
  * The CVs sent to an opening, as the API has them.
@@ -29,6 +29,8 @@ import type { ApplicationSummary } from '@/types';
  */
 
 const HEADERS = ['Candidate', 'Email', 'Phone', 'Screening'];
+// With the opening each row is in, for the list across openings (T37).
+const HEADERS_WITH_OPENING = ['Candidate', 'Opening', 'Email', 'Phone', 'Screening'];
 
 /** What a row says when nothing has decided anything about it yet. The status
  * is the API's, the words are the HR's. */
@@ -41,26 +43,31 @@ const PROGRESS: Record<string, string> = {
   REJECTED: 'Rejected',
 };
 
-interface CandidatesTableProps {
-  applications: ApplicationSummary[];
+type CandidatesTableProps = {
   /** Whether the list has been narrowed. An empty list means two different
    * things — nothing sent yet, or nothing matching — and only one of them is
    * solved by uploading a CV. */
   isFiltered?: boolean;
-}
+} & (
+  | { applications: ApplicationSummary[]; withOpening?: false }
+  /** Rows from across openings, with a column saying which one each is in. */
+  | { applications: CandidateSummary[]; withOpening: true }
+);
 
-export function CandidatesTable({ applications, isFiltered = false }: CandidatesTableProps) {
+export function CandidatesTable(props: CandidatesTableProps) {
+  const { applications, isFiltered = false } = props;
   const navigate = useNavigate();
+  const headers = props.withOpening ? HEADERS_WITH_OPENING : HEADERS;
 
   return (
-    <Table headers={HEADERS}>
+    <Table headers={headers}>
       {applications.length === 0 && (
-        <TableMessageRow colSpan={HEADERS.length}>
+        <TableMessageRow colSpan={headers.length}>
           {isFiltered ? (
             <EmptyState
               icon={SearchX}
               title="No candidates match these filters"
-              subtitle="Try a different decision, status or search term — the counts above are of the whole opening."
+              subtitle="Try a different decision or stage."
             />
           ) : (
             <EmptyState
@@ -92,6 +99,13 @@ export function CandidatesTable({ applications, isFiltered = false }: Candidates
               </div>
             </div>
           </TableCell>
+          {props.withOpening && (
+            <TableCell label="Opening" className="text-ink-muted">
+              {(application as CandidateSummary).job?.title ?? (
+                <span className="text-ink-subtle">Didn&apos;t match any opening</span>
+              )}
+            </TableCell>
+          )}
           <TableCell label="Email" className="break-all text-ink-muted">
             {application.candidateEmail ?? <Unknown />}
           </TableCell>

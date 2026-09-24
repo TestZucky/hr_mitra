@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -42,15 +42,17 @@ function renderTopBar() {
 }
 
 describe('TopBar', () => {
-  it('carries no nav row', () => {
-    // Neither link was a destination: Jobs was the page you were already on,
-    // and Candidates linked to that same page because candidates only exist
-    // inside an opening. A tab that takes you where you are is furniture.
+  it('links to the jobs and to every candidate', () => {
+    // Candidates has a page of its own now (T37) — every candidate across every
+    // opening — so the link it once lost for having nowhere to go is back.
     renderTopBar();
 
-    expect(screen.queryByRole('navigation', { name: 'Main' })).not.toBeInTheDocument();
-    expect(screen.queryByText('Jobs')).not.toBeInTheDocument();
-    expect(screen.queryByText('Candidates')).not.toBeInTheDocument();
+    const nav = screen.getByRole('navigation', { name: 'Main' });
+    expect(within(nav).getByRole('link', { name: 'Jobs' })).toHaveAttribute('href', '/jobs');
+    expect(within(nav).getByRole('link', { name: 'Candidates' })).toHaveAttribute(
+      'href',
+      '/candidates',
+    );
   });
 
   it('keeps the brand mark as the way back to the openings', () => {

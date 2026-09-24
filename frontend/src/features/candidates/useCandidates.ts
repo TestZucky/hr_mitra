@@ -1,19 +1,21 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import type { ListStatus } from '@/features/jobs/useJobList';
 import { ApiError } from '@/lib/api';
-import type { ApplicationSummary } from '@/types';
-import { fetchUnmatched } from './api';
-import type { ListStatus } from './useJobList';
+import type { CandidateSummary } from '@/types';
+import { fetchCandidates, type CandidateQuery } from './api';
 
 /**
- * The CVs sent from the jobs list that matched no opening (T35.1), a page at a
- * time.
+ * Every candidate across every opening (T37), a page at a time, narrowed by
+ * the server.
  *
- * `useJobList`'s shape without the search: this list is only ever a handful
- * long until the all-candidates page takes it over, and a search box over a
- * handful is furniture.
+ * `useJobList`'s shape: a question — the filters, plus a retry counter — and
+ * an answer that says which question it answers, so loading is what it means
+ * for the two to disagree. A new filter is a new question: the rows and the
+ * cursor of the old one are never carried over, because under the new filter
+ * they are results that do not match it.
  */
-export interface UnmatchedList {
-  applications: ApplicationSummary[];
+export interface CandidateList {
+  candidates: CandidateSummary[];
   status: ListStatus;
   error: ApiError | null;
   hasMore: boolean;
@@ -22,54 +24,59 @@ export interface UnmatchedList {
   retry: () => void;
 }
 
-/** Bumped by `retry`; the answer on hand is current only if it was to this. */
 interface Question {
+  query: CandidateQuery;
   attempt: number;
 }
 
 interface Answer {
   question: Question;
-  applications: ApplicationSummary[];
+  candidates: CandidateSummary[];
   cursor: string | null;
   error: ApiError | null;
 }
 
-export function useUnmatched(): UnmatchedList {
+export function useCandidates({ opening, decision, status, sort }: CandidateQuery): CandidateList {
   const [attempt, setAttempt] = useState(0);
   const [answer, setAnswer] = useState<Answer | null>(null);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
-  const question = useMemo<Question>(() => ({ attempt }), [attempt]);
+  // Spelled out field by field so the question only changes when a filter
+  // does, not whenever the caller builds a new object.
+  const question = useMemo<Question>(
+    () => ({ query: { opening, decision, status, sort }, attempt }),
+    [opening, decision, status, sort, attempt],
+  );
 
   useEffect(() => {
     const controller = new AbortController();
 
-    fetchUnmatched(null, controller.signal)
+    fetchCandidates(question.query, controller.signal)
       .then((page) =>
-        setAnswer({ question, applications: page.items, cursor: page.nextCursor, error: null }),
+        setAnswer({ question, candidates: page.items, cursor: page.nextCursor, error: null }),
       )
       .catch((cause: unknown) => {
         if (controller.signal.aborted) return;
-        setAnswer({ question, applications: [], cursor: null, error: asApiError(cause) });
+        setAnswer({ question, candidates: [], cursor: null, error: asApiError(cause) });
       });
 
     return () => controller.abort();
   }, [question]);
 
   const isCurrent = answer !== null && answer.question === question;
-  const status: ListStatus = !isCurrent ? 'loading' : answer.error ? 'error' : 'ready';
+  const listStatus: ListStatus = !isCurrent ? 'loading' : answer.error ? 'error' : 'ready';
 
   const loadMore = useCallback(() => {
     if (!isCurrent || answer.cursor === null || isLoadingMore) return;
     setIsLoadingMore(true);
 
-    fetchUnmatched(answer.cursor)
+    fetchCandidates({ ...question.query, cursor: answer.cursor })
       .then((page) => {
         setAnswer((previous) =>
           previous?.question !== question
             ? previous
             : {
                 ...previous,
-                applications: [...previous.applications, ...page.items],
+                candidates: [...previous.candidates, ...page.items],
                 cursor: page.nextCursor,
               },
         );
@@ -87,8 +94,8 @@ export function useUnmatched(): UnmatchedList {
   const retry = useCallback(() => setAttempt((previous) => previous + 1), []);
 
   return {
-    applications: isCurrent ? answer.applications : [],
-    status,
+    candidates: isCurrent ? answer.candidates : [],
+    status: listStatus,
     error: isCurrent ? answer.error : null,
     hasMore: isCurrent && answer.cursor !== null,
     isLoadingMore,

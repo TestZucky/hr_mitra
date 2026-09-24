@@ -193,6 +193,12 @@ export interface JobBrief {
   title: string;
 }
 
+/** A row of the list across openings (T37): a candidate, and the opening they
+ * are in — `null` for a CV sent from the jobs list that matched none. */
+export interface CandidateSummary extends ApplicationSummary {
+  job: JobBrief | null;
+}
+
 /**
  * One CV, everything a person needs to decide about it.
  *
