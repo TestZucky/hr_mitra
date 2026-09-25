@@ -415,10 +415,66 @@ services:
       gcs:
         condition: service_healthy
 
+  # ── Monitoring (`make monitor`) ─────────────────────────────────────
+  # Not started by `make up`: the `monitoring` profile keeps them out until
+  # asked for. Prometheus scrapes the api and the worker and evaluates the
+  # real alert rules; Grafana draws `ops/dashboard.md`'s seven questions from
+  # it. Dev only — prod reads the same rules and dashboard through Google
+  # Managed Prometheus (T27.2).
+  prometheus:
+    image: prom/prometheus:v3.15.0@sha256:efd719c99d83b060d9daefdcf00360461adf279f45ef5391f8d111892118753e
+    profiles: [monitoring]
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      # A week is plenty for a laptop, and keeps the volume from growing forever.
+      - --storage.tsdb.retention.time=7d
+    ports:
+      - '127.0.0.1:${PROMETHEUS_PORT:-19090}:9090'
+    volumes:
+      - ./ops/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      # The pager's own rules, so the Alerts page shows what would page.
+      - ./ops/alerts.yaml:/etc/prometheus/alerts.yaml:ro
+      - prometheus-data:/prometheus
+    healthcheck:
+      test: ['CMD', 'wget', '-q', '--spider', 'http://localhost:9090/-/ready']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  grafana:
+    image: grafana/grafana-oss:13.0.2@sha256:5dad0df181cb644a14e13617b913b261a54f7d4fd4510721dba420929f35bea2
+    profiles: [monitoring]
+    environment:
+      # **No login, and an admin once in** — acceptable only because the port
+      # is bound to 127.0.0.1 and nothing here is anybody's data but counts.
+      GF_AUTH_ANONYMOUS_ENABLED: 'true'
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
+      GF_AUTH_DISABLE_LOGIN_FORM: 'true'
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/hr-mitra.json
+      # Nothing phones home from a laptop.
+      GF_ANALYTICS_REPORTING_ENABLED: 'false'
+      GF_ANALYTICS_CHECK_FOR_UPDATES: 'false'
+      GF_NEWS_NEWS_FEED_ENABLED: 'false'
+    ports:
+      - '127.0.0.1:${GRAFANA_PORT:-13001}:3000'
+    volumes:
+      - ./ops/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./ops/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on:
+      prometheus:
+        condition: service_healthy
+    healthcheck:
+      test: ['CMD', 'wget', '-q', '--spider', 'http://localhost:3000/api/health']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
 volumes:
   db-data:
   redis-data:
   gcs-data:
+  prometheus-data:
 
 
 # Declared so the web container can hold a fixed address (see TRUSTED_PROXY_CIDRS

@@ -11,6 +11,7 @@ vocabulary: every metric named in `ops/` is one this code registers, every alert
 has a runbook, and every runbook belongs to an alert.
 """
 
+import json
 import re
 from pathlib import Path
 
@@ -167,3 +168,21 @@ def test_every_query_on_the_dashboard_asks_for_something_that_exists() -> None:
     for query in queries:
         named = _metrics_named_in(query)
         assert named <= published, f"panel asks for {sorted(named - published)}"
+
+
+def test_the_grafana_dashboard_asks_exactly_what_the_written_one_does() -> None:
+    """`make monitor`'s dashboard is built from `dashboard.md`'s queries. Either
+    one changing alone is a panel that disagrees with the page explaining it."""
+    written = {
+        " ".join(line.split())
+        for block in re.findall(r"```promql\n(.*?)```", DASHBOARD_FILE.read_text(), re.DOTALL)
+        for line in block.strip().splitlines()
+    }
+    dashboard = json.loads((OPS / "grafana" / "dashboards" / "hr-mitra.json").read_text())
+    drawn = {
+        " ".join(target["expr"].split())
+        for panel in dashboard["panels"]
+        for target in panel.get("targets", [])
+    }
+
+    assert drawn == written

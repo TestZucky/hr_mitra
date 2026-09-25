@@ -1,0 +1,10 @@
+# Loads every dashboard in ops/grafana/dashboards/ on start. Edits made in the
+# UI are not saved back: change the JSON, so the file stays the truth.
+apiVersion: 1
+providers:
+  - name: hr-mitra
+    folder: HR Mitra
+    type: file
+    allowUiUpdates: false
+    options:
+      path: /var/lib/grafana/dashboards

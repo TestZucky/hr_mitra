@@ -6,10 +6,13 @@ Prometheus-compatible backend and checkable against the metrics the product
 publishes — `backend/tests/test_alerts.py` asserts every metric named here
 exists.
 
-**Not a vendor's JSON.** There is no monitoring backend yet (D7), so a dashboard
-export would be a file nobody has opened in the tool it is for. The queries are
-the part that carries the thinking; building the panels is T27.2's, once there
-is somewhere to build them.
+**Built, locally, as `ops/grafana/dashboards/hr-mitra.json`** — `make monitor`
+starts Prometheus and Grafana beside the stack and opens on it. This page stays
+the explanation; the JSON is the same queries drawn, and
+`backend/tests/test_alerts.py` fails if the two stop matching. Where a question
+pairs two measures in different units (a count and an age, a rate and a p95),
+they are two panels side by side rather than one chart with two y-axes. Prod's
+panels are T27.2's, on Google Managed Prometheus, from the same queries.
 
 ## 1. Are requests being answered?
 

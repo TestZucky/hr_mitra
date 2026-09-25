@@ -32,6 +32,7 @@ configuration lives in `backend/pyproject.toml` and `frontend/package.json`.
 | `make install`      | Backend and frontend dependencies, plus commit hooks  |
 | `make up`           | Start the local stack, and nothing else               |
 | `make down`         | Stop the local stack, keeping its data                |
+| `make monitor`      | Prometheus and Grafana beside the stack (see below)   |
 | `make links`        | Print the addresses the stack is serving on           |
 | `make logs`         | Watch each container in its own pane (`RAW=1` plain)  |
 | `make db`           | Open a psql shell on the local database               |
@@ -50,6 +51,14 @@ than from `.env`, so it is right even after a `WEB_PORT=…` nobody remembers
 setting. The address worth knowing is that **the API is served under `/api` on
 the frontend's own origin** — one site, which is what keeps the session cookie
 working (D11). Its own port stays published for `curl` and the tests.
+
+**Watching the product.** `make monitor` starts Prometheus and Grafana beside a
+running stack and prints where to open them: Grafana on
+http://localhost:13001 opens on the dashboard from `ops/dashboard.md` — requests,
+latency, the screening backlog, tasks, model calls, emails and tokens — with no
+login (it is bound to localhost), and Prometheus on http://localhost:19090/alerts
+shows the real alert rules from `ops/alerts.yaml` and whether any would fire.
+`make up` does not start them; `make down` stops them with everything else.
 
 **Watching the stack.** `make logs` is a dashboard: one box per container,
 live, with the backend's JSON logs laid out as `time  LEVEL  message  key=value`
