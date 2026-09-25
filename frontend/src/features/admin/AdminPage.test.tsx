@@ -4,7 +4,7 @@ import { MemoryRouter, Route, Routes } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthContext, type AuthContextValue } from '@/features/auth/authContext';
 import { paths } from '@/routes/paths';
-import type { AdminHrUser, AdminOverview, User } from '@/types';
+import type { AdminHrUser, AdminOverview, QueueTaskRun, User } from '@/types';
 import { AdminPage } from './AdminPage';
 
 /**
@@ -13,11 +13,13 @@ import { AdminPage } from './AdminPage';
  * the month including the empty ones, and every HR a page at a time.
  */
 
-const { fetchOverview, fetchHrUsers } = vi.hoisted(() => ({
+const { fetchOverview, fetchHrUsers, fetchQueueNow, fetchQueueTasks } = vi.hoisted(() => ({
   fetchOverview: vi.fn(),
   fetchHrUsers: vi.fn(),
+  fetchQueueNow: vi.fn(),
+  fetchQueueTasks: vi.fn(),
 }));
-vi.mock('./api', () => ({ fetchOverview, fetchHrUsers }));
+vi.mock('./api', () => ({ fetchOverview, fetchHrUsers, fetchQueueNow, fetchQueueTasks }));
 
 const OWNER: User = {
   name: 'Asha Menon',
@@ -56,7 +58,26 @@ function hr(overrides: Partial<AdminHrUser> = {}): AdminHrUser {
   };
 }
 
-function renderPage(user: User) {
+function run(overrides: Partial<QueueTaskRun> = {}): QueueTaskRun {
+  return {
+    id: 1,
+    task: 'screen_application',
+    subjectId: '01a0d818-ba7d-7c63-af4e-967bcf808003',
+    hrEmail: 'asha@northwind.test',
+    state: 'SUCCEEDED',
+    attempt: 1,
+    queuedAt: '2026-09-25T10:00:00Z',
+    startedAt: '2026-09-25T10:00:01Z',
+    finishedAt: '2026-09-25T10:00:12Z',
+    durationMs: 11000,
+    errorType: null,
+    failureReason: null,
+    stuck: false,
+    ...overrides,
+  };
+}
+
+function renderPage(user: User, path: string = paths.admin) {
   const auth: AuthContextValue = {
     user,
     status: 'authenticated',
@@ -66,7 +87,7 @@ function renderPage(user: User) {
     applyUser: vi.fn(),
   };
   render(
-    <MemoryRouter initialEntries={[paths.admin]}>
+    <MemoryRouter initialEntries={[path]}>
       <AuthContext value={auth}>
         <Routes>
           <Route path={paths.admin} element={<AdminPage />} />
@@ -80,6 +101,11 @@ function renderPage(user: User) {
 beforeEach(() => {
   fetchOverview.mockReset().mockResolvedValue(OVERVIEW);
   fetchHrUsers.mockReset().mockResolvedValue({ items: [hr()], nextCursor: null });
+  fetchQueueNow.mockReset().mockResolvedValue({
+    now: { waiting: 4, running: 2, scheduledRetries: 1 },
+    last24Hours: [{ task: 'screen_application', succeeded: 30, failed: 2, retried: 5 }],
+  });
+  fetchQueueTasks.mockReset().mockResolvedValue({ items: [run()], nextCursor: null });
 });
 
 describe('AdminPage', () => {
@@ -122,5 +148,47 @@ describe('AdminPage', () => {
     expect(within(meera).getByText('Not yet')).toBeVisible();
     expect(screen.getByText('rahul@bluepeak.test')).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Load more HRs' })).not.toBeInTheDocument();
+  });
+
+  it('shows the queue on its own tab: counts, the last day, and every task', async () => {
+    fetchQueueTasks.mockResolvedValue({
+      items: [
+        run({ id: 2, state: 'RUNNING', stuck: true, durationMs: null, finishedAt: null }),
+        run({
+          id: 1,
+          state: 'FAILED',
+          attempt: 3,
+          errorType: 'TimeoutError',
+          failureReason: 'We could not read this CV after several attempts.',
+        }),
+      ],
+      nextCursor: null,
+    });
+    renderPage(OWNER, `${paths.admin}?tab=queue`);
+
+    expect(await screen.findByText('Scheduled to retry')).toBeVisible();
+    expect(fetchOverview).not.toHaveBeenCalled();
+    const lastDay = screen.getByText('Last 24 hours').closest('div')?.parentElement as HTMLElement;
+    const screening = within(lastDay).getByText('Screen a CV').closest('tr') as HTMLElement;
+    expect(within(screening).getByText('30')).toBeVisible();
+
+    const stuck = (await screen.findByText('Stuck')).closest('tr') as HTMLElement;
+    expect(within(stuck).getByText('Running')).toBeVisible();
+    const failed = screen.getByText('TimeoutError').closest('tr') as HTMLElement;
+    expect(
+      within(failed).getByText('We could not read this CV after several attempts.'),
+    ).toBeVisible();
+  });
+
+  it('asks the server for the tasks in the state chosen', async () => {
+    renderPage(OWNER, `${paths.admin}?tab=queue`);
+    await screen.findByText('Scheduled to retry');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Failed' }));
+
+    expect(fetchQueueTasks).toHaveBeenLastCalledWith(
+      { task: undefined, state: 'FAILED' },
+      expect.any(AbortSignal),
+    );
   });
 });
