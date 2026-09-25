@@ -16,7 +16,7 @@ and then whatever rows that resource needs, created through the two scopes.
 
 import asyncio
 import os
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from http import HTTPStatus
@@ -26,6 +26,7 @@ from uuid import UUID
 
 import pytest
 from alembic.config import Config
+from fastapi import APIRouter
 from httpx import ASGITransport, AsyncClient, Response
 from redis.asyncio import Redis
 from redis.exceptions import RedisError
@@ -197,7 +198,9 @@ async def register_hr(
 
 
 @asynccontextmanager
-async def api() -> AsyncIterator[tuple[AsyncClient, AsyncSession]]:
+async def api(
+    *, owner_emails: frozenset[str] = frozenset(), routers: Sequence[APIRouter] = ()
+) -> AsyncIterator[tuple[AsyncClient, AsyncSession]]:
     """The real application, over a transaction that is rolled back.
 
     A contract test has to go through everything a deployed request goes
@@ -218,6 +221,9 @@ async def api() -> AsyncIterator[tuple[AsyncClient, AsyncSession]]:
     `https://` because the session cookie is `Secure`: over `http` the client
     would silently refuse to keep it, and every test here would fail for a
     reason that has nothing to do with the code.
+
+    Pass `owner_emails` to name an owner (D19), and `routers` to mount routes
+    only a test needs — a probe behind a dependency that guards nothing yet.
     """
     engine = create_async_engine(TEST_DATABASE_URL)
     try:
@@ -231,7 +237,9 @@ async def api() -> AsyncIterator[tuple[AsyncClient, AsyncSession]]:
                     join_transaction_mode="create_savepoint",
                 )
 
-            app = create_app(_settings())
+            app = create_app(_settings().model_copy(update={"owner_emails": owner_emails}))
+            for router in routers:
+                app.include_router(router)
             app.state.db_session_factory = session_factory
             redis = await emptied_redis()
             await app.state.redis.aclose()

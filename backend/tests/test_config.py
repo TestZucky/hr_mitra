@@ -116,3 +116,21 @@ def test_the_openai_key_is_not_printable(monkeypatch: pytest.MonkeyPatch) -> Non
     assert key is not None
     assert "sk-not-a-real-key" not in repr(key)
     assert key.get_secret_value() == "sk-not-a-real-key"
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ("Asha@Northwind.test, raj@bluepeak.test,", {"asha@northwind.test", "raj@bluepeak.test"}),
+        # Blank is nobody, never everybody (D19).
+        ("", set()),
+        (" , ", set()),
+    ],
+    ids=["a list", "empty", "only separators"],
+)
+def test_owner_emails_is_a_casefolded_list(
+    monkeypatch: pytest.MonkeyPatch, value: str, expected: set[str]
+) -> None:
+    monkeypatch.setenv("OWNER_EMAILS", value)
+
+    assert Settings().owner_emails == expected

@@ -25,6 +25,7 @@ from app.core.request_limits import RequestSizeLimitMiddleware
 from app.core.request_logging import RequestLoggingMiddleware
 from app.core.security_headers import SecurityHeadersMiddleware
 from app.core.storage import ObjectStore, create_object_store
+from app.features.admin.routes import router as admin_router
 from app.features.applications.monitoring import watching
 from app.features.applications.routes import application_router, candidate_router
 from app.features.applications.routes import router as applications_router
@@ -46,6 +47,14 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         "service started",
         extra={"event": "service.started", "environment": app.state.app_env},
     )
+    # An empty `OWNER_EMAILS` is nobody, never everybody (D19). Said out loud,
+    # because otherwise the first sign of a mistyped variable is an owner
+    # staring at a 404 and assuming the page is broken.
+    if not app.state.settings.owner_emails:
+        logger.info(
+            "no owner configured, so /admin answers 404 to everyone",
+            extra={"event": "admin.no_owner"},
+        )
     # Watching the pipeline from outside it (T28.3). In the API rather than the
     # worker, because the worker is the thing being watched — a monitor that
     # dies with its subject reports nothing at the moment it matters most.
@@ -146,6 +155,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(applications_router, dependencies=[Depends(identify_caller)])
     app.include_router(application_router, dependencies=[Depends(identify_caller)])
     app.include_router(candidate_router, dependencies=[Depends(identify_caller)])
+    # Reads across every HR (T41), behind `require_owner` on the router itself.
+    # `identify_caller` first, like the rest: without a caller it is a 404.
+    app.include_router(admin_router, dependencies=[Depends(identify_caller)])
     register_error_handlers(app)
     # The middleware added last runs first, so this reads inside-out: the size
     # limit is nearest the app, wrapped by the error handling, wrapped by

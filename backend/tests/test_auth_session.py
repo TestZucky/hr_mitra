@@ -50,6 +50,8 @@ def test_the_cookie_says_who_the_caller_is() -> None:
                 # True: signing in is refused until the address is confirmed
                 # (T06.4c), so every caller `/auth/me` ever answers for is.
                 "emailVerified": True,
+                # Nobody is an owner unless `OWNER_EMAILS` says so (D19).
+                "isOwner": False,
             }
 
     asyncio.run(check())

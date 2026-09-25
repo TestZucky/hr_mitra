@@ -13,6 +13,7 @@ from app.core.http import client_ip
 from app.core.openapi import problems
 from app.core.ownership import CallerId
 from app.core.redis import redis_client
+from app.features.admin.service import is_owner
 from app.features.auth import service, tokens
 from app.features.auth.mailer import Mailer
 from app.features.auth.resource import (
@@ -165,19 +166,19 @@ async def identify_caller(request: Request, db: Session) -> None:
 
 
 @router.get("/me", responses=problems(401))
-async def me(db: Session, hr_user_id: CallerId) -> CurrentUser:
+async def me(db: Session, settings: AppSettings, hr_user_id: CallerId) -> CurrentUser:
     """The signed-in HR. 401 when there is no live session behind the cookie."""
     profile = await hr_users.profile_for(db, hr_user_id)
     if profile is None:
         # The account went while the session was open. Cascades make this
         # unreachable; it reads as signed out rather than as a crash anyway.
         raise UnauthenticatedError("Sign in to continue.")
-    return CurrentUser.of(profile)
+    return CurrentUser.of(profile, is_owner=is_owner(settings, profile.email))
 
 
 @router.patch("/me", responses=problems(401, 422))
 async def update_me(
-    db: Session, hr_user_id: CallerId, request: Request, body: ProfileChanges
+    db: Session, settings: AppSettings, hr_user_id: CallerId, request: Request, body: ProfileChanges
 ) -> CurrentUser:
     """Change the signed-in HR's own name or company.
 
@@ -192,7 +193,7 @@ async def update_me(
     its own chrome.
     """
     profile = await service.update_profile(db, hr_user_id, client_ip(request), body.changes())
-    return CurrentUser.of(profile)
+    return CurrentUser.of(profile, is_owner=is_owner(settings, profile.email))
 
 
 @router.post(
