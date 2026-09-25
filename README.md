@@ -33,7 +33,7 @@ configuration lives in `backend/pyproject.toml` and `frontend/package.json`.
 | `make up`           | Start the local stack, and nothing else               |
 | `make down`         | Stop the local stack, keeping its data                |
 | `make monitor`      | Prometheus and Grafana beside the stack (see below)   |
-| `make links`        | Print the addresses the stack is serving on           |
+| `make links`        | Every address: app, API, Admin, Queue, Grafana        |
 | `make logs`         | Watch each container in its own pane (`RAW=1` plain)  |
 | `make db`           | Open a psql shell on the local database               |
 | `make migrate-up`   | Apply migrations (never runs on app start)            |

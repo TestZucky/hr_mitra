@@ -63,6 +63,17 @@ links: ## Print the addresses this stack is serving on
 	printf '  GCS emulator  http://localhost:%s\n' "$$($(COMPOSE) port gcs 4443 | cut -d: -f2)"; \
 	printf '  PostgreSQL    %s   (make db)\n' "$$($(COMPOSE) port db 5432)"; \
 	printf '  Redis         %s\n\n' "$$($(COMPOSE) port redis 6379)"; \
+	owners=$$($(COMPOSE) exec -T api printenv OWNER_EMAILS 2>/dev/null); \
+	printf '  Admin         http://localhost:%s/admin\n' "$$web"; \
+	printf '  Queue         http://localhost:%s/admin?tab=queue\n' "$$web"; \
+	printf '                only for an address on OWNER_EMAILS: %s\n\n' "$${owners:-nobody}"; \
+	grafana=$$($(COMPOSE) port grafana 3000 2>/dev/null | cut -d: -f2); \
+	if [ -n "$$grafana" ]; then \
+		printf '  Grafana       http://localhost:%s\n' "$$grafana"; \
+		printf '  Prometheus    http://localhost:%s/alerts\n\n' "$$($(COMPOSE) port prometheus 9090 | cut -d: -f2)"; \
+	else \
+		printf '  Grafana and Prometheus are not running — `make monitor`\n\n'; \
+	fi; \
 	printf '  Working on the frontend? `npm --prefix frontend run dev` serves it\n'; \
 	printf '  at http://localhost:5173, proxying /api to the same stack.\n\n'
 
