@@ -129,7 +129,7 @@ class RegisterRequest(BaseModel):
 
 
 class ResendVerificationRequest(BaseModel):
-    """Who to send the link to, for a caller with no session.
+    """Who to send a new code to, for a caller with no session.
 
     **The whole body is optional.** A signed-in HR sends nothing and the
     address comes from their session, which is the case with nobody to
@@ -144,11 +144,13 @@ class ResendVerificationRequest(BaseModel):
 
 
 class VerifyRequest(BaseModel):
-    """The token out of the link, posted back by the frontend."""
+    """The address, and the six digits emailed to it (D4, revised). The address
+    rather than a session: somebody confirming has none yet."""
 
     model_config = ConfigDict(extra="forbid")
 
-    token: str = Field(min_length=1, max_length=512)
+    email: str = Field(min_length=1, max_length=MAX_EMAIL_LENGTH)
+    code: str = Field(pattern=r"^\d{6}$")
 
 
 class LoginRequest(BaseModel):

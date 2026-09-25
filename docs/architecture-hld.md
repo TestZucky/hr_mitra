@@ -95,7 +95,7 @@ purged on a schedule.
 | --- | --- |
 | OpenAI | Reading JDs and CVs, matching (with `store=False`) |
 | Google Cloud Storage | CV and JD files |
-| Resend | Email verification (prod only — dev just logs the link) |
+| Resend | Confirmation and owner sign-in codes (prod only — dev just logs them) |
 | Sentry | Crash reports |
 | Telephony provider | AI phone screens — not built yet |
 

@@ -3,7 +3,6 @@ import { AdminPage } from '@/features/admin/AdminPage';
 import { LoginPage } from '@/features/auth/LoginPage';
 import { RequireAuth } from '@/features/auth/RequireAuth';
 import { SignupPage } from '@/features/auth/SignupPage';
-import { VerifyPage } from '@/features/auth/VerifyPage';
 import { CandidateDetailPage } from '@/features/candidates/CandidateDetailPage';
 import { CandidatesPage } from '@/features/candidates/CandidatesPage';
 import { ArchivedJobsPage } from '@/features/jobs/ArchivedJobsPage';
@@ -21,8 +20,6 @@ export function AppRoutes() {
       <Route path={paths.landing} element={<LandingPage />} />
       <Route path={paths.login} element={<LoginPage />} />
       <Route path={paths.signup} element={<SignupPage />} />
-      {/* Signed out on purpose: whoever holds the link is whoever got the email. */}
-      <Route path={paths.verify} element={<VerifyPage />} />
 
       <Route element={<RequireAuth />}>
         <Route element={<AppLayout />}>

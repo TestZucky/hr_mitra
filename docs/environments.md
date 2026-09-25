@@ -31,7 +31,7 @@ both environments follow; where something is not built yet, it says so.
 | Redis | Its own. Rate-limit counters (T06.3) and the task queue (T11.1) | Its own Memorystore instance |
 | Object storage | Its own. A `fake-gcs-server` container, holding the uploaded JDs (T09) | Its own private GCS bucket |
 | LLM | OpenAI `gpt-5.4-mini`, the same as prod, on a key with a low spend cap. The fake client is for the test suite only | OpenAI `gpt-5.4-mini` |
-| Email | **Sends nothing, ever.** `EMAIL_PROVIDER=log` writes the verification link to the API's log; compose hardcodes it and there is no key — T34 | Resend, from `send.hrmitra.online`. The only environment that sends |
+| Email | **Sends nothing, ever.** `EMAIL_PROVIDER=log` writes each code (confirmation, owner sign-in) to the API's log; compose hardcodes it and there is no key — T34 | Resend, from `send.hrmitra.online`. The only environment that sends |
 | Telephony | Provider sandbox; calls only to an allow-list of team numbers — T22 | Verified HR numbers, real candidates |
 | Secrets | Local values in `.env`, safe to read | Secret Manager. Nothing real is ever in a file |
 | Safety | Debug helpers allowed; DEV badge in the UI | Debug off; destructive commands refuse to run; refuses to boot with dev-style config |
@@ -159,8 +159,8 @@ It then **restarts the api, worker and scheduler**, and that step is not
 cosmetic. Each of them holds a pool of Postgres connections whose prepared
 statements are keyed to the tables that were just dropped, so the first request
 to reuse one fails with `InvalidCachedStatementError` — most visibly as a 500
-on the verification link you just pulled out of the logs, which then works when
-you click it again. SQLAlchemy clears the cache in response to that error, so it
+on the code you just pulled out of the logs, which then works when you submit
+it again. SQLAlchemy clears the cache in response to that error, so it
 heals itself and reads like a flake. A fresh process never has it.
 
 `make down` keeps the volumes, so data survives a stop. `docker compose down -v`
@@ -216,8 +216,8 @@ before it does anything — read that line.
 
 ## Sending email
 
-**Prod is the only environment that sends.** Dev writes the verification link
-to the API's log and has no key at all — `EMAIL_PROVIDER: log` is hardcoded in
+**Prod is the only environment that sends.** Dev writes each code to the API's
+log and has no key at all — `EMAIL_PROVIDER: log` is hardcoded in
 `compose.yaml`, not a default anyone can override. That is step 3 of the
 checklist below taken as far as it goes: the dev implementation needs no
 network and no account, so there is nothing to misconfigure and no credential
@@ -269,12 +269,12 @@ Two different answers, because the cost is different:
   (`auth.verification_email_failed`) and `emails_total{outcome}`; the caller
   still gets its 202. The HR signs in unverified and uses the resend banner.
 - **`POST /auth/resend-verification` answers 503** and rolls back. There is
-  nothing else that request was for, so a 202 would promise a link that is not
+  nothing else that request was for, so a 202 would promise a code that is not
   coming.
 
 An unverified account can sign in but cannot create a job, upload a JD, upload
 CVs or retry a screening — each answers 403 `EMAIL_NOT_VERIFIED`. So a spell of
-failed sends does not lose accounts; it stalls them until the link arrives.
+failed sends does not lose accounts; it stalls them until a code arrives.
 
 ## Checklist: adding an external provider
 

@@ -23,7 +23,7 @@ from app.core.errors import (
     UnprocessableError,
 )
 from app.features.audit_logs import service as audit_logs
-from app.features.auth import lockout, rate_limit, sign_in_code, tokens
+from app.features.auth import lockout, rate_limit, sign_in_code, verification_code
 from app.features.auth.mailer import Mailer, MailerError
 from app.features.hr_users import service as hr_users
 from app.features.hr_users.passwords import hash_password, verify_password
@@ -45,7 +45,7 @@ _REFUSED = "Email or password is incorrect."
 # The one refusal that is *not* that message, and the one time saying more is
 # safe: it is reached only by somebody who has already produced the right
 # password, so it tells them nothing about the account they did not know.
-_UNVERIFIED = "Confirm your email address to sign in. Check your inbox for the link we sent."
+_UNVERIFIED = "Confirm your email address to sign in. Enter the code we emailed you."
 UNVERIFIED_CODE = "EMAIL_NOT_VERIFIED"
 
 # What these events are called in `audit_logs`. Never reword one in use: the
@@ -268,7 +268,6 @@ async def sign_up(
     db: AsyncSession,
     client: Redis,
     mailer: Mailer,
-    verification: tokens.Verification,
     ip: str,
     name: str,
     email: str,
@@ -313,13 +312,13 @@ async def sign_up(
     # committed yet, so a row written anywhere else has nothing to refer to.
     await audit_logs.record(db, action=SIGNED_UP, hr_user_id=hr_user_id, ip_address=ip)
     try:
-        await mailer.send_verification_link(email=email, link=verification.link_for(hr_user_id))
+        await _send_verification_code(client, mailer, hr_user_id, email)
     except MailerError as exc:
         # **The account survives a provider having a bad minute.** Letting this
         # reach the request would roll the signup back, and the person on the
         # form would be told to try again — against a provider that is still
-        # down, having lost the account they just made. They can sign in
-        # unverified and ask for the link again, which is a click; a rolled-back
+        # down, having lost the account they just made. They can ask for a new
+        # code from the same screen, which is a click; a rolled-back
         # signup is a stranger deciding the product does not work.
         # Its own event, not `SIGNED_UP`: they did sign up, and something
         # counting signups must not lose one because the email failed. The
@@ -340,13 +339,12 @@ async def resend_verification(
     db: AsyncSession,
     client: Redis,
     mailer: Mailer,
-    verification: tokens.Verification,
     ip: str,
     *,
     hr_user_id: UUID | None = None,
     email: str | None = None,
 ) -> None:
-    """Send the verification link again.
+    """Send a new confirmation code, replacing the old one.
 
     **Two callers, one answer.** A signed-in HR passes `hr_user_id` and the
     address comes from their session — nothing to mistype and nobody to
@@ -356,7 +354,7 @@ async def resend_verification(
     otherwise would make this a way to ask who has an account here.
 
     Does nothing for an account that is already verified, and says nothing
-    about it either: a link is pointless there, and the answer is the same 202
+    about it either: a code is pointless there, and the answer is the same 202
     so the screen has one thing to handle. It still costs an attempt — free
     retries against a verified account is a limit worth nothing.
     """
@@ -377,9 +375,9 @@ async def resend_verification(
         except TooManyRequestsError:
             # Silent to the caller, not to us — a refusal that leaves no trace
             # anywhere is one nobody can explain when somebody writes in to say
-            # the link never arrived.
+            # the code never arrived.
             logger.info(
-                "verification link not resent, the account is over its allowance",
+                "verification code not resent, the account is over its allowance",
                 extra={
                     "event": "auth.resend_rate_limited",
                     "hrUserId": str(hr_user_id),
@@ -396,28 +394,36 @@ async def resend_verification(
 
     await audit_logs.record(db, action=VERIFICATION_RESENT, hr_user_id=hr_user_id, ip_address=ip)
     try:
-        await mailer.send_verification_link(
-            email=profile.email, link=verification.link_for(hr_user_id)
-        )
+        await _send_verification_code(client, mailer, hr_user_id, profile.email)
     except MailerError as exc:
         # **The opposite decision to the one in `sign_up`, for the opposite
         # reason.** There is no account to lose here and nothing else this
-        # request was for, so answering 202 would be telling somebody a link is
+        # request was for, so answering 202 would be telling somebody a code is
         # on its way when none is. The request rolls back with it, which takes
         # the "resent" trail entry that never happened.
         raise ServiceUnavailableError(
             "We could not send the email just now. Please try again in a moment."
         ) from exc
     logger.info(
-        "verification link resent",
+        "verification code resent",
         extra={"event": VERIFICATION_RESENT, "hrUserId": str(hr_user_id)},
     )
 
 
-# One sentence for every way a link can fail to be worth anything. The holder
-# of a bad token has nothing to do with the difference between them, and
-# telling them apart would say whether an account exists.
-_BAD_LINK = "This verification link is invalid or has expired."
+# One sentence for every way a code can fail: wrong, expired, used, replaced by
+# a newer one, or for an address nobody has. Telling them apart would say
+# whether an account exists.
+_BAD_CODE = "That code is not right, or it has expired. Ask for a new one."
+
+
+async def _send_verification_code(
+    client: Redis, mailer: Mailer, hr_user_id: UUID, email: str
+) -> None:
+    """Issue a code — replacing any the account had — and email it."""
+    code = await verification_code.issue(client, hr_user_id)
+    await mailer.send_verification_code(
+        email=email, code=code, minutes=int(verification_code.LIFETIME.total_seconds() // 60)
+    )
 
 
 _SIGN_IN = "Sign in to continue."
@@ -467,28 +473,29 @@ async def update_profile(
     return profile
 
 
-async def verify(db: AsyncSession, verification: tokens.Verification, token: str) -> None:
-    """Confirm an address from the token in its link.
+async def verify(db: AsyncSession, client: Redis, ip: str, email: str, code: str) -> None:
+    """Confirm an address from the code emailed to it (D4, revised).
 
-    Unknown, tampered with and expired are one refusal: the holder of a bad
-    token has nothing to do with the difference. Verifying twice is not a
-    failure — a link clicked again, or prefetched by a mail client, must not
-    look like an error to the person who clicked it.
+    **One refusal for every failure** — a wrong code, an expired one, one used
+    already, and an address nobody has — in the same time, since an unknown
+    address still costs the same Redis round trip. Wrong codes count against
+    the caller's address like wrong passwords do, and each code takes only a
+    handful before it is gone; a new one is a rate-limited resend.
 
-    **A signature can be good and the account still gone.** The token carries
-    an id and is valid for hours; the row it names can be deleted inside that
-    window (T30, or a developer clearing a test account). The link is worth
-    nothing either way, so it is refused in the same words — and checked
-    *before* anything is written, because the audit row's foreign key would
-    otherwise turn a dead link into a 500.
+    An address already confirmed has no live code, so it is refused like any
+    other: saying "already verified" would say the account exists.
     """
-    hr_user_id = tokens.verify(token, verification.secret)
-    if hr_user_id is None:
-        raise UnprocessableError(_BAD_LINK, code="INVALID_TOKEN")
+    await rate_limit.guard(client, ip)
+    credentials = await hr_users.credentials_for(db, email)
+    accepted = await verification_code.redeem(
+        client, credentials.hr_user_id if credentials else None, code
+    )
+    if credentials is None or not accepted:
+        await rate_limit.record_failure(client, ip)
+        raise UnprocessableError(_BAD_CODE, code="INVALID_CODE")
 
-    if await hr_users.profile_for(db, hr_user_id) is None:
-        raise UnprocessableError(_BAD_LINK, code="INVALID_TOKEN")
-
-    await hr_users.mark_verified(db, hr_user_id)
-    await audit_logs.record(db, action=VERIFIED, hr_user_id=hr_user_id, ip_address=None)
-    logger.info("address verified", extra={"event": VERIFIED, "hrUserId": str(hr_user_id)})
+    await hr_users.mark_verified(db, credentials.hr_user_id)
+    await audit_logs.record(db, action=VERIFIED, hr_user_id=credentials.hr_user_id, ip_address=ip)
+    logger.info(
+        "address verified", extra={"event": VERIFIED, "hrUserId": str(credentials.hr_user_id)}
+    )

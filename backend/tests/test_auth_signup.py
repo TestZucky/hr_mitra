@@ -35,7 +35,10 @@ def database() -> None:
 class BrokenMailer:
     """A provider having a bad minute."""
 
-    async def send_verification_link(self, *, email: str, link: str) -> None:
+    async def send_verification_code(self, *, email: str, code: str, minutes: int) -> None:
+        raise MailerError("the provider refused the send with HTTP 500")
+
+    async def send_sign_in_code(self, *, email: str, code: str, minutes: int) -> None:
         raise MailerError("the provider refused the send with HTTP 500")
 
 
@@ -52,7 +55,7 @@ async def _register(
 
 
 async def _verify(db: AsyncSession, email: str) -> None:
-    """Confirm the address the way clicking the link does, so the account can
+    """Confirm the address as typing the code does, so the account can
     sign in — which is what most of these then go on to check."""
     db.expire_all()
     hr_user = (await db.scalars(select(HrUser).where(HrUser.email == email))).one()
@@ -271,7 +274,7 @@ def test_a_provider_outage_does_not_cost_somebody_their_account() -> None:
     Letting a failed send reach the request would roll the whole signup back,
     and the person on the form would be told to try again — against a provider
     that is still down, having lost the account they just made. They can sign
-    in unverified and ask for the link again, which is a click. So the account
+    ask for a new code from the same screen, which is a click. So the account
     is kept, the answer is the same 202 as ever, and the trail says they
     signed up, because they did.
     """
@@ -285,7 +288,7 @@ def test_a_provider_outage_does_not_cost_somebody_their_account() -> None:
             assert await _count(db, AuditLog) == 1
 
             # And it is a real account, not a husk: the recovery path is asking
-            # for the link again from the sign-in screen, which needs no
+            # for a new code from the same screen, which needs no
             # session. It is honest about the provider still being down —
             # unlike the signup, there is nothing here to lose by failing.
             again = await client.post("/auth/resend-verification", json={"email": EMAIL})

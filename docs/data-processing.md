@@ -14,7 +14,7 @@ being written as though it were permanent.
 | Provider | What it gets | Personal data |
 | --- | --- | --- |
 | [OpenAI](#openai) | CV text, job descriptions | **Yes — the whole CV** |
-| [Resend](#resend) | The HR's own address, a verification link | The HR's, never a candidate's |
+| [Resend](#resend) | The HR's own address, a six-digit code | The HR's, never a candidate's |
 | [Google Cloud Storage](#google-cloud-storage) | The CV and JD files | **Yes — the CV itself** |
 | [Sentry](#sentry) | Crash reports | Designed to carry none |
 
@@ -50,10 +50,11 @@ pilot puts real CVs through it.
 
 ## Resend
 
-**What is sent.** One message, and only one: the verification email. It carries
-the **HR's own address**, a subject, and a link. **No candidate data ever
-reaches Resend** — nothing in this product emails a candidate, and Epic 4's
-calling is not in this release.
+**What is sent.** Two messages: the code that confirms an address at signup,
+and an owner's sign-in code (D22). Each carries the **HR's own address**, a
+subject and six digits — no link. **No candidate data ever reaches Resend** —
+nothing in this product emails a candidate, and Epic 4's interview is not in
+this release.
 
 **Where.** The United States, per their data processing addendum.
 

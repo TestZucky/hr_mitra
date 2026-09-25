@@ -17,7 +17,9 @@ front door is shut.
 **No account has been lost**, and nothing needs replaying by hand. The signup is
 committed before the send is attempted, precisely so that a provider outage
 costs a click rather than an account: once sending works again, each person can
-sign in and use the "resend the link" banner themselves.
+press **Send a new code** on the confirmation screen themselves. Owners, whose
+every sign-in needs an emailed code (D22), cannot sign in until it works — and
+`emails_total` carries a `kind` label saying which email is failing.
 
 ## What to look at
 
@@ -57,7 +59,7 @@ sign in and use the "resend the link" banner themselves.
 
 In every case, the recovery for a real person is the same and they can do it
 themselves. If somebody has been waiting a long time, telling them to sign in
-and click "resend the link" is the whole of it.
+and press "Send a new code" is the whole of it.
 
 ## What not to do
 

@@ -2,7 +2,7 @@
 reaching prod.
 
 Four things worth protecting: that a laptop cannot mail a real person, that
-the link a developer needs is actually there to click, that the setting saying
+the code a developer needs is actually there to read, that the setting saying
 which mailer to build is the setting the app actually builds from, and that the
 dev stack has no way to send even if somebody wants it to.
 """
@@ -82,7 +82,7 @@ def test_the_factory_builds_what_the_setting_names(monkeypatch: pytest.MonkeyPat
     assert isinstance(create_mailer(load_settings()), LoggingMailer)
 
 
-def test_the_dev_mailer_writes_the_link_and_not_the_address() -> None:
+def test_the_dev_mailer_writes_the_code_and_not_the_address() -> None:
     """The rule against personal data in logs has no dev exemption — and a dev
     log is the one most likely to be pasted into a chat."""
     # No app here to have done it at startup, and `capture_logs` needs the
@@ -90,16 +90,14 @@ def test_the_dev_mailer_writes_the_link_and_not_the_address() -> None:
     configure_logging("INFO")
     output = capture_logs()
 
-    asyncio.run(
-        LoggingMailer().send_verification_link(email=EMAIL, link="https://app.test/verify?token=x")
-    )
+    asyncio.run(LoggingMailer().send_verification_code(email=EMAIL, code="042917", minutes=30))
 
-    (line,) = [entry for entry in log_lines(output) if entry["event"] == "auth.verification_link"]
-    assert line["link"] == "https://app.test/verify?token=x"
+    (line,) = [entry for entry in log_lines(output) if entry["event"] == "auth.verification_code"]
+    assert line["code"] == "042917"
     assert EMAIL not in json.dumps(line)
 
 
-def test_signing_up_hands_the_link_to_the_mailer() -> None:
+def test_signing_up_hands_a_code_to_the_mailer() -> None:
     """End to end through the wiring `create_app` does, rather than through a
     mailer a test constructed — that wiring is the part that can be missing."""
 
@@ -113,13 +111,13 @@ def test_signing_up_hands_the_link_to_the_mailer() -> None:
             )
 
             assert response.status_code == HTTPStatus.ACCEPTED
-            links = [
-                entry["link"]
+            codes = [
+                entry["code"]
                 for entry in log_lines(output)
-                if entry.get("event") == "auth.verification_link"
+                if entry.get("event") == "auth.verification_code"
             ]
-            assert len(links) == 1
-            assert links[0].startswith("https://testserver/verify?token=")
+            assert len(codes) == 1
+            assert len(codes[0]) == 6 and codes[0].isdigit()
 
     asyncio.run(check())
 

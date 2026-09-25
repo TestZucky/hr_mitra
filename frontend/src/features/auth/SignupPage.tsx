@@ -1,6 +1,5 @@
-import { MailCheck } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
-import { Link, Navigate } from 'react-router';
+import { Link, Navigate, useNavigate } from 'react-router';
 import { BrandMark } from '@/components/ui/BrandMark';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
@@ -9,6 +8,7 @@ import { PasswordField } from '@/components/ui/PasswordField';
 import { ApiError } from '@/lib/api';
 import { paths } from '@/routes/paths';
 import { fetchPasswordRules, register } from './api';
+import { ConfirmEmailCode } from './components/ConfirmEmailCode';
 import { PasswordRules } from './components/PasswordRules';
 import { useAuth } from './useAuth';
 
@@ -21,7 +21,8 @@ const FIELD_LABELS: Record<string, string> = {
 };
 
 export function SignupPage() {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, login } = useAuth();
+  const navigate = useNavigate();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [company, setCompany] = useState('');
@@ -62,8 +63,8 @@ export function SignupPage() {
         // answer somebody gave.
         ...(company.trim() ? { companyName: company.trim() } : {}),
       });
-      // 202 with no body and no session, which is why this ends on a
-      // confirmation rather than signing anybody in.
+      // 202 with no body and no session: the code comes next, and signing in
+      // after it.
       setSubmittedTo(email);
     } catch (cause) {
       if (cause instanceof ApiError && cause.fieldErrors.length > 0) {
@@ -89,31 +90,28 @@ export function SignupPage() {
         </Link>
 
         {submittedTo ? (
-          <Card className="p-7 text-center sm:p-9">
-            <span className="mx-auto mb-5 flex size-12 items-center justify-center rounded-full bg-primary-tint">
-              <MailCheck size={22} strokeWidth={1.75} className="text-primary" aria-hidden />
-            </span>
-            <h1 className="mb-2 text-[19px] font-semibold tracking-[-0.3px] text-ink">
-              Check your inbox
-            </h1>
-            {/*
-              Deliberately does not say an account was created. The server
-              answers the same whether the address was free or already taken —
-              telling the caller which would be a way to ask who has an account
-              here — so this must not claim more than that.
-            */}
-            <p className="text-[13px] leading-[1.65] text-ink-muted">
-              If <span className="font-medium text-ink">{submittedTo}</span> doesn't already have an
-              account, a verification link is on its way to it. You'll need to open that link before
-              you can sign in.
-            </p>
-            <Link
-              to={paths.login}
-              className="mt-6 inline-block text-[13px] font-medium text-primary hover:underline"
-            >
-              Back to sign in
-            </Link>
-          </Card>
+          <ConfirmEmailCode
+            email={submittedTo}
+            title="Check your inbox"
+            intro={
+              // Deliberately does not say an account was created: the server
+              // answers the same whether the address was free or taken —
+              // saying which would be a way to ask who has an account here.
+              <>
+                If <span className="font-medium text-ink">{submittedTo}</span> doesn&apos;t already
+                have an account, a 6-digit code is on its way to it. Enter it here to finish signing
+                up.
+              </>
+            }
+            // Confirmed: in with the password just chosen. An owner (D22) has
+            // one more step, which is the login page's.
+            onConfirmed={async () => {
+              const outcome = await login(submittedTo, password);
+              if (outcome.codeRequired) navigate(paths.login);
+            }}
+            onBack={() => navigate(paths.login)}
+            backLabel="Back to sign in"
+          />
         ) : (
           <Card className="p-7 sm:p-9">
             <h1 className="text-[19px] font-semibold tracking-[-0.3px] text-ink">

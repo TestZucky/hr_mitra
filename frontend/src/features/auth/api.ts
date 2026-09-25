@@ -51,17 +51,15 @@ export interface Registration {
 }
 
 /**
- * Confirm an address from the token in its link.
+ * Confirm an address with the six-digit code emailed to it (D4, revised).
  *
- * Not authenticated: holding the link is the proof being collected. **Verifying
- * twice succeeds** — the API answers 204 for a link clicked again or prefetched
- * by a mail client, because neither is a mistake the person made.
- *
- * A token that is expired, forged or already used is one refusal with one
- * message, which is all the page can honestly say about it.
+ * Not authenticated: having the code is the proof being collected. Rejects
+ * with `ApiError` **422 `INVALID_CODE`** for every way of failing — wrong,
+ * expired, used, or an address nobody has — in one message, and 429 after too
+ * many wrong codes from this address.
  */
-export async function verifyEmail(token: string): Promise<void> {
-  await request<void>('/auth/verify', { method: 'POST', body: { token } });
+export async function verifyEmail(email: string, code: string): Promise<void> {
+  await request<void>('/auth/verify', { method: 'POST', body: { email, code } });
 }
 
 /**
@@ -123,14 +121,13 @@ export async function signOut(): Promise<void> {
 }
 
 /**
- * Send the verification link again.
+ * Send a new confirmation code, replacing the old one.
  *
  * With an `email` for somebody who has no session — which is everybody who
- * needs this, since sign-in is what refused them. Without one for a caller who
- * is signed in, where the session says whose link it is and there is nothing
- * to mistype.
+ * needs this. Without one for a caller who is signed in, where the session
+ * says whose code it is and there is nothing to mistype.
  *
- * **202 whether a link went out, the address was already confirmed, or nobody
+ * **202 whether a code went out, the address was already confirmed, or nobody
  * has it.** The screen has one answer to handle, and the alternative would be
  * a way to ask the API who has an account here.
  *

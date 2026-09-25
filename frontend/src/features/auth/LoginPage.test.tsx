@@ -20,6 +20,12 @@ import { LoginPage } from './LoginPage';
  * real provider would mean stubbing `fetch` to arrange it.
  */
 
+const { verifyEmail, resendVerification } = vi.hoisted(() => ({
+  verifyEmail: vi.fn(),
+  resendVerification: vi.fn(),
+}));
+vi.mock('./api', () => ({ verifyEmail, resendVerification }));
+
 function renderLogin(
   login: AuthContextValue['login'],
   completeSignIn: AuthContextValue['completeSignIn'] = vi.fn(),
@@ -200,25 +206,35 @@ describe('LoginPage', () => {
     expect(screen.getByLabelText('Password')).toHaveAttribute('type', 'text');
   });
 
-  it('offers the link again when the address was never confirmed', async () => {
-    // The one refusal with something to do about it, so it gets a screen and a
-    // button rather than a red line under the form.
-    renderLogin(
-      refusedWith(
+  it('asks for the emailed code when the address was never confirmed, then signs in', async () => {
+    // The one refusal with something to do about it, so it gets a screen — and
+    // since D4 was revised, the thing to do is type a code, then go straight in.
+    const login = vi
+      .fn()
+      .mockRejectedValueOnce(
         new ApiError({
           status: 403,
           code: 'EMAIL_NOT_VERIFIED',
           message: 'Confirm your email address to sign in.',
         }),
-      ),
-    );
+      )
+      .mockResolvedValueOnce({ codeRequired: false });
+    verifyEmail.mockResolvedValue(undefined);
+    renderLogin(login);
 
     await signIn('the-right-password');
 
     expect(await screen.findByText(/confirm your email first/i)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /send the link again/i })).toBeInTheDocument();
-    // And the address they typed, so they can see which inbox to open.
+    // The address they typed, so they can see which inbox to open.
     expect(screen.getByText('asha@northwind.test')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /send a new code/i })).toBeInTheDocument();
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText(/confirmation code/i), '042917');
+    await user.click(screen.getByRole('button', { name: 'Confirm' }));
+
+    await waitFor(() => expect(login).toHaveBeenCalledTimes(2));
+    expect(verifyEmail).toHaveBeenCalledWith('asha@northwind.test', '042917');
+    expect(login).toHaveBeenLastCalledWith('asha@northwind.test', 'the-right-password');
   });
 
   it('clears the previous message when the next attempt is made', async () => {

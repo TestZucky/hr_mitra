@@ -7,7 +7,7 @@ sends the address they just typed, which is the path with an enumeration leak
 to not have: an unknown address, a known one and an already-confirmed one all
 answer 202.
 
-The other questions are the same either way: does a link actually go out, is it
+The other questions are the same either way: does a code actually go out, is it
 refused when it would achieve nothing, and can it be used to send somebody a
 message every few seconds.
 """
@@ -54,15 +54,15 @@ async def _sign_in(client: AsyncClient, db: AsyncSession) -> None:
     assert signed_in.status_code == HTTPStatus.NO_CONTENT
 
 
-def _links(output: object) -> list[str]:
+def _codes(output: object) -> list[str]:
     return [
-        entry["link"]
+        entry["code"]
         for entry in log_lines(output)  # type: ignore[arg-type]
-        if entry.get("event") == "auth.verification_link"
+        if entry.get("event") == "auth.verification_code"
     ]
 
 
-def test_an_unverified_caller_gets_the_link_again_without_a_session() -> None:
+def test_an_unverified_caller_gets_a_new_code_without_a_session() -> None:
     """The whole point, and the state somebody is actually in: sign-in was just
     refused, so there is no session and the address they typed is all they
     have."""
@@ -76,7 +76,7 @@ def test_an_unverified_caller_gets_the_link_again_without_a_session() -> None:
             response = await client.post(RESEND, json={"email": EMAIL})
 
             assert response.status_code == HTTPStatus.ACCEPTED
-            assert len(_links(output)) == 1
+            assert len(_codes(output)) == 1
 
     asyncio.run(check())
 
@@ -98,13 +98,13 @@ def test_an_unknown_address_answers_exactly_as_a_known_one_does() -> None:
             assert known.status_code == unknown.status_code == HTTPStatus.ACCEPTED
             assert known.content == unknown.content == b""
             # And only the one that exists actually sent anything.
-            assert len(_links(output)) == 1
+            assert len(_codes(output)) == 1
 
     asyncio.run(check())
 
 
 def test_a_signed_in_caller_needs_no_address() -> None:
-    """The session says whose link it is, so there is nothing to mistype."""
+    """The session says whose code it is, so there is nothing to mistype."""
 
     async def check() -> None:
         async with committing_api() as (client, db):
@@ -116,7 +116,7 @@ def test_a_signed_in_caller_needs_no_address() -> None:
 
 
 def test_a_verified_caller_is_told_nothing_different_and_sent_nothing() -> None:
-    """A link would achieve nothing for an address that is already confirmed.
+    """A code would achieve nothing for an address that is already confirmed.
     Same 202, so the screen has one answer to handle rather than two that mean
     the same to whoever is reading it."""
 
@@ -129,7 +129,7 @@ def test_a_verified_caller_is_told_nothing_different_and_sent_nothing() -> None:
             response = await client.post(RESEND)
 
             assert response.status_code == HTTPStatus.ACCEPTED
-            assert _links(output) == []
+            assert _codes(output) == []
 
     asyncio.run(check())
 
@@ -146,7 +146,7 @@ def test_a_caller_with_neither_session_nor_address_is_told_nothing_different() -
             response = await client.post(RESEND)
 
             assert response.status_code == HTTPStatus.ACCEPTED
-            assert _links(output) == []
+            assert _codes(output) == []
 
     asyncio.run(check())
 
@@ -227,7 +227,7 @@ def test_the_per_account_limit_still_holds_for_a_caller_with_no_session() -> Non
             response = await client.post(RESEND, json={"email": EMAIL})
 
             assert response.status_code == HTTPStatus.ACCEPTED
-            assert _links(output) == []
+            assert _codes(output) == []
 
     asyncio.run(check())
 
@@ -292,7 +292,7 @@ def test_nothing_is_sent_twice_for_one_request() -> None:
             await client.post(RESEND, json={"email": EMAIL})
             await client.post(RESEND, json={"email": EMAIL})
 
-            assert len(_links(output)) == 2
+            assert len(_codes(output)) == 2
             db.expire_all()
             recorded = await db.scalar(
                 select(func.count())
@@ -307,16 +307,19 @@ def test_nothing_is_sent_twice_for_one_request() -> None:
 class BrokenMailer:
     """A provider having a bad minute."""
 
-    async def send_verification_link(self, *, email: str, link: str) -> None:
+    async def send_verification_code(self, *, email: str, code: str, minutes: int) -> None:
+        raise MailerError("the provider refused the send with HTTP 500")
+
+    async def send_sign_in_code(self, *, email: str, code: str, minutes: int) -> None:
         raise MailerError("the provider refused the send with HTTP 500")
 
 
 def test_a_failed_send_is_said_out_loud_here() -> None:
     """**The opposite decision to the one signup makes, for the opposite
     reason.** There is no account to lose and nothing else this request was
-    for, so a 202 would be telling somebody a link is on its way when none is.
+    for, so a 202 would be telling somebody a code is on its way when none is.
     The request rolls back with it, which takes the "resent" trail entry that
-    never happened — the only honest record of a link that was not sent.
+    never happened — the only honest record of a code that was not sent.
     """
 
     async def check() -> None:

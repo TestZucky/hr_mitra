@@ -180,8 +180,10 @@ asks for another's row (T05.2).
 | Endpoint | Does |
 | --- | --- |
 | `POST /auth/register` | `{name, email, password}` → **202, whatever the outcome** |
-| `POST /auth/login` | `{email, password}` → **204 with a session cookie** |
-| `POST /auth/verify` | `{token}` from the verification link → 204 |
+| `POST /auth/login` | `{email, password}` → **204 with a session cookie**, or **202 `{challengeId}`** for an owner (D22) |
+| `POST /auth/login/code` | `{challengeId, code}` — an owner's emailed code → 204 with the cookie |
+| `POST /auth/verify` | `{email, code}` — the emailed confirmation code → 204 |
+| `POST /auth/resend-verification` | A new confirmation code, replacing the old → **202 always** |
 | `GET /auth/me` | The signed-in HR, or 401 |
 | `POST /auth/logout` | Revokes the session **on the server**, clears the cookie, always 204 |
 | `POST /jobs` | Opens a job as a draft → **201** with `Location` |
@@ -243,61 +245,54 @@ password is hashed before the address is looked at.
 
 ### Verifying an address
 
-Signing up produces a link carrying a **signed, stateless token**: the HR's id,
-an expiry, and an HMAC only this server can produce. `POST /auth/verify` spends
-it.
+Signing up emails a **six-digit code** (D4, revised 2026-09-25 — it was a
+signed link). `POST /auth/verify` takes `{email, code}`. The diagrams, the life
+of a code and why it holds at scale are in
+[docs/authentication.md](../docs/authentication.md).
 
-- **No table.** A token is used once, within a day, by somebody who already has
-  the account — not worth a row, a write on every signup and a sweep to clean
-  up after. It carries nothing secret and proves nothing on its own.
-- Unknown, tampered with, expired, and **pointing at an account that has since
-  been deleted** are one refusal; the holder of a bad token has nothing to do
-  with the difference. That last one is checked before anything is written —
-  the signature can be good and the row gone (T30, or a cleared test account),
-  and the audit row's foreign key would otherwise turn a dead link into a 500.
-- **Verifying twice is a 204** and keeps the first timestamp. A mail client
-  that prefetches links must not turn one click into an error.
-- The endpoint is **not authenticated**: holding the link is the proof being
-  collected.
-- `SECRET_KEY` signs them, has no default, and is at least 32 characters —
-  rotating it invalidates every outstanding link, which is the point.
-- The comparison is constant time (`hmac.compare_digest`). No test can see
-  that; it is a review property.
+- **Kept in Redis, hashed, for 30 minutes**, one live code per account; asking
+  for a new one (`POST /auth/resend-verification`) replaces it. Nothing to
+  sweep: every key expires on its own.
+- **Used once**: accepting a code deletes it, and only the request whose delete
+  removed it wins.
+- **Five wrong codes end it**, and every wrong one counts against the caller's
+  address like a wrong password — 429 after too many.
+- Wrong, expired, used, replaced, and **an address nobody has** are one refusal
+  — 422 `INVALID_CODE`, one sentence, about the same time. Saying which would
+  say whether an account exists; for the same reason an address already
+  confirmed has no code and is refused like the rest.
+- The endpoint is **not authenticated**: having the code is the proof being
+  collected. After it, the frontend signs straight in with the password just
+  typed.
+- **Owners** get a second code on every sign-in (D22, `POST /auth/login/code`),
+  on the same mechanism (`app/features/auth/one_time_code.py`).
 
 ### Sending it
 
-`Mailer` in `app/features/auth/mailer.py` is the seam a real provider lands on.
-The implementation chosen at startup is picked from `EMAIL_PROVIDER`, once, in
-`create_app` — never with an `if` further in.
+`Mailer` in `app/features/auth/mailer.py` is the seam, picked from
+`EMAIL_PROVIDER` once in `create_app` — never with an `if` further in.
 
-- **`log` is the only value there is.** It writes the link where a developer
-  can click it and delivers nothing, which is right for dev — a message
-  reaching a real inbox from a laptop would be a bug.
-- **`prod_violations()` refuses to boot prod with it**, so the fake cannot
-  reach a real person. There is no passing prod configuration today, and that
-  is the honest state of things: a provider arrives with its own story, which
-  adds the value, its credentials and the cap on what it may spend.
+- **`log`** writes each code to the API's log and delivers nothing — right for
+  dev, where a message reaching a real inbox from a laptop would be a bug.
+  **`prod_violations()` refuses to boot prod with it.**
+- **`resend`** is the real one (D15). Neither email carries a link: a code is
+  typed, and an email asking for one while offering a button is what phishing
+  looks like.
 - The address is **not logged, even in dev**. The rule against personal data in
   logs has no dev exemption, and a dev log is the one most likely to be pasted
   into a chat.
 
 ### Confirming an address on a laptop
 
-Signing in is refused until the address is confirmed (T06.4c), and in dev
-nothing is delivered — so every account made on a laptop needs the link out of
-the log. `make seed`'s two demo HRs come confirmed and need none of this.
+Signing in is refused until the address is confirmed, and in dev nothing is
+delivered — so every account made on a laptop needs its code out of the log.
+`make seed`'s demo HRs and `make dev-reset`'s owner come confirmed.
 
-Print the newest link and open it:
-
-```sh
-docker compose logs api --since 5m | grep auth.verification_link | tail -1 | sed 's/.*"link": "//; s/".*//'
-```
-
-Or spend it without a browser, which is what a script wants:
+Print the newest confirmation code (an owner's sign-in code is
+`auth.sign_in_code`):
 
 ```sh
-TOKEN=$(docker compose logs api --since 5m | grep auth.verification_link | tail -1 | sed 's/.*token=//; s/".*//')
-curl -X POST http://localhost:8000/auth/verify -H 'content-type: application/json' -d "{\"token\": \"$TOKEN\"}"
+docker compose logs api --since 30m | grep auth.verification_code | tail -1 | sed 's/.*"code": "//; s/".*//'
 ```
 
 Or skip the path entirely when the test is not about it:
@@ -307,10 +302,8 @@ docker compose exec db psql -U hr_mitra -d hr_mitra \
   -c "update hr_users set email_verified_at = now() where email = 'you@example.test';"
 ```
 
-Widen `--since` for an older signup. A token lasts hours, not days, so for an
-account made yesterday use **Send the link again** on the sign-in screen —
-which needs no session, because being refused one is exactly when you have
-none — and then read the log.
+A code lasts 30 minutes; for anything older use **Send a new code** on the
+screen, then read the log again.
 
 ### Rate limiting
 

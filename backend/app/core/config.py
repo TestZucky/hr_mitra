@@ -109,11 +109,15 @@ class Settings(BaseSettings):
     # counters, and login refuses rather than skipping them.
     redis_url: RedisDsn
 
-    # Signs the verification links. No default: a known secret is a link
-    # anybody can forge, which is an account anybody can verify.
+    # The application's signing secret. **Signs nothing today**: it signed the
+    # verification links until D4 was revised to emailed codes (2026-09-25), and
+    # is kept for the interview links T45 will sign rather than removed from
+    # every environment and put back. No default: a known secret is a link
+    # anybody can forge.
     secret_key: str = Field(min_length=32)
 
-    # Where a link in an email points — the frontend, not the API.
+    # Where a link in an email points — the frontend, not the API. Unused while
+    # both emails carry codes (D4 revised, D22); T45's interview link needs it.
     public_base_url: str
 
     # Which origins the browser may call this API from, comma-separated. The

@@ -1,4 +1,4 @@
-import { MailWarning, ShieldCheck } from 'lucide-react';
+import { ShieldCheck } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Link, Navigate, useLocation } from 'react-router';
 import { BrandMark } from '@/components/ui/BrandMark';
@@ -8,19 +8,12 @@ import { FormField, Input } from '@/components/ui/FormControls';
 import { PasswordField } from '@/components/ui/PasswordField';
 import { ApiError, ErrorCode } from '@/lib/api';
 import { paths } from '@/routes/paths';
-import { resendVerification } from './api';
 import { AuthPending } from './AuthPending';
+import { ConfirmEmailCode } from './components/ConfirmEmailCode';
 import { useAuth } from './useAuth';
+import { waitFor } from './waitFor';
 
 const REFUSED_FALLBACK = 'Email or password is incorrect.';
-
-/** "5 minutes", "40 seconds" — rounded up, because telling somebody to come back
- * in 4 minutes when it is really 4 and a half sends them back to a refusal. */
-function waitFor(seconds: number): string {
-  if (seconds < 60) return `${Math.ceil(seconds)} seconds`;
-  const minutes = Math.ceil(seconds / 60);
-  return minutes === 1 ? 'a minute' : `${minutes} minutes`;
-}
 
 /**
  * What to tell someone whose sign-in did not work.
@@ -67,13 +60,18 @@ export function LoginPage() {
     return <Navigate to={from ?? paths.jobs} replace />;
   }
 
+  // An owner's right password leads to the code step (D22) rather than in.
+  const signInNow = async () => {
+    const outcome = await login(email, password);
+    if (outcome.codeRequired) setChallengeId(outcome.challengeId);
+  };
+
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
     setIsSubmitting(true);
     setError(null);
     try {
-      const outcome = await login(email, password);
-      if (outcome.codeRequired) setChallengeId(outcome.challengeId);
+      await signInNow();
     } catch (cause) {
       if (cause instanceof ApiError && cause.code === ErrorCode.emailNotVerified) {
         // They typed the right password. What is missing is the one thing
@@ -104,7 +102,24 @@ export function LoginPage() {
             }}
           />
         ) : unverified ? (
-          <ConfirmFirst email={unverified} onBack={() => setUnverified(null)} />
+          <ConfirmEmailCode
+            email={unverified}
+            title="Confirm your email first"
+            intro={
+              <>
+                Your password was right. Before you can sign in, enter the code we emailed to{' '}
+                <span className="font-medium text-ink">{unverified}</span> — it proves the address
+                is yours. Lost it? Send a new one.
+              </>
+            }
+            // Confirmed: sign them in with what they already typed.
+            onConfirmed={async () => {
+              setUnverified(null);
+              await signInNow().catch((cause: unknown) => setError(messageFor(cause)));
+            }}
+            onBack={() => setUnverified(null)}
+            backLabel="Back to sign in"
+          />
         ) : (
           <Card className="p-7 sm:p-9">
             <h1 className="text-[19px] font-semibold tracking-[-0.3px] text-ink">Welcome back</h1>
@@ -162,84 +177,6 @@ export function LoginPage() {
         </p>
       </div>
     </div>
-  );
-}
-
-type Sending = 'idle' | 'sending' | 'sent';
-
-/**
- * What replaces the form when the password was right and the address is not
- * confirmed.
- *
- * **A screen, not a red line under the button.** This is the one refusal with
- * something to do about it, and the thing to do — get the link sent again — is
- * a button, not an instruction to go and find an email from three weeks ago.
- * The endpoint takes the address because there is no session to take it from:
- * this person has just been refused one.
- */
-function ConfirmFirst({ email, onBack }: { email: string; onBack: () => void }) {
-  const [state, setState] = useState<Sending>('idle');
-  const [problem, setProblem] = useState<string | null>(null);
-
-  const resend = async () => {
-    setState('sending');
-    setProblem(null);
-    try {
-      await resendVerification(email);
-      setState('sent');
-    } catch (cause) {
-      setState('idle');
-      if (cause instanceof ApiError && cause.code === ErrorCode.tooManyRequests) {
-        setProblem(
-          cause.retryAfterSeconds === undefined
-            ? 'Too many requests. Try again shortly.'
-            : `Too many requests. Try again in ${waitFor(cause.retryAfterSeconds)}.`,
-        );
-        return;
-      }
-      setProblem('Could not send the link just now. Try again shortly.');
-    }
-  };
-
-  return (
-    <Card className="p-7 sm:p-9">
-      <span className="mb-5 flex size-12 items-center justify-center rounded-full bg-review-tint">
-        <MailWarning size={22} strokeWidth={1.75} className="text-review" aria-hidden />
-      </span>
-      <h1 className="text-[19px] font-semibold tracking-[-0.3px] text-ink">
-        Confirm your email first
-      </h1>
-      <p className="mt-2 text-[13px] leading-[1.65] text-ink-muted">
-        {state === 'sent' ? (
-          <>
-            A new link is on its way to <span className="font-medium text-ink">{email}</span>. Open
-            it, then come back and sign in.
-          </>
-        ) : (
-          <>
-            Your password was right. Before you can sign in, open the link we sent to{' '}
-            <span className="font-medium text-ink">{email}</span> — it proves the address is yours.
-          </>
-        )}
-      </p>
-
-      {problem && (
-        <p role="alert" className="mt-4 text-[12px] text-reject">
-          {problem}
-        </p>
-      )}
-
-      <div className="mt-6 grid gap-2.5">
-        {state !== 'sent' && (
-          <Button size="lg" onClick={resend} disabled={state === 'sending'}>
-            {state === 'sending' ? 'Sending…' : 'Send the link again'}
-          </Button>
-        )}
-        <Button variant="ghost" size="lg" onClick={onBack}>
-          Back to sign in
-        </Button>
-      </div>
-    </Card>
   );
 }
 
