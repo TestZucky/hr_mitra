@@ -82,6 +82,14 @@ release-blocking. **Running a real worker found a bug the tests missed**:
 taskiq runs `on_error` hooks in reverse, so the retry middleware had already
 bumped the attempt count and attempt 2 of 3 was recorded FAILED (fixed in #270).
 
+**Dev has a standing owner, and the monitoring can be watched locally**
+(2026-09-25, PRs #274, #275, at the user's request). `make dev-reset` now
+leaves one account — `admin@email.com` / `Admin@12345`, verified, and dev's
+default `OWNER_EMAILS` — so `/admin` works straight after a reset (D19). And
+`make monitor` starts Prometheus and Grafana beside the stack: the real alert
+rules, evaluated against the real metrics, and `ops/dashboard.md` drawn
+(T28.4).
+
 **Epic 4 is now a voice interview by link, not a phone call** (2026-09-25,
 D21, at the user's request). Selected candidates get an emailed link that
 opens a 3–5 minute conversation with an AI voice agent in their browser; the
@@ -264,7 +272,7 @@ being arranged.
 | E3   | T41   | Owner dashboard: HRs, candidates, usage       | 4 / 4     | Done        |
 | E3   | T42   | Queue monitor on the owner dashboard          | 3 / 3     | Done        |
 | E5   | T27   | CI/CD                                         | 1 / 3     | In progress |
-| E5   | T28   | Observability                                 | 3 / 3     | Done        |
+| E5   | T28   | Observability                                 | 4 / 4     | Done        |
 | E5   | T29   | Security hardening                            | 5 / 7     | Blocked · 2 left, both on D7 |
 | E5   | T30   | Data retention and deletion                   | 3 / 3     | Done        |
 | E5   | T34   | Transactional email                           | 4 / 4     | Done        |
@@ -422,7 +430,7 @@ outcome here.
 | D16 | Signals beyond the requirements | **Projects and achievements are extracted and shown; employer reputation is not a signal.** A project's scale and the candidate's own part in it, and things like hackathons or open source, are what a recruiter reads for beyond the requirements, so T38 pulls them out with evidence and puts them on the candidate page. **They never change the decision** — PASS / REVIEW / REJECT stays the rules and the requirements, which is what the evaluation set protects. **Revised 2026-09-24 (T40): projects and achievements are no longer extracted or shown.** Listing them was most of the output a CV read produced, and so most of the time it took; projects now count only as **evidence for a requirement** (a side project that used Kafka shows Kafka, quoted like a job), which the user asked for — "not a great influence but good to have". Employer reputation is still not a signal. "From a reputed company" was proposed and turned down: it filters out people from startups, small firms and smaller cities, mostly repeats what college and background already decided, and breaks the rule that a CV is judged only against the requirements. The employer names are on the CV for the HR to read; a job that truly needs, say, product-company experience says so as a requirement, visible and applied to everyone. Judging how complex a project "really" is is also left to the HR: the model sees only how confidently it was written up | T38, T40 | **Revised** 2026-09-24 |
 | D17 | Match % and the strictness bar | **A screening carries a match %, and an opening a bar the HR sets.** This reverses the earlier "no score" stance (the TDD's "AI Score: 87% is not useful"), at the user's request, and the difference is what the number is: **arithmetic over the opening's own requirements, done by code** — required items weigh 2 and preferred 1; MATCHED scores in full, UNCERTAIN half, MISSING or a failed rule nothing — so the HR can check it against the met / not-met lists on the same page. It never counts highlights or employers (D16), and **it never changes PASS / REVIEW / REJECT**: the bar is a filter. A REJECT never meets the bar, whatever its %, so the filter cannot contradict a decision. Changing the bar re-screens nothing and costs nothing | T39 | **Confirmed** 2026-09-24 |
 | D18 | Model, and calls per document | **gpt-5.4-mini, in dev and prod, with reasoning effort set per prompt in code; one call per job description and one per CV.** Measured before it was chosen, against gpt-5-mini at its default effort and seven other settings, on the `testdata/` JDs and CVs: a JD in ~3 s (from ~34 s) at effort `none`, a CV in ~11 s (from ~71 s) at `low`, with the same answers — 16/16 experience totals, 4/4 planted instructions ignored — and the evaluation set 19/19 with no wrong rejects in 19 calls instead of 32 and 8.1k output tokens instead of 54.6k. `none` for CVs was faster still and counted career breaks as work (13/16), so a CV keeps a little reasoning. One CV call returns the candidate's facts **and** an answer per requirement — of its opening, or of every OPEN opening (newest 10) for a CV sent without one — and the rules still run first: the model's answer is used only where they say UNKNOWN. Changing the model means running the evaluation set first | T40 | **Confirmed** 2026-09-24 |
-| D19 | Who the owner is | **An allowlist of email addresses in config (`OWNER_EMAILS`), not a role.** The owner signs in with an ordinary HR account; an address on the list may also read `/admin`. D10 stands: no role column, no admin signup, nothing an HR can grant. Everyone else gets **404** on the page and the API, as for another HR's rows. Changing the list is a config change and a redeploy — for one or two people that is the right amount of ceremony. **Rejected:** a separate admin login (a second auth path to secure for one person), and a role column (reopens D10). Business counts are **not** Prometheus metrics: they are rows in the database, already exact, and a gauge per HR is an unbounded label (T28) | T41 | **Confirmed** 2026-09-25 |
+| D19 | Who the owner is | **An allowlist of email addresses in config (`OWNER_EMAILS`), not a role.** The owner signs in with an ordinary HR account; an address on the list may also read `/admin`. D10 stands: no role column, no admin signup, nothing an HR can grant. Everyone else gets **404** on the page and the API, as for another HR's rows. Changing the list is a config change and a redeploy — for one or two people that is the right amount of ceremony. **Rejected:** a separate admin login (a second auth path to secure for one person), and a role column (reopens D10). Business counts are **not** Prometheus metrics: they are rows in the database, already exact, and a gauge per HR is an unbounded label (T28). **Owners per environment** (2026-09-25): dev's is `admin@email.com` / `Admin@12345`, created by every `make dev-reset` and compose's default `OWNER_EMAILS` (PR #274); prod's is the product owner's own address, set on the service at deploy (T27.3), signing up through the product with their own password | T41 | **Confirmed** 2026-09-25 |
 | D20 | Recording queue events | **A `task_runs` table in PostgreSQL, written by a taskiq middleware.** The queue itself cannot answer "what happened to this task": the Redis stream drops a message once it is acknowledged, taskiq keeps no results, and the T28 metrics are counts, not events. So the middleware writes one row per task when it is sent and updates it as it runs, retries, succeeds or fails. **Holds no personal data**: task name, the id it is about, the owning `hr_user_id`, state, attempt, timestamps, duration, and the error's type — never an exception message. The HR-facing reason already written for the application (T15) is **read from `applications` when listed, not copied into the row** (T42.2), which can quote a CV. Stack traces stay in Sentry. Kept 30 days, purged by T30's job. **Rejected:** `taskiq-dashboard` and similar (a second service to host and secure, and history held in Redis), reading the stream (no history once acknowledged), and Grafana (counts per state, not one row per task) | T42 | **Confirmed** 2026-09-25 |
 | D21 | How candidates are pre-screened | **A voice interview in the browser, from a link sent by email — not a phone call.** Calling from the HR's own number is not possible at the moment (provider verification per individual HR, caller-ID rules), so telephony is dropped, not postponed. The HR picks candidates and sends each an expiring link (T34's mailer); the candidate opens it, consents, and talks to an AI voice agent (D6) for 3–5 minutes; the transcript is stored and turned into answers, a summary and a recommendation. **The agent recommends; the HR decides** — as with screening (T19), nothing moves a candidate on by itself. T21–T26 are dropped and their IDs retired; T43–T48 replace them | T43–T48 | **Confirmed** 2026-09-25 |
 
@@ -3971,6 +3979,10 @@ Manual promotion to prod.
 - Only a SHA already running in dev can be promoted.
 - Separate credentials and secrets from dev.
 - The rollback procedure is written down and has been tried.
+- **Set `OWNER_EMAILS` to the product owner's own address** (D19). They
+  sign up at the prod address like any HR, with a password nobody else has
+  seen, and verify by email. Never `admin@email.com`: its password is
+  published for dev.
 - **Decide how the client address is read once there is a proxy in front.**
   `client_ip()` in `app/features/auth/resource.py` uses the peer address, which
   is right with nothing in front and wrong behind Cloud Run — every request
@@ -4049,7 +4061,23 @@ failing tasks, failing model calls and unusual spend — each with a runbook.
   rather than the pager.
 - **Not verified: the rules themselves.** There is no monitoring backend (D7),
   so these are reviewed expressions over metrics that exist, not rules anyone
-  has watched behave. Applying them is T27.2's.
+  has watched behave. Applying them is T27.2's. *Since T28.4 they are loaded
+  and evaluated locally — all seven load, none fires on a healthy stack — but
+  none has yet been watched firing.*
+
+#### T28.4 · Local monitoring
+
+**Status:** Done — [PR #275](https://github.com/TestZucky/hr_mitra/pull/275),
+2026-09-25, added at the user's request.
+
+`make monitor` starts Prometheus and Grafana under compose's `monitoring`
+profile (not part of `make up`; `make down` stops them). Prometheus scrapes the
+api and the worker and loads `ops/alerts.yaml`; Grafana, on localhost with no
+login, opens on `ops/grafana/dashboards/hr-mitra.json` — `ops/dashboard.md`'s
+seven questions as ten panels, a pair in different units side by side rather
+than one chart on two axes. A test fails if the JSON and the page stop
+matching. Dev only: prod reads the same rules and queries through Google
+Managed Prometheus (T27.2).
 
 ### T34 · Transactional email
 
