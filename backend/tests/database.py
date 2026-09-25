@@ -198,18 +198,18 @@ async def register_hr(
 
 
 class Inbox:
-    """A mailer that keeps what it sends, for a test that needs to read it —
-    an owner's sign-in code (D22) above all."""
+    """A mailer that keeps the codes it sends, for a test that has to type
+    them — a confirmation code (D4) or an owner's sign-in code (D22)."""
 
     def __init__(self) -> None:
-        self.links: list[str] = []
-        self.codes: list[str] = []
+        self.verification_codes: list[str] = []
+        self.sign_in_codes: list[str] = []
 
-    async def send_verification_link(self, *, email: str, link: str) -> None:
-        self.links.append(link)
+    async def send_verification_code(self, *, email: str, code: str, minutes: int) -> None:
+        self.verification_codes.append(code)
 
     async def send_sign_in_code(self, *, email: str, code: str, minutes: int) -> None:
-        self.codes.append(code)
+        self.sign_in_codes.append(code)
 
 
 async def sign_in(client: AsyncClient, inbox: Inbox, email: str) -> None:
@@ -221,7 +221,7 @@ async def sign_in(client: AsyncClient, inbox: Inbox, email: str) -> None:
     assert started.status_code == HTTPStatus.ACCEPTED, started.text
     finished = await client.post(
         "/auth/login/code",
-        json={"challengeId": started.json()["challengeId"], "code": inbox.codes[-1]},
+        json={"challengeId": started.json()["challengeId"], "code": inbox.sign_in_codes[-1]},
     )
     assert finished.status_code == HTTPStatus.NO_CONTENT, finished.text
 

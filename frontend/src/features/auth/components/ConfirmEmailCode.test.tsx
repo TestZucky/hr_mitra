@@ -1,0 +1,82 @@
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ApiError } from '@/lib/api';
+import { ConfirmEmailCode } from './ConfirmEmailCode';
+
+/**
+ * The code screen shared by signup and sign-in (D4, revised). What earns a
+ * test: only the digits are sent, with the address; the next step runs only
+ * once the code is accepted; a refusal says so and clears the box; and a new
+ * code is one click away and says the old one is dead.
+ */
+
+const { verifyEmail, resendVerification } = vi.hoisted(() => ({
+  verifyEmail: vi.fn(),
+  resendVerification: vi.fn(),
+}));
+vi.mock('../api', () => ({ verifyEmail, resendVerification }));
+
+const onConfirmed = vi.fn();
+
+function renderScreen() {
+  render(
+    <ConfirmEmailCode
+      email="asha@northwind.test"
+      title="Check your inbox"
+      intro="A code is on its way."
+      onConfirmed={onConfirmed}
+      onBack={vi.fn()}
+      backLabel="Back to sign in"
+    />,
+  );
+}
+
+beforeEach(() => {
+  verifyEmail.mockReset();
+  resendVerification.mockReset();
+  onConfirmed.mockReset().mockResolvedValue(undefined);
+});
+
+describe('ConfirmEmailCode', () => {
+  it('sends the digits with the address, then moves on', async () => {
+    verifyEmail.mockResolvedValue(undefined);
+    renderScreen();
+    const user = userEvent.setup();
+
+    await user.type(screen.getByLabelText(/confirmation code/i), '04 29-17');
+    await user.click(screen.getByRole('button', { name: 'Confirm' }));
+
+    expect(verifyEmail).toHaveBeenCalledWith('asha@northwind.test', '042917');
+    expect(onConfirmed).toHaveBeenCalledOnce();
+  });
+
+  it('says so when the code is refused, and does not move on', async () => {
+    verifyEmail.mockRejectedValue(
+      new ApiError({
+        status: 422,
+        code: 'INVALID_CODE',
+        message: 'That code is not right, or it has expired. Ask for a new one.',
+      }),
+    );
+    renderScreen();
+    const user = userEvent.setup();
+
+    await user.type(screen.getByLabelText(/confirmation code/i), '111111');
+    await user.click(screen.getByRole('button', { name: 'Confirm' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/not right, or it has expired/i);
+    expect(screen.getByLabelText(/confirmation code/i)).toHaveValue('');
+    expect(onConfirmed).not.toHaveBeenCalled();
+  });
+
+  it('sends a new code on request, and says the old one is gone', async () => {
+    resendVerification.mockResolvedValue(undefined);
+    renderScreen();
+
+    await userEvent.setup().click(screen.getByRole('button', { name: /send a new code/i }));
+
+    expect(resendVerification).toHaveBeenCalledWith('asha@northwind.test');
+    expect(await screen.findByText(/no longer works/i)).toBeInTheDocument();
+  });
+});

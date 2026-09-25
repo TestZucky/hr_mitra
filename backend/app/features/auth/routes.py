@@ -15,7 +15,7 @@ from app.core.openapi import problems
 from app.core.ownership import CallerId
 from app.core.redis import redis_client
 from app.features.admin.service import is_owner
-from app.features.auth import service, tokens
+from app.features.auth import service
 from app.features.auth.mailer import Mailer
 from app.features.auth.resource import (
     CurrentUser,
@@ -48,10 +48,6 @@ async def mailer_of(request: Request) -> Mailer:
     return mailer
 
 
-def _verification(settings: Settings) -> tokens.Verification:
-    return tokens.Verification(settings.secret_key, settings.public_base_url)
-
-
 @router.post(
     "/register",
     status_code=status.HTTP_202_ACCEPTED,
@@ -76,7 +72,6 @@ async def register(
         db,
         client,
         mailer,
-        _verification(settings),
         client_ip(request),
         body.name,
         body.email,
@@ -100,15 +95,17 @@ async def password_rules() -> PasswordRules:
     return PasswordRules.current()
 
 
-@router.post("/verify", status_code=status.HTTP_204_NO_CONTENT, responses=problems(422))
-async def verify(db: Session, settings: AppSettings, body: VerifyRequest) -> None:
-    """Confirm an address from the token in its link.
+@router.post("/verify", status_code=status.HTTP_204_NO_CONTENT, responses=problems(422, 429, 503))
+async def verify(db: Session, client: RedisClient, request: Request, body: VerifyRequest) -> None:
+    """Confirm an address from the six-digit code emailed to it (D4, revised).
 
-    Not authenticated: whoever holds the link is whoever received the email,
-    which is the whole proof being collected. Verifying twice is a 204, since a
-    link clicked again — or prefetched by a mail client — is not an error.
+    Not authenticated: whoever has the code is whoever received the email,
+    which is the whole proof being collected. **422 `INVALID_CODE` for every
+    way of failing** — wrong, expired, used, or an address nobody has — and
+    wrong codes count against the caller like wrong passwords (429 after too
+    many). `POST /auth/resend-verification` sends a new code.
     """
-    await service.verify(db, _verification(settings), body.token)
+    await service.verify(db, client, client_ip(request), body.email, body.code)
 
 
 @router.post(
@@ -142,7 +139,7 @@ async def login(
     address** (D4). The one refusal that says something specific, and the only
     one reachable by somebody who already knows the password — so it gives
     nothing away. `POST /auth/resend-verification` takes the address they just
-    typed and puts the link back in their inbox.
+    typed and puts a new code in their inbox.
 
     **202 with a `challengeId`, and no cookie, for an owner** (T41a, D22): the
     password was right and a six-digit code has been emailed. The session opens
@@ -255,12 +252,11 @@ async def update_me(
 async def resend_verification(
     db: Session,
     client: RedisClient,
-    settings: AppSettings,
     mailer: Annotated[Mailer, Depends(mailer_of)],
     request: Request,
     body: ResendVerificationRequest | None = None,
 ) -> Response:
-    """Send the verification link again.
+    """Send a new confirmation code, replacing the old one.
 
     **Works with or without a session.** A signed-in HR sends no body and the
     address comes from their session — there is nothing to mistype and nobody
@@ -269,7 +265,7 @@ async def resend_verification(
     answers 202 whatever it turns out to be, which is the same reason
     `/register` does.
 
-    202 whether a link was sent, the address was already confirmed, or nobody
+    202 whether a code was sent, the address was already confirmed, or nobody
     has it — so the screen has one answer to handle rather than three that mean
     the same to the person reading it.
     """
@@ -278,7 +274,6 @@ async def resend_verification(
         db,
         client,
         mailer,
-        _verification(settings),
         client_ip(request),
         hr_user_id=hr_user_id,
         email=body.email if body else None,

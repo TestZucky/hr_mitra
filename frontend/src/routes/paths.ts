@@ -3,8 +3,6 @@ export const paths = {
   landing: '/',
   login: '/login',
   signup: '/signup',
-  /** Where the verification email's link lands; the token is a query parameter. */
-  verify: '/verify',
   jobs: '/jobs',
   /** The openings put away. Its own address rather than a filter on the list,
    * because archiving is not a status — a draft, an open and a closed opening

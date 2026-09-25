@@ -1,31 +1,30 @@
-"""Email verification: the token, and the endpoint that spends it."""
+"""Confirming an address with the code emailed to it (D4, revised 2026-09-25).
+
+What is worth protecting: the code a signup sends confirms that account and
+lets it sign in; it works once; a wrong code confirms nothing, and a handful
+of them end it; a new code replaces the old; an address nobody has is refused
+in exactly the words a wrong code is; and wrong codes count against the caller
+like wrong passwords.
+"""
 
 import asyncio
-import time
-from collections.abc import Callable
 from datetime import datetime
 from http import HTTPStatus
-from uuid import UUID
+from typing import Any
 
 import pytest
 from httpx import AsyncClient
-from sqlalchemy import delete, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.features.audit_logs.model import AuditLog
-from app.features.auth import tokens
+from app.features.auth.one_time_code import MAX_ATTEMPTS
+from app.features.auth.rate_limit import MAX_FAILURES
 from app.features.auth.service import VERIFIED
 from app.features.hr_users.model import HrUser
-from tests.database import PHRASE, committing_api, prepare_test_database, register_hr
+from tests.database import PHRASE, Inbox, committing_api, prepare_test_database
 
 EMAIL = "asha@northwind.test"
-
-# Not named for what they are, for the same reason as above. The first matches
-# the one `conftest.py` puts in the environment, so a token minted here is one
-# the running app would accept.
-SIGNING_KEY = "a-secret-key-for-tests-only-long-enough"
-ANOTHER_KEY = "a-different-key-that-is-also-long-enough"
-LINKS = tokens.Verification(SIGNING_KEY, "https://app.test")
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -34,19 +33,15 @@ def database() -> None:
     prepare_test_database()
 
 
-async def _register(client: AsyncClient, db: AsyncSession) -> str:
-    """Sign an HR up and rebuild the token from the link the mailer logged —
-    from the same parts, so a token that works here is one that arrived."""
-    await client.post(
+async def _register(client: AsyncClient) -> None:
+    response = await client.post(
         "/auth/register", json={"name": "Asha Menon", "email": EMAIL, "password": PHRASE}
     )
-    db.expire_all()
-    hr_user = (await db.scalars(select(HrUser))).one()
-    return (
-        tokens.Verification(SIGNING_KEY, "https://testserver")
-        .link_for(hr_user.id)
-        .split("token=")[1]
-    )
+    assert response.status_code == HTTPStatus.ACCEPTED
+
+
+async def _verify(client: AsyncClient, code: str, email: str = EMAIL) -> Any:
+    return await client.post("/auth/verify", json={"email": email, "code": code})
 
 
 async def _verified_at(db: AsyncSession) -> datetime | None:
@@ -54,166 +49,108 @@ async def _verified_at(db: AsyncSession) -> datetime | None:
     return (await db.scalars(select(HrUser))).one().email_verified_at
 
 
-def test_a_token_round_trips_to_the_hr_it_was_issued_for() -> None:
-    hr_user_id = UUID(int=1)
-
-    token = tokens.issue(hr_user_id, SIGNING_KEY)
-
-    assert tokens.verify(token, SIGNING_KEY) == hr_user_id
+def _wrong(code: str) -> str:
+    return f"{(int(code) + 1) % 1_000_000:06d}"
 
 
-@pytest.mark.parametrize(
-    "damage",
-    [
-        lambda token: token[:-1],
-        lambda token: token + "x",
-        lambda token: token.replace(".", "", 1),
-        lambda token: "",
-        # A real payload with the signature swapped for one somebody made up:
-        # the case that matters, since it is what forging actually looks like.
-        lambda token: f"{token.rsplit('.', 1)[0]}.n0tth3rea1signature",
-    ],
-    ids=["truncated", "extended", "mangled", "empty", "forged signature"],
-)
-def test_a_token_that_was_tampered_with_is_refused(damage: Callable[[str], str]) -> None:
-    """Every way of being wrong gets the same answer: the holder of a bad token
-    has nothing to do with the difference, and telling them helps whoever is
-    probing."""
-    hr_user_id = UUID(int=2)
-    token = tokens.issue(hr_user_id, SIGNING_KEY)
-
-    assert tokens.verify(damage(token), SIGNING_KEY) is None
-
-
-def test_a_token_signed_with_another_key_is_refused() -> None:
-    """Which is what makes rotating the secret invalidate outstanding links."""
-    hr_user_id = UUID(int=3)
-
-    token = tokens.issue(hr_user_id, ANOTHER_KEY)
-
-    assert tokens.verify(token, SIGNING_KEY) is None
-
-
-def test_a_token_stops_working_once_it_has_expired() -> None:
-    """A link left in an inbox must not be a way in months later."""
-    hr_user_id = UUID(int=4)
-    issued_at = int(time.time())
-
-    token = tokens.issue(hr_user_id, SIGNING_KEY, now=issued_at)
-
-    assert tokens.verify(token, SIGNING_KEY, now=issued_at + 60) == hr_user_id
-    later = issued_at + tokens.LIFETIME_SECONDS + 1
-    assert tokens.verify(token, SIGNING_KEY, now=later) is None
-
-
-def test_the_link_points_at_the_front_door_and_carries_the_token() -> None:
-    hr_user_id = UUID(int=5)
-
-    link = LINKS.link_for(hr_user_id)
-
-    assert link.startswith("https://app.test/verify?token=")
-    assert tokens.verify(link.split("token=")[1], SIGNING_KEY) == hr_user_id
-
-
-def test_the_link_a_signup_produces_verifies_that_account() -> None:
-    """End to end: the link built at signup is one the endpoint accepts, which
-    is the only way to know the wiring is right rather than merely present."""
-
+def test_the_code_a_signup_sends_confirms_that_account() -> None:
     async def check() -> None:
-        async with committing_api() as (client, db):
-            token = await _register(client, db)
-            assert await _verified_at(db) is None
+        inbox = Inbox()
+        async with committing_api(mailer=inbox) as (client, db):
+            await _register(client)
+            [code] = inbox.verification_codes
 
-            response = await client.post("/auth/verify", json={"token": token})
+            response = await _verify(client, code)
 
             assert response.status_code == HTTPStatus.NO_CONTENT
+            assert await _verified_at(db) is not None
+            signed_in = await client.post("/auth/login", json={"email": EMAIL, "password": PHRASE})
+            assert signed_in.status_code == HTTPStatus.NO_CONTENT
+            trail = (await db.scalars(select(AuditLog).where(AuditLog.action == VERIFIED))).all()
+            assert len(trail) == 1
+            assert trail[0].ip_address is not None
+
+    asyncio.run(check())
+
+
+def test_a_code_works_once() -> None:
+    async def check() -> None:
+        inbox = Inbox()
+        async with committing_api(mailer=inbox) as (client, _):
+            await _register(client)
+            code = inbox.verification_codes[-1]
+
+            assert (await _verify(client, code)).status_code == HTTPStatus.NO_CONTENT
+            again = await _verify(client, code)
+
+            assert again.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
+            assert again.json()["code"] == "INVALID_CODE"
+
+    asyncio.run(check())
+
+
+def test_wrong_codes_confirm_nothing_and_enough_of_them_end_the_code() -> None:
+    async def check() -> None:
+        inbox = Inbox()
+        async with committing_api(mailer=inbox) as (client, db):
+            await _register(client)
+            right = inbox.verification_codes[-1]
+
+            for _ in range(MAX_ATTEMPTS):
+                wrong = await _verify(client, _wrong(right))
+                assert wrong.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
+
+            # The right code, too late: it is gone.
+            assert (await _verify(client, right)).status_code == HTTPStatus.UNPROCESSABLE_ENTITY
+            assert await _verified_at(db) is None
+
+    asyncio.run(check())
+
+
+def test_a_new_code_replaces_the_old_one() -> None:
+    async def check() -> None:
+        inbox = Inbox()
+        async with committing_api(mailer=inbox) as (client, db):
+            await _register(client)
+            old = inbox.verification_codes[-1]
+
+            resent = await client.post("/auth/resend-verification", json={"email": EMAIL})
+            assert resent.status_code == HTTPStatus.ACCEPTED
+            new = inbox.verification_codes[-1]
+
+            if old != new:  # one in a million, the same six digits again
+                assert (await _verify(client, old)).status_code == (HTTPStatus.UNPROCESSABLE_ENTITY)
+            assert (await _verify(client, new)).status_code == HTTPStatus.NO_CONTENT
             assert await _verified_at(db) is not None
 
     asyncio.run(check())
 
 
-def test_verifying_twice_keeps_the_first_time_and_is_not_an_error() -> None:
-    """A mail client that prefetches links would otherwise turn one click into
-    an error, or quietly rewrite when the address was proven."""
+def test_an_address_nobody_has_is_refused_in_the_same_words() -> None:
+    """Otherwise this endpoint is a way to ask who has an account here."""
 
     async def check() -> None:
-        async with committing_api() as (client, db):
-            token = await _register(client, db)
-            await client.post("/auth/verify", json={"token": token})
-            first = await _verified_at(db)
+        inbox = Inbox()
+        async with committing_api(mailer=inbox) as (client, _):
+            await _register(client)
+            wrong = await _verify(client, _wrong(inbox.verification_codes[-1]))
+            nobody = await _verify(client, "123456", email="nobody@nowhere.test")
 
-            again = await client.post("/auth/verify", json={"token": token})
-
-            assert again.status_code == HTTPStatus.NO_CONTENT
-            assert await _verified_at(db) == first
+            assert nobody.status_code == wrong.status_code
+            assert nobody.json()["code"] == wrong.json()["code"]
+            assert nobody.json()["detail"] == wrong.json()["detail"]
 
     asyncio.run(check())
 
 
-def test_a_bad_token_is_refused_and_verifies_nothing() -> None:
+def test_guessing_codes_is_limited_like_guessing_passwords() -> None:
     async def check() -> None:
-        async with committing_api() as (client, db):
-            await _register(client, db)
+        async with committing_api(mailer=Inbox()) as (client, _):
+            for _ in range(MAX_FAILURES):
+                await _verify(client, "000000", email="nobody@nowhere.test")
 
-            response = await client.post("/auth/verify", json={"token": "not-a-real-token"})
+            limited = await _verify(client, "000000", email="nobody@nowhere.test")
 
-            assert response.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
-            assert response.json()["code"] == "INVALID_TOKEN"
-            assert await _verified_at(db) is None
+            assert limited.status_code == HTTPStatus.TOO_MANY_REQUESTS
 
     asyncio.run(check())
-
-
-def test_verifying_is_recorded_in_the_trail() -> None:
-    async def check() -> None:
-        async with committing_api() as (client, db):
-            token = await _register(client, db)
-
-            await client.post("/auth/verify", json={"token": token})
-
-            db.expire_all()
-            actions = [
-                entry.action
-                for entry in (await db.scalars(select(AuditLog).order_by(AuditLog.id))).all()
-            ]
-            assert actions[-1] == VERIFIED
-
-    asyncio.run(check())
-
-
-def test_a_link_whose_account_has_gone_is_refused_like_any_other_bad_one() -> None:
-    """**The signature can be good and the row still be missing.** The token is
-    valid for hours and carries an id; the account it names can be deleted
-    inside that window — by retention (T30), or by a developer clearing a test
-    account. The link is worth nothing either way.
-
-    Checked before anything is written, because the audit row's foreign key
-    would otherwise turn a dead link into a 500 — which is what it did.
-    """
-
-    async def check() -> None:
-        async with committing_api() as (client, db):
-            hr_user_id = await register_hr(db, EMAIL, PHRASE, verified=False)
-            token = _token_for(hr_user_id)
-            await db.execute(delete(HrUser).where(HrUser.id == hr_user_id))
-            await db.commit()
-
-            response = await client.post("/auth/verify", json={"token": token})
-
-            assert response.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
-            body = response.json()
-            assert body["code"] == "INVALID_TOKEN"
-            # The same sentence a forged or expired one gets: saying which
-            # would be saying whether the account exists.
-            assert body["detail"] == "This verification link is invalid or has expired."
-
-    asyncio.run(check())
-
-
-def _token_for(hr_user_id: UUID) -> str:
-    """The token out of a real link, built from the same parts the mailer's is."""
-    return (
-        tokens.Verification(SIGNING_KEY, "https://testserver")
-        .link_for(hr_user_id)
-        .split("token=")[1]
-    )

@@ -3,7 +3,7 @@
 What is worth protecting here is not that a JSON body is assembled — it is the
 policy around it: the provider's key and sender are required rather than
 assumed, a refusal is a `MailerError` and not a crash, the address stays out of
-everything we keep, and the link is really in what gets sent.
+everything we keep, and the code is really in what gets sent.
 
 A mock transport rather than a mocked client: patching `post` would assert that
 we call the method we call, and would pass just as happily with the endpoint or
@@ -29,7 +29,7 @@ from app.features.auth.mailer import (
 from tests.conftest import capture_logs, log_lines
 
 EMAIL = "asha@northwind.test"
-LINK = "https://app.test/verify?token=x"
+CODE = "042917"
 SENDER = "HR Mitra <noreply@hrmitra.test>"
 KEY = "re_test_not_a_real_one"
 
@@ -62,12 +62,12 @@ def _settings(**overrides: object) -> Settings:
     return Settings(**values)  # type: ignore[arg-type]
 
 
-def test_the_send_carries_the_link_the_key_and_one_recipient() -> None:
+def test_the_send_carries_the_code_the_key_and_one_recipient() -> None:
     """The three things a send is. A body that assembles and reaches the wrong
     URL, or arrives unauthenticated, is a send that silently never happens."""
     mailer, seen = _mailer(httpx2.Response(200, json={"id": "msg_1"}))
 
-    asyncio.run(mailer.send_verification_link(email=EMAIL, link=LINK))
+    asyncio.run(mailer.send_verification_code(email=EMAIL, code=CODE, minutes=30))
 
     (request,) = seen
     assert str(request.url) == RESEND_ENDPOINT
@@ -75,10 +75,10 @@ def test_the_send_carries_the_link_the_key_and_one_recipient() -> None:
     body = json.loads(request.content)
     assert body["to"] == [EMAIL]
     assert body["from"] == SENDER
-    # Both bodies, because a mail client shows whichever it can — and a link
+    # Both bodies, because a mail client shows whichever it can — and a code
     # missing from one of them is a dead email for whoever reads that one.
-    assert LINK in body["text"]
-    assert LINK in body["html"]
+    assert CODE in body["text"]
+    assert CODE in body["html"]
 
 
 @pytest.mark.parametrize("status", [401, 422, 429, 500])
@@ -90,7 +90,7 @@ def test_a_refused_send_is_a_mailer_error_naming_the_status(status: int) -> None
     mailer, _ = _mailer(httpx2.Response(status, json={"message": "no"}))
 
     with pytest.raises(MailerError) as excinfo:
-        asyncio.run(mailer.send_verification_link(email=EMAIL, link=LINK))
+        asyncio.run(mailer.send_verification_code(email=EMAIL, code=CODE, minutes=30))
 
     assert str(status) in str(excinfo.value)
 
@@ -107,7 +107,7 @@ def test_a_provider_that_cannot_be_reached_is_the_same_kind_of_failure() -> None
     )
 
     with pytest.raises(MailerError):
-        asyncio.run(mailer.send_verification_link(email=EMAIL, link=LINK))
+        asyncio.run(mailer.send_verification_code(email=EMAIL, code=CODE, minutes=30))
 
 
 def test_a_failed_send_does_not_log_the_address() -> None:
@@ -119,7 +119,7 @@ def test_a_failed_send_does_not_log_the_address() -> None:
     mailer, _ = _mailer(httpx2.Response(422, json={"message": f"invalid to: {EMAIL}"}))
 
     with pytest.raises(MailerError):
-        asyncio.run(mailer.send_verification_link(email=EMAIL, link=LINK))
+        asyncio.run(mailer.send_verification_code(email=EMAIL, code=CODE, minutes=30))
 
     (line,) = [
         entry for entry in log_lines(output) if entry["event"] == "auth.verification_email_failed"

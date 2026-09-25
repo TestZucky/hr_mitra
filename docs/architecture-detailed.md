@@ -67,7 +67,7 @@ flowchart LR
     end
 
     openai["OpenAI gpt-5.4-mini<br/>low-limit dev key"]
-    log["API log<br/>verification link printed here"]
+    log["API log<br/>confirmation and sign-in codes printed here"]
 
     you --> web --> api
     api --> db
@@ -84,7 +84,7 @@ flowchart LR
 | | Dev | Prod |
 | --- | --- | --- |
 | LLM | OpenAI gpt-5.4-mini, on its own key with a low spend cap | OpenAI gpt-5.4-mini — the app won't boot with the fake one |
-| Email | Never sent. The link is written to the API's log | Resend, from `noreply@send.hrmitra.online` |
+| Email | Never sent. Each code is written to the API's log | Resend, from `noreply@send.hrmitra.online` |
 | Files | `fake-gcs-server` container | Private GCS bucket, signed download URLs |
 | Errors | Sentry optional | Sentry required |
 | Signup attempts | 500 per hour | 5 per hour |
@@ -232,11 +232,14 @@ sequenceDiagram
     participant M as Resend (prod) / log (dev)
 
     HR->>API: Register
-    API->>M: Signed verification link
+    API->>M: Six-digit confirmation code
     M-->>HR: Email (prod only)
-    HR->>API: Click link
-    API-->>HR: Address verified
+    HR->>API: Type the code
+    API-->>HR: Address confirmed, signed in
 ```
+
+Owners take a second emailed code on every sign-in (D22). Both flows, the life
+of a code and why it holds at scale are in [authentication.md](authentication.md).
 
 ## Concurrency and timing
 
@@ -293,7 +296,7 @@ hour yesterday (`ops/alerts.yaml`).
 | Service | Gets | Env |
 | --- | --- | --- |
 | OpenAI | JD text, CV text. No files, `store=False` | Both, separate keys |
-| Resend | The HR's email and a verification link | Prod only |
+| Resend | The HR's email and a six-digit code | Prod only |
 | GCS | CV and JD files | Both (dev is the fake server) |
 | Sentry | Crash reports, no personal data | Prod required, dev optional |
 

@@ -249,6 +249,7 @@ being arranged.
 | E1   | T04a  | Environments: dev and prod                    | 4 / 4     | Done        |
 | E1   | T05   | Ownership isolation                           | 2 / 2     | Done        |
 | E1   | T06   | Registration and authentication               | 10 / 10   | Done        |
+| E1   | T06a  | Confirm an address with a code, not a link    | 1 / 1     | Done        |
 | E1   | T07   | ~~Role-based permissions~~                    | —         | **Dropped** (D10) |
 | E1   | T08   | Jobs API                                      | 6 / 6     | Done        |
 | E1   | T09   | File storage and JD upload                    | 6 / 6     | Done        |
@@ -416,7 +417,7 @@ outcome here.
 | D1 | Backend stack            | Python + FastAPI, SQLAlchemy 2 + Alembic, Pydantic v2, PostgreSQL 16. Chosen in T02.1: Python 3.13, uv, ruff, strict mypy, pytest                                                | T02       | **Confirmed** 2026-09-21 |
 | D2 | Queue / worker library   | **taskiq over Redis Streams**, chosen in T11.1. Asyncio-native, so no sync bridge to asyncpg; a stream with a consumer group, so a message stays pending until acknowledged and a dead worker loses nothing. **arq was decided first and dropped**: it caps `redis<6` from 0.26 on, and this project runs redis 8 for rate limiting, so the only installable arq here is 0.25.0 with no upgrade path. `taskiq-redis` requires `redis>=8,<9`. Cloud Tasks stays the alternative if an always-on Cloud Run worker costs more than it is worth | T11       | **Confirmed** 2026-09-22 |
 | D3 | File storage             | **Google Cloud Storage via the native `google-cloud-storage` SDK**; `fake-gcs-server` locally. Keyless Workload Identity in prod (no HMAC keys to rotate) and native lifecycle rules for T30. Chosen over S3-compat/MinIO, which would have needed long-lived HMAC keys | T03.2     | **Confirmed** 2026-09-21 |
-| D4 | Auth mechanism           | Email + password; short-lived session in an `HttpOnly` `Secure` cookie; server-side revocation. **Google SSO is coming**: `hr_users.password_hash` is nullable from day one, so SSO later adds one nullable column — a metadata-only change in PostgreSQL, no live-data migration. Open signup means email verification is part of T06 | T06       | **Confirmed** 2026-09-21 (reworded for D10) |
+| D4 | Auth mechanism           | Email + password; short-lived session in an `HttpOnly` `Secure` cookie; server-side revocation. **Google SSO is coming**: `hr_users.password_hash` is nullable from day one, so SSO later adds one nullable column — a metadata-only change in PostgreSQL, no live-data migration. Open signup means email verification is part of T06. **Revised 2026-09-25 (T06a): an address is confirmed with a six-digit emailed code, not a signed link** — typed on the page the person is on, the same kind of step as an owner's sign-in code (D22), and one that works when the email is read on another device. Kept hashed in Redis for 30 minutes, used once, five wrong tries end it, a new one replaces the old; the link, its signed tokens and the `/verify` page are gone | T06, T06a | **Confirmed** 2026-09-21 (reworded for D10; revised 2026-09-25) |
 | D5 | LLM provider             | **OpenAI**, behind a thin internal interface; model name and prompt version stored per screening. The exact model is config-driven and picked at T12 against the T18 evaluation set, not from reputation. Volume is low, so accuracy outranks cost | T12       | **Confirmed** 2026-09-21 (model open) |
 | D6 | Voice agent provider     | Unknown — it is the outcome of the T43 spike. **Bolna AI** is the first candidate; others are compared against it. Must hold a real 3–5 minute conversation in the **candidate's browser from a link** — no phone number, no app — in Indian English (Hindi a plus), and hand back a transcript. **Deliberately deferred**; nothing before the pilot checkpoint depends on it. *Was "Voice / telephony" (calling from the HR's own number) until D21* | T43       | Deferred      |
 | D7 | Hosting / deploy target  | **GCP.** API and frontend both as containers on Cloud Run; Cloud SQL for PostgreSQL 16; GCS for files. Two isolated environments per D9. Frontend ships as a container, so T03.3 stays in scope | T27       | **Confirmed** 2026-09-21 |
@@ -1301,6 +1302,35 @@ one off prod — the provider checklist from T04a.4, followed item by item.
   and a dev log is the one most likely to be pasted into a chat.
 - The **spend cap** is the only checklist item with nothing to cap yet. It is
   named on `.env.prod.example` so the provider story sees it.
+
+### T06a · Confirm an address with a code, not a link
+
+**Status: Done** — one PR, 2026-09-25, at the user's request (D4, revised).
+Shipped whole, with the diagrams in `docs/authentication.md`.
+
+**Description.** Signup sent a signed link and owners' sign-in (D22) a code —
+two kinds of email for one kind of step. Signup now sends a six-digit code too,
+typed on the page the person signed up on.
+
+**What was built**
+
+- `app/features/auth/one_time_code.py` — the one mechanism both codes use:
+  six digits, hashed in Redis with a TTL, accepted once (the delete decides),
+  five wrong tries, replaced on reissue. `sign_in_code` moved onto it.
+- `POST /auth/verify` takes `{email, code}`; every failure is one 422
+  `INVALID_CODE`, an unknown address costs the same Redis round trip, and wrong
+  codes count against the caller's address. Resend replaces the code.
+- The confirmation email carries the code and no link. `tokens.py`, the
+  frontend's `/verify` page and its route are removed.
+- One **ConfirmEmailCode** screen for both ways in — after signup, and when
+  sign-in was refused for an unconfirmed address — with "Send a new code", and
+  straight into the product once the code is accepted.
+- `docs/authentication.md`: the pieces, both flows, the life of a code, and why
+  it holds at scale (stateless API instances, TTL-only state in Redis,
+  single-use by delete, fail-closed on a Redis outage).
+- `SECRET_KEY` and `PUBLIC_BASE_URL` now sign and address nothing; kept for
+  T45's interview links rather than removed from every environment (see
+  *Follow-ups*).
 
 ### T07 · ~~Role-based permissions~~
 
@@ -5097,6 +5127,7 @@ Small things noticed while building that did not belong in the PR at hand.
 | T40.1      | gpt-5.4-mini's per-token price is not recorded, so calls log tokens with a null cost. Set `OPENAI_INPUT_PRICE_PER_MTOK` / `OPENAI_OUTPUT_PRICE_PER_MTOK` before quoting a per-resume price (T33). |
 | T39.5      | On a REJECT, the removed reason sentence was where the arithmetic was spelled out ("The CV shows 2.1 years… a minimum of 4"). It is now the ✕ experience item with its evidence behind the arrow. If HRs miss it, bring the sentence back as that item's detail. |
 | T41.2      | The owner's CVs-per-day chart counts **UTC** days, so an Indian "day" runs 05:30 to 05:30. An IST series needs a timezone setting; add one if the owner finds the boundary confusing. |
+| T06a       | `SECRET_KEY` and `PUBLIC_BASE_URL` are required in every environment and used by nothing since verification moved to codes. T45's interview link will need both; if it signs nothing either, remove them then. |
 | T42.1      | Every queued task costs one extra insert in the API after the commit — about 100 for a 100-CV batch. Negligible now; record a batch in one statement if upload latency ever matters. |
 | T38.2      | `backend/evaluation/README.md` says to run `uv run --project backend python -m app.evaluate` from the repo root; that fails with "No module named app". It only runs from `backend/`. |
 

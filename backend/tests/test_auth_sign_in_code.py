@@ -54,7 +54,7 @@ def test_an_owner_is_signed_in_only_once_the_code_comes_back() -> None:
             assert started.status_code == HTTPStatus.ACCEPTED
             assert SESSION_COOKIE not in started.cookies
             assert (await client.get("/auth/me")).status_code == HTTPStatus.UNAUTHORIZED
-            [code] = inbox.codes
+            [code] = inbox.sign_in_codes
             assert len(code) == 6 and code.isdigit()
 
             finished = await _code(client, started.json()["challengeId"], code)
@@ -77,7 +77,7 @@ def test_an_hr_who_is_not_an_owner_signs_in_as_before() -> None:
             response = await _password(client, HR)
 
             assert response.status_code == HTTPStatus.NO_CONTENT
-            assert inbox.codes == []
+            assert inbox.sign_in_codes == []
 
     asyncio.run(check())
 
@@ -89,8 +89,8 @@ def test_a_code_opens_one_session_and_only_once() -> None:
             await register_hr(db, OWNER, PHRASE)
             challenge_id = (await _password(client)).json()["challengeId"]
 
-            first = await _code(client, challenge_id, inbox.codes[-1])
-            again = await _code(client, challenge_id, inbox.codes[-1])
+            first = await _code(client, challenge_id, inbox.sign_in_codes[-1])
+            again = await _code(client, challenge_id, inbox.sign_in_codes[-1])
 
             assert first.status_code == HTTPStatus.NO_CONTENT
             assert again.status_code == HTTPStatus.UNAUTHORIZED
@@ -104,7 +104,7 @@ def test_wrong_codes_are_refused_and_enough_of_them_end_the_challenge() -> None:
         async with api(owner_emails=frozenset({OWNER}), mailer=inbox) as (client, db):
             await register_hr(db, OWNER, PHRASE)
             challenge_id = (await _password(client)).json()["challengeId"]
-            right = inbox.codes[-1]
+            right = inbox.sign_in_codes[-1]
 
             for _ in range(MAX_ATTEMPTS):
                 wrong = await _code(client, challenge_id, _wrong(right))
@@ -126,7 +126,7 @@ def test_wrong_codes_are_refused_and_enough_of_them_end_the_challenge() -> None:
 def test_a_code_that_could_not_be_sent_leaves_nothing_to_answer() -> None:
     class Broken(Inbox):
         async def send_sign_in_code(self, *, email: str, code: str, minutes: int) -> None:
-            self.codes.append(code)
+            self.sign_in_codes.append(code)
             raise MailerError("the provider is down")
 
     async def check() -> None:
