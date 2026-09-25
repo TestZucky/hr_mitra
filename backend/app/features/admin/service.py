@@ -9,8 +9,10 @@ from dataclasses import dataclass
 from datetime import datetime
 from uuid import UUID
 
+from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core import queue
 from app.core.config import Settings
 from app.features.applications import service as applications
 from app.features.audit_logs import service as audit
@@ -18,6 +20,8 @@ from app.features.cv_screenings import service as cv_screenings
 from app.features.cv_screenings.model import ScreeningDecision
 from app.features.hr_users import service as hr_users
 from app.features.jobs import service as jobs
+from app.features.task_runs import service as task_runs
+from app.features.task_runs.model import TaskState
 
 # How far back the CVs-per-day series goes.
 SERIES_DAYS = 30
@@ -106,5 +110,59 @@ async def hr_users_page(
             last_active_at=seen.get(account.hr_user_id),
         )
         for account in accounts
+    ]
+    return rows, next_cursor
+
+
+@dataclass(frozen=True, slots=True)
+class QueueNow:
+    """The queue this moment (from Redis) and its last day (from `task_runs`)."""
+
+    depth: queue.QueueDepth
+    last_24_hours: list[task_runs.Outcomes]
+
+
+async def queue_now(db: AsyncSession, redis: Redis) -> QueueNow:
+    return QueueNow(
+        depth=await queue.depth(redis), last_24_hours=await task_runs.recent_outcomes(db)
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class TaskRow:
+    """One task, with the owner's address and — for a CV that failed — the
+    reason the HR was shown."""
+
+    run: task_runs.Run
+    hr_email: str | None
+    failure_reason: str | None
+
+
+async def queue_tasks(
+    db: AsyncSession,
+    *,
+    task_name: str | None,
+    state: TaskState | None,
+    after: int | None,
+    limit: int,
+) -> tuple[list[TaskRow], int | None]:
+    """A page of tasks, newest first. Three queries a page: the tasks, then
+    the addresses and the reasons for all of them at once."""
+    runs, next_cursor = await task_runs.runs_page(
+        db, task_name=task_name, state=state, after=after, limit=limit
+    )
+    emails = await hr_users.emails_of(db, {run.hr_user_id for run in runs if run.hr_user_id})
+    # Only a CV's reason is written for the HR to read; an opening whose
+    # requirements could not be read has none.
+    reasons = await applications.failure_reasons(
+        db, {run.subject_id for run in runs if run.subject_id and run.state == TaskState.FAILED}
+    )
+    rows = [
+        TaskRow(
+            run=run,
+            hr_email=emails.get(run.hr_user_id) if run.hr_user_id else None,
+            failure_reason=reasons.get(run.subject_id) if run.subject_id else None,
+        )
+        for run in runs
     ]
     return rows, next_cursor

@@ -470,3 +470,15 @@ async def counts_per_owner(db: AsyncSession, hr_user_ids: Collection[UUID]) -> d
         .group_by(Application.hr_user_id)
     )
     return {hr_user_id: int(count) for hr_user_id, count in rows.all()}
+
+
+async def failure_reasons(db: AsyncSession, application_ids: Collection[UUID]) -> dict[UUID, str]:
+    """The HR-facing reason of each of these applications that failed, in one
+    query. **Not scoped**, for the owner's queue view (T42): it is the sentence
+    the HR was shown, written to hold nothing read out of the CV."""
+    rows = await db.execute(
+        select(Application.id, Application.failure_reason).where(
+            Application.id.in_(application_ids), Application.failure_reason.is_not(None)
+        )
+    )
+    return {application_id: str(reason) for application_id, reason in rows.all()}

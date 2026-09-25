@@ -6,7 +6,8 @@ Timestamps come from the database's clock, so the API, the worker and the
 scheduler cannot disagree about when something happened.
 """
 
-from datetime import datetime
+from collections.abc import Sequence
+from datetime import datetime, timedelta
 from typing import Any, cast
 from uuid import UUID
 
@@ -136,3 +137,44 @@ async def delete_older_than(db: AsyncSession, cutoff: datetime, batch: int) -> i
     removed = await db.execute(delete(TaskRun).where(TaskRun.id.in_(oldest)))
     # A DELETE returns a `CursorResult`; `sessions.repository` says why the cast.
     return cast("CursorResult[Any]", removed).rowcount
+
+
+async def outcomes_since(db: AsyncSession, window: timedelta) -> list[tuple[str, int, int, int]]:
+    """Per task name, over the last `window`: how many succeeded, how many
+    failed for good, and how many needed more than one attempt. One grouped
+    query over the `created_at` index."""
+    rows = await db.execute(
+        select(
+            TaskRun.task_name,
+            func.count().filter(TaskRun.state == TaskState.SUCCEEDED),
+            func.count().filter(TaskRun.state == TaskState.FAILED),
+            func.count().filter(TaskRun.attempt > 1),
+        )
+        .where(TaskRun.created_at >= func.now() - window)
+        .group_by(TaskRun.task_name)
+        .order_by(TaskRun.task_name)
+    )
+    return [(str(name), int(ok), int(failed), int(retried)) for name, ok, failed, retried in rows]
+
+
+async def newest_page(
+    db: AsyncSession,
+    *,
+    task_name: str | None,
+    state: TaskState | None,
+    stuck_after: timedelta,
+    after: int | None,
+    limit: int,
+) -> Sequence[tuple[TaskRun, bool]]:
+    """Tasks newest first, each with whether it is stuck: RUNNING for longer
+    than `stuck_after` by the database's clock. Keyset on `id`."""
+    stuck = (TaskRun.state == TaskState.RUNNING) & (TaskRun.started_at < func.now() - stuck_after)
+    statement = select(TaskRun, stuck).order_by(TaskRun.id.desc()).limit(limit)
+    if task_name is not None:
+        statement = statement.where(TaskRun.task_name == task_name)
+    if state is not None:
+        statement = statement.where(TaskRun.state == state)
+    if after is not None:
+        statement = statement.where(TaskRun.id < after)
+    rows = await db.execute(statement)
+    return [(run, bool(is_stuck)) for run, is_stuck in rows.all()]

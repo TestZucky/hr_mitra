@@ -11,6 +11,7 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Request
+from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.exceptions import HTTPException
 
@@ -18,6 +19,7 @@ from app.core.config import Settings, app_settings
 from app.core.db import db_session
 from app.core.http import client_ip
 from app.core.openapi import problems
+from app.core.redis import redis_client
 from app.features.admin import service
 from app.features.admin.resource import (
     DEFAULT_PAGE_SIZE,
@@ -25,7 +27,12 @@ from app.features.admin.resource import (
     AdminOverview,
     HrUserPage,
     HrUserRow,
+    QueueNowResponse,
+    QueueTask,
+    TaskRunPage,
+    TaskRunRow,
 )
+from app.features.task_runs.model import TaskState
 
 
 async def require_owner(
@@ -74,3 +81,30 @@ async def hr_users(
     """
     rows, next_cursor = await service.hr_users_page(db, after=cursor, limit=limit)
     return HrUserPage(items=[HrUserRow.of(row) for row in rows], next_cursor=next_cursor)
+
+
+@router.get("/queue/now", responses=problems(404, 503))
+async def queue_now(
+    db: Annotated[AsyncSession, Depends(db_session)],
+    redis: Annotated[Redis, Depends(redis_client)],
+) -> QueueNowResponse:
+    """What is on the queue this moment — from Redis — and how each task has
+    done over the last 24 hours (T42). Read every few seconds by the Queue tab,
+    so it is three Redis calls and one grouped query."""
+    return QueueNowResponse.of(await service.queue_now(db, redis))
+
+
+@router.get("/queue/tasks", responses=problems(404, 422))
+async def queue_tasks(
+    db: Annotated[AsyncSession, Depends(db_session)],
+    task: QueueTask | None = None,
+    state: TaskState | None = None,
+    cursor: int | None = None,
+    limit: Annotated[int, Query(ge=1, le=MAX_PAGE_SIZE)] = DEFAULT_PAGE_SIZE,
+) -> TaskRunPage:
+    """Every task, newest first, narrowed by task and by state (T42). `cursor`
+    is the `nextCursor` of the page before."""
+    rows, next_cursor = await service.queue_tasks(
+        db, task_name=task, state=state, after=cursor, limit=limit
+    )
+    return TaskRunPage(items=[TaskRunRow.of(row) for row in rows], next_cursor=next_cursor)

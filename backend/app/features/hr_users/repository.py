@@ -1,6 +1,6 @@
 """Every query and write against `hr_users`. The ORM does not leave this file."""
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from datetime import datetime, timedelta
 from typing import Any
 from uuid import UUID
@@ -132,3 +132,9 @@ async def newest_page(db: AsyncSession, *, after: UUID | None, limit: int) -> Se
     if after is not None:
         statement = statement.where(HrUser.id < after)
     return (await db.scalars(statement)).all()
+
+
+async def emails_of(db: AsyncSession, hr_user_ids: Collection[UUID]) -> dict[UUID, str]:
+    """Each of these HRs' address, in one query. For the owner (T42)."""
+    rows = await db.execute(select(HrUser.id, HrUser.email).where(HrUser.id.in_(hr_user_ids)))
+    return {hr_user_id: email for hr_user_id, email in rows.all()}

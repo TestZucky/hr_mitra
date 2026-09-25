@@ -18,11 +18,13 @@ there to be re-queued.
 
 import logging
 from collections.abc import AsyncGenerator
+from dataclasses import dataclass
 from typing import Annotated, Any
 from uuid import uuid4
 
 from fastapi import BackgroundTasks, Depends, Request
 from redis.asyncio import Redis
+from redis.exceptions import RedisError, ResponseError
 from sqlalchemy.ext.asyncio import AsyncSession
 from taskiq import (
     AckableMessage,
@@ -37,6 +39,7 @@ from taskiq.middlewares import SmartRetryMiddleware
 from taskiq_redis import ListRedisScheduleSource, RedisStreamBroker
 
 from app.core.db import after_commit, db_session
+from app.core.errors import ServiceUnavailableError
 from app.core.logs import trace_id_var
 from app.core.metrics import record_task
 
@@ -376,3 +379,41 @@ async def queue_of(
 
 # What a route handler depends on: `queue: Queue`.
 Queue = Annotated[TaskQueue, Depends(queue_of)]
+
+
+@dataclass(frozen=True, slots=True)
+class QueueDepth:
+    """What is on the queue this moment, read from Redis (T42.2)."""
+
+    # In the stream and not yet handed to any worker. `None` when Redis cannot
+    # say — it reports the group's lag as nil after some stream operations.
+    waiting: int | None
+    # Handed to a worker and not yet acknowledged: running, or held by a
+    # worker that died, until another reclaims it.
+    held: int
+    # Failed attempts filed to run again later (`SmartRetryMiddleware`).
+    scheduled_retries: int
+
+
+async def depth(redis: Redis) -> QueueDepth:
+    """Three numbers from Redis, no rows. Zero everywhere before the first task
+    ever sent, when neither the stream nor its group exists yet. **503** when
+    Redis cannot be reached — a zero then would say the queue is empty."""
+    try:
+        try:
+            groups = await redis.xinfo_groups(STREAM_NAME)
+        except ResponseError:  # no such stream yet
+            groups = []
+        # One data key per filed retry, deleted by the scheduler once it is sent.
+        scheduled = 0
+        async for _ in redis.scan_iter(match=f"{SCHEDULE_PREFIX}:data:*"):
+            scheduled += 1
+    except RedisError:
+        logger.warning("queue unreadable", extra={"event": "queue.unreadable"})
+        raise ServiceUnavailableError("The queue cannot be read right now.") from None
+    group = next((g for g in groups if g["name"] == CONSUMER_GROUP), None)
+    waiting = 0 if group is None else group.get("lag")
+    held = 0 if group is None else int(group["pending"])
+    return QueueDepth(
+        waiting=None if waiting is None else int(waiting), held=held, scheduled_retries=scheduled
+    )
