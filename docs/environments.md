@@ -143,8 +143,10 @@ make dev-reset
 Drops the schema and migrates — dev rebuilt from nothing, and **empty but for
 the owner**: `admin@email.com` / `Admin@12345`, verified and on dev's
 `OWNER_EMAILS`, so the owner dashboard at `/admin` works at once (D19). No demo
-HR, no demo openings. Sign up through the product for anything else, which is
-the only way to know signup works; `make seed` is still there when the demo data is
+HR, no demo openings. **Signing in as an owner takes a second step** (D22): a
+six-digit code, which dev writes to the API log rather than emailing — find the
+`sign-in code not sent` line in `make logs`. Sign up through the product for
+anything else, which is the only way to know signup works; `make seed` is still there when the demo data is
 what you want. It drops the schema rather than downgrading to base, so whatever
 a half-finished branch left behind goes too and what comes back is exactly what
 the migrations say.

@@ -20,12 +20,16 @@ import { LoginPage } from './LoginPage';
  * real provider would mean stubbing `fetch` to arrange it.
  */
 
-function renderLogin(login: AuthContextValue['login']) {
+function renderLogin(
+  login: AuthContextValue['login'],
+  completeSignIn: AuthContextValue['completeSignIn'] = vi.fn(),
+) {
   const value: AuthContextValue = {
     user: null,
     status: 'signedOut',
     isAuthenticated: false,
     login,
+    completeSignIn,
     logout: vi.fn(),
     applyUser: vi.fn(),
   };
@@ -218,7 +222,10 @@ describe('LoginPage', () => {
   });
 
   it('clears the previous message when the next attempt is made', async () => {
-    const login = vi.fn().mockRejectedValueOnce(REFUSAL).mockResolvedValueOnce(undefined);
+    const login = vi
+      .fn()
+      .mockRejectedValueOnce(REFUSAL)
+      .mockResolvedValueOnce({ codeRequired: false });
     renderLogin(login);
 
     await signIn();
@@ -228,5 +235,43 @@ describe('LoginPage', () => {
     // `waitFor`, because the submit handler clears the message and then awaits:
     // the assertion would otherwise run in the gap and read the old one.
     await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+  });
+
+  it('asks an owner for the emailed code, and sends it with the challenge', async () => {
+    // D22: an owner's right password opens nothing until the code comes back.
+    const login = vi.fn().mockResolvedValue({ codeRequired: true, challengeId: 'challenge-1' });
+    const completeSignIn = vi.fn().mockResolvedValue(undefined);
+    renderLogin(login, completeSignIn);
+
+    await signIn('the-right-password');
+
+    expect(await screen.findByText(/check your email/i)).toBeInTheDocument();
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText(/sign-in code/i), '04 29-17');
+    await user.click(screen.getByRole('button', { name: /verify and sign in/i }));
+
+    // Only the digits go, whatever was pasted around them.
+    expect(completeSignIn).toHaveBeenCalledWith('challenge-1', '042917');
+  });
+
+  it('says so when the code is refused, and lets them start again', async () => {
+    const login = vi.fn().mockResolvedValue({ codeRequired: true, challengeId: 'challenge-1' });
+    const completeSignIn = vi.fn().mockRejectedValue(
+      new ApiError({
+        status: 401,
+        code: 'UNAUTHENTICATED',
+        message: 'That code is not right, or it has expired. Sign in again for a new one.',
+      }),
+    );
+    renderLogin(login, completeSignIn);
+    await signIn('the-right-password');
+    const user = userEvent.setup();
+
+    await user.type(await screen.findByLabelText(/sign-in code/i), '111111');
+    await user.click(screen.getByRole('button', { name: /verify and sign in/i }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/not right, or it has expired/i);
+    await user.click(screen.getByRole('button', { name: /back to sign in/i }));
+    expect(screen.getByLabelText('Password')).toHaveValue('');
   });
 });

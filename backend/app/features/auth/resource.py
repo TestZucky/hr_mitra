@@ -160,6 +160,24 @@ class LoginRequest(BaseModel):
     password: str = Field(min_length=1, max_length=MAX_PASSWORD_LENGTH)
 
 
+class LoginChallenge(BaseModel):
+    """`202` from `POST /auth/login`: an owner's code is on its way (D22). Send
+    it with this id to `POST /auth/login/code`."""
+
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+
+    challenge_id: str
+
+
+class SignInCodeRequest(BaseModel):
+    """The id from the challenge, and the six digits from the email."""
+
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True, extra="forbid")
+
+    challenge_id: str = Field(min_length=1, max_length=64)
+    code: str = Field(pattern=r"^\d{6}$")
+
+
 def set_session_cookie(response: Response, token: str) -> None:
     """Put the session token where the browser will send it back, and where
     script cannot read it.

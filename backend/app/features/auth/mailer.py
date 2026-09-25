@@ -1,4 +1,5 @@
-"""Sending the verification link — and, in dev, deliberately not sending it.
+"""Sending the verification link and an owner's sign-in code — and, in dev,
+deliberately sending neither.
 
 Two implementations behind one `Protocol`, chosen by `EMAIL_PROVIDER` at
 startup: `LoggingMailer` writes the link to the log and delivers nothing, which
@@ -73,6 +74,28 @@ HTML_BODY = """<!doctype html>
 """
 
 
+CODE_SUBJECT = "Your HR Mitra sign-in code"
+
+# No link at all: a code is typed, and an email that asks for one while
+# offering a button is what a phishing email looks like.
+CODE_TEXT_BODY = """Your HR Mitra sign-in code is {code}
+
+It is good for {minutes} minutes and can be used once. If you did not just try
+to sign in, somebody has your password: change it.
+"""
+
+CODE_HTML_BODY = """<!doctype html>
+<html>
+  <body style="margin: 0; padding: 24px; font-family: system-ui, sans-serif; color: #18181b;">
+    <p style="margin: 0 0 16px;">Your HR Mitra sign-in code is</p>
+    <p style="margin: 0 0 16px; font-size: 28px; font-weight: 600; letter-spacing: 4px;">{code}</p>
+    <p style="margin: 0; color: #52525b;">It is good for {minutes} minutes and can be used once.
+      If you did not just try to sign in, somebody has your password: change it.</p>
+  </body>
+</html>
+"""
+
+
 class MailerError(Exception):
     """A verification email that did not get sent.
 
@@ -88,6 +111,8 @@ class Mailer(Protocol):
     """What the rest of the feature is allowed to know about sending email."""
 
     async def send_verification_link(self, *, email: str, link: str) -> None: ...
+
+    async def send_sign_in_code(self, *, email: str, code: str, minutes: int) -> None: ...
 
 
 class LoggingMailer:
@@ -105,9 +130,18 @@ class LoggingMailer:
             extra={"event": "auth.verification_link", "link": link},
         )
 
+    async def send_sign_in_code(self, *, email: str, code: str, minutes: int) -> None:
+        """**Dev only**, like the link above: the code an owner types, written
+        where `make logs` shows it. Never on a path that reaches prod —
+        `prod_violations()` refuses this mailer there."""
+        logger.info(
+            "sign-in code not sent",
+            extra={"event": "auth.sign_in_code", "code": code},
+        )
+
 
 class ResendMailer:
-    """The real one (D15). Sends the verification email through Resend's API.
+    """The real one (D15). Sends both emails through Resend's API.
 
     Takes its HTTP client rather than building one, the way `OpenAiLlmClient`
     takes the SDK: the credential and the timeout are decided once in
@@ -120,20 +154,34 @@ class ResendMailer:
         self._sender = sender
 
     async def send_verification_link(self, *, email: str, link: str) -> None:
+        await self._send(
+            "verification",
+            email,
+            SUBJECT,
+            TEXT_BODY.format(link=link, hours=LINK_LIFETIME_HOURS),
+            HTML_BODY.format(link=link, hours=LINK_LIFETIME_HOURS),
+        )
+
+    async def send_sign_in_code(self, *, email: str, code: str, minutes: int) -> None:
+        await self._send(
+            "sign_in_code",
+            email,
+            CODE_SUBJECT,
+            CODE_TEXT_BODY.format(code=code, minutes=minutes),
+            CODE_HTML_BODY.format(code=code, minutes=minutes),
+        )
+
+    async def _send(self, kind: str, email: str, subject: str, text: str, html: str) -> None:
         """Send it, or raise `MailerError` saying why not.
 
-        **The address never reaches a log or a metric**, on either path. It is
-        in the request body because that is what a send is; it is not in what
-        we keep afterwards, and a failed send is worth exactly one line saying
-        the provider would not take it.
+        **The address never reaches a log or a metric**, on either path — nor
+        the body, which holds the link or the code. It is in the request
+        because that is what a send is; it is not in what we keep afterwards,
+        and a failed send is worth exactly one line saying the provider would
+        not take it.
         """
-        body = {
-            "from": self._sender,
-            "to": [email],
-            "subject": SUBJECT,
-            "text": TEXT_BODY.format(link=link, hours=LINK_LIFETIME_HOURS),
-            "html": HTML_BODY.format(link=link, hours=LINK_LIFETIME_HOURS),
-        }
+        body = {"from": self._sender, "to": [email], "subject": subject, "text": text, "html": html}
+        event = f"auth.{kind}_email_failed"
         try:
             response = await self._client.post(RESEND_ENDPOINT, json=body)
             response.raise_for_status()
@@ -141,29 +189,26 @@ class ResendMailer:
             # **Counted before it is raised**, like a refused model call: a
             # send that never happened is the one an alert is written about,
             # and a success-only counter shows an outage as silence.
-            record_email("refused")
+            record_email(kind, "refused")
             # The status is the one thing that says what to do next — 401 is a
             # key to fix, 422 is a sender the domain does not own, 429 is the
             # daily cap. The body is not logged: it quotes the address back.
             logger.warning(
-                "the provider refused the verification email",
-                extra={
-                    "event": "auth.verification_email_failed",
-                    "status": exc.response.status_code,
-                },
+                f"the provider refused the {kind.replace('_', ' ')} email",
+                extra={"event": event, "status": exc.response.status_code},
             )
             raise MailerError(
                 f"the provider refused the send with HTTP {exc.response.status_code}"
             ) from exc
         except httpx2.HTTPError as exc:
-            record_email("unreachable")
+            record_email(kind, "unreachable")
             logger.warning(
-                "the provider could not be reached to send the verification email",
-                extra={"event": "auth.verification_email_failed", "err": type(exc).__name__},
+                f"the provider could not be reached to send the {kind.replace('_', ' ')} email",
+                extra={"event": event, "err": type(exc).__name__},
             )
             raise MailerError(f"the provider could not be reached: {type(exc).__name__}") from exc
 
-        record_email("sent")
+        record_email(kind, "sent")
 
 
 def create_mailer(settings: Settings) -> Mailer:

@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -37,6 +37,7 @@ function renderFor(user: User) {
     status: 'authenticated',
     isAuthenticated: true,
     login: vi.fn(),
+    completeSignIn: vi.fn(),
     logout: vi.fn(),
     applyUser,
   };
@@ -182,5 +183,20 @@ describe('ProfilePage', () => {
     ]) {
       expect(screen.queryByText(invented)).not.toBeInTheDocument();
     }
+  });
+
+  it('offers the owner tools to an owner, and to nobody else', () => {
+    // T41a: a signpost only — the pages behind it check for themselves.
+    renderFor(A_USER);
+    expect(screen.queryByText('Owner tools')).not.toBeInTheDocument();
+    cleanup();
+
+    renderFor({ ...A_USER, isOwner: true });
+    expect(screen.getByText('Owner tools')).toBeVisible();
+    expect(screen.getByRole('link', { name: /overview/i })).toHaveAttribute('href', '/admin');
+    expect(screen.getByRole('link', { name: /queue/i })).toHaveAttribute(
+      'href',
+      '/admin?tab=queue',
+    );
   });
 });

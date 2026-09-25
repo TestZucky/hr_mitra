@@ -97,8 +97,8 @@ task_run_record_failures = Counter(
 
 emails = Counter(
     "emails_total",
-    "Verification emails the product tried to send, by outcome.",
-    ("outcome",),
+    "Emails the product tried to send, by kind and outcome.",
+    ("kind", "outcome"),
 )
 
 
@@ -168,16 +168,17 @@ def record_task_run_failure(stage: str) -> None:
     task_run_record_failures.labels(stage=stage).inc()
 
 
-def record_email(outcome: str) -> None:
-    """One verification email, sent or not. **The only email there is**, so it
-    carries no template label — a second kind of message is what adds one.
+def record_email(kind: str, outcome: str) -> None:
+    """One email, sent or not. `kind` is which of the two there are — the
+    verification link, or an owner's sign-in code (T41a) — a fixed pair, so it
+    cannot become one series per message.
 
     No address, and nothing else about who it was to: metrics are read by
     whoever can reach the monitoring system, which is a wider audience than
     the logs. The outcome is the whole point — if every send is failing, nobody
     can finish signing up, and that is invisible in a success-only counter.
     """
-    emails.labels(outcome=outcome).inc()
+    emails.labels(kind=kind, outcome=outcome).inc()
 
 
 def record_backlog(state: str, waiting: int, oldest_seconds: float) -> None:

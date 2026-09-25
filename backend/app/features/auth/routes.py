@@ -3,6 +3,7 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request, Response, status
+from fastapi.responses import JSONResponse
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -18,11 +19,13 @@ from app.features.auth import service, tokens
 from app.features.auth.mailer import Mailer
 from app.features.auth.resource import (
     CurrentUser,
+    LoginChallenge,
     LoginRequest,
     PasswordRules,
     ProfileChanges,
     RegisterRequest,
     ResendVerificationRequest,
+    SignInCodeRequest,
     VerifyRequest,
     clear_session_cookie,
     session_token,
@@ -111,16 +114,23 @@ async def verify(db: Session, settings: AppSettings, body: VerifyRequest) -> Non
 @router.post(
     "/login",
     status_code=status.HTTP_204_NO_CONTENT,
-    responses=problems(401, 403, 422, 429, 503),
+    # The 202's body is returned directly; the 204 has none to describe.
+    response_model=None,
+    responses={
+        **problems(401, 403, 422, 429, 503),
+        202: {"model": LoginChallenge, "description": "An owner's code has been emailed"},
+    },
 )
 async def login(
     db: Session,
     client: RedisClient,
     sessions_factory: SessionFactory,
+    settings: AppSettings,
+    mailer: Annotated[Mailer, Depends(mailer_of)],
     request: Request,
     body: LoginRequest,
     response: Response,
-) -> None:
+) -> Response | None:
     """Exchange an email and password for a session cookie.
 
     No body comes back: the cookie *is* the result, and who the caller now is
@@ -133,9 +143,49 @@ async def login(
     one reachable by somebody who already knows the password — so it gives
     nothing away. `POST /auth/resend-verification` takes the address they just
     typed and puts the link back in their inbox.
+
+    **202 with a `challengeId`, and no cookie, for an owner** (T41a, D22): the
+    password was right and a six-digit code has been emailed. The session opens
+    at `POST /auth/login/code`. 503 when the code could not be sent.
     """
-    token = await service.sign_in(
-        db, client, sessions_factory, client_ip(request), body.email, body.password
+    outcome = await service.sign_in(
+        db,
+        client,
+        sessions_factory,
+        client_ip(request),
+        body.email,
+        body.password,
+        mailer=mailer,
+        code_required=lambda email: is_owner(settings, email),
+    )
+    if isinstance(outcome, service.CodeSent):
+        challenge = LoginChallenge(challenge_id=outcome.challenge_id)
+        return JSONResponse(
+            status_code=status.HTTP_202_ACCEPTED, content=challenge.model_dump(by_alias=True)
+        )
+    set_session_cookie(response, outcome.token)
+    return None
+
+
+@router.post(
+    "/login/code",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=problems(401, 422, 429, 503),
+)
+async def login_code(
+    db: Session,
+    client: RedisClient,
+    sessions_factory: SessionFactory,
+    request: Request,
+    body: SignInCodeRequest,
+    response: Response,
+) -> None:
+    """The second half of an owner's sign-in (D22): the emailed code opens the
+    session. **401 for a code that is wrong, expired, used or unknown** — one
+    answer — counted against the address like a wrong password; a challenge
+    takes five wrong codes before it is gone."""
+    token = await service.complete_sign_in(
+        db, client, sessions_factory, client_ip(request), body.challenge_id, body.code
     )
     set_session_cookie(response, token)
 

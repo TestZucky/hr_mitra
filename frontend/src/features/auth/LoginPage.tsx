@@ -1,4 +1,4 @@
-import { MailWarning } from 'lucide-react';
+import { MailWarning, ShieldCheck } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Link, Navigate, useLocation } from 'react-router';
 import { BrandMark } from '@/components/ui/BrandMark';
@@ -55,6 +55,8 @@ export function LoginPage() {
   // Separate from `error`, because it is not a refusal to read and dismiss —
   // it is a different screen with something to do on it.
   const [unverified, setUnverified] = useState<string | null>(null);
+  // An owner's password was right and a code is on its way (D22).
+  const [challengeId, setChallengeId] = useState<string | null>(null);
 
   // Nothing is known about the session yet. Rendering the form here would show
   // it for a moment to somebody who is already signed in, and then redirect.
@@ -70,7 +72,8 @@ export function LoginPage() {
     setIsSubmitting(true);
     setError(null);
     try {
-      await login(email, password);
+      const outcome = await login(email, password);
+      if (outcome.codeRequired) setChallengeId(outcome.challengeId);
     } catch (cause) {
       if (cause instanceof ApiError && cause.code === ErrorCode.emailNotVerified) {
         // They typed the right password. What is missing is the one thing
@@ -91,7 +94,16 @@ export function LoginPage() {
           <BrandMark size="lg" />
         </Link>
 
-        {unverified ? (
+        {challengeId ? (
+          <EnterCode
+            email={email}
+            challengeId={challengeId}
+            onBack={() => {
+              setChallengeId(null);
+              setPassword('');
+            }}
+          />
+        ) : unverified ? (
           <ConfirmFirst email={unverified} onBack={() => setUnverified(null)} />
         ) : (
           <Card className="p-7 sm:p-9">
@@ -227,6 +239,91 @@ function ConfirmFirst({ email, onBack }: { email: string; onBack: () => void }) 
           Back to sign in
         </Button>
       </div>
+    </Card>
+  );
+}
+
+/**
+ * The second step of an owner's sign-in (T41a, D22): the six digits emailed
+ * after a right password. Nothing is signed in until they are accepted.
+ *
+ * **A new code means signing in again**, which is what "Back to sign in" does:
+ * a code is only ever sent after a password, so there is no resend button to
+ * turn this screen into a way of mailing somebody codes.
+ */
+function EnterCode({
+  email,
+  challengeId,
+  onBack,
+}: {
+  email: string;
+  challengeId: string;
+  onBack: () => void;
+}) {
+  const { completeSignIn } = useAuth();
+  const [code, setCode] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const handleSubmit = async (event: FormEvent) => {
+    event.preventDefault();
+    setIsSubmitting(true);
+    setError(null);
+    try {
+      // On success the page is signed in and redirects; nothing else to do.
+      await completeSignIn(challengeId, code);
+    } catch (cause) {
+      setError(messageFor(cause));
+      setCode('');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  return (
+    <Card className="p-7 sm:p-9">
+      <span className="mb-5 flex size-12 items-center justify-center rounded-full bg-primary-tint">
+        <ShieldCheck size={22} strokeWidth={1.75} className="text-primary" aria-hidden />
+      </span>
+      <h1 className="text-[19px] font-semibold tracking-[-0.3px] text-ink">Check your email</h1>
+      <p className="mt-2 mb-6 text-[13px] leading-[1.65] text-ink-muted">
+        This account can open the owner&apos;s pages, so it takes a second step. We sent a 6-digit
+        code to <span className="font-medium text-ink">{email}</span>. It is good for 10 minutes.
+      </p>
+
+      <form onSubmit={handleSubmit}>
+        <FormField label="Sign-in code" className="mb-5" required>
+          <Input
+            // What phones read to offer the code from the email or a message.
+            autoComplete="one-time-code"
+            inputMode="numeric"
+            pattern="[0-9]{6}"
+            maxLength={6}
+            value={code}
+            onChange={(event) => setCode(event.target.value.replace(/\D/g, ''))}
+            placeholder="123456"
+            className="text-center text-[18px] tracking-[6px] tabular-nums"
+            required
+            autoFocus
+          />
+        </FormField>
+        {error && (
+          <p
+            role="alert"
+            className="mb-4 rounded-control border border-reject-line bg-reject-tint px-3.5 py-3 text-[13px] text-reject"
+          >
+            {error}
+          </p>
+        )}
+        <div className="grid gap-2.5">
+          <Button type="submit" size="lg" disabled={isSubmitting || code.length !== 6}>
+            {isSubmitting ? 'Checking…' : 'Verify and sign in'}
+          </Button>
+          <Button variant="ghost" size="lg" onClick={onBack}>
+            Back to sign in
+          </Button>
+        </div>
+      </form>
     </Card>
   );
 }

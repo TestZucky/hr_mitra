@@ -30,6 +30,7 @@ function renderTopBar(user: User = A_USER) {
     status: 'authenticated',
     isAuthenticated: true,
     login: vi.fn(),
+    completeSignIn: vi.fn(),
     logout,
     applyUser: vi.fn(),
   };

@@ -297,6 +297,8 @@ services:
         # typos buries the crashes that happened to a real person (T28.2).
         VITE_SENTRY_DSN: ${VITE_SENTRY_DSN:-}
         VITE_GIT_SHA: ${GIT_SHA:-unknown}
+        # An owner's Monitoring link: Grafana from `make monitor` (T41a).
+        VITE_MONITORING_URL: http://localhost:${GRAFANA_PORT:-13001}
         # Hardcoded like the API's APP_ENV: this stack is the local form of dev,
         # so the built bundle carries the DEV badge.
         VITE_APP_ENV: dev
