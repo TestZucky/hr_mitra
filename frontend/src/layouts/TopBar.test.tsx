@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -17,15 +17,16 @@ const A_USER: User = {
   email: 'asha@northwind.test',
   companyName: 'Northwind Analytics',
   emailVerified: true,
+  isOwner: false,
 };
 
 const logout = vi.fn();
 
 afterEach(() => logout.mockReset());
 
-function renderTopBar() {
+function renderTopBar(user: User = A_USER) {
   const auth: AuthContextValue = {
-    user: A_USER,
+    user,
     status: 'authenticated',
     isAuthenticated: true,
     login: vi.fn(),
@@ -53,6 +54,18 @@ describe('TopBar', () => {
       'href',
       '/candidates',
     );
+  });
+
+  it('offers the owner dashboard in the account menu to an owner, and to nobody else', async () => {
+    const user = userEvent.setup();
+    renderTopBar();
+    await user.click(screen.getByRole('button', { name: /asha menon/i }));
+    expect(screen.queryByRole('menuitem', { name: 'Admin' })).not.toBeInTheDocument();
+    cleanup();
+
+    renderTopBar({ ...A_USER, isOwner: true });
+    await user.click(screen.getByRole('button', { name: /asha menon/i }));
+    expect(screen.getByRole('menuitem', { name: 'Admin' })).toBeInTheDocument();
   });
 
   it('keeps the brand mark as the way back to the openings', () => {

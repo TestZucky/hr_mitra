@@ -22,4 +22,7 @@ export const paths = {
    * it is: "settings" promised knobs this product does not have, and what the
    * page actually holds is who you are. */
   profile: '/profile',
+  /** The owner's view of the whole product (T41). Only an owner is shown it,
+   * and the API answers anybody else as if it did not exist. */
+  admin: '/admin',
 } as const;

@@ -1,4 +1,5 @@
 import { Navigate, Route, Routes } from 'react-router';
+import { AdminPage } from '@/features/admin/AdminPage';
 import { LoginPage } from '@/features/auth/LoginPage';
 import { RequireAuth } from '@/features/auth/RequireAuth';
 import { SignupPage } from '@/features/auth/SignupPage';
@@ -34,6 +35,7 @@ export function AppRoutes() {
           <Route path={paths.candidates} element={<CandidatesPage />} />
           <Route path={paths.application(':applicationId')} element={<CandidateDetailPage />} />
           <Route path={paths.profile} element={<ProfilePage />} />
+          <Route path={paths.admin} element={<AdminPage />} />
         </Route>
       </Route>
 

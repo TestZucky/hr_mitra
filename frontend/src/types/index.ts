@@ -303,4 +303,42 @@ export interface User {
   /** Whether the address has been confirmed. An unverified HR can sign in and
    * look around; what they cannot do is create an opening or upload a CV. */
   emailVerified: boolean;
+  /** Whether this HR may also read the owner dashboard (D19). Only decides
+   * whether the link is shown: `/admin` checks for itself on every request. */
+  isOwner: boolean;
+}
+
+/** `GET /admin/overview`: the whole product in numbers, across every HR (T41). */
+export interface AdminOverview {
+  hrUsers: { total: number; verified: number; newLast7Days: number; newLast30Days: number };
+  openings: {
+    total: number;
+    /** Every status, zero included. */
+    byStatus: Record<JobStatus, number>;
+    /** On top of a status, so these are counted in `byStatus` too. */
+    archived: number;
+  };
+  cvs: {
+    total: number;
+    newLast7Days: number;
+    newLast30Days: number;
+    /** Could not be screened, as things stand now. */
+    failed: number;
+    /** The last 30 UTC days, oldest first, the empty ones included. */
+    perDay: { day: string; count: number }[];
+  };
+  /** The latest screening of each CV, every decision, zero included. */
+  screenings: Record<ScreeningDecision, number>;
+}
+
+/** One HR in the owner's table: their address and their counts, nothing more. */
+export interface AdminHrUser {
+  id: string;
+  email: string;
+  signedUpAt: string;
+  verified: boolean;
+  openings: number;
+  cvs: number;
+  /** Their latest audit-log entry; null if they have done nothing recorded. */
+  lastActiveAt: string | null;
 }
