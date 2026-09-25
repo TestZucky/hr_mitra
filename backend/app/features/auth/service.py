@@ -7,6 +7,8 @@ is unknown, the password is wrong, or the account has no password at all.
 
 import logging
 import secrets
+from collections.abc import Callable
+from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
 
@@ -21,7 +23,7 @@ from app.core.errors import (
     UnprocessableError,
 )
 from app.features.audit_logs import service as audit_logs
-from app.features.auth import lockout, rate_limit, tokens
+from app.features.auth import lockout, rate_limit, sign_in_code, tokens
 from app.features.auth.mailer import Mailer, MailerError
 from app.features.hr_users import service as hr_users
 from app.features.hr_users.passwords import hash_password, verify_password
@@ -60,6 +62,28 @@ SIGNUP_DUPLICATE = "auth.signup_duplicate"
 VERIFIED = "auth.verified"
 VERIFICATION_RESENT = "auth.verification_resent"
 PROFILE_UPDATED = "auth.profile_updated"
+# An owner's password was right and their code has gone out (T41a, D22).
+SIGN_IN_CODE_SENT = "auth.sign_in_code_sent"
+# A code that was wrong, expired, used, or for a challenge that never existed.
+SIGN_IN_CODE_FAILED = "auth.sign_in_code_failed"
+
+_CODE_REFUSED = "That code is not right, or it has expired. Sign in again for a new one."
+_CODE_NOT_SENT = "We could not send your sign-in code. Try again shortly."
+
+
+@dataclass(frozen=True, slots=True)
+class SessionStarted:
+    """Signed in: the token goes in the cookie."""
+
+    token: str
+
+
+@dataclass(frozen=True, slots=True)
+class CodeSent:
+    """Not signed in yet: an owner's code has been emailed (D22), and the
+    browser holds this id until the code is typed."""
+
+    challenge_id: str
 
 
 async def sign_in(
@@ -69,8 +93,16 @@ async def sign_in(
     ip: str,
     email: str,
     password: str,
-) -> str:
-    """Check the credentials and open a session; returns its token.
+    *,
+    mailer: Mailer,
+    code_required: Callable[[str], bool],
+) -> SessionStarted | CodeSent:
+    """Check the credentials and open a session — or, for an owner, email a
+    code and open nothing until it comes back (T41a, D22).
+
+    `code_required` is asked about the account's own address once everything
+    else has passed, so it cannot be used to learn anything the password did
+    not already prove.
 
     Raises `UnauthenticatedError` for an unknown address, a wrong password and
     an account without one alike — same response, and the same Argon2 work
@@ -141,13 +173,71 @@ async def sign_in(
         )
         raise ForbiddenError(_UNVERIFIED, code=UNVERIFIED_CODE)
 
-    token = await sessions.start(db, credentials.hr_user_id)
+    profile = await hr_users.profile_for(db, credentials.hr_user_id)
+    if profile is not None and code_required(profile.email):
+        return await _send_code(db, client, mailer, ip, credentials.hr_user_id, profile.email)
+
+    return SessionStarted(await _start_session(db, credentials.hr_user_id, ip))
+
+
+async def _start_session(db: AsyncSession, hr_user_id: UUID, ip: str) -> str:
+    token = await sessions.start(db, hr_user_id)
     # The caller's transaction: this row and the session it records commit
     # together, or neither does.
-    await audit_logs.record(db, action=SIGNED_IN, hr_user_id=credentials.hr_user_id, ip_address=ip)
+    await audit_logs.record(db, action=SIGNED_IN, hr_user_id=hr_user_id, ip_address=ip)
     # The id, never the address: a log line is not the place for an email.
-    logger.info("signed in", extra={"event": SIGNED_IN, "hrUserId": str(credentials.hr_user_id)})
+    logger.info("signed in", extra={"event": SIGNED_IN, "hrUserId": str(hr_user_id)})
     return token
+
+
+async def _send_code(
+    db: AsyncSession, client: Redis, mailer: Mailer, ip: str, hr_user_id: UUID, email: str
+) -> CodeSent:
+    """Issue a challenge and email its code. A code that could not be sent is
+    forgotten at once, and the owner told to try again — there is nothing to
+    type, and a challenge nobody can answer is only a thing to guess at."""
+    challenge_id, code = await sign_in_code.issue(client, hr_user_id)
+    try:
+        await mailer.send_sign_in_code(
+            email=email, code=code, minutes=int(sign_in_code.LIFETIME.total_seconds() // 60)
+        )
+    except MailerError:
+        await sign_in_code.discard(client, challenge_id)
+        raise ServiceUnavailableError(_CODE_NOT_SENT) from None
+    await audit_logs.record(db, action=SIGN_IN_CODE_SENT, hr_user_id=hr_user_id, ip_address=ip)
+    logger.info(
+        "sign-in code sent", extra={"event": SIGN_IN_CODE_SENT, "hrUserId": str(hr_user_id)}
+    )
+    return CodeSent(challenge_id)
+
+
+async def complete_sign_in(
+    db: AsyncSession,
+    client: Redis,
+    session_factory: async_sessionmaker[AsyncSession],
+    ip: str,
+    challenge_id: str,
+    code: str,
+) -> str:
+    """Exchange an emailed code for a session; returns its token (D22).
+
+    **A wrong code counts like a wrong password** against the address it came
+    from, so the per-address limit covers both halves of an owner's sign-in —
+    and each challenge takes only a handful of tries before it is gone.
+    Wrong, expired, used and unknown are one refusal, in one sentence.
+    """
+    await rate_limit.guard(client, ip)
+    redeemed = await sign_in_code.redeem(client, challenge_id, code)
+    if not redeemed.accepted or redeemed.hr_user_id is None:
+        await rate_limit.record_failure(client, ip)
+        await audit_logs.record_regardless(
+            session_factory,
+            action=SIGN_IN_CODE_FAILED,
+            hr_user_id=redeemed.hr_user_id,
+            ip_address=ip,
+        )
+        raise UnauthenticatedError(_CODE_REFUSED)
+    return await _start_session(db, redeemed.hr_user_id, ip)
 
 
 async def sign_out(db: AsyncSession, ip: str, token: str | None, hr_user_id: UUID | None) -> None:

@@ -164,3 +164,19 @@ def test_resend_without_its_credentials_refuses_to_start(
         create_mailer(_settings(email_provider="resend", **overrides))
 
     assert expected in str(excinfo.value)
+
+
+def test_the_sign_in_code_email_carries_the_code_and_no_link() -> None:
+    """An owner's code (D22): in both bodies, to one recipient — and no link,
+    since an email asking for a code while offering a button is what phishing
+    looks like."""
+    mailer, seen = _mailer(httpx2.Response(200, json={"id": "msg_2"}))
+
+    asyncio.run(mailer.send_sign_in_code(email=EMAIL, code="042917", minutes=10))
+
+    (request,) = seen
+    body = json.loads(request.content)
+    assert body["to"] == [EMAIL]
+    assert "042917" in body["text"]
+    assert "042917" in body["html"]
+    assert "http" not in body["text"]

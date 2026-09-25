@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import { onSessionExpired } from '@/lib/api';
 import type { User } from '@/types';
 import { AuthContext, type AuthContextValue, type AuthStatus } from './authContext';
-import { fetchCurrentUser, signIn, signOut } from './api';
+import { completeSignIn as sendCode, fetchCurrentUser, signIn, signOut } from './api';
 
 /**
  * Who is signed in, from the API rather than from a flag in the browser.
@@ -47,15 +47,32 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [],
   );
 
-  const login = useCallback(async (email: string, password: string) => {
-    await signIn(email, password);
-    // A second request, because the cookie is all login returns. It also proves
-    // the cookie was actually kept: if the browser refused it, this answers 401
-    // and the form reports a failure rather than showing a signed-in shell with
-    // nothing behind it.
+  // A second request once there is a cookie, because the cookie is all a
+  // sign-in returns. It also proves the cookie was actually kept: if the
+  // browser refused it, this answers 401 and the form reports a failure rather
+  // than showing a signed-in shell with nothing behind it.
+  const becomeSignedIn = useCallback(async () => {
     setUser(await fetchCurrentUser());
     setStatus('authenticated');
   }, []);
+
+  const login = useCallback(
+    async (email: string, password: string) => {
+      const outcome = await signIn(email, password);
+      // An owner has no cookie yet — the code comes first (D22).
+      if (!outcome.codeRequired) await becomeSignedIn();
+      return outcome;
+    },
+    [becomeSignedIn],
+  );
+
+  const completeSignIn = useCallback(
+    async (challengeId: string, code: string) => {
+      await sendCode(challengeId, code);
+      await becomeSignedIn();
+    },
+    [becomeSignedIn],
+  );
 
   const logout = useCallback(async () => {
     try {
@@ -78,10 +95,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       status,
       isAuthenticated: status === 'authenticated',
       login,
+      completeSignIn,
       logout,
       applyUser,
     }),
-    [user, status, login, logout, applyUser],
+    [user, status, login, completeSignIn, logout, applyUser],
   );
 
   return <AuthContext value={value}>{children}</AuthContext>;

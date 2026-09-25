@@ -65,7 +65,14 @@ export async function verifyEmail(token: string): Promise<void> {
 }
 
 /**
- * Exchange credentials for a session cookie.
+ * What a right password leads to: a session, or — for an owner (T41a, D22) —
+ * an emailed code to type first, answered with this `challengeId`.
+ */
+export type SignInOutcome = { codeRequired: false } | { codeRequired: true; challengeId: string };
+
+/**
+ * Exchange credentials for a session cookie — or, for an owner, for a
+ * challenge: a 202 whose code has been emailed, and no cookie yet.
  *
  * Nothing comes back. The cookie *is* the result, and it is `HttpOnly`, so the
  * only way to learn who is now signed in is to ask — which is what
@@ -76,8 +83,23 @@ export async function verifyEmail(token: string): Promise<void> {
  * and 429 when the address has made too many attempts. The 403 is the only one
  * of those that names a way forward, which is why it is worth telling apart.
  */
-export async function signIn(email: string, password: string): Promise<void> {
-  await request<void>('/auth/login', { method: 'POST', body: { email, password } });
+export async function signIn(email: string, password: string): Promise<SignInOutcome> {
+  const challenge = await request<{ challengeId: string } | undefined>('/auth/login', {
+    method: 'POST',
+    body: { email, password },
+  });
+  return challenge
+    ? { codeRequired: true, challengeId: challenge.challengeId }
+    : { codeRequired: false };
+}
+
+/**
+ * The second half of an owner's sign-in (D22): the emailed code opens the
+ * session. Rejects with `ApiError` 401 for a code that is wrong, expired or
+ * already used — one answer — and 429 after too many tries from this address.
+ */
+export async function completeSignIn(challengeId: string, code: string): Promise<void> {
+  await request<void>('/auth/login/code', { method: 'POST', body: { challengeId, code } });
 }
 
 /**

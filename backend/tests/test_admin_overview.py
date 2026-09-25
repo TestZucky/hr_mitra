@@ -20,7 +20,7 @@ from app.features.applications.model import Application, ApplicationStatus
 from app.features.cv_screenings.model import CvScreening, ScreeningDecision
 from app.features.hr_users.model import HrUser
 from app.features.jobs.model import Job, JobStatus
-from tests.database import PHRASE, api, prepare_test_database, register_hr
+from tests.database import PHRASE, Inbox, api, prepare_test_database, register_hr, sign_in
 
 OWNER = "owner@hrmitra.test"
 
@@ -85,7 +85,8 @@ async def _screened(
 def test_the_whole_product_is_counted() -> None:
     async def check() -> None:
         now = datetime.now(UTC)
-        async with api(owner_emails=frozenset({OWNER})) as (client, db):
+        inbox = Inbox()
+        async with api(mailer=inbox, owner_emails=frozenset({OWNER})) as (client, db):
             owner = await _hr(db, OWNER, verified=True, joined=now)
             await _hr(db, "new@bluepeak.test", verified=False, joined=now)
             veteran = await _hr(
@@ -107,8 +108,7 @@ def test_the_whole_product_is_counted() -> None:
             await _screened(veteran, retried, ScreeningDecision.PASS, at=now - timedelta(days=8))
             await _screened(veteran, old, ScreeningDecision.REVIEW, at=now - timedelta(days=40))
 
-            signed_in = await client.post("/auth/login", json={"email": OWNER, "password": PHRASE})
-            assert signed_in.status_code == HTTPStatus.NO_CONTENT
+            await sign_in(client, inbox, OWNER)
 
             response = await client.get("/admin/overview")
 
@@ -153,9 +153,10 @@ def test_an_empty_product_is_all_zeros() -> None:
     one a missing key would break."""
 
     async def check() -> None:
-        async with api(owner_emails=frozenset({OWNER})) as (client, db):
+        inbox = Inbox()
+        async with api(mailer=inbox, owner_emails=frozenset({OWNER})) as (client, db):
             await register_hr(db, OWNER, PHRASE)
-            await client.post("/auth/login", json={"email": OWNER, "password": PHRASE})
+            await sign_in(client, inbox, OWNER)
 
             body = (await client.get("/admin/overview")).json()
 

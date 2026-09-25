@@ -8,7 +8,6 @@ and the counts, nothing more** — no name, no company, nothing of a candidate's
 
 import asyncio
 from datetime import UTC, datetime, timedelta
-from http import HTTPStatus
 from typing import Any
 
 import pytest
@@ -17,7 +16,7 @@ from app.core.ownership import Scope
 from app.features.applications.model import Application
 from app.features.audit_logs.model import AuditLog
 from app.features.jobs.model import Job
-from tests.database import PHRASE, api, prepare_test_database, register_hr
+from tests.database import PHRASE, Inbox, api, prepare_test_database, register_hr, sign_in
 
 OWNER = "owner@hrmitra.test"
 BUSY = "busy@northwind.test"
@@ -32,7 +31,8 @@ def database() -> None:
 
 def test_every_hr_is_listed_newest_first_with_their_own_counts() -> None:
     async def check() -> None:
-        async with api(owner_emails=frozenset({OWNER})) as (client, db):
+        inbox = Inbox()
+        async with api(mailer=inbox, owner_emails=frozenset({OWNER})) as (client, db):
             # Registered in this order, so newest first is the reverse.
             await register_hr(db, OWNER, PHRASE)
             busy = Scope(db, await register_hr(db, BUSY, PHRASE))
@@ -50,8 +50,7 @@ def test_every_hr_is_listed_newest_first_with_their_own_counts() -> None:
             db.add(AuditLog(action="job.created", hr_user_id=busy.hr_user_id, created_at=active_at))
             await db.flush()
 
-            signed_in = await client.post("/auth/login", json={"email": OWNER, "password": PHRASE})
-            assert signed_in.status_code == HTTPStatus.NO_CONTENT
+            await sign_in(client, inbox, OWNER)
 
             page = (await client.get("/admin/hr-users?limit=2")).json()
             rest = (await client.get(f"/admin/hr-users?limit=2&cursor={page['nextCursor']}")).json()

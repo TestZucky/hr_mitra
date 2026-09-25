@@ -83,6 +83,7 @@ function renderPage(user: User, path: string = paths.admin) {
     status: 'authenticated',
     isAuthenticated: true,
     login: vi.fn(),
+    completeSignIn: vi.fn(),
     logout: vi.fn(),
     applyUser: vi.fn(),
   };

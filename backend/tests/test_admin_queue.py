@@ -25,7 +25,15 @@ from app.features.applications.screening import SCREENING_TASK
 from app.features.jobs.requirements import EXTRACTION_TASK
 from app.features.retention.tasks import PURGE_TASK
 from app.features.task_runs.model import TaskRun, TaskState
-from tests.database import PHRASE, TEST_REDIS_URL, api, prepare_test_database, register_hr
+from tests.database import (
+    PHRASE,
+    TEST_REDIS_URL,
+    Inbox,
+    api,
+    prepare_test_database,
+    register_hr,
+    sign_in,
+)
 
 OWNER = "owner@hrmitra.test"
 HR = "asha@northwind.test"
@@ -37,10 +45,9 @@ def database() -> None:
     prepare_test_database()
 
 
-async def _sign_in_owner(client: Any, db: AsyncSession) -> None:
+async def _sign_in_owner(client: Any, db: AsyncSession, inbox: Inbox) -> None:
     await register_hr(db, OWNER, PHRASE)
-    signed_in = await client.post("/auth/login", json={"email": OWNER, "password": PHRASE})
-    assert signed_in.status_code == HTTPStatus.NO_CONTENT
+    await sign_in(client, inbox, OWNER)
 
 
 def _run(task_name: str, state: TaskState, **fields: Any) -> TaskRun:
@@ -49,8 +56,9 @@ def _run(task_name: str, state: TaskState, **fields: Any) -> TaskRun:
 
 def test_now_reads_the_stream_and_the_last_day() -> None:
     async def check() -> None:
-        async with api(owner_emails=frozenset({OWNER})) as (client, db):
-            await _sign_in_owner(client, db)
+        inbox = Inbox()
+        async with api(mailer=inbox, owner_emails=frozenset({OWNER})) as (client, db):
+            await _sign_in_owner(client, db, inbox)
             redis = create_redis_client(TEST_REDIS_URL)
             try:
                 # Three sent, one taken by a worker and not yet acknowledged.
@@ -109,8 +117,9 @@ def test_a_queue_that_cannot_be_read_is_not_reported_empty() -> None:
 
 def test_tasks_are_listed_newest_first_with_stuck_ones_flagged() -> None:
     async def check() -> None:
-        async with api(owner_emails=frozenset({OWNER})) as (client, db):
-            await _sign_in_owner(client, db)
+        inbox = Inbox()
+        async with api(mailer=inbox, owner_emails=frozenset({OWNER})) as (client, db):
+            await _sign_in_owner(client, db, inbox)
             hr_user_id = await register_hr(db, HR, PHRASE)
             reason = "We could not read this CV after several attempts. Try uploading it again."
             failed_cv = await Scope(db, hr_user_id).insert(

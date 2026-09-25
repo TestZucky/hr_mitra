@@ -197,9 +197,41 @@ async def register_hr(
     return hr_user.id
 
 
+class Inbox:
+    """A mailer that keeps what it sends, for a test that needs to read it —
+    an owner's sign-in code (D22) above all."""
+
+    def __init__(self) -> None:
+        self.links: list[str] = []
+        self.codes: list[str] = []
+
+    async def send_verification_link(self, *, email: str, link: str) -> None:
+        self.links.append(link)
+
+    async def send_sign_in_code(self, *, email: str, code: str, minutes: int) -> None:
+        self.codes.append(code)
+
+
+async def sign_in(client: AsyncClient, inbox: Inbox, email: str) -> None:
+    """Sign in as anybody: an HR is in after the password, an owner (D22) after
+    the emailed code as well, which this reads out of `inbox`."""
+    started = await client.post("/auth/login", json={"email": email, "password": PHRASE})
+    if started.status_code == HTTPStatus.NO_CONTENT:
+        return
+    assert started.status_code == HTTPStatus.ACCEPTED, started.text
+    finished = await client.post(
+        "/auth/login/code",
+        json={"challengeId": started.json()["challengeId"], "code": inbox.codes[-1]},
+    )
+    assert finished.status_code == HTTPStatus.NO_CONTENT, finished.text
+
+
 @asynccontextmanager
 async def api(
-    *, owner_emails: frozenset[str] = frozenset(), routers: Sequence[APIRouter] = ()
+    *,
+    owner_emails: frozenset[str] = frozenset(),
+    routers: Sequence[APIRouter] = (),
+    mailer: Mailer | None = None,
 ) -> AsyncIterator[tuple[AsyncClient, AsyncSession]]:
     """The real application, over a transaction that is rolled back.
 
@@ -224,6 +256,8 @@ async def api(
 
     Pass `owner_emails` to name an owner (D19), and `routers` to mount routes
     only a test needs — a probe behind a dependency that guards nothing yet.
+    Pass `mailer` — an `Inbox` — to read what was sent, such as an owner's
+    sign-in code.
     """
     engine = create_async_engine(TEST_DATABASE_URL)
     try:
@@ -240,6 +274,8 @@ async def api(
             app = create_app(_settings().model_copy(update={"owner_emails": owner_emails}))
             for router in routers:
                 app.include_router(router)
+            if mailer is not None:
+                app.state.mailer = mailer
             app.state.db_session_factory = session_factory
             redis = await emptied_redis()
             await app.state.redis.aclose()

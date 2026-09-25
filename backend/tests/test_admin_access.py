@@ -20,7 +20,7 @@ from app.features.admin.routes import require_owner
 from app.features.admin.service import ADMIN_VIEWED
 from app.features.audit_logs.model import AuditLog
 from app.features.auth.routes import identify_caller
-from tests.database import PHRASE, api, prepare_test_database, register_hr
+from tests.database import PHRASE, Inbox, api, prepare_test_database, register_hr, sign_in
 
 OWNER = "asha@northwind.test"
 HR = "raj@bluepeak.test"
@@ -40,10 +40,9 @@ def database() -> None:
     prepare_test_database()
 
 
-async def _sign_in(client: AsyncClient, db: AsyncSession, email: str) -> None:
+async def _sign_in(client: AsyncClient, db: AsyncSession, email: str, inbox: Inbox) -> None:
     await register_hr(db, email, PHRASE)
-    response = await client.post("/auth/login", json={"email": email, "password": PHRASE})
-    assert response.status_code == HTTPStatus.NO_CONTENT
+    await sign_in(client, inbox, email)
 
 
 async def _admin_reads(db: AsyncSession) -> Sequence[AuditLog]:
@@ -54,8 +53,12 @@ def test_an_owner_is_let_in_and_the_read_is_recorded() -> None:
     async def check() -> None:
         # Signed up in another case than the list spells: the list is typed by
         # hand, and an address is the same address in any case.
-        async with api(owner_emails=frozenset({OWNER}), routers=[probe]) as (client, db):
-            await _sign_in(client, db, OWNER.upper())
+        inbox = Inbox()
+        async with api(mailer=inbox, owner_emails=frozenset({OWNER}), routers=[probe]) as (
+            client,
+            db,
+        ):
+            await _sign_in(client, db, OWNER.upper(), inbox)
 
             response = await client.get("/admin/probe")
 
@@ -80,9 +83,10 @@ def test_anybody_else_gets_what_an_unknown_path_gets(
     owners: frozenset[str], email: str | None
 ) -> None:
     async def check() -> None:
-        async with api(owner_emails=owners, routers=[probe]) as (client, db):
+        inbox = Inbox()
+        async with api(mailer=inbox, owner_emails=owners, routers=[probe]) as (client, db):
             if email is not None:
-                await _sign_in(client, db, email)
+                await _sign_in(client, db, email, inbox)
 
             refused = await client.get("/admin/probe")
             unknown = await client.get("/no-such-page")
@@ -104,8 +108,9 @@ def test_auth_me_says_whether_the_caller_is_an_owner(
     `/admin` checks for itself."""
 
     async def check() -> None:
-        async with api(owner_emails=owners) as (client, db):
-            await _sign_in(client, db, OWNER)
+        inbox = Inbox()
+        async with api(mailer=inbox, owner_emails=owners) as (client, db):
+            await _sign_in(client, db, OWNER, inbox)
 
             response = await client.get("/auth/me")
 

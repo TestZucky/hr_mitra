@@ -10,6 +10,7 @@ import { useAuth } from '@/features/auth/useAuth';
 import { ApiError } from '@/lib/api';
 import { paths } from '@/routes/paths';
 import { updateProfile } from './api';
+import { OwnerTools } from './OwnerTools';
 
 /**
  * Your profile: who the account says you are, and the two things you can
@@ -189,6 +190,8 @@ export function ProfilePage() {
       >
         <Archive size={15} strokeWidth={1.75} aria-hidden /> See your archived openings
       </Link>
+
+      {user.isOwner && <OwnerTools />}
     </div>
   );
 }

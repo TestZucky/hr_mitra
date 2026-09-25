@@ -270,6 +270,7 @@ being arranged.
 | E3   | T39   | Match %, strictness bar, pre-screen questions | 5 / 5     | Done        |
 | E3   | T40   | One LLM call per JD/CV; questions per CV      | 3 / 3     | Done        |
 | E3   | T41   | Owner dashboard: HRs, candidates, usage       | 4 / 4     | Done        |
+| E3   | T41a  | Owner tools and the owner's sign-in code      | 1 / 1     | Done        |
 | E3   | T42   | Queue monitor on the owner dashboard          | 3 / 3     | Done        |
 | E5   | T27   | CI/CD                                         | 1 / 3     | In progress |
 | E5   | T28   | Observability                                 | 4 / 4     | Done        |
@@ -433,6 +434,7 @@ outcome here.
 | D19 | Who the owner is | **An allowlist of email addresses in config (`OWNER_EMAILS`), not a role.** The owner signs in with an ordinary HR account; an address on the list may also read `/admin`. D10 stands: no role column, no admin signup, nothing an HR can grant. Everyone else gets **404** on the page and the API, as for another HR's rows. Changing the list is a config change and a redeploy — for one or two people that is the right amount of ceremony. **Rejected:** a separate admin login (a second auth path to secure for one person), and a role column (reopens D10). Business counts are **not** Prometheus metrics: they are rows in the database, already exact, and a gauge per HR is an unbounded label (T28). **Owners per environment** (2026-09-25): dev's is `admin@email.com` / `Admin@12345`, created by every `make dev-reset` and compose's default `OWNER_EMAILS` (PR #274); prod's is the product owner's own address, set on the service at deploy (T27.3), signing up through the product with their own password | T41 | **Confirmed** 2026-09-25 |
 | D20 | Recording queue events | **A `task_runs` table in PostgreSQL, written by a taskiq middleware.** The queue itself cannot answer "what happened to this task": the Redis stream drops a message once it is acknowledged, taskiq keeps no results, and the T28 metrics are counts, not events. So the middleware writes one row per task when it is sent and updates it as it runs, retries, succeeds or fails. **Holds no personal data**: task name, the id it is about, the owning `hr_user_id`, state, attempt, timestamps, duration, and the error's type — never an exception message. The HR-facing reason already written for the application (T15) is **read from `applications` when listed, not copied into the row** (T42.2), which can quote a CV. Stack traces stay in Sentry. Kept 30 days, purged by T30's job. **Rejected:** `taskiq-dashboard` and similar (a second service to host and secure, and history held in Redis), reading the stream (no history once acknowledged), and Grafana (counts per state, not one row per task) | T42 | **Confirmed** 2026-09-25 |
 | D21 | How candidates are pre-screened | **A voice interview in the browser, from a link sent by email — not a phone call.** Calling from the HR's own number is not possible at the moment (provider verification per individual HR, caller-ID rules), so telephony is dropped, not postponed. The HR picks candidates and sends each an expiring link (T34's mailer); the candidate opens it, consents, and talks to an AI voice agent (D6) for 3–5 minutes; the transcript is stored and turned into answers, a summary and a recommendation. **The agent recommends; the HR decides** — as with screening (T19), nothing moves a candidate on by itself. T21–T26 are dropped and their IDs retired; T43–T48 replace them | T43–T48 | **Confirmed** 2026-09-25 |
+| D22 | A second step for owners | **An owner's sign-in takes a six-digit code, emailed after the right password, on every sign-in.** The session opens only when the code comes back (`POST /auth/login/code`); the code lives ten minutes in Redis, hashed, works once, and five wrong tries end the challenge — each also counted against the address like a wrong password. A new code means signing in again: there is no resend button to mail somebody codes with. **Dev emails nothing** (D9): the code is written to the API log, like the verification link. Only owners, because only they can read across HRs; ordinary HRs sign in as before. **Rejected:** a separate admin login (D19's reason — a second auth path to secure for one person), a code only when opening `/admin` (two signed-in states to reason about), and — for now — an authenticator app, which is stronger than email but needs an enrolment screen; it is the upgrade if email is ever not enough | T41a | **Confirmed** 2026-09-25 |
 
 ---
 
@@ -4945,6 +4947,32 @@ account menu, not the top bar**: a third nav link pushed the bar to 380px on a
 
 Frontend. `/admin`: the counts as tiles, CVs per day as a chart, the per-HR
 table, and the top-bar link for an owner. Phone to desktop, like every page.
+
+### T41a · Owner tools and the owner's sign-in code
+
+**Status: Done** — one PR, 2026-09-25, at the user's request (D22). Shipped
+whole rather than in sub-tasks, as asked.
+
+**Description.** The owner's pages were reachable from the account menu, and
+an owner signed in with a password alone. Two changes: the **Profile page shows
+an Owner tools card** — Overview, Queue, and Monitoring (Grafana locally, the
+cloud monitoring page once deployed, from `VITE_MONITORING_URL`; unset hides
+the link) — and **an owner's sign-in takes an emailed code** (D22).
+
+**What was built**
+
+- `POST /auth/login` answers **202 with a `challengeId`** and no cookie for an
+  owner whose password was right; everybody else gets the 204 and the cookie
+  as before. `POST /auth/login/code` exchanges the code for the session.
+- The code: six digits, ten minutes, kept hashed in Redis, used once, five
+  wrong tries end it; a wrong code counts against the address's sign-in limit.
+  A code that could not be sent is a 503 and leaves no challenge behind.
+- `auth.sign_in_code_sent` and `auth.sign_in_code_failed` in the audit trail;
+  `emails_total` gains a `kind` label (`verification`, `sign_in_code`).
+- The login page's **Check your email** step, with `one-time-code` autofill
+  and a way back to the password — which is also how a new code is had.
+- **Dev**: the code is in the API log (`make logs`), as the verification link
+  is. Prod sends it through Resend.
 
 ### T42 · Queue monitor on the owner dashboard
 

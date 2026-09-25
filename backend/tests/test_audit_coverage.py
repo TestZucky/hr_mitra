@@ -80,6 +80,8 @@ AUDITED: dict[tuple[str, str], str] = {
     ("POST", "/auth/verify"): VERIFIED,
     ("POST", "/auth/resend-verification"): VERIFICATION_RESENT,
     ("POST", "/auth/login"): SIGNED_IN,
+    # An owner's second half (D22): the code is what opens the session.
+    ("POST", "/auth/login/code"): SIGNED_IN,
     ("POST", "/auth/logout"): SIGNED_OUT,
     ("PATCH", "/auth/me"): PROFILE_UPDATED,
     ("POST", "/jobs"): JOB_CREATED,

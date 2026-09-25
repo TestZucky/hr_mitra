@@ -1,5 +1,6 @@
 import { createContext } from 'react';
 import type { User } from '@/types';
+import type { SignInOutcome } from './api';
 
 /**
  * Whether the app knows who is signed in yet.
@@ -15,8 +16,11 @@ export interface AuthContextValue {
   user: User | null;
   status: AuthStatus;
   isAuthenticated: boolean;
-  /** Rejects with `ApiError` so the form can show why. */
-  login: (email: string, password: string) => Promise<void>;
+  /** Rejects with `ApiError` so the form can show why. Resolves with
+   * `codeRequired` for an owner, who is not signed in until `completeSignIn`. */
+  login: (email: string, password: string) => Promise<SignInOutcome>;
+  /** An owner's emailed code (D22). Rejects with `ApiError`. */
+  completeSignIn: (challengeId: string, code: string) => Promise<void>;
   logout: () => Promise<void>;
   /** Replace the signed-in user with what the server just said.
    *

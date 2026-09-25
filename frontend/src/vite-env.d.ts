@@ -18,6 +18,8 @@ interface ImportMetaEnv {
   /** The commit this bundle was built from, so a report names the deploy that
    * caused it. `unknown` outside a built image. */
   readonly VITE_GIT_SHA: string;
+  /** Where an owner's Monitoring link goes (T41a); empty hides it. */
+  readonly VITE_MONITORING_URL: string;
 }
 
 interface ImportMeta {
