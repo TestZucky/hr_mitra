@@ -1,4 +1,4 @@
-import { ChevronDown, LogOut, UserCog } from 'lucide-react';
+import { ChartColumn, ChevronDown, LogOut, UserCog } from 'lucide-react';
 import { useState } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router';
 import { BrandMark } from '@/components/ui/BrandMark';
@@ -117,6 +117,20 @@ export function TopBar() {
                   {user.companyName ?? user.email}
                 </div>
                 <MenuSeparator />
+                {/* Only for an owner (D19) — anybody else would be sent back
+                    to the jobs list. In the menu rather than beside Jobs and
+                    Candidates: a third link does not fit a 360px bar, and the
+                    owner's view is a place visited, not worked in. */}
+                {user.isOwner && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className={MENU_ITEM}
+                    onClick={open(paths.admin, close)}
+                  >
+                    <ChartColumn size={15} strokeWidth={1.75} /> Admin
+                  </button>
+                )}
                 <button
                   type="button"
                   role="menuitem"

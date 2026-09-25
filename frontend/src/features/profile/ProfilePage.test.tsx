@@ -26,6 +26,7 @@ const A_USER: User = {
   email: 'asha@northwind.test',
   companyName: 'Northwind Analytics',
   emailVerified: true,
+  isOwner: false,
 };
 
 const applyUser = vi.fn();
