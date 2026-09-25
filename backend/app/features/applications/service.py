@@ -1,7 +1,7 @@
 """The rules about CVs sent to an opening, with no idea that HTTP exists."""
 
 import logging
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 from enum import StrEnum
@@ -1562,3 +1562,9 @@ async def uploads(db: AsyncSession, days: int) -> Uploads:
     total, last_7_days, last_30_days, failed = await repository.upload_counts(db)
     per_day = await repository.uploads_per_day(db, days)
     return Uploads(total, last_7_days, last_30_days, failed, per_day)
+
+
+async def cvs_per_hr(db: AsyncSession, hr_user_ids: Collection[UUID]) -> dict[UUID, int]:
+    """Each of these HRs' number of CVs, zero included. For the owner (T41)."""
+    found = await repository.counts_per_owner(db, hr_user_ids)
+    return {hr_user_id: found.get(hr_user_id, 0) for hr_user_id in hr_user_ids}

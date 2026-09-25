@@ -10,7 +10,7 @@ cross-tenant sweep checks that it has not.
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.exceptions import HTTPException
 
@@ -19,7 +19,13 @@ from app.core.db import db_session
 from app.core.http import client_ip
 from app.core.openapi import problems
 from app.features.admin import service
-from app.features.admin.resource import AdminOverview
+from app.features.admin.resource import (
+    DEFAULT_PAGE_SIZE,
+    MAX_PAGE_SIZE,
+    AdminOverview,
+    HrUserPage,
+    HrUserRow,
+)
 
 
 async def require_owner(
@@ -52,3 +58,19 @@ async def overview(db: Annotated[AsyncSession, Depends(db_session)]) -> AdminOve
     read is in the audit log, like every read of `/admin`.
     """
     return AdminOverview.of(await service.overview(db))
+
+
+@router.get("/hr-users", responses=problems(404, 422))
+async def hr_users(
+    db: Annotated[AsyncSession, Depends(db_session)],
+    cursor: UUID | None = None,
+    limit: Annotated[int, Query(ge=1, le=MAX_PAGE_SIZE)] = DEFAULT_PAGE_SIZE,
+) -> HrUserPage:
+    """Every HR, newest first, with their openings, CVs and when they were last
+    active (T41). `cursor` is the `nextCursor` of the page before.
+
+    The one list in the product that is not one HR's own. Each HR's address is
+    the only personal data on it — the thing that makes a row mean anything.
+    """
+    rows, next_cursor = await service.hr_users_page(db, after=cursor, limit=limit)
+    return HrUserPage(items=[HrUserRow.of(row) for row in rows], next_cursor=next_cursor)

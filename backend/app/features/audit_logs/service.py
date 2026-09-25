@@ -12,6 +12,7 @@ Which transaction a row belongs in depends on what it records:
   with it — leaving no trace of exactly the event most worth having one.
 """
 
+from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
@@ -128,3 +129,11 @@ async def trail_for(
     )
     page = found[:limit]
     return Trail(entries=page, next_cursor=page[-1].id if len(found) > limit else None)
+
+
+async def last_active(db: AsyncSession, hr_user_ids: Collection[UUID]) -> dict[UUID, datetime]:
+    """When each of these HRs last did anything recorded — signing in, uploading,
+    deciding. The trail is the one place every such act lands, which is why it,
+    and not the sessions table, answers "last active" (T41). Absent for an HR
+    who has done nothing recorded."""
+    return await repository.latest_per_hr(db, hr_user_ids)

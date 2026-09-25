@@ -1,5 +1,6 @@
 """Every query and write against `hr_users`. The ORM does not leave this file."""
 
+from collections.abc import Sequence
 from datetime import datetime, timedelta
 from typing import Any
 from uuid import UUID
@@ -118,3 +119,16 @@ async def signup_counts(db: AsyncSession) -> tuple[int, int, int, int]:
         )
     ).one()
     return row[0], row[1], row[2], row[3]
+
+
+async def newest_page(db: AsyncSession, *, after: UUID | None, limit: int) -> Sequence[HrUser]:
+    """Every HR, newest first — for the owner (T41), never for an HR.
+
+    Keyset on the uuid7 `id`, like every list in the product: it sorts by the
+    moment the account was made, so a signup while the owner is paging cannot
+    shunt a row onto the next page twice. `after` is the last id seen.
+    """
+    statement = select(HrUser).order_by(HrUser.id.desc()).limit(limit)
+    if after is not None:
+        statement = statement.where(HrUser.id < after)
+    return (await db.scalars(statement)).all()
