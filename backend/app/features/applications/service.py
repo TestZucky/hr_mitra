@@ -3,7 +3,7 @@
 import logging
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from enum import StrEnum
 from typing import Any, Literal
 from uuid import UUID
@@ -1542,3 +1542,23 @@ async def erase_candidate(
         },
     )
     return Erased(applications=removed, files=files)
+
+
+@dataclass(frozen=True, slots=True)
+class Uploads:
+    """How many CVs the product has taken, for the owner (T41)."""
+
+    total: int
+    last_7_days: int
+    last_30_days: int
+    # Could not be screened, as things stand now.
+    failed: int
+    # One entry per day, oldest first, empty days included.
+    per_day: list[tuple[date, int]]
+
+
+async def uploads(db: AsyncSession, days: int) -> Uploads:
+    """Counted across every HR — the owner's question, never an HR's."""
+    total, last_7_days, last_30_days, failed = await repository.upload_counts(db)
+    per_day = await repository.uploads_per_day(db, days)
+    return Uploads(total, last_7_days, last_30_days, failed, per_day)

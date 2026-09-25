@@ -9,7 +9,8 @@ from collections.abc import Collection, Sequence
 from decimal import Decimal
 from uuid import UUID
 
-from sqlalchemy import ColumnExpressionArgument, Select, select
+from sqlalchemy import ColumnExpressionArgument, Select, func, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.ownership import Scope
 from app.features.jobs.model import DEFAULT_MIN_MATCH_PERCENT, Job, JobStatus
@@ -132,3 +133,17 @@ def bars(scope: Scope) -> Select[tuple[UUID, int]]:
     the candidate lists to filter against (T39.2). Owner-filtered like every
     statement here: a bar is only ever compared with the caller's own CVs."""
     return select(Job.id, Job.min_match_percent).where(Job.hr_user_id == scope.hr_user_id)
+
+
+async def status_counts(db: AsyncSession) -> list[tuple[str, int, int]]:
+    """Each status, how many openings are in it, and how many of those are
+    archived — every HR's, in one grouped query.
+
+    **Deliberately not scoped**, for the owner dashboard (T41): numbers per
+    status and no rows, so nothing here belongs to anybody. A status nobody's
+    opening is in is simply absent; the caller fills it in.
+    """
+    rows = await db.execute(
+        select(Job.status, func.count(), func.count(Job.archived_at)).group_by(Job.status)
+    )
+    return [(str(status), int(total), int(archived)) for status, total, archived in rows.all()]

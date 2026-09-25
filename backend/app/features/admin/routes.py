@@ -17,7 +17,9 @@ from starlette.exceptions import HTTPException
 from app.core.config import Settings, app_settings
 from app.core.db import db_session
 from app.core.http import client_ip
+from app.core.openapi import problems
 from app.features.admin import service
+from app.features.admin.resource import AdminOverview
 
 
 async def require_owner(
@@ -40,3 +42,13 @@ async def require_owner(
 
 
 router = APIRouter(prefix="/admin", tags=["admin"], dependencies=[Depends(require_owner)])
+
+
+@router.get("/overview", responses=problems(404))
+async def overview(db: Annotated[AsyncSession, Depends(db_session)]) -> AdminOverview:
+    """HRs, openings, CVs and screenings, counted across the whole product (T41).
+
+    Counts, never contents: nothing here names a candidate or quotes a CV. The
+    read is in the audit log, like every read of `/admin`.
+    """
+    return AdminOverview.of(await service.overview(db))
