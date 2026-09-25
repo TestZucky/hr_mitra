@@ -5,13 +5,21 @@ in as an ordinary HR; being on `OWNER_EMAILS` is what lets them read `/admin`
 as well. D10 stands: no role column, and nothing an HR can do grants it.
 """
 
+from dataclasses import dataclass
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
+from app.features.applications import service as applications
 from app.features.audit_logs import service as audit
+from app.features.cv_screenings import service as cv_screenings
+from app.features.cv_screenings.model import ScreeningDecision
 from app.features.hr_users import service as hr_users
+from app.features.jobs import service as jobs
+
+# How far back the CVs-per-day series goes.
+SERIES_DAYS = 30
 
 # Every read of `/admin`. The one place anybody sees across HRs, so the one
 # read — with the file downloads — that is recorded as well as allowed.
@@ -39,3 +47,25 @@ async def owner_viewed(
         return False
     await audit.record(db, action=ADMIN_VIEWED, hr_user_id=hr_user_id, ip_address=ip_address)
     return True
+
+
+@dataclass(frozen=True, slots=True)
+class Overview:
+    """The whole product in numbers: counts, never contents (T41)."""
+
+    signups: hr_users.Signups
+    openings: jobs.Openings
+    uploads: applications.Uploads
+    decisions: dict[ScreeningDecision, int]
+
+
+async def overview(db: AsyncSession) -> Overview:
+    """Each figure is one aggregate over its whole table, asked of the feature
+    that owns it — never a query per HR. **No cache**: the tables are small,
+    and a stale count is a wrong one."""
+    return Overview(
+        signups=await hr_users.signups(db),
+        openings=await jobs.openings(db),
+        uploads=await applications.uploads(db, SERIES_DAYS),
+        decisions=await cv_screenings.standing_decisions(db),
+    )

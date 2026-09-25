@@ -9,7 +9,7 @@ from collections.abc import Sequence
 from typing import Any, cast
 from uuid import UUID
 
-from sqlalchemy import CursorResult, Select, select, update
+from sqlalchemy import CursorResult, Select, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.ownership import Scope
@@ -194,3 +194,21 @@ async def forget_candidate_in(db: AsyncSession, application_ids: Sequence[UUID])
         ),
     )
     return scrubbed.rowcount
+
+
+async def standing_decision_counts(db: AsyncSession) -> list[tuple[str, int]]:
+    """How many CVs stand at each decision — the **latest** screening of each,
+    since an earlier one was superseded by the retry that followed it.
+
+    **Deliberately not scoped**, for the owner dashboard (T41): a number per
+    decision, and nothing that belongs to anybody. `DISTINCT ON` over the
+    `(application_id, created_at)` index, as `Scope.newest_per` does.
+    """
+    standing = (
+        select(CvScreening.decision)
+        .distinct(CvScreening.application_id)
+        .order_by(CvScreening.application_id, CvScreening.created_at.desc())
+        .subquery()
+    )
+    rows = await db.execute(select(standing.c.decision, func.count()).group_by(standing.c.decision))
+    return [(str(decision), int(count)) for decision, count in rows.all()]

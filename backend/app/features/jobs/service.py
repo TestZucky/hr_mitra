@@ -2,6 +2,7 @@
 
 import logging
 from collections.abc import Collection, Sequence
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
@@ -681,4 +682,28 @@ async def _record(db: AsyncSession, scope: Scope, ip: str, job: Job, action: str
     logger.info(
         action.replace(".", " "),
         extra={"event": action, "hrUserId": str(scope.hr_user_id), "jobId": str(job.id)},
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class Openings:
+    """How many openings the product has, by status, for the owner (T41)."""
+
+    total: int
+    # Every status, with a zero for one nobody's opening is in.
+    by_status: dict[JobStatus, int]
+    # On top of any status (T36), so counted separately rather than as one.
+    archived: int
+
+
+async def openings(db: AsyncSession) -> Openings:
+    """Counted across every HR — the owner's question, never an HR's."""
+    found = {
+        status: (total, archived) for status, total, archived in await repository.status_counts(db)
+    }
+    by_status = {status: found.get(status, (0, 0))[0] for status in JobStatus}
+    return Openings(
+        total=sum(by_status.values()),
+        by_status=by_status,
+        archived=sum(archived for _, archived in found.values()),
     )

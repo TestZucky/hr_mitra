@@ -7,13 +7,14 @@ HR's candidates.
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from typing import Any, cast
 from uuid import UUID
 
 from sqlalchemy import (
     ColumnExpressionArgument,
     CursorResult,
+    Date,
     Select,
     column,
     exists,
@@ -21,6 +22,7 @@ from sqlalchemy import (
     or_,
     select,
 )
+from sqlalchemy import cast as sql_cast
 from sqlalchemy import delete as sql_delete
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -403,3 +405,56 @@ async def delete_by_ids(db: AsyncSession, application_ids: Sequence[UUID]) -> in
         await db.execute(sql_delete(Application).where(Application.id.in_(application_ids))),
     )
     return removed.rowcount
+
+
+async def upload_counts(db: AsyncSession) -> tuple[int, int, int, int]:
+    """Every CV, those uploaded in the last 7 and 30 days, and those that could
+    not be screened — every HR's, in one pass.
+
+    **Deliberately not scoped**, like `backlog` above: it is for the owner
+    dashboard (T41), and four numbers belong to nobody. `FAILED` is the state
+    now, so a CV retried and screened since is not counted as a failure.
+    """
+    row = (
+        await db.execute(
+            select(
+                func.count(),
+                func.count().filter(Application.created_at >= func.now() - timedelta(days=7)),
+                func.count().filter(Application.created_at >= func.now() - timedelta(days=30)),
+                func.count().filter(Application.status == ApplicationStatus.FAILED),
+            )
+        )
+    ).one()
+    return row[0], row[1], row[2], row[3]
+
+
+async def uploads_per_day(db: AsyncSession, days: int) -> list[tuple[date, int]]:
+    """CVs uploaded on each of the last `days` days, today included, oldest first.
+
+    **Every day, including the empty ones**: the series is generated in the
+    database and the CVs joined onto it, so a quiet day is a zero on the chart
+    rather than a gap it draws straight across. Days are UTC dates, on the
+    database's clock. Not scoped, for the owner dashboard (T41).
+    """
+    today = sql_cast(func.timezone("UTC", func.now()), Date)
+    uploaded_on = sql_cast(func.timezone("UTC", Application.created_at), Date)
+    recent = (
+        select(uploaded_on.label("day"))
+        # A day's slack, so the first day of the window is whole whatever the
+        # hour; the join below keeps only the days asked for.
+        .where(Application.created_at >= func.now() - timedelta(days=days + 1))
+        .subquery()
+    )
+    calendar = select(
+        sql_cast(
+            func.generate_series(today - (days - 1), today, timedelta(days=1)),
+            Date,
+        ).label("day")
+    ).subquery()
+    rows = await db.execute(
+        select(calendar.c.day, func.count(recent.c.day))
+        .select_from(calendar.outerjoin(recent, recent.c.day == calendar.c.day))
+        .group_by(calendar.c.day)
+        .order_by(calendar.c.day)
+    )
+    return [(day, int(count)) for day, count in rows.all()]

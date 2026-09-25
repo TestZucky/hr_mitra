@@ -18,6 +18,7 @@ from typing import Any
 from uuid import UUID
 
 from sqlalchemy import Select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.ownership import Scope
 from app.features.cv_screenings import matching, policy, repository, rules
@@ -229,3 +230,10 @@ async def history_of(scope: Scope, application_id: UUID) -> Sequence[CvScreening
     and now says REVIEW" is only visible if somebody kept both.
     """
     return await repository.all_for(scope, application_id)
+
+
+async def standing_decisions(db: AsyncSession) -> dict[ScreeningDecision, int]:
+    """Every decision, with the number of CVs it stands for across every HR —
+    zero included. For the owner (T41), never an HR."""
+    found = dict(await repository.standing_decision_counts(db))
+    return {decision: found.get(decision, 0) for decision in ScreeningDecision}

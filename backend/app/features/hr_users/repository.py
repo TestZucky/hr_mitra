@@ -1,10 +1,10 @@
 """Every query and write against `hr_users`. The ORM does not leave this file."""
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import or_, select, update
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.features.hr_users.model import HrUser
@@ -96,3 +96,25 @@ async def set_email_verified_at(db: AsyncSession, hr_user_id: UUID, at: datetime
         .where(HrUser.id == hr_user_id, HrUser.email_verified_at.is_(None))
         .values(email_verified_at=at)
     )
+
+
+async def signup_counts(db: AsyncSession) -> tuple[int, int, int, int]:
+    """Every account, the confirmed ones, and those created in the last 7 and 30
+    days — in one pass over the table.
+
+    **Across every HR, for the owner dashboard (T41).** `hr_users` is the
+    tenant rather than something a tenant owns, and what comes back is four
+    numbers: nothing here belongs to anybody. The windows are measured on the
+    database's clock, like every other age in the product.
+    """
+    row = (
+        await db.execute(
+            select(
+                func.count(),
+                func.count(HrUser.email_verified_at),
+                func.count().filter(HrUser.created_at >= func.now() - timedelta(days=7)),
+                func.count().filter(HrUser.created_at >= func.now() - timedelta(days=30)),
+            )
+        )
+    ).one()
+    return row[0], row[1], row[2], row[3]

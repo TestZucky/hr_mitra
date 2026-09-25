@@ -163,3 +163,17 @@ async def has_verified_email(db: AsyncSession, hr_user_id: UUID) -> bool:
     """
     hr_user = await repository.get_by_id(db, hr_user_id)
     return hr_user is not None and hr_user.email_verified_at is not None
+
+
+class Signups(NamedTuple):
+    """How many HRs the product has, for the owner (T41)."""
+
+    total: int
+    verified: int
+    last_7_days: int
+    last_30_days: int
+
+
+async def signups(db: AsyncSession) -> Signups:
+    """Counted across every account — the owner's question, never an HR's."""
+    return Signups(*await repository.signup_counts(db))
