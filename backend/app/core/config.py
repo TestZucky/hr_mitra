@@ -139,6 +139,16 @@ class Settings(BaseSettings):
     # from an address they do not have.
     trusted_proxy_cidrs: Annotated[list[str], NoDecode] = []
 
+    # Who may read `/admin` (D19), comma-separated. An allowlist rather than a
+    # role: the owner signs in with an ordinary HR account, and nothing an HR
+    # can do grants this. Changing it is a config change and a redeploy.
+    #
+    # **Empty by default, which is nobody** — never everybody. Blank is a value
+    # here like everywhere else (T28.2, T34): `OWNER_EMAILS=` names no owner,
+    # and `app/main.py` says so at startup. Kept casefolded, because the
+    # address is compared with what an HR typed at signup.
+    owner_emails: Annotated[frozenset[str], NoDecode] = frozenset()
+
     # The OpenAI key screening uses (D5). Optional, because dev runs against the
     # fake by default; a key is added here when prompt work needs a real one,
     # and `LLM_PROVIDER=openai` is what makes it required.
@@ -265,6 +275,17 @@ class Settings(BaseSettings):
             except ValueError as exc:
                 raise ValueError(f"{cidr!r} is not a network: {exc}") from None
         return cidrs
+
+    @field_validator("owner_emails", mode="before")
+    @classmethod
+    def _split_owners(cls, value: object) -> object:
+        """`OWNER_EMAILS=a@example.com, B@Example.com`, casefolded, blanks
+        dropped — so a trailing comma is not an owner called nothing."""
+        if isinstance(value, str):
+            return frozenset(
+                email.strip().casefold() for email in value.split(",") if email.strip()
+            )
+        return value
 
     @field_validator("cors_allowed_origins", mode="before")
     @classmethod

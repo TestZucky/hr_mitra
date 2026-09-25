@@ -82,6 +82,8 @@ class Category(StrEnum):
     AUTH = "auth"
     JOB = "job"
     APPLICATION = "application"
+    # Only an owner's trail has these: every read of `/admin` (D19).
+    ADMIN = "admin"
 
 
 @dataclass(frozen=True, slots=True)

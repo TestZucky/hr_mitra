@@ -205,14 +205,18 @@ class CurrentUser(BaseModel):
     # whether the address is confirmed — which is what decides whether the app
     # can tell them what to do about it before they are refused something.
     email_verified: bool
+    # Whether this HR may also read `/admin` (D19), so the app knows whether to
+    # link to it. Only a hint: `/admin` checks for itself on every request.
+    is_owner: bool
 
     @classmethod
-    def of(cls, profile: Profile) -> "CurrentUser":
+    def of(cls, profile: Profile, *, is_owner: bool) -> "CurrentUser":
         return cls(
             name=profile.name,
             email=profile.email,
             company_name=profile.company_name,
             email_verified=profile.email_verified,
+            is_owner=is_owner,
         )
 
 

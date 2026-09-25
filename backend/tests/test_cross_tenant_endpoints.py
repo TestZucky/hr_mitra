@@ -21,11 +21,15 @@ from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
+from fastapi.routing import APIRoute
 from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.documents import PDF_TYPE
+from app.features.admin.routes import require_owner
+from app.features.admin.routes import router as admin_router
 from app.features.hr_users.model import HrUser
+from app.main import create_app
 from tests.database import PHRASE, committing_api, post_open_job, prepare_test_database, register_hr
 
 OWNER = "asha@northwind.test"
@@ -163,3 +167,18 @@ def test_an_id_that_never_existed_is_indistinguishable_from_one_that_is_not_your
                 assert theirs.json()["code"] == nobodys.json()["code"], f"{method} {path}"
 
     asyncio.run(check())
+
+
+def test_admin_is_the_one_allowed_crossing_and_only_for_an_owner() -> None:
+    """**`/admin` reads across HRs on purpose** (T41, D19) — the one exception
+    to everything above, named here rather than slipping past it. What keeps it
+    an exception is `require_owner`, set on the router so no endpoint added to
+    it can arrive without it; and nothing outside `/admin` may carry it, since
+    anything that does is reading across HRs somewhere nobody looks."""
+    assert any(dependency.dependency is require_owner for dependency in admin_router.dependencies)
+
+    for route in create_app().routes:
+        if not isinstance(route, APIRoute):
+            continue
+        guarded = any(dependency.dependency is require_owner for dependency in route.dependencies)
+        assert guarded == route.path.startswith("/admin"), route.path
