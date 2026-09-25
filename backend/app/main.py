@@ -34,6 +34,7 @@ from app.features.auth.mailer import Mailer, create_mailer
 from app.features.auth.routes import identify_caller
 from app.features.auth.routes import router as auth_router
 from app.features.jobs.routes import router as jobs_router
+from app.features.task_runs.middleware import TaskRunMiddleware
 
 logger = logging.getLogger(__name__)
 
@@ -118,6 +119,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # is the one that declares the consumer group. Building this opens nothing,
     # like the engine and the Redis client above — the first enqueue does.
     app.state.broker = create_broker(str(settings.redis_url))
+    # Records each task as it is sent (T42.1); the worker records the rest.
+    # Reads the session factory when it writes, not now, so a test that swaps
+    # the factory is the one it writes through.
+    app.state.broker.add_middlewares(TaskRunMiddleware(lambda: app.state.db_session_factory))
 
     # Chosen here, once, from configuration — never with an `if` further in.
     # Only the dev mailer exists, and `prod_violations()` refuses to boot prod

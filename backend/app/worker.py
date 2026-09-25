@@ -41,6 +41,7 @@ from app.features.applications.tasks import FailApplicationMiddleware, screen_ap
 from app.features.jobs.requirements import EXTRACTION_TASK
 from app.features.jobs.tasks import extract_requirements_task
 from app.features.retention.tasks import PURGE_TASK, purge_task
+from app.features.task_runs.middleware import TaskRunMiddleware
 
 logger = logging.getLogger(__name__)
 
@@ -96,6 +97,9 @@ def build_broker() -> AsyncBroker:
         # First, so the two below log under the trace of the request that
         # queued the work rather than under none.
         TraceMiddleware(),
+        # The history the owner reads (T42.1): every attempt, and how it ended.
+        # It never raises, so where it sits cannot stop a task.
+        TaskRunMiddleware(lambda: session_factory),
         # Counts every task that finishes, either way (T28.1). Before the two
         # below, so a task they act on is counted exactly once whatever they do.
         MetricsMiddleware(),

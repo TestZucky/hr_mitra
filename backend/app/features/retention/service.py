@@ -32,6 +32,7 @@ from app.core.storage import ObjectStore
 from app.features.applications import repository as applications
 from app.features.cv_screenings import repository as cv_screenings
 from app.features.sessions import repository as sessions
+from app.features.task_runs import service as task_runs
 
 logger = logging.getLogger(__name__)
 
@@ -48,6 +49,9 @@ class Purged:
 
     sessions: int
     candidates: int
+    # Queue history past its 30 days (T42.1). Not personal data, but a table
+    # nothing trims only grows.
+    task_runs: int
 
 
 async def purge(
@@ -60,6 +64,7 @@ async def purge(
     at = now or datetime.now(UTC)
     expired = await sessions.delete_expired(db, at)
     candidates = await _forget_candidates(db, store, at - timedelta(days=retention_days))
+    old_task_runs = await task_runs.purge(db, at)
 
     logger.info(
         "retention swept",
@@ -67,10 +72,11 @@ async def purge(
             "event": "retention.swept",
             "sessions": expired,
             "candidates": candidates,
+            "taskRuns": old_task_runs,
             "retentionDays": retention_days,
         },
     )
-    return Purged(sessions=expired, candidates=candidates)
+    return Purged(sessions=expired, candidates=candidates, task_runs=old_task_runs)
 
 
 async def _forget_candidates(db: AsyncSession, store: ObjectStore, cutoff: datetime) -> int:
