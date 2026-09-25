@@ -89,6 +89,12 @@ llm_tokens = Counter(
 )
 
 
+task_run_record_failures = Counter(
+    "task_run_record_failures_total",
+    "Writes to task_runs that failed, by the stage of the task being recorded.",
+    ("stage",),
+)
+
 emails = Counter(
     "emails_total",
     "Verification emails the product tried to send, by outcome.",
@@ -154,6 +160,12 @@ def record_llm_call(
         llm_tokens.labels(model=model, direction="input").inc(input_tokens)
     if output_tokens:
         llm_tokens.labels(model=model, direction="output").inc(output_tokens)
+
+
+def record_task_run_failure(stage: str) -> None:
+    """A write to `task_runs` that did not land (T42). The task ran on — that is
+    the rule — so this counter is the only sign the history has a hole."""
+    task_run_record_failures.labels(stage=stage).inc()
 
 
 def record_email(outcome: str) -> None:
