@@ -1,4 +1,4 @@
-# The local monitoring stack's Prometheus (`make monitor`). Scrapes the two
+# The local stack's Prometheus, started by `make up`. Scrapes the two
 # processes that publish metrics and evaluates the alert rules the pager will
 # use, so a rule can be watched behave before it is trusted in prod.
 #

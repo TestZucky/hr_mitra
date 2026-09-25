@@ -2,13 +2,17 @@ import { Activity, ChartColumn, ExternalLink, ListChecks } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { Link } from 'react-router';
 import { Card, CardHeader } from '@/components/ui/Card';
-import { monitoringUrl } from '@/lib/env';
+import { healthDashboardUrl } from '@/lib/env';
 import { paths } from '@/routes/paths';
 
 /**
  * The owner's way into what only they can see (T41a): the whole product in
- * numbers, the queue, and the monitoring dashboard. Only rendered for an
+ * numbers, the queue, and the monitoring dashboards. Only rendered for an
  * owner — and each page checks for itself, so this is a signpost, not a lock.
+ *
+ * **Dashboards are links, not embedded**: showing Grafana inside the app would
+ * mean relaxing the page's framing policy and Grafana's, to save one click.
+ * Each dashboard gets a line of its own here as it is added.
  */
 export function OwnerTools() {
   return (
@@ -27,15 +31,22 @@ export function OwnerTools() {
           detail="What the worker is doing now, and every task"
           to={`${paths.admin}?tab=queue`}
         />
-        {monitoringUrl && (
-          <Tool
-            icon={Activity}
-            title="Monitoring"
-            detail="Is the system healthy: errors, latency, model calls, spend"
-            href={monitoringUrl}
-          />
-        )}
       </ul>
+      {healthDashboardUrl && (
+        <>
+          <div className="border-t border-line-soft bg-surface-muted/70 px-5 py-2 text-[11px] font-semibold tracking-[0.4px] text-ink-muted uppercase">
+            Dashboards
+          </div>
+          <ul className="divide-y divide-line-soft border-t border-line-soft">
+            <Tool
+              icon={Activity}
+              title="Product health"
+              detail="Requests, latency, the screening backlog, model calls, emails and spend"
+              href={healthDashboardUrl}
+            />
+          </ul>
+        </>
+      )}
     </Card>
   );
 }

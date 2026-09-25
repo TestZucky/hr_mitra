@@ -40,8 +40,9 @@ ARG VITE_APP_ENV="prod"
 # Empty means the SDK is never even downloaded.
 ARG VITE_SENTRY_DSN=""
 ARG VITE_GIT_SHA="unknown"
-# Where an owner's Monitoring link goes (T41a). Empty hides the link.
-ARG VITE_MONITORING_URL=""
+# The Product health dashboard an owner's Profile page links to (T41a).
+# Empty hides the link.
+ARG VITE_HEALTH_DASHBOARD_URL=""
 ENV VITE_API_BASE_URL=${VITE_API_BASE_URL} \
     VITE_APP_ENV=${VITE_APP_ENV}
 

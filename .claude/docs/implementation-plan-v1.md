@@ -86,9 +86,10 @@ bumped the attempt count and attempt 2 of 3 was recorded FAILED (fixed in #270).
 (2026-09-25, PRs #274, #275, at the user's request). `make dev-reset` now
 leaves one account — `admin@email.com` / `Admin@12345`, verified, and dev's
 default `OWNER_EMAILS` — so `/admin` works straight after a reset (D19). And
-`make monitor` starts Prometheus and Grafana beside the stack: the real alert
-rules, evaluated against the real metrics, and `ops/dashboard.md` drawn
-(T28.4).
+Prometheus and Grafana run with the stack — `make up` starts them since
+2026-09-25, so there is always history: the real alert rules, evaluated against
+the real metrics, and `ops/dashboard.md` drawn (T28.4). An owner's Profile page
+has a **Dashboards** section linking to it (T41a).
 
 **Epic 4 is now a voice interview by link, not a phone call** (2026-09-25,
 D21, at the user's request). Selected candidates get an emailed link that
@@ -4102,8 +4103,9 @@ failing tasks, failing model calls and unusual spend — each with a runbook.
 **Status:** Done — [PR #275](https://github.com/TestZucky/hr_mitra/pull/275),
 2026-09-25, added at the user's request.
 
-`make monitor` starts Prometheus and Grafana under compose's `monitoring`
-profile (not part of `make up`; `make down` stops them). Prometheus scrapes the
+Prometheus and Grafana in the compose stack. **Started by `make up` since
+2026-09-25** (at first a `make monitor` under a compose profile), so metrics
+are recorded before anybody thinks to look; about 300 MB between them. Prometheus scrapes the
 api and the worker and loads `ops/alerts.yaml`; Grafana, on localhost with no
 login, opens on `ops/grafana/dashboards/hr-mitra.json` — `ops/dashboard.md`'s
 seven questions as ten panels, a pair in different units side by side rather
@@ -4986,7 +4988,9 @@ whole rather than in sub-tasks, as asked.
 **Description.** The owner's pages were reachable from the account menu, and
 an owner signed in with a password alone. Two changes: the **Profile page shows
 an Owner tools card** — Overview, Queue, and Monitoring (Grafana locally, the
-cloud monitoring page once deployed, from `VITE_MONITORING_URL`; unset hides
+cloud monitoring page once deployed — since 2026-09-25 a **Dashboards**
+section linking straight to the Product health dashboard, from
+`VITE_HEALTH_DASHBOARD_URL`, a full address per environment; unset hides
 the link) — and **an owner's sign-in takes an emailed code** (D22).
 
 **What was built**
