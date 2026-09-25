@@ -6,6 +6,7 @@ as well. D10 stands: no role column, and nothing an HR can do grants it.
 """
 
 from dataclasses import dataclass
+from datetime import datetime
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -69,3 +70,41 @@ async def overview(db: AsyncSession) -> Overview:
         uploads=await applications.uploads(db, SERIES_DAYS),
         decisions=await cv_screenings.standing_decisions(db),
     )
+
+
+@dataclass(frozen=True, slots=True)
+class HrRow:
+    """One line of the owner's per-HR table: the account and its counts."""
+
+    account: hr_users.Account
+    openings: int
+    cvs: int
+    # When they last did anything the audit trail records; `None` if nothing.
+    last_active_at: datetime | None
+
+
+async def hr_users_page(
+    db: AsyncSession, *, after: UUID | None, limit: int
+) -> tuple[list[HrRow], UUID | None]:
+    """A page of every HR, newest first, each with their counts.
+
+    **Four queries per page, however long it is**: the page, then each count
+    grouped over the page's ids — never a query per row.
+    """
+    accounts, next_cursor = await hr_users.accounts_page(db, after=after, limit=limit)
+    ids = [account.hr_user_id for account in accounts]
+    if not ids:
+        return [], None
+    openings = await jobs.openings_per_hr(db, ids)
+    cvs = await applications.cvs_per_hr(db, ids)
+    seen = await audit.last_active(db, ids)
+    rows = [
+        HrRow(
+            account=account,
+            openings=openings[account.hr_user_id],
+            cvs=cvs[account.hr_user_id],
+            last_active_at=seen.get(account.hr_user_id),
+        )
+        for account in accounts
+    ]
+    return rows, next_cursor

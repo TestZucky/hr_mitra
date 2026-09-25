@@ -147,3 +147,16 @@ async def status_counts(db: AsyncSession) -> list[tuple[str, int, int]]:
         select(Job.status, func.count(), func.count(Job.archived_at)).group_by(Job.status)
     )
     return [(str(status), int(total), int(archived)) for status, total, archived in rows.all()]
+
+
+async def counts_per_owner(db: AsyncSession, hr_user_ids: Collection[UUID]) -> dict[UUID, int]:
+    """How many openings each of these HRs has, archived included, in one
+    grouped query. **Not scoped**, for the owner's per-HR table (T41): it names
+    the HRs it counts for, and returns a number for each. An HR with none is
+    absent."""
+    rows = await db.execute(
+        select(Job.hr_user_id, func.count())
+        .where(Job.hr_user_id.in_(hr_user_ids))
+        .group_by(Job.hr_user_id)
+    )
+    return {hr_user_id: int(count) for hr_user_id, count in rows.all()}

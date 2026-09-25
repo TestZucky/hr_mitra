@@ -5,7 +5,7 @@ applied by it, so a worker cannot be handed a task that reaches into another
 HR's candidates.
 """
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Any, cast
@@ -458,3 +458,15 @@ async def uploads_per_day(db: AsyncSession, days: int) -> list[tuple[date, int]]
         .order_by(calendar.c.day)
     )
     return [(day, int(count)) for day, count in rows.all()]
+
+
+async def counts_per_owner(db: AsyncSession, hr_user_ids: Collection[UUID]) -> dict[UUID, int]:
+    """How many CVs each of these HRs has uploaded, in one grouped query.
+    **Not scoped**, for the owner's per-HR table (T41). An HR with none is
+    absent."""
+    rows = await db.execute(
+        select(Application.hr_user_id, func.count())
+        .where(Application.hr_user_id.in_(hr_user_ids))
+        .group_by(Application.hr_user_id)
+    )
+    return {hr_user_id: int(count) for hr_user_id, count in rows.all()}

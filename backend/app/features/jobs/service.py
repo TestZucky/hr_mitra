@@ -707,3 +707,9 @@ async def openings(db: AsyncSession) -> Openings:
         by_status=by_status,
         archived=sum(archived for _, archived in found.values()),
     )
+
+
+async def openings_per_hr(db: AsyncSession, hr_user_ids: Collection[UUID]) -> dict[UUID, int]:
+    """Each of these HRs' number of openings, zero included. For the owner (T41)."""
+    found = await repository.counts_per_owner(db, hr_user_ids)
+    return {hr_user_id: found.get(hr_user_id, 0) for hr_user_id in hr_user_ids}

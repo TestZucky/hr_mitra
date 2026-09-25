@@ -1,11 +1,12 @@
 """The `/admin` HTTP contract. Counts only: no field here is read out of a CV."""
 
-from datetime import date
+from datetime import date, datetime
+from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict
 from pydantic.alias_generators import to_camel
 
-from app.features.admin.service import Overview
+from app.features.admin.service import HrRow, Overview
 from app.features.cv_screenings.model import ScreeningDecision
 from app.features.jobs.model import JobStatus
 
@@ -76,3 +77,41 @@ class AdminOverview(_Camel):
             ),
             screenings=overview.decisions,
         )
+
+
+# The same page sizes every list in the product uses.
+DEFAULT_PAGE_SIZE = 20
+MAX_PAGE_SIZE = 100
+
+
+class HrUserRow(_Camel):
+    """One HR in the owner's table. Their address and their counts — not their
+    name, their company, or anything of their candidates'."""
+
+    id: UUID
+    email: str
+    signed_up_at: datetime
+    verified: bool
+    openings: int
+    cvs: int
+    # Null for an HR who has done nothing the audit trail records.
+    last_active_at: datetime | None
+
+    @classmethod
+    def of(cls, row: HrRow) -> "HrUserRow":
+        return cls(
+            id=row.account.hr_user_id,
+            email=row.account.email,
+            signed_up_at=row.account.signed_up_at,
+            verified=row.account.verified,
+            openings=row.openings,
+            cvs=row.cvs,
+            last_active_at=row.last_active_at,
+        )
+
+
+class HrUserPage(_Camel):
+    """One page of HRs, newest first. `nextCursor` is null on the last page."""
+
+    items: list[HrUserRow]
+    next_cursor: UUID | None

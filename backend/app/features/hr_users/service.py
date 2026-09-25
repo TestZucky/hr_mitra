@@ -177,3 +177,30 @@ class Signups(NamedTuple):
 async def signups(db: AsyncSession) -> Signups:
     """Counted across every account — the owner's question, never an HR's."""
     return Signups(*await repository.signup_counts(db))
+
+
+class Account(NamedTuple):
+    """One HR as the owner sees them (T41): who, since when, and whether the
+    address is confirmed. Not the name or company — the address alone is what
+    makes a row mean something, and it is all the owner needs."""
+
+    hr_user_id: UUID
+    email: str
+    signed_up_at: datetime
+    verified: bool
+
+
+async def accounts_page(
+    db: AsyncSession, *, after: UUID | None, limit: int
+) -> tuple[list[Account], UUID | None]:
+    """A page of every HR, newest first, and the cursor for the next one.
+
+    Asks for one row more than the page holds, only to learn whether there is
+    another page without counting the table.
+    """
+    found = await repository.newest_page(db, after=after, limit=limit + 1)
+    page = [
+        Account(row.id, row.email, row.created_at, row.email_verified_at is not None)
+        for row in found[:limit]
+    ]
+    return page, page[-1].hr_user_id if len(found) > limit else None

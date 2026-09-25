@@ -10,10 +10,11 @@ HR's trail to another, and why it is written once, here, with a test that says
 so rather than a comment that hopes so.
 """
 
+from collections.abc import Collection
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import ColumnExpressionArgument, select
+from sqlalchemy import ColumnExpressionArgument, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.features.audit_logs.model import AuditLog
@@ -94,3 +95,15 @@ async def page_for(
         select(AuditLog).where(*criteria).order_by(AuditLog.id.desc()).limit(limit)
     )
     return list(rows.all())
+
+
+async def latest_per_hr(db: AsyncSession, hr_user_ids: Collection[UUID]) -> dict[UUID, datetime]:
+    """When each of these HRs last did something the trail records, in one
+    grouped query over the `(hr_user_id, created_at)` index. For the owner's
+    per-HR table (T41); an HR with no entries is absent."""
+    rows = await db.execute(
+        select(AuditLog.hr_user_id, func.max(AuditLog.created_at))
+        .where(AuditLog.hr_user_id.in_(hr_user_ids))
+        .group_by(AuditLog.hr_user_id)
+    )
+    return {hr_user_id: last for hr_user_id, last in rows.all() if hr_user_id is not None}
