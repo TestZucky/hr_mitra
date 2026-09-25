@@ -342,3 +342,39 @@ export interface AdminHrUser {
   /** Their latest audit-log entry; null if they have done nothing recorded. */
   lastActiveAt: string | null;
 }
+
+/** Where one queue task is (T42). */
+export type TaskState = 'QUEUED' | 'RUNNING' | 'RETRYING' | 'SUCCEEDED' | 'FAILED';
+
+/** `GET /admin/queue/now`: the queue this moment, and each task's last day. */
+export interface QueueNow {
+  now: {
+    /** Not yet handed to a worker; null when Redis cannot say. */
+    waiting: number | null;
+    /** Handed to a worker and not acknowledged. */
+    running: number;
+    scheduledRetries: number;
+  };
+  last24Hours: { task: string; succeeded: number; failed: number; retried: number }[];
+}
+
+/** One task in the owner's queue table. Nothing in it is read out of a CV. */
+export interface QueueTaskRun {
+  id: number;
+  task: string;
+  /** The application or opening; null for the purge. */
+  subjectId: string | null;
+  hrEmail: string | null;
+  state: TaskState;
+  attempt: number;
+  queuedAt: string | null;
+  startedAt: string | null;
+  finishedAt: string | null;
+  durationMs: number | null;
+  /** The error's type — `TimeoutError` — never its message. */
+  errorType: string | null;
+  /** For a CV that failed, the reason its HR was shown. */
+  failureReason: string | null;
+  /** RUNNING for longer than the queue's reclaim window. */
+  stuck: boolean;
+}

@@ -1,13 +1,15 @@
 import { TriangleAlert } from 'lucide-react';
-import { Navigate } from 'react-router';
+import { Navigate, useSearchParams } from 'react-router';
 import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { FilterTabs } from '@/components/ui/FilterTabs';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { useAuth } from '@/features/auth/useAuth';
 import { paths } from '@/routes/paths';
 import type { AdminOverview } from '@/types';
 import { CvsPerDayChart } from './components/CvsPerDayChart';
 import { HrUsersTable } from './components/HrUsersTable';
+import { QueueTab } from './components/QueueTab';
 import { StatTile } from './components/StatTile';
 import { useAdminOverview } from './useAdminOverview';
 import { useHrUsers } from './useHrUsers';
@@ -26,14 +28,40 @@ export function AdminPage() {
   return <OwnerDashboard />;
 }
 
+const TABS = ['Overview', 'Queue'] as const;
+
+/** Two tabs, the choice kept in the address so a reload or a shared link
+ * lands on the same one. Each tab asks for its own data only while shown —
+ * the queue's polling in particular. */
 function OwnerDashboard() {
-  const { overview, status, error, retry } = useAdminOverview();
-  const hrUsers = useHrUsers();
+  const [params, setParams] = useSearchParams();
+  const tab = params.get('tab') === 'queue' ? 'Queue' : 'Overview';
 
   return (
     <div className="p-4 sm:p-6 lg:p-10">
       <PageHeader title="Admin" subtitle="The whole product, across every HR. Counts only." />
+      {/* A flex row, so the track is as wide as its two tabs rather than the page. */}
+      <div className="mb-6 flex">
+        <FilterTabs
+          label="Admin section"
+          options={TABS}
+          value={tab}
+          // A new tab starts with no filters: the queue's make no sense on
+          // the overview, and coming back should not find them still set.
+          onChange={(value) => setParams(value === 'Queue' ? { tab: 'queue' } : {})}
+        />
+      </div>
+      {tab === 'Queue' ? <QueueTab /> : <OverviewTab />}
+    </div>
+  );
+}
 
+function OverviewTab() {
+  const { overview, status, error, retry } = useAdminOverview();
+  const hrUsers = useHrUsers();
+
+  return (
+    <>
       {status === 'loading' && (
         <div className="p-14 text-center text-[14px] text-ink-muted">Loading…</div>
       )}
@@ -77,7 +105,7 @@ function OwnerDashboard() {
           </Button>
         </div>
       )}
-    </div>
+    </>
   );
 }
 
