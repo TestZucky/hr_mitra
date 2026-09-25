@@ -117,7 +117,7 @@ seed: ## Add the demo HRs and jobs to the dev database (idempotent)
 # serving — so the `up --wait` behind it is what makes the command finish at a
 # point where signing up actually works. Without it, `make dev-reset && curl`
 # is a connection refused.
-dev-reset: ## Rebuild the dev database from nothing: drop and migrate, no data
+dev-reset: ## Rebuild the dev database from nothing: drop, migrate, add the owner admin@email.com
 	cd $(BACKEND) && uv run python -m app.dev_reset
 	$(COMPOSE) restart api worker scheduler
 	$(COMPOSE) up --detach --wait --no-deps api worker scheduler

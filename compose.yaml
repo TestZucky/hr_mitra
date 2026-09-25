@@ -98,9 +98,9 @@ services:
       # Docker bridge, so one developer testing the signup form would otherwise
       # spend the whole machine's allowance. Prod uses five.
       SIGNUP_MAX_ATTEMPTS: ${SIGNUP_MAX_ATTEMPTS:-500}
-      # Who may read `/admin` (D19). From the repo-root `.env`, so your own
-      # address stays out of the repo; unset is nobody.
-      OWNER_EMAILS: ${OWNER_EMAILS:-}
+      # Who may read `/admin` (D19). The account `make dev-reset` creates, unless
+      # the repo-root `.env` names others — set it there to add your own.
+      OWNER_EMAILS: ${OWNER_EMAILS:-admin@email.com}
       # Where the browser loads the frontend from. Two ways to run it — this
       # stack's own nginx on WEB_PORT, and `npm run dev` from `frontend/` — and
       # **both spellings of each**, because `localhost` and `127.0.0.1` are

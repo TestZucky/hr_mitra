@@ -38,7 +38,7 @@ configuration lives in `backend/pyproject.toml` and `frontend/package.json`.
 | `make migrate-up`   | Apply migrations (never runs on app start)            |
 | `make migrate-down` | Roll back the last migration                          |
 | `make seed`         | Add the demo HRs and jobs to dev (idempotent)         |
-| `make dev-reset`    | Rebuild dev from nothing: drop, migrate, seed         |
+| `make dev-reset`    | Rebuild dev: drop, migrate, add the owner account     |
 | `make test`         | Run the tests — see below for one file or one case    |
 
 **Three commands, not one.** `make up` starts the stack and returns.
@@ -122,8 +122,10 @@ from [.env.example](.env.example) the first time, and never overwrites it after.
   `npm --prefix frontend run dev` alongside the stack. Its API base URL is compiled in at
   build time (`VITE_API_BASE_URL`), so changing it means rebuilding the image.
 - **Data lives in named volumes** and survives `make down`. To throw it away
-  and rebuild, `make dev-reset` — it drops the schema, migrates and seeds, and
-  refuses to run unless `APP_ENV` is `dev`.
+  and rebuild, `make dev-reset` — it drops the schema, migrates, and creates
+  one account, the owner **`admin@email.com` / `Admin@12345`** (verified, and
+  on dev's `OWNER_EMAILS`, so `/admin` works at once). No demo data: that is
+  `make seed`. It refuses to run unless `APP_ENV` is `dev`.
 - **This stack is the local form of dev**, the only environment that exists so
   far. [docs/environments.md](docs/environments.md) is the runbook: what lives
   where, how to reset dev, why real data never leaves prod, and the checklist a
