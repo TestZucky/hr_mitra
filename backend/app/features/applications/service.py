@@ -1568,3 +1568,8 @@ async def cvs_per_hr(db: AsyncSession, hr_user_ids: Collection[UUID]) -> dict[UU
     """Each of these HRs' number of CVs, zero included. For the owner (T41)."""
     found = await repository.counts_per_owner(db, hr_user_ids)
     return {hr_user_id: found.get(hr_user_id, 0) for hr_user_id in hr_user_ids}
+
+
+async def failure_reasons(db: AsyncSession, application_ids: Collection[UUID]) -> dict[UUID, str]:
+    """Why each of these CVs failed, in the words the HR saw. For the owner (T42)."""
+    return await repository.failure_reasons(db, application_ids) if application_ids else {}

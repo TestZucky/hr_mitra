@@ -1,14 +1,20 @@
 """The `/admin` HTTP contract. Counts only: no field here is read out of a CV."""
 
 from datetime import date, datetime
+from enum import StrEnum
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict
 from pydantic.alias_generators import to_camel
 
-from app.features.admin.service import HrRow, Overview
+from app.core.queue import QueueDepth
+from app.features.admin.service import HrRow, Overview, QueueNow, TaskRow
+from app.features.applications.screening import SCREENING_TASK
 from app.features.cv_screenings.model import ScreeningDecision
 from app.features.jobs.model import JobStatus
+from app.features.jobs.requirements import EXTRACTION_TASK
+from app.features.retention.tasks import PURGE_TASK
+from app.features.task_runs.model import TaskState
 
 
 class _Camel(BaseModel):
@@ -115,3 +121,97 @@ class HrUserPage(_Camel):
 
     items: list[HrUserRow]
     next_cursor: UUID | None
+
+
+class QueueTask(StrEnum):
+    """The tasks the worker runs, by the names they are sent under."""
+
+    SCREENING = SCREENING_TASK
+    REQUIREMENTS = EXTRACTION_TASK
+    PURGE = PURGE_TASK
+
+
+class QueueCounts(_Camel):
+    # Not yet handed to a worker; null when Redis cannot say.
+    waiting: int | None
+    # Handed to a worker and not acknowledged: running, or held by one that died.
+    running: int
+    scheduled_retries: int
+
+    @classmethod
+    def of(cls, depth: QueueDepth) -> "QueueCounts":
+        return cls(
+            waiting=depth.waiting, running=depth.held, scheduled_retries=depth.scheduled_retries
+        )
+
+
+class TaskOutcomes(_Camel):
+    task: str
+    succeeded: int
+    failed: int
+    # Needed more than one attempt, however it ended.
+    retried: int
+
+
+class QueueNowResponse(_Camel):
+    """`GET /admin/queue/now`: this moment, and the last 24 hours per task."""
+
+    now: QueueCounts
+    last_24_hours: list[TaskOutcomes]
+
+    @classmethod
+    def of(cls, state: QueueNow) -> "QueueNowResponse":
+        return cls(
+            now=QueueCounts.of(state.depth),
+            last_24_hours=[
+                TaskOutcomes(
+                    task=o.task_name, succeeded=o.succeeded, failed=o.failed, retried=o.retried
+                )
+                for o in state.last_24_hours
+            ],
+        )
+
+
+class TaskRunRow(_Camel):
+    """One task. Its ids, its owner's address, its timings, the *type* of an
+    error and the reason a CV's HR was shown — nothing read out of a CV."""
+
+    id: int
+    task: str
+    # The application or opening; null for the purge.
+    subject_id: UUID | None
+    hr_email: str | None
+    state: TaskState
+    attempt: int
+    queued_at: datetime | None
+    started_at: datetime | None
+    finished_at: datetime | None
+    duration_ms: int | None
+    error_type: str | None
+    failure_reason: str | None
+    # RUNNING for longer than the queue's reclaim window.
+    stuck: bool
+
+    @classmethod
+    def of(cls, row: TaskRow) -> "TaskRunRow":
+        run = row.run
+        return cls(
+            id=run.id,
+            task=run.task_name,
+            subject_id=run.subject_id,
+            hr_email=row.hr_email,
+            state=run.state,
+            attempt=run.attempt,
+            queued_at=run.queued_at,
+            started_at=run.started_at,
+            finished_at=run.finished_at,
+            duration_ms=run.duration_ms,
+            error_type=run.error_type,
+            failure_reason=row.failure_reason,
+            stuck=run.stuck,
+        )
+
+
+class TaskRunPage(_Camel):
+    items: list[TaskRunRow]
+    next_cursor: int | None

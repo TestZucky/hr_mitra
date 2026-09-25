@@ -6,6 +6,7 @@ login needs, not the ORM row, so a column here is not a thing another feature
 can come to depend on.
 """
 
+from collections.abc import Collection
 from datetime import UTC, datetime
 from typing import Any, NamedTuple
 from uuid import UUID
@@ -204,3 +205,8 @@ async def accounts_page(
         for row in found[:limit]
     ]
     return page, page[-1].hr_user_id if len(found) > limit else None
+
+
+async def emails_of(db: AsyncSession, hr_user_ids: Collection[UUID]) -> dict[UUID, str]:
+    """The address of each of these HRs, for the owner (T42); absent if gone."""
+    return await repository.emails_of(db, hr_user_ids) if hr_user_ids else {}
