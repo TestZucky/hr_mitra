@@ -32,7 +32,6 @@ configuration lives in `backend/pyproject.toml` and `frontend/package.json`.
 | `make install`      | Backend and frontend dependencies, plus commit hooks  |
 | `make up`           | Start the local stack, and nothing else               |
 | `make down`         | Stop the local stack, keeping its data                |
-| `make monitor`      | Prometheus and Grafana beside the stack (see below)   |
 | `make links`        | Every address: app, API, Admin, Queue, Grafana        |
 | `make logs`         | Watch each container in its own pane (`RAW=1` plain)  |
 | `make db`           | Open a psql shell on the local database               |
@@ -52,13 +51,13 @@ setting. The address worth knowing is that **the API is served under `/api` on
 the frontend's own origin** — one site, which is what keeps the session cookie
 working (D11). Its own port stays published for `curl` and the tests.
 
-**Watching the product.** `make monitor` starts Prometheus and Grafana beside a
-running stack and prints where to open them: Grafana on
-http://localhost:13001 opens on the dashboard from `ops/dashboard.md` — requests,
-latency, the screening backlog, tasks, model calls, emails and tokens — with no
-login (it is bound to localhost), and Prometheus on http://localhost:19090/alerts
-shows the real alert rules from `ops/alerts.yaml` and whether any would fire.
-`make up` does not start them; `make down` stops them with everything else.
+**Watching the product.** `make up` starts Prometheus and Grafana with the rest,
+so there is always history to look back on. The Product health dashboard —
+requests, latency, the screening backlog, tasks, model calls, emails and tokens,
+from `ops/dashboard.md` — is at http://localhost:13001/d/hr-mitra, with no login
+(it is bound to localhost); Prometheus on http://localhost:19090/alerts shows
+the real alert rules from `ops/alerts.yaml` and whether any would fire. `make
+links` prints both, and an owner's Profile page links to the dashboard.
 
 **Watching the stack.** `make logs` is a dashboard: one box per container,
 live, with the backend's JSON logs laid out as `time  LEVEL  message  key=value`

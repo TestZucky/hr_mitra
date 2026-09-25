@@ -6,8 +6,9 @@ Prometheus-compatible backend and checkable against the metrics the product
 publishes — `backend/tests/test_alerts.py` asserts every metric named here
 exists.
 
-**Built, locally, as `ops/grafana/dashboards/hr-mitra.json`** — `make monitor`
-starts Prometheus and Grafana beside the stack and opens on it. This page stays
+**Built, locally, as `ops/grafana/dashboards/hr-mitra.json`** — `make up` starts
+Prometheus and Grafana with the stack, and the dashboard is at
+http://localhost:13001/d/hr-mitra. This page stays
 the explanation; the JSON is the same queries drawn, and
 `backend/tests/test_alerts.py` fails if the two stop matching. Where a question
 pairs two measures in different units (a count and an age, a rate and a p95),

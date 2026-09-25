@@ -2,6 +2,7 @@ import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type * as Env from '@/lib/env';
 import { AuthContext, type AuthContextValue } from '@/features/auth/authContext';
 import { ApiError } from '@/lib/api';
 import type { User } from '@/types';
@@ -19,6 +20,11 @@ import { ProfilePage } from './ProfilePage';
  */
 
 const { updateProfile } = vi.hoisted(() => ({ updateProfile: vi.fn() }));
+// The dashboard's address is compiled in per environment; the test's own build has none.
+vi.mock('@/lib/env', async (importOriginal) => ({
+  ...(await importOriginal<typeof Env>()),
+  healthDashboardUrl: 'http://localhost:13001/d/hr-mitra',
+}));
 vi.mock('./api', () => ({ updateProfile }));
 
 const A_USER: User = {
@@ -198,5 +204,9 @@ describe('ProfilePage', () => {
       'href',
       '/admin?tab=queue',
     );
+    // The dashboard itself, in its own tab — not Grafana's front page.
+    const health = screen.getByRole('link', { name: /product health/i });
+    expect(health).toHaveAttribute('href', 'http://localhost:13001/d/hr-mitra');
+    expect(health).toHaveAttribute('target', '_blank');
   });
 });

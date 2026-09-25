@@ -171,7 +171,7 @@ def test_every_query_on_the_dashboard_asks_for_something_that_exists() -> None:
 
 
 def test_the_grafana_dashboard_asks_exactly_what_the_written_one_does() -> None:
-    """`make monitor`'s dashboard is built from `dashboard.md`'s queries. Either
+    """The local Grafana dashboard is built from `dashboard.md`'s queries. Either
     one changing alone is a panel that disagrees with the page explaining it."""
     written = {
         " ".join(line.split())

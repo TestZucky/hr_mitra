@@ -297,8 +297,9 @@ services:
         # typos buries the crashes that happened to a real person (T28.2).
         VITE_SENTRY_DSN: ${VITE_SENTRY_DSN:-}
         VITE_GIT_SHA: ${GIT_SHA:-unknown}
-        # An owner's Monitoring link: Grafana from `make monitor` (T41a).
-        VITE_MONITORING_URL: http://localhost:${GRAFANA_PORT:-13001}
+        # An owner's Product health dashboard link, on the Profile page:
+        # Grafana, which `make up` starts (T41a).
+        VITE_HEALTH_DASHBOARD_URL: http://localhost:${GRAFANA_PORT:-13001}/d/hr-mitra
         # Hardcoded like the API's APP_ENV: this stack is the local form of dev,
         # so the built bundle carries the DEV badge.
         VITE_APP_ENV: dev
@@ -417,15 +418,14 @@ services:
       gcs:
         condition: service_healthy
 
-  # ── Monitoring (`make monitor`) ─────────────────────────────────────
-  # Not started by `make up`: the `monitoring` profile keeps them out until
-  # asked for. Prometheus scrapes the api and the worker and evaluates the
-  # real alert rules; Grafana draws `ops/dashboard.md`'s seven questions from
-  # it. Dev only — prod reads the same rules and dashboard through Google
-  # Managed Prometheus (T27.2).
+  # ── Monitoring ──────────────────────────────────────────────────────
+  # **Always on with the stack**, so there is history before anybody thinks
+  # to look. Prometheus scrapes the api and the worker and evaluates the real
+  # alert rules; Grafana draws `ops/dashboard.md`'s seven questions from it.
+  # About 300 MB between them. Dev only — prod reads the same rules and
+  # dashboard through Google Managed Prometheus (T27.2).
   prometheus:
     image: prom/prometheus:v3.15.0@sha256:efd719c99d83b060d9daefdcf00360461adf279f45ef5391f8d111892118753e
-    profiles: [monitoring]
     command:
       - --config.file=/etc/prometheus/prometheus.yml
       - --storage.tsdb.path=/prometheus
@@ -446,7 +446,6 @@ services:
 
   grafana:
     image: grafana/grafana-oss:13.0.2@sha256:5dad0df181cb644a14e13617b913b261a54f7d4fd4510721dba420929f35bea2
-    profiles: [monitoring]
     environment:
       # **No login, and an admin once in** — acceptable only because the port
       # is bound to 127.0.0.1 and nothing here is anybody's data but counts.

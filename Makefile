@@ -12,7 +12,7 @@ COMPOSE := docker compose
 
 .DEFAULT_GOAL := help
 
-.PHONY: help install up down monitor links logs db migrate-up migrate-down seed dev-reset test
+.PHONY: help install up down links logs db migrate-up migrate-down seed dev-reset test
 
 help: ## List the available targets
 	@echo "Usage: make <target>"
@@ -31,18 +31,8 @@ install: ## Install backend and frontend dependencies, and the git commit hooks
 up: .env ## Start the local stack, waiting until every service is healthy
 	$(COMPOSE) up --build --detach --wait
 
-# `--profile monitoring` so `make monitor`'s containers stop too; without it
-# compose leaves them running, still scraping a stack that is gone.
 down: ## Stop the local stack, keeping its data
-	$(COMPOSE) --profile monitoring down
-
-# Prometheus and Grafana beside a running stack, and where to open them. Not
-# part of `make up`: most sessions do not need them, and they are two more
-# images to pull. Needs the stack up — that is what they scrape.
-monitor: .env ## Start Prometheus and Grafana, and print where to open them
-	$(COMPOSE) --profile monitoring up --detach --wait prometheus grafana
-	@printf '\n  Grafana      http://localhost:%s   (the dashboard opens first)\n' "$$($(COMPOSE) port grafana 3000 | cut -d: -f2)"
-	@printf '  Prometheus   http://localhost:%s/alerts   (the alert rules, live)\n\n' "$$($(COMPOSE) port prometheus 9090 | cut -d: -f2)"
+	$(COMPOSE) down
 
 # The addresses are read back from compose rather than from .env, so they are
 # the ports actually published even when someone has overridden one — and they
@@ -68,12 +58,8 @@ links: ## Print the addresses this stack is serving on
 	printf '  Queue         http://localhost:%s/admin?tab=queue\n' "$$web"; \
 	printf '                only for an address on OWNER_EMAILS: %s\n\n' "$${owners:-nobody}"; \
 	grafana=$$($(COMPOSE) port grafana 3000 2>/dev/null | cut -d: -f2); \
-	if [ -n "$$grafana" ]; then \
-		printf '  Grafana       http://localhost:%s\n' "$$grafana"; \
-		printf '  Prometheus    http://localhost:%s/alerts\n\n' "$$($(COMPOSE) port prometheus 9090 | cut -d: -f2)"; \
-	else \
-		printf '  Grafana and Prometheus are not running — `make monitor`\n\n'; \
-	fi; \
+	printf '  Dashboard     http://localhost:%s/d/hr-mitra   (Grafana: is the product working?)\n' "$$grafana"; \
+	printf '  Alerts        http://localhost:%s/alerts   (Prometheus: would anything page?)\n\n' "$$($(COMPOSE) port prometheus 9090 | cut -d: -f2)"; \
 	printf '  Working on the frontend? `npm --prefix frontend run dev` serves it\n'; \
 	printf '  at http://localhost:5173, proxying /api to the same stack.\n\n'
 

@@ -1,4 +1,4 @@
-# The local Prometheus, as Grafana's only data source (`make monitor`).
+# The local Prometheus, as Grafana's only data source (started by `make up`).
 apiVersion: 1
 datasources:
   - name: Prometheus

@@ -42,8 +42,9 @@ export const sentryDsn = import.meta.env.VITE_SENTRY_DSN ?? '';
 export const release = import.meta.env.VITE_GIT_SHA || 'unknown';
 
 /**
- * Where an owner's Monitoring link goes (T41a): Grafana from `make monitor`
- * locally, the cloud monitoring page once deployed. Empty hides the link — a
- * link to nothing is worse than no link.
+ * The Product health dashboard an owner's Profile page links to (T41a): the
+ * Grafana dashboard locally, its Google Cloud counterpart once deployed. A full
+ * address rather than a base plus a path, because the two live at nothing
+ * alike. Empty hides the link — a link to nothing is worse than no link.
  */
-export const monitoringUrl = import.meta.env.VITE_MONITORING_URL ?? '';
+export const healthDashboardUrl = import.meta.env.VITE_HEALTH_DASHBOARD_URL ?? '';
