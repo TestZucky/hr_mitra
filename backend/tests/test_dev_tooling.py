@@ -1,3 +1,4 @@
+import asyncio
 from collections.abc import Callable
 from pathlib import Path
 
@@ -5,6 +6,9 @@ import pytest
 
 from app import dev_reset, seed
 from app.core.config import AppEnv, ConfigurationError, Settings, require_dev
+from app.features.hr_users import service as hr_users
+from app.features.hr_users.passwords import verify_password
+from tests.database import prepare_test_database, transaction
 
 
 @pytest.mark.parametrize("app_env", [AppEnv.PROD, AppEnv.TEST])
@@ -68,7 +72,8 @@ def test_there_are_two_demo_hrs_each_with_jobs() -> None:
 
 
 def test_a_reset_seeds_nothing() -> None:
-    """**"Rebuild from nothing" has to mean nothing.**
+    """**"Rebuild from nothing" has to mean nothing** — but for the owner
+    account, which is how the dashboard is reached, not data to test against.
 
     A reset that left a demo HR and four demo openings behind leaves the thing
     everybody then tests against: an account nobody signed up for and jobs
@@ -83,3 +88,29 @@ def test_a_reset_seeds_nothing() -> None:
 
     assert "seed_with" not in source
     assert "from app import seed" not in source
+
+
+def test_the_reset_leaves_an_owner_who_can_sign_in() -> None:
+    """The account `make dev-reset` promises: confirmed, with the published
+    password, and the address dev lists as its owner."""
+
+    async def check() -> None:
+        async with transaction() as db:
+            await dev_reset.add_owner(db)
+
+            credentials = await hr_users.credentials_for(db, dev_reset.OWNER_EMAIL)
+
+            assert credentials is not None
+            assert credentials.email_verified
+            assert credentials.password_hash is not None
+            assert verify_password(credentials.password_hash, dev_reset.OWNER_PASSWORD)
+
+    prepare_test_database()
+    asyncio.run(check())
+
+
+def test_dev_lists_the_reset_owner_as_its_owner() -> None:
+    """Compose's default is what makes the reset's account an owner at all."""
+    compose = (Path(__file__).resolve().parents[2] / "compose.yaml").read_text()
+
+    assert f"OWNER_EMAILS: ${{OWNER_EMAILS:-{dev_reset.OWNER_EMAIL}}}" in compose

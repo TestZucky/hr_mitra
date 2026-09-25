@@ -5,13 +5,15 @@ Drops and migrates — **one command, guarded once, at the start**. The obvious
 alternative, chaining the steps in the Makefile, would drop the schema before
 anything had checked which database it was talking to.
 
-**It leaves the database empty.** No demo HR, no demo openings, nothing. What
-comes back is the schema and not one row, so the first thing anybody does
-afterwards is sign up through the product — which is the only way to know the
-product works. Seed data is a convenience that quietly becomes the thing you
-test against: a job nobody created through the API, an account nobody signed up
-for. `make seed` is still there and still idempotent for when that convenience
-is wanted; it is no longer what "reset" means.
+**It leaves the database empty but for one account: the owner.** No demo HR,
+no demo openings. What comes back is the schema and `admin@email.com`, already
+verified and on dev's `OWNER_EMAILS` (D19), so the owner dashboard works the
+moment the reset finishes. Every other account is signed up through the
+product — which is the only way to know the product works. Seed data is a
+convenience that quietly becomes the thing you test against: a job nobody
+created through the API, an account nobody signed up for. `make seed` is still
+there and still idempotent for when that convenience is wanted; it is no longer
+what "reset" means.
 
 Dropping the schema rather than downgrading to base is deliberate: it removes
 whatever a half-finished branch left behind as well, so what comes back is
@@ -26,6 +28,7 @@ notice.
 
 import asyncio
 import logging
+from datetime import UTC, datetime
 from pathlib import Path
 
 from alembic.config import Config
@@ -33,17 +36,28 @@ from google.api_core.exceptions import GoogleAPIError
 from google.auth.credentials import AnonymousCredentials
 from google.cloud.storage import Client
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from alembic import command
 from app.core.config import ConfigurationError, Settings, load_settings, require_dev
-from app.core.db import create_database_engine
+from app.core.db import create_database_engine, create_session_factory
 from app.core.logs import configure_logging
 from app.core.redis import create_redis_client
 from app.core.storage import EMULATOR_PROJECT
+from app.features.hr_users import repository as hr_users
+from app.features.hr_users.passwords import hash_password
 
 logger = logging.getLogger(__name__)
 
 ALEMBIC_INI = Path(__file__).resolve().parent.parent / "alembic.ini"
+
+# The dev owner (D19), recreated by every reset. **Dev only**: `require_dev`
+# stands between this command and any other database, and prod's owner signs
+# up through the product with a password nobody else has seen. The address is
+# on dev's `OWNER_EMAILS` by default in compose.
+OWNER_NAME = "Admin"
+OWNER_EMAIL = "admin@email.com"
+OWNER_PASSWORD = "Admin@12345"  # noqa: S105 — a published dev credential, like seed's
 
 
 def _host_of(settings: Settings) -> str | None:
@@ -59,6 +73,26 @@ async def drop_schema(settings: Settings) -> None:
         async with engine.begin() as connection:
             await connection.execute(text("DROP SCHEMA public CASCADE"))
             await connection.execute(text("CREATE SCHEMA public"))
+    finally:
+        await engine.dispose()
+
+
+async def add_owner(db: AsyncSession) -> None:
+    """The dev owner, able to sign in at once: confirmed here, since nothing
+    in dev sends the verification email (D9)."""
+    owner = await hr_users.insert(
+        db, name=OWNER_NAME, email=OWNER_EMAIL, password_hash=hash_password(OWNER_PASSWORD)
+    )
+    owner.email_verified_at = datetime.now(UTC)
+    await db.flush()
+
+
+async def create_owner(settings: Settings) -> None:
+    engine = create_database_engine(str(settings.database_url))
+    try:
+        async with create_session_factory(engine)() as db:
+            await add_owner(db)
+            await db.commit()
     finally:
         await engine.dispose()
 
@@ -126,12 +160,13 @@ def main() -> None:
     # Synchronous, and outside any running loop: alembic/env.py starts its own
     # with asyncio.run, which would raise if this were called from inside one.
     command.upgrade(Config(str(ALEMBIC_INI)), "head")
+    asyncio.run(create_owner(settings))
 
     asyncio.run(empty_redis(settings))
     removed = empty_bucket(settings)
 
     logger.info(
-        "dev reset finished — the database is empty, sign up to start",
+        f"dev reset finished — sign in as {OWNER_EMAIL} / {OWNER_PASSWORD}, or sign up to start",
         extra={"event": "dev_reset.finished", "objectsRemoved": removed},
     )
 
