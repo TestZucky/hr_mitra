@@ -70,14 +70,17 @@ from D7 — as do the two sub-tasks parked behind it, T29.3b (Secret Manager and
 the least-privilege database user) and T29.4b (the restore drill). There is no
 next story to pick up; there is a project to create.
 
-**T41 is next, and needs no deployed environment** (added 2026-09-25 at the
-user's request, D19). The product's owner has no way to see how many HRs and
-candidates the app has — D10 removed every view across HRs, so today it is a
-SQL query. T28 already covers system health (metrics, Sentry, alerts, the
-`ops/` dashboard); T41 is the business counts, as a small read-only page for
-the owner. Not release-blocking. **T42 follows it**: a live view of the task
-queue on the same page — every task, queued, running, retrying, succeeded or
-failed (D20).
+**T41 and T42 are done** (2026-09-25, PRs #266–#272, D19, D20). `/admin` is
+the owner's page: an address on `OWNER_EMAILS` sees it, and everybody else gets
+the 404 an unknown page gets. The **Overview** tab counts HRs, openings, CVs
+and screenings across every HR, charts CVs per day, and lists every HR with
+their own counts; the **Queue** tab shows what is on the queue now (polled
+while the page is visible), each task's last 24 hours, and every task from the
+new `task_runs` table — with a **Stuck** flag and the reason a failed CV's HR
+was shown. The link is in the account menu, for an owner only. Not
+release-blocking. **Running a real worker found a bug the tests missed**:
+taskiq runs `on_error` hooks in reverse, so the retry middleware had already
+bumped the attempt count and attempt 2 of 3 was recorded FAILED (fixed in #270).
 
 **Epic 4 is now a voice interview by link, not a phone call** (2026-09-25,
 D21, at the user's request). Selected candidates get an emailed link that
@@ -258,8 +261,8 @@ being arranged.
 | E3   | T38   | Candidate highlights: projects, achievements  | 4 / 4     | Done        |
 | E3   | T39   | Match %, strictness bar, pre-screen questions | 5 / 5     | Done        |
 | E3   | T40   | One LLM call per JD/CV; questions per CV      | 3 / 3     | Done        |
-| E3   | T41   | Owner dashboard: HRs, candidates, usage       | 0 / 4     | To do       |
-| E3   | T42   | Queue monitor on the owner dashboard          | 0 / 3     | To do · after T41 |
+| E3   | T41   | Owner dashboard: HRs, candidates, usage       | 4 / 4     | Done        |
+| E3   | T42   | Queue monitor on the owner dashboard          | 3 / 3     | Done        |
 | E5   | T27   | CI/CD                                         | 1 / 3     | In progress |
 | E5   | T28   | Observability                                 | 3 / 3     | Done        |
 | E5   | T29   | Security hardening                            | 5 / 7     | Blocked · 2 left, both on D7 |
@@ -420,7 +423,7 @@ outcome here.
 | D17 | Match % and the strictness bar | **A screening carries a match %, and an opening a bar the HR sets.** This reverses the earlier "no score" stance (the TDD's "AI Score: 87% is not useful"), at the user's request, and the difference is what the number is: **arithmetic over the opening's own requirements, done by code** — required items weigh 2 and preferred 1; MATCHED scores in full, UNCERTAIN half, MISSING or a failed rule nothing — so the HR can check it against the met / not-met lists on the same page. It never counts highlights or employers (D16), and **it never changes PASS / REVIEW / REJECT**: the bar is a filter. A REJECT never meets the bar, whatever its %, so the filter cannot contradict a decision. Changing the bar re-screens nothing and costs nothing | T39 | **Confirmed** 2026-09-24 |
 | D18 | Model, and calls per document | **gpt-5.4-mini, in dev and prod, with reasoning effort set per prompt in code; one call per job description and one per CV.** Measured before it was chosen, against gpt-5-mini at its default effort and seven other settings, on the `testdata/` JDs and CVs: a JD in ~3 s (from ~34 s) at effort `none`, a CV in ~11 s (from ~71 s) at `low`, with the same answers — 16/16 experience totals, 4/4 planted instructions ignored — and the evaluation set 19/19 with no wrong rejects in 19 calls instead of 32 and 8.1k output tokens instead of 54.6k. `none` for CVs was faster still and counted career breaks as work (13/16), so a CV keeps a little reasoning. One CV call returns the candidate's facts **and** an answer per requirement — of its opening, or of every OPEN opening (newest 10) for a CV sent without one — and the rules still run first: the model's answer is used only where they say UNKNOWN. Changing the model means running the evaluation set first | T40 | **Confirmed** 2026-09-24 |
 | D19 | Who the owner is | **An allowlist of email addresses in config (`OWNER_EMAILS`), not a role.** The owner signs in with an ordinary HR account; an address on the list may also read `/admin`. D10 stands: no role column, no admin signup, nothing an HR can grant. Everyone else gets **404** on the page and the API, as for another HR's rows. Changing the list is a config change and a redeploy — for one or two people that is the right amount of ceremony. **Rejected:** a separate admin login (a second auth path to secure for one person), and a role column (reopens D10). Business counts are **not** Prometheus metrics: they are rows in the database, already exact, and a gauge per HR is an unbounded label (T28) | T41 | **Confirmed** 2026-09-25 |
-| D20 | Recording queue events | **A `task_runs` table in PostgreSQL, written by a taskiq middleware.** The queue itself cannot answer "what happened to this task": the Redis stream drops a message once it is acknowledged, taskiq keeps no results, and the T28 metrics are counts, not events. So the middleware writes one row per task when it is sent and updates it as it runs, retries, succeeds or fails. **Holds no personal data**: task name, the id it is about, the owning `hr_user_id`, state, attempt, timestamps, duration, and the error's type plus the HR-facing reason already written for the application (T15) — never an exception message, which can quote a CV. Stack traces stay in Sentry. Kept 30 days, purged by T30's job. **Rejected:** `taskiq-dashboard` and similar (a second service to host and secure, and history held in Redis), reading the stream (no history once acknowledged), and Grafana (counts per state, not one row per task) | T42 | **Confirmed** 2026-09-25 |
+| D20 | Recording queue events | **A `task_runs` table in PostgreSQL, written by a taskiq middleware.** The queue itself cannot answer "what happened to this task": the Redis stream drops a message once it is acknowledged, taskiq keeps no results, and the T28 metrics are counts, not events. So the middleware writes one row per task when it is sent and updates it as it runs, retries, succeeds or fails. **Holds no personal data**: task name, the id it is about, the owning `hr_user_id`, state, attempt, timestamps, duration, and the error's type — never an exception message. The HR-facing reason already written for the application (T15) is **read from `applications` when listed, not copied into the row** (T42.2), which can quote a CV. Stack traces stay in Sentry. Kept 30 days, purged by T30's job. **Rejected:** `taskiq-dashboard` and similar (a second service to host and secure, and history held in Redis), reading the stream (no history once acknowledged), and Grafana (counts per state, not one row per task) | T42 | **Confirmed** 2026-09-25 |
 | D21 | How candidates are pre-screened | **A voice interview in the browser, from a link sent by email — not a phone call.** Calling from the HR's own number is not possible at the moment (provider verification per individual HR, caller-ID rules), so telephony is dropped, not postponed. The HR picks candidates and sends each an expiring link (T34's mailer); the candidate opens it, consents, and talks to an AI voice agent (D6) for 3–5 minutes; the transcript is stored and turned into answers, a summary and a recommendation. **The agent recommends; the HR decides** — as with screening (T19), nothing moves a candidate on by itself. T21–T26 are dropped and their IDs retired; T43–T48 replace them | T43–T48 | **Confirmed** 2026-09-25 |
 
 ---
@@ -4839,7 +4842,7 @@ exported.
 
 ### T41 · Owner dashboard: HRs, candidates, usage
 
-**Status: To do** · added 2026-09-25 at the user's request (D19).
+**Status: Done** — four sub-tasks, 2026-09-25, PRs #266–#269 · added the same day at the user's request (D19).
 
 **Description.** Nobody can see the product as a whole. D10 made every HR a
 tenant of their own and removed the admin with it, so "how many HRs do we
@@ -4876,7 +4879,9 @@ slipping past it.
 
 #### T41.1 · Owner access
 
-**Status:** To do
+**Status:** Done — [PR #266](https://github.com/TestZucky/hr_mitra/pull/266). The refusal is the framework's own 404, so it is
+byte for byte what an unknown path gets; `admin.viewed` is recorded in the
+request's transaction, and a refusal records nothing.
 
 Backend. `OWNER_EMAILS` in settings (comma-separated, compared
 case-insensitively, empty means none), a `require_owner` dependency that
@@ -4885,7 +4890,10 @@ allowed exception.
 
 #### T41.2 · The overview endpoint
 
-**Status:** To do
+**Status:** Done — [PR #267](https://github.com/TestZucky/hr_mitra/pull/267). Each feature counts its own table through its
+service and `admin` assembles them; screenings count the latest decision per
+CV. **The per-day series is in UTC dates** — an IST day would need a timezone
+setting (see *Follow-ups*).
 
 Backend. `GET /admin/overview`: the counts and the 30-day series in one
 response, each an aggregate over the whole table. No cache — the tables are
@@ -4893,21 +4901,26 @@ small, and a stale count is a wrong one.
 
 #### T41.3 · The per-HR table
 
-**Status:** To do
+**Status:** Done — [PR #268](https://github.com/TestZucky/hr_mitra/pull/268). Four queries a page however long it is.
+**"Last active" is the HR's latest audit-log entry** — sessions record no last
+use, and the trail is where every act lands.
 
 Backend. `GET /admin/hr-users`, cursor-paged like every list, with each HR's
 counts joined in rather than asked for row by row.
 
 #### T41.4 · The Admin page
 
-**Status:** To do
+**Status:** Done — [PR #269](https://github.com/TestZucky/hr_mitra/pull/269). The chart is hand-built (thirty columns, no
+library), with a screen-reader table of the same numbers. **The link is in the
+account menu, not the top bar**: a third nav link pushed the bar to 380px on a
+360px phone, on every page.
 
 Frontend. `/admin`: the counts as tiles, CVs per day as a chart, the per-HR
 table, and the top-bar link for an owner. Phone to desktop, like every page.
 
 ### T42 · Queue monitor on the owner dashboard
 
-**Status: To do** · added 2026-09-25 at the user's request (D20) · after T41,
+**Status: Done** — three sub-tasks, 2026-09-25, PRs #270–#272 · added the same day at the user's request (D20) · after T41,
 whose owner access it uses.
 
 **Description.** When a CV sits in "Being screened" the only way to know why
@@ -4944,7 +4957,12 @@ model call and can race the worker, and an HR can already re-upload. If a
 
 #### T42.1 · Record every task
 
-**Status:** To do
+**Status:** Done — [PR #270](https://github.com/TestZucky/hr_mitra/pull/270). One row per task id (a retry keeps it). The
+scheduler records nothing, so the purge's row starts when it runs. **Retry or
+final is judged from the attempt the row recorded at the start**, not from the
+message: taskiq runs `on_error` in reverse, and the retry middleware bumps
+`_retries` in place — found only by running a real worker. A failed write is
+counted in `task_run_record_failures_total`.
 
 Backend. The `task_runs` migration (through `/review-db-change`), the
 middleware — `pre_send`, `pre_execute`, `post_execute`, `on_error` and the
@@ -4952,7 +4970,10 @@ retry path — and its purge in T30's job.
 
 #### T42.2 · The queue endpoints
 
-**Status:** To do
+**Status:** Done — [PR #271](https://github.com/TestZucky/hr_mitra/pull/271). The 24-hour breakdown is part of
+`/admin/queue/now`, so the tab polls one endpoint. **Stuck is RUNNING past the
+queue's reclaim window** (`RECLAIM_AFTER_MS`, 10 minutes). A Redis that cannot
+be read is a 503, never zeros.
 
 Backend. `GET /admin/queue/now` (from Redis: stream length, the consumer
 group's pending count, scheduled retries) and `GET /admin/queue/tasks`
@@ -4960,7 +4981,9 @@ group's pending count, scheduled retries) and `GET /admin/queue/tasks`
 
 #### T42.3 · The Queue tab
 
-**Status:** To do
+**Status:** Done — [PR #272](https://github.com/TestZucky/hr_mitra/pull/272). `/admin` has Overview and Queue tabs, kept in the
+address. **The task table does not poll** — rows moving under somebody paging
+is worse than a Refresh button; only the live counts poll.
 
 Frontend. A Queue tab on `/admin`: the live counts, the 24-hour breakdown, and
 the table with its filters. Polls while visible.
@@ -5017,6 +5040,8 @@ Small things noticed while building that did not belong in the PR at hand.
 | T40.1      | Whole-line requirements that CVs rarely spell out ("Git, code review and CI/CD") leave many otherwise strong candidates at REVIEW. Honest, and the HR can edit the requirement — but if pilots find the pile too big, marking such practices PREFERRED on extraction is the lever. |
 | T40.1      | gpt-5.4-mini's per-token price is not recorded, so calls log tokens with a null cost. Set `OPENAI_INPUT_PRICE_PER_MTOK` / `OPENAI_OUTPUT_PRICE_PER_MTOK` before quoting a per-resume price (T33). |
 | T39.5      | On a REJECT, the removed reason sentence was where the arithmetic was spelled out ("The CV shows 2.1 years… a minimum of 4"). It is now the ✕ experience item with its evidence behind the arrow. If HRs miss it, bring the sentence back as that item's detail. |
+| T41.2      | The owner's CVs-per-day chart counts **UTC** days, so an Indian "day" runs 05:30 to 05:30. An IST series needs a timezone setting; add one if the owner finds the boundary confusing. |
+| T42.1      | Every queued task costs one extra insert in the API after the commit — about 100 for a 100-CV batch. Negligible now; record a batch in one statement if upload latency ever matters. |
 | T38.2      | `backend/evaluation/README.md` says to run `uv run --project backend python -m app.evaluate` from the repo root; that fails with "No module named app". It only runs from `backend/`. |
 
 ## Not in V1
