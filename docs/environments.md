@@ -131,7 +131,7 @@ product name — on the login page, the sidebar and the mobile top bar.
 | `make db` | A psql shell on the dev database |
 | `make migrate-up` / `make migrate-down` | Apply / roll back one migration |
 | `make seed` | Add the demo data, idempotently |
-| `make dev-reset` | Drop the schema, migrate, restart the stack; no data |
+| `make dev-reset` | Drop the schema, migrate, add the owner, restart the stack |
 | `make test` | The test suite; `T=<file>` or `T=<file>::<test>` narrows it |
 
 ### Resetting dev
@@ -140,9 +140,11 @@ product name — on the login page, the sidebar and the mobile top bar.
 make dev-reset
 ```
 
-Drops the schema and migrates — dev rebuilt from nothing, and **empty**: no
-demo HR, no demo openings. Sign up through the product afterwards, which is the
-only way to know signup works; `make seed` is still there when the demo data is
+Drops the schema and migrates — dev rebuilt from nothing, and **empty but for
+the owner**: `admin@email.com` / `Admin@12345`, verified and on dev's
+`OWNER_EMAILS`, so the owner dashboard at `/admin` works at once (D19). No demo
+HR, no demo openings. Sign up through the product for anything else, which is
+the only way to know signup works; `make seed` is still there when the demo data is
 what you want. It drops the schema rather than downgrading to base, so whatever
 a half-finished branch left behind goes too and what comes back is exactly what
 the migrations say.
