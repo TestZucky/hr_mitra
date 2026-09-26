@@ -30,7 +30,7 @@ EXTRACTION_TASK = "extract_job_requirements"
 # screening that used it, so changing the prompt means a new file beside this
 # one and a new version here — never an edit in place.
 PROMPT_NAME = "extract_requirements"
-PROMPT_VERSION = "v2"
+PROMPT_VERSION = "v3"
 
 # None: this is copying a list out of a document, not working anything out, and
 # at the provider's default the thinking took 34 s of a 37 s call. Measured on

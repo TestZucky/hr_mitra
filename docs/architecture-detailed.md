@@ -101,7 +101,7 @@ for. Everything else is plain code.
 
 | Step | Who does it | Prompt (reasoning) | When |
 | --- | --- | --- | --- |
-| Read requirements from a JD | **LLM** | `extract_requirements.v2` (none) | Once per job, ~3 s |
+| Read requirements from a JD | **LLM** | `extract_requirements.v3` (none) | Once per job, ~3 s |
 | Pull text out of the CV file | Code (pdfminer, docx) | — | Every CV |
 | Read who the candidate is **and** answer each requirement | **LLM** | `read_cv.v1` (low) | Once per CV, ~10 s |
 | Pick an opening for a CV uploaded without one | Code, from the same answers | — | Only those CVs |
