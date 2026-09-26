@@ -38,10 +38,17 @@ logger = logging.getLogger(__name__)
 EXHAUSTED_REASON = "We could not read this CV after several attempts. Try uploading it again."
 
 
+# What happens once a CV has been screened, in its own transaction — sending a
+# passing candidate their interview link (D21). Handed in by the worker rather
+# than imported, because the feature that does it imports this one.
+AfterScreening = Callable[[AsyncSession, Scope, UUID], Awaitable[object]]
+
+
 def screen_application_task(
     session_factory: async_sessionmaker[AsyncSession],
     store: ObjectStore,
     llm: LlmClient,
+    after_screening: AfterScreening | None = None,
 ) -> Callable[[str, str], Awaitable[None]]:
     """Build the task that takes one uploaded CV all the way to a decision.
 
@@ -75,6 +82,14 @@ def screen_application_task(
         async with session_factory() as session:
             await service.screen_cv(session, Scope(session, owner), llm, application)
             await session.commit()
+
+        # After the screening has committed, so a link is only ever sent about
+        # a decision that stands — and in a transaction of its own, so an email
+        # that fails cannot take the screening with it.
+        if after_screening is not None:
+            async with session_factory() as session:
+                await after_screening(session, Scope(session, owner), application)
+                await session.commit()
 
     return screen_application
 

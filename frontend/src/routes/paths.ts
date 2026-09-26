@@ -15,6 +15,8 @@ export const paths = {
   /** One CV sent to an opening. The id alone, because that is what
    * `GET /applications/{id}` takes and the opening comes back with the answer
    * — a second id in the address would be one nothing verifies. */
+  /** The page a candidate's interview link opens (D21). Public. */
+  interview: (token: string) => `/interview/${token}`,
   application: (applicationId: string) => `/applications/${applicationId}`,
   /** The account, and the two things on it a person may change. Named for what
    * it is: "settings" promised knobs this product does not have, and what the

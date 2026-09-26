@@ -116,8 +116,9 @@ class Settings(BaseSettings):
     # anybody can forge.
     secret_key: str = Field(min_length=32)
 
-    # Where a link in an email points — the frontend, not the API. Unused while
-    # both emails carry codes (D4 revised, D22); T45's interview link needs it.
+    # Where a link in an email points — the frontend, not the API. The codes
+    # carry no link (D4 revised, D22); a candidate's interview link does, and
+    # so does the HR's result email.
     public_base_url: str
 
     # Which origins the browser may call this API from, comma-separated. The
@@ -195,6 +196,21 @@ class Settings(BaseSettings):
     # nobody revisited — with the failure being not an error but a cheaper model
     # quietly screening CVs. Unset is fine until `LLM_PROVIDER` is `openai`.
     openai_model: str | None = None
+
+    # The candidate's interview (D6, D21): a speech-to-speech model the
+    # candidate's browser talks to directly, with a key minted per attempt, and
+    # the transcription of their side afterwards. Defaulted, unlike the model
+    # above: nothing is screened with these, and the interview is the one place
+    # a smaller model is the point — it only acknowledges, clarifies and asks
+    # the next of our own questions.
+    openai_realtime_model: str = "gpt-realtime-2.1-mini"
+    openai_realtime_voice: str = "marin"
+    openai_transcription_model: str = "whisper-1"
+
+    # How long an interview link lasts if nobody completes it, and how long one
+    # attempt may run (D21): the link is used up only by a completed interview.
+    interview_link_days: int = Field(default=10, ge=1, le=60)
+    interview_max_seconds: int = Field(default=300, ge=60, le=1800)
 
     # What that model charges, per million tokens, so a screening's cost can be
     # logged (T12.3). **Configuration rather than a table in the code**: a table

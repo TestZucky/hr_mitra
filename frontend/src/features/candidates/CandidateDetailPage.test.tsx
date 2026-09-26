@@ -17,13 +17,24 @@ import { CandidateDetailPage } from './CandidateDetailPage';
  * leave the HR wondering what they clicked.
  */
 
-const { fetchApplication, fetchCvDownload, decide, retryScreening } = vi.hoisted(() => ({
-  retryScreening: vi.fn(),
-  fetchApplication: vi.fn(),
-  fetchCvDownload: vi.fn(),
-  decide: vi.fn(),
+const { fetchApplication, fetchCvDownload, decide, retryScreening, fetchInterview } = vi.hoisted(
+  () => ({
+    fetchInterview: vi.fn().mockResolvedValue(null),
+    retryScreening: vi.fn(),
+    fetchApplication: vi.fn(),
+    fetchCvDownload: vi.fn(),
+    decide: vi.fn(),
+  }),
+);
+vi.mock('./api', () => ({
+  fetchApplication,
+  fetchCvDownload,
+  decide,
+  retryScreening,
+  fetchInterview,
+  resendInterview: vi.fn(),
+  interviewRecordingUrl: () => '',
 }));
-vi.mock('./api', () => ({ fetchApplication, fetchCvDownload, decide, retryScreening }));
 
 function run(overrides: Partial<ScreeningRun> = {}): ScreeningRun {
   return {
@@ -239,7 +250,11 @@ describe('CandidateDetailPage', () => {
     await screen.findByRole('heading', { name: 'Priya Sharma' });
     await userEvent.click(screen.getByRole('button', { name: /move to telephonic round/i }));
 
-    expect(await screen.findByText('Telephonic round')).toBeVisible();
+    // The badge beside the name — the interview section below has the same words.
+    const name = screen.getByRole('heading', { name: 'Priya Sharma' });
+    expect(
+      await within(name.parentElement as HTMLElement).findByText('Telephonic round'),
+    ).toBeVisible();
     // And the step from there, which is the only one left to offer.
     expect(screen.getByRole('button', { name: /move to physical interview/i })).toBeVisible();
     // The decision answers with the whole application, so asking again would

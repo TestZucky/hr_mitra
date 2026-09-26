@@ -11,12 +11,12 @@ from app.core.config import Settings, app_settings
 from app.core.db import db_session, session_factory
 from app.core.errors import UnauthenticatedError
 from app.core.http import client_ip
+from app.core.mailer import Mailer, mailer_of
 from app.core.openapi import problems
 from app.core.ownership import CallerId
 from app.core.redis import redis_client
 from app.features.admin.service import is_owner
 from app.features.auth import service
-from app.features.auth.mailer import Mailer
 from app.features.auth.resource import (
     CurrentUser,
     LoginChallenge,
@@ -40,12 +40,6 @@ Session = Annotated[AsyncSession, Depends(db_session)]
 RedisClient = Annotated[Redis, Depends(redis_client)]
 SessionFactory = Annotated[async_sessionmaker[AsyncSession], Depends(session_factory)]
 AppSettings = Annotated[Settings, Depends(app_settings)]
-
-
-async def mailer_of(request: Request) -> Mailer:
-    """The instance's mailer, chosen at startup in `app/main.py`."""
-    mailer: Mailer = request.app.state.mailer
-    return mailer
 
 
 @router.post(

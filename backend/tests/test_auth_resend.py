@@ -22,8 +22,8 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.logs import configure_logging
+from app.core.mailer import MailerError
 from app.features.audit_logs.model import AuditLog
-from app.features.auth.mailer import MailerError
 from app.features.auth.rate_limit import MAX_ANONYMOUS_RESENDS, MAX_RESENDS
 from app.features.auth.service import VERIFICATION_RESENT
 from tests.conftest import capture_logs, log_lines
@@ -311,6 +311,12 @@ class BrokenMailer:
         raise MailerError("the provider refused the send with HTTP 500")
 
     async def send_sign_in_code(self, *, email: str, code: str, minutes: int) -> None:
+        raise MailerError("the provider refused the send with HTTP 500")
+
+    async def send_interview_invite(self, **_: str) -> None:
+        raise MailerError("the provider refused the send with HTTP 500")
+
+    async def send_interview_result(self, **_: str) -> None:
         raise MailerError("the provider refused the send with HTTP 500")
 
 

@@ -14,6 +14,7 @@ import { NO_OPENING, retryScreening } from './api';
 import { CandidateProfileCard } from './components/CandidateProfileCard';
 import { DecisionPanel } from './components/DecisionPanel';
 import { DownloadCvButton } from './components/DownloadCvButton';
+import { InterviewCard } from './components/InterviewCard';
 import { PrescreenQuestionsCard } from './components/PrescreenQuestionsCard';
 import { ScreeningHistoryCard } from './components/ScreeningHistoryCard';
 import { ScreeningSummaryCard } from './components/ScreeningSummaryCard';
@@ -170,6 +171,10 @@ export function CandidateDetailPage() {
       ) : (
         <>
           <ScreeningSummaryCard screening={application.screening} />
+          {/* The telephonic round (D21), once the candidate is in it or past it. */}
+          {['TELEPHONIC_ROUND', 'SHORTLISTED', 'REJECTED'].includes(application.status) && (
+            <InterviewCard applicationId={application.id} />
+          )}
           {/* After the findings: what to ask on the first call. Only once the
               screening has finished — the questions lean on what it left open —
               and only for a CV that is in an opening. */}

@@ -34,7 +34,9 @@ from app.features.applications.resource import (
     SortOrder,
     UploadResult,
 )
-from app.features.applications.service import Filters, Narrowing
+from app.features.applications.service import Filters, HrVerdict, Narrowing
+from app.features.interviews import service as interviews
+from app.features.interviews.names import queue_interview_invite
 
 # A sub-resource of the opening, which is what the repo's convention for a file
 # is (T09.2) and what `docs/database-schema.md` describes. Its own router rather
@@ -339,6 +341,7 @@ async def download_cv(
 async def decide_about_candidate(
     db: Session,
     scope: CallerScope,
+    queue: Queue,
     request: Request,
     application_id: UUID,
     body: HrDecision,
@@ -368,6 +371,10 @@ async def decide_about_candidate(
         verdict=body.decision,
         expected_updated_at=body.expected_updated_at,
     )
+    # Into the telephonic round means an interview link (D21) — sent by the
+    # worker once this has committed, so it is never about a move rolled back.
+    if body.decision == HrVerdict.TELEPHONIC_ROUND:
+        queue_interview_invite(queue, scope.hr_user_id, application_id)
     return ApplicationDetailResponse.of(detail)
 
 
@@ -434,5 +441,6 @@ async def erase_candidate(
             client_ip(request),
             email=body.email,
             phone=body.phone_number,
+            also_forget=lambda ids: interviews.forget_for(db, store, ids),
         )
     )

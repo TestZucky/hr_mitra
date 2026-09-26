@@ -1,4 +1,5 @@
 import { request } from '@/lib/api';
+import { apiBaseUrl } from '@/lib/env';
 import type {
   ApplicationDetail,
   ApplicationSort,
@@ -6,6 +7,7 @@ import type {
   ApplicationSummary,
   CandidateSummary,
   HrVerdict,
+  Interview,
   ScreeningNarrowing,
 } from '@/types';
 
@@ -107,6 +109,30 @@ export function retryScreening(applicationId: string): Promise<ApplicationSummar
     `/applications/${encodeURIComponent(applicationId)}/screening/retry`,
     { method: 'POST' },
   );
+}
+
+/** The candidate's newest interview (D21), or null when none has been sent. */
+export function fetchInterview(
+  applicationId: string,
+  signal?: AbortSignal,
+): Promise<Interview | null> {
+  return request<Interview | null>(`/applications/${encodeURIComponent(applicationId)}/interview`, {
+    signal,
+  });
+}
+
+/** A new link for the candidate; the old one stops working. Rejects 409 for a
+ * candidate not in the telephonic round, or with no email address. */
+export function resendInterview(applicationId: string): Promise<Interview> {
+  return request<Interview>(`/applications/${encodeURIComponent(applicationId)}/interview`, {
+    method: 'POST',
+  });
+}
+
+/** Where the call's recording streams from, for an `<audio>` element. Through
+ * the API, which records every play. */
+export function interviewRecordingUrl(applicationId: string): string {
+  return `${apiBaseUrl}/applications/${encodeURIComponent(applicationId)}/interview/recording`;
 }
 
 /** The value of the opening filter that means "matched none" — the API's own. */

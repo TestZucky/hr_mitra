@@ -19,7 +19,9 @@ it here is what finally makes an uploaded CV move.
 """
 
 import logging
+from uuid import UUID
 
+from sqlalchemy.ext.asyncio import AsyncSession
 from taskiq import AsyncBroker
 
 from app.core.config import ConfigurationError, load_settings
@@ -27,7 +29,9 @@ from app.core.db import create_database_engine, create_session_factory
 from app.core.error_reporting import init_error_reporting
 from app.core.llm import create_llm_client
 from app.core.logs import configure_logging
+from app.core.mailer import create_mailer
 from app.core.metrics import serve_worker_metrics, start_task_series
+from app.core.ownership import Scope
 from app.core.queue import (
     MetricsMiddleware,
     TraceMiddleware,
@@ -36,8 +40,12 @@ from app.core.queue import (
     retry_middleware,
 )
 from app.core.storage import create_object_store
+from app.core.voice import create_voice_client
 from app.features.applications.screening import SCREENING_TASK
 from app.features.applications.tasks import FailApplicationMiddleware, screen_application_task
+from app.features.interviews import service as interviews
+from app.features.interviews import tasks as interview_tasks
+from app.features.interviews.names import INVITE_TASK, SCORE_TASK
 from app.features.jobs.requirements import EXTRACTION_TASK
 from app.features.jobs.tasks import extract_requirements_task
 from app.features.retention.tasks import PURGE_TASK, purge_task
@@ -115,8 +123,24 @@ def build_broker() -> AsyncBroker:
     # **The task every upload has been queuing since T14.1.** Until this line
     # existed the worker logged "task not found" once per CV and every
     # application sat at UPLOADED.
+    # The interview (D21): emails from the worker too, and the voice client
+    # for transcribing a completed call.
+    mailer = create_mailer(settings)
+    voice = create_voice_client(settings)
+
+    async def invite_if_passed(session: AsyncSession, scope: Scope, application_id: UUID) -> None:
+        await interviews.invite_if_due(session, scope, mailer, settings, application_id)
+
     broker.register_task(
-        screen_application_task(session_factory, store, llm), task_name=SCREENING_TASK
+        screen_application_task(session_factory, store, llm, invite_if_passed),
+        task_name=SCREENING_TASK,
+    )
+    broker.register_task(
+        interview_tasks.invite_task(session_factory, mailer, settings), task_name=INVITE_TASK
+    )
+    broker.register_task(
+        interview_tasks.score_task(session_factory, store, voice, llm, mailer, settings),
+        task_name=SCORE_TASK,
     )
     # **The first task nothing enqueues.** The other two are put on the queue by
     # a request; this one is put there by `app/scheduler.py` on a timer, which
@@ -125,7 +149,7 @@ def build_broker() -> AsyncBroker:
         purge_task(session_factory, store, settings.retention_days), task_name=PURGE_TASK
     )
     # At zero before any task runs, so the first one after a restart counts.
-    start_task_series((EXTRACTION_TASK, SCREENING_TASK, PURGE_TASK))
+    start_task_series((EXTRACTION_TASK, SCREENING_TASK, PURGE_TASK, INVITE_TASK, SCORE_TASK))
 
     # The same line the API writes, for the same reason: it is the fastest way
     # to catch a deploy that took the wrong configuration.

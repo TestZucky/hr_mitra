@@ -1,0 +1,99 @@
+from datetime import datetime
+from enum import StrEnum
+from typing import Any
+from uuid import UUID
+
+from sqlalchemy import ForeignKey, Index, SmallInteger, text
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.core.db import Base, Owned, TimestampMixin, allowed_values, uuid7
+
+
+class InterviewStatus(StrEnum):
+    """Where one interview link is (D21).
+
+    INVITED until a completed call, **however many attempts that takes** — "not
+    a good time", a dropped connection or a closed tab leave it INVITED, and the
+    next attempt starts again from the first question. COMPLETED once the
+    recording is in; the result follows on the row when it has been scored.
+    CANCELLED when a resend replaces it. An expired link is INVITED past its
+    `expires_at`, worked out rather than written.
+    """
+
+    INVITED = "INVITED"
+    COMPLETED = "COMPLETED"
+    CANCELLED = "CANCELLED"
+
+
+class InterviewResult(StrEnum):
+    """What the scoring concluded (D21). PASS moves the candidate on to the
+    physical interview and FAIL rejects them; UNSURE is left for the HR."""
+
+    PASS = "PASS"  # noqa: S105 - a verdict, not a credential
+    UNSURE = "UNSURE"
+    FAIL = "FAIL"
+
+
+class Interview(Owned, TimestampMixin, Base):
+    """One interview link sent to one candidate, and what came of it.
+
+    **Personal data, and the most sensitive the product holds**: a recording of
+    the candidate's voice, what they said, and a judgement of it. Everything
+    about the person here goes when the application does — by cascade on
+    erasure, and by the retention purge (T30), which also deletes the
+    recordings — and never reaches a log.
+    """
+
+    __tablename__ = "interviews"
+    __table_args__ = (
+        allowed_values("status", InterviewStatus),
+        allowed_values("result", InterviewResult),
+        # At most one live link per candidate: a resend cancels the old one
+        # first, and this is what makes two invites racing each other fail
+        # rather than leave the candidate two working links.
+        Index(
+            "uq_interviews_live_per_application",
+            "application_id",
+            unique=True,
+            postgresql_where=text("status = 'INVITED'"),
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid7)
+    application_id: Mapped[UUID] = mapped_column(
+        ForeignKey("applications.id", ondelete="CASCADE"), index=True
+    )
+    status: Mapped[str] = mapped_column(server_default=InterviewStatus.INVITED.value)
+
+    # The link's token, hashed: the link is the candidate's only credential, so
+    # a copy of this table must not be a way into anybody's interview.
+    token_hash: Mapped[str] = mapped_column(unique=True)
+    expires_at: Mapped[datetime]
+    # Null when the email did not go (no address, or the provider refused);
+    # the candidate page offers a resend.
+    email_sent_at: Mapped[datetime | None]
+
+    # The questions, frozen when the link was made, in the order asked.
+    questions: Mapped[list[str]] = mapped_column(JSONB)
+
+    attempts: Mapped[int] = mapped_column(SmallInteger, server_default=text("0"))
+    consented_at: Mapped[datetime | None]
+    started_at: Mapped[datetime | None]
+    completed_at: Mapped[datetime | None]
+
+    # The call as the HR plays it (both voices), and where each question began
+    # in it, in milliseconds.
+    recording_uri: Mapped[str | None]
+    recording_content_type: Mapped[str | None]
+    question_marks: Mapped[list[int] | None] = mapped_column(JSONB)
+    # The candidate's voice alone, which is what is transcribed — kept only
+    # until it has been, then deleted and nulled.
+    microphone_uri: Mapped[str | None]
+
+    # What the candidate said under each question (server-side transcription,
+    # never the browser's), how each answer was assessed, and the result.
+    answers: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONB)
+    summary: Mapped[str | None]
+    result: Mapped[str | None]
+    scored_at: Mapped[datetime | None]

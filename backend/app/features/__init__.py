@@ -12,6 +12,7 @@ from app.features.applications import model as applications_model  # noqa: F401
 from app.features.audit_logs import model as audit_logs_model  # noqa: F401
 from app.features.cv_screenings import model as cv_screenings_model  # noqa: F401
 from app.features.hr_users import model as hr_users_model  # noqa: F401
+from app.features.interviews import model as interviews_model  # noqa: F401
 from app.features.jobs import model as jobs_model  # noqa: F401
 from app.features.sessions import model as sessions_model  # noqa: F401
 from app.features.task_runs import model as task_runs_model  # noqa: F401

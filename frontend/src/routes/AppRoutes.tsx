@@ -2,6 +2,7 @@ import { Navigate, Route, Routes } from 'react-router';
 import { AdminPage } from '@/features/admin/AdminPage';
 import { LoginPage } from '@/features/auth/LoginPage';
 import { RequireAuth } from '@/features/auth/RequireAuth';
+import { InterviewPage } from '@/features/interview/InterviewPage';
 import { SignupPage } from '@/features/auth/SignupPage';
 import { CandidateDetailPage } from '@/features/candidates/CandidateDetailPage';
 import { CandidatesPage } from '@/features/candidates/CandidatesPage';
@@ -20,6 +21,8 @@ export function AppRoutes() {
       <Route path={paths.landing} element={<LandingPage />} />
       <Route path={paths.login} element={<LoginPage />} />
       <Route path={paths.signup} element={<SignupPage />} />
+      {/* Public: the link's token is the candidate's only credential (D21). */}
+      <Route path={paths.interview(':token')} element={<InterviewPage />} />
 
       <Route element={<RequireAuth />}>
         <Route element={<AppLayout />}>

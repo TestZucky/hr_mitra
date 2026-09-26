@@ -214,9 +214,10 @@ def record_task_run_failure(stage: str) -> None:
 
 
 def record_email(kind: str, outcome: str) -> None:
-    """One email, sent or not. `kind` is which of the two there are — the
-    verification link, or an owner's sign-in code (T41a) — a fixed pair, so it
-    cannot become one series per message.
+    """One email, sent or not. `kind` is which of the four there are — the
+    verification code, an owner's sign-in code (T41a), a candidate's interview
+    link, or the HR's interview result — a fixed set, so it cannot become one
+    series per message.
 
     No address, and nothing else about who it was to: metrics are read by
     whoever can reach the monitoring system, which is a wider audience than

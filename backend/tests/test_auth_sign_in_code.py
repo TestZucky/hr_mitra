@@ -14,8 +14,8 @@ import pytest
 from httpx import AsyncClient
 from sqlalchemy import select
 
+from app.core.mailer import MailerError
 from app.features.audit_logs.model import AuditLog
-from app.features.auth.mailer import MailerError
 from app.features.auth.resource import SESSION_COOKIE
 from app.features.auth.service import SIGN_IN_CODE_FAILED, SIGN_IN_CODE_SENT, SIGNED_IN
 from app.features.auth.sign_in_code import MAX_ATTEMPTS

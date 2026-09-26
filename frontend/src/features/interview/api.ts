@@ -1,0 +1,49 @@
+import { request } from '@/lib/api';
+import type { PublicInterview, StartedInterview } from '@/types';
+
+/**
+ * The candidate's side of the interview (D21). No session: the token in the
+ * path is the candidate's only credential.
+ */
+
+const base = (token: string) => `/interviews/${encodeURIComponent(token)}`;
+
+/** What the page shows before anything starts, including why a link no longer
+ * works. Rejects 404 for a link that never was. */
+export function fetchPublicInterview(
+  token: string,
+  signal?: AbortSignal,
+): Promise<PublicInterview> {
+  return request<PublicInterview>(base(token), { signal });
+}
+
+/** Consent, and a session for one attempt. */
+export function startInterview(token: string): Promise<StartedInterview> {
+  return request<StartedInterview>(`${base(token)}/start`, {
+    method: 'POST',
+    body: { consent: true },
+  });
+}
+
+/** The completed call: both voices, the candidate's alone, and when each
+ * question began. Only ever sent for a call that finished. */
+export function sendRecording(
+  token: string,
+  recording: { call: Blob; microphone: Blob; questionMarks: number[] },
+): Promise<void> {
+  const form = new FormData();
+  form.append('call', recording.call, `call.${extensionOf(recording.call)}`);
+  form.append(
+    'microphone',
+    recording.microphone,
+    `microphone.${extensionOf(recording.microphone)}`,
+  );
+  form.append('question_marks', JSON.stringify(recording.questionMarks));
+  return request<void>(`${base(token)}/recording`, { method: 'POST', formData: form });
+}
+
+function extensionOf(blob: Blob): string {
+  if (blob.type.includes('ogg')) return 'ogg';
+  if (blob.type.includes('mp4')) return 'm4a';
+  return 'webm';
+}

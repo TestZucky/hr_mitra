@@ -15,6 +15,7 @@ from app.core.queue import Queue
 from app.core.redis import redis_client
 from app.core.storage import Store
 from app.features.applications import service as applications
+from app.features.interviews.names import queue_interview_invite
 from app.features.jobs import service
 from app.features.jobs.model import JobStatus
 from app.features.jobs.resource import (
@@ -219,7 +220,9 @@ async def update_job(
     changes = body.changes()
     job = await service.update(db, scope, queue, client_ip(request), job_id, changes)
     if "min_match_percent" in changes:
-        await applications.advance_passing(db, scope, job.id)
+        # Each candidate a lower bar moves on is sent an interview link (D21).
+        for application_id in await applications.advance_passing(db, scope, job.id):
+            queue_interview_invite(queue, scope.hr_user_id, application_id)
     return JobResponse.of(job)
 
 

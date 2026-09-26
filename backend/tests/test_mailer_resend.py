@@ -19,7 +19,7 @@ from pydantic import SecretStr
 
 from app.core.config import AppEnv, ConfigurationError, Settings
 from app.core.logs import configure_logging
-from app.features.auth.mailer import (
+from app.core.mailer import (
     RESEND_ENDPOINT,
     LoggingMailer,
     MailerError,

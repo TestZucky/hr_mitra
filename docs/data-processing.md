@@ -9,13 +9,13 @@ their published position, linked below, and is the part that can change without
 anybody here noticing — so it carries the date it was last checked rather than
 being written as though it were permanent.
 
-**Last checked: 2026-09-23.**
+**Last checked: 2026-09-26.**
 
 | Provider | What it gets | Personal data |
 | --- | --- | --- |
-| [OpenAI](#openai) | CV text, job descriptions | **Yes — the whole CV** |
-| [Resend](#resend) | The HR's own address, a six-digit code | The HR's, never a candidate's |
-| [Google Cloud Storage](#google-cloud-storage) | The CV and JD files | **Yes — the CV itself** |
+| [OpenAI](#openai) | CV text, job descriptions, **a candidate's interview audio** | **Yes — the whole CV, and the candidate's voice** |
+| [Resend](#resend) | Codes to HRs; interview links to candidates; interview results to HRs | **A candidate's name, address and the role**, in their interview email |
+| [Google Cloud Storage](#google-cloud-storage) | The CV and JD files, **interview recordings** | **Yes — the CV itself, and the recording** |
 | [Sentry](#sentry) | Crash reports | Designed to carry none |
 
 ## OpenAI
@@ -27,8 +27,15 @@ being written as though it were permanent.
 | Requirements extraction | The job's title and description — the HR's own words |
 | Candidate extraction | **The full text of the CV** |
 | Requirement matching | **The full text of the CV**, plus the requirements |
+| The interview (D21), live | **The candidate's voice**, straight from their browser to the realtime model; the instructions carry their first name, the role and the company |
+| The interview, afterwards | **The candidate's recorded voice**, sent once to be transcribed; then the questions and what they said, to be marked |
 
-No file is uploaded. A CV reaches OpenAI as text in a request body, never as an
+The interview is the one place audio reaches OpenAI, and the one place a
+candidate's browser talks to OpenAI directly — with a secret we mint per
+attempt that is good for two minutes and one session. Recordings are kept in
+our bucket, never theirs, and deleted with the candidate (T30).
+
+No CV file is uploaded. A CV reaches OpenAI as text in a request body, never as an
 object they store on our behalf — which is why there is nothing at OpenAI for
 an erasure request to delete, only something for them to stop keeping.
 

@@ -1,0 +1,610 @@
+"""The candidate's spoken interview (D21): the link, the call, the score.
+
+**The link.** A candidate who reaches the telephonic round (D23) is sent one by
+email, made here from 32 random bytes and stored only as a hash. It lasts until
+an interview is **completed**, or `interview_link_days`; "not a good time", a
+dropped connection or a closed tab leave it working, and the next attempt
+starts again from the first question.
+
+**The call** is between the candidate's browser and OpenAI (`app/core/voice.py`)
+and nothing of ours is in it. What this module does is mint the session —
+questions frozen, instructions and tools set here — and take the recording
+afterwards.
+
+**The score** is made on the worker from the candidate's own voice,
+transcribed here, never from anything the browser sends as text; one model
+call marks the answers, and `assessment.result_of` decides. A clear pass goes on
+to the physical interview, a clear fail is rejected, and the rest is left for
+the HR — who is emailed the result every time.
+"""
+
+import hashlib
+import logging
+import secrets
+from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from uuid import UUID
+
+from redis.asyncio import Redis
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core import rate_limit
+from app.core.config import Settings
+from app.core.errors import ConflictError, NotFoundError, UnprocessableError
+from app.core.llm import LlmClient, load_prompt
+from app.core.mailer import Mailer, MailerError
+from app.core.ownership import Scope
+from app.core.storage import ObjectStore
+from app.core.voice import VoiceClient
+from app.features.applications import service as applications
+from app.features.audit_logs import service as audit_logs
+from app.features.hr_users import service as hr_users
+from app.features.interviews import assessment, repository, script
+from app.features.interviews.model import Interview, InterviewResult, InterviewStatus
+
+logger = logging.getLogger(__name__)
+
+# The page a link opens, on the frontend.
+LINK_PATH = "/interview/{token}"
+CANDIDATE_PAGE_PATH = "/applications/{application_id}"
+
+# What each event is called in the trail and the log. Never reword one in use.
+INVITED = "interview.invited"
+RESENT = "interview.resent"
+STARTED = "interview.started"
+COMPLETED = "interview.completed"
+SCORED = "interview.scored"
+RECORDING_PLAYED = "interview.recording_played"
+ENTITY = "interview"
+
+# Enough for a bad connection or two and a candidate who tried at a bad moment;
+# past this a link is somebody leaning on it, and each attempt costs a session.
+MAX_ATTEMPTS = 10
+
+# Two files of at most five minutes at a voice bitrate are well under a
+# megabyte each. This leaves room for a browser that records less efficiently
+# and refuses anything that is not a recording.
+MAX_RECORDING_BYTES = 15 * 1024 * 1024
+RECORDING_TYPES = {"audio/webm": "webm", "audio/ogg": "ogg", "audio/mp4": "m4a"}
+
+# The candidate's page, per address: asking what a link is, and starting one.
+LOOKUP_PER_IP = 60
+START_PER_IP = 20
+PUBLIC_WINDOW = timedelta(hours=1)
+
+_NO_LINK = "This interview link is not valid."
+_USED = "This interview has already been completed. Thank you."
+_EXPIRED = "This interview link has expired."
+_REPLACED = "This interview link was replaced by a newer one. Please use the latest email."
+_TOO_MANY = "This link has been started too many times. Please contact the hiring team."
+_NOT_STARTED = "Start the interview before sending a recording."
+_NOT_IN_ROUND = "Only a candidate in the telephonic round can be sent an interview."
+_NO_EMAIL = "This candidate has no email address, so no interview link can be sent."
+
+
+def _hash(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def _now() -> datetime:
+    return datetime.now(UTC)
+
+
+def _expired(interview: Interview) -> bool:
+    return interview.status == InterviewStatus.INVITED and interview.expires_at <= _now()
+
+
+def state_of(interview: Interview) -> str:
+    """INVITED, COMPLETED, CANCELLED — or EXPIRED, which is INVITED past its
+    date and is worked out rather than written."""
+    return "EXPIRED" if _expired(interview) else interview.status
+
+
+def _first_name(full_name: str | None) -> str | None:
+    return full_name.split()[0] if full_name and full_name.split() else None
+
+
+# --- The invite ---------------------------------------------------------------
+
+
+async def invite_if_due(
+    db: AsyncSession, scope: Scope, mailer: Mailer, settings: Settings, application_id: UUID
+) -> Interview | None:
+    """Send this candidate their link if they are in the telephonic round and
+    have none yet. **Safe to call twice** — from the worker after a screening,
+    from a queued task after the HR moves them, and again on a redelivery — the
+    second finds the first link and does nothing."""
+    subject = await applications.interview_subject(db, scope, application_id)
+    if subject is None or not subject.in_telephonic_round or not subject.candidate_email:
+        return None
+    if await repository.live_for(scope, application_id) is not None:
+        return None
+    interview = await _create_and_send(db, scope, mailer, settings, subject)
+    await audit_logs.record(
+        db,
+        action=INVITED,
+        hr_user_id=scope.hr_user_id,
+        ip_address=None,
+        entity_type=ENTITY,
+        entity_id=interview.id,
+    )
+    return interview
+
+
+async def resend(
+    db: AsyncSession,
+    scope: Scope,
+    mailer: Mailer,
+    settings: Settings,
+    ip: str,
+    application_id: UUID,
+) -> Interview:
+    """A new link for this candidate, from the HR — the old one stops working.
+    For an email that never arrived, or a link that ran out."""
+    subject = await applications.interview_subject(db, scope, application_id)
+    if subject is None:
+        raise NotFoundError("No such application.")
+    if not subject.in_telephonic_round:
+        raise ConflictError(_NOT_IN_ROUND, code="NOT_IN_TELEPHONIC_ROUND")
+    if not subject.candidate_email:
+        raise ConflictError(_NO_EMAIL, code="NO_CANDIDATE_EMAIL")
+
+    live = await repository.live_for(scope, application_id)
+    if live is not None:
+        live.status = InterviewStatus.CANCELLED
+        # Before the insert: one live link per candidate is a unique index.
+        await db.flush()
+
+    interview = await _create_and_send(db, scope, mailer, settings, subject)
+    await audit_logs.record(
+        db,
+        action=RESENT,
+        hr_user_id=scope.hr_user_id,
+        ip_address=ip,
+        entity_type=ENTITY,
+        entity_id=interview.id,
+    )
+    return interview
+
+
+async def _create_and_send(
+    db: AsyncSession,
+    scope: Scope,
+    mailer: Mailer,
+    settings: Settings,
+    subject: applications.InterviewSubject,
+) -> Interview:
+    """The row, then the email. **A send that fails keeps the row** with no
+    `email_sent_at`, so the candidate page says the email did not go and offers
+    a resend, rather than the move that led here failing with it."""
+    token = secrets.token_urlsafe(32)
+    interview = await repository.insert(
+        scope,
+        Interview(
+            application_id=subject.application_id,
+            token_hash=_hash(token),
+            expires_at=_now() + timedelta(days=settings.interview_link_days),
+            questions=script.questions_for(
+                job_title=subject.job_title,
+                job_location=subject.job_location,
+                company=subject.company,
+                prescreen_questions=subject.prescreen_questions,
+            ),
+        ),
+    )
+    link = settings.public_base_url.rstrip("/") + LINK_PATH.format(token=token)
+    try:
+        await mailer.send_interview_invite(
+            email=subject.candidate_email or "",
+            candidate_name=_first_name(subject.candidate_name) or "there",
+            job_title=subject.job_title,
+            company=subject.company or "the hiring team",
+            link=link,
+            expires_on=interview.expires_at.strftime("%-d %B %Y"),
+        )
+    except MailerError:
+        logger.warning(
+            "an interview link could not be emailed",
+            extra={"event": "interview.invite_failed", "interviewId": str(interview.id)},
+        )
+    else:
+        interview.email_sent_at = _now()
+    await db.flush()
+    logger.info(
+        "an interview link was made",
+        extra={
+            "event": INVITED,
+            "hrUserId": str(scope.hr_user_id),
+            "interviewId": str(interview.id),
+            "emailed": interview.email_sent_at is not None,
+        },
+    )
+    return interview
+
+
+# --- The HR's side ------------------------------------------------------------
+
+
+async def latest_for(scope: Scope, application_id: UUID) -> Interview | None:
+    return await repository.latest_for(scope, application_id)
+
+
+async def recording_of(
+    db: AsyncSession, scope: Scope, store: ObjectStore, ip: str, application_id: UUID
+) -> tuple[bytes, str]:
+    """The call's recording, for the candidate page to play. **Every play is
+    audit-logged**: it is somebody's voice, and listening to it is the access
+    worth accounting for, as opening a CV is."""
+    interview = await repository.latest_for(scope, application_id)
+    if interview is None or interview.recording_uri is None:
+        raise NotFoundError("There is no recording for this candidate.")
+    audio = await store.get(name=interview.recording_uri)
+    await audit_logs.record(
+        db,
+        action=RECORDING_PLAYED,
+        hr_user_id=scope.hr_user_id,
+        ip_address=ip,
+        entity_type=ENTITY,
+        entity_id=interview.id,
+    )
+    return audio, interview.recording_content_type or "audio/webm"
+
+
+# --- The candidate's side -----------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class PublicInterview:
+    """What the link's page may show: who it is for and with, and nothing else
+    of the candidate's or the HR's."""
+
+    state: str
+    first_name: str | None
+    job_title: str
+    company: str | None
+    question_count: int
+    max_seconds: int
+
+
+@dataclass(frozen=True, slots=True)
+class Started:
+    """What the page needs for one attempt. The opening, the closing and the
+    notes are handed to the interviewer by the page at their moment, rather
+    than trusted to its brief (`script`)."""
+
+    client_secret: str
+    model: str
+    questions: list[str]
+    max_seconds: int
+    greeting: str
+    opening: str
+    closing: str
+    notes: dict[int, str]
+
+
+async def _limit(client: Redis, key: str, quota: int) -> None:
+    await rate_limit.check(client, key, quota, key.split(":")[0])
+    await rate_limit.count(client, key, PUBLIC_WINDOW)
+
+
+async def _usable(db: AsyncSession, token: str) -> Interview:
+    """The interview behind a link that still works, or the reason it does not."""
+    interview = await repository.by_token_hash(db, _hash(token))
+    if interview is None:
+        raise NotFoundError(_NO_LINK)
+    if interview.status == InterviewStatus.COMPLETED:
+        raise ConflictError(_USED, code="INTERVIEW_COMPLETED")
+    if interview.status == InterviewStatus.CANCELLED:
+        raise ConflictError(_REPLACED, code="INTERVIEW_REPLACED")
+    if _expired(interview):
+        raise ConflictError(_EXPIRED, code="INTERVIEW_EXPIRED")
+    return interview
+
+
+async def public_view(
+    db: AsyncSession, client: Redis, settings: Settings, ip: str, token: str
+) -> PublicInterview:
+    """What the page shows before anything starts — including for a link that
+    no longer works, so it can say why rather than a bare error."""
+    await _limit(client, f"interview-lookup:{ip}", LOOKUP_PER_IP)
+    interview = await repository.by_token_hash(db, _hash(token))
+    if interview is None:
+        raise NotFoundError(_NO_LINK)
+    subject = await applications.interview_subject(
+        db, Scope(db, interview.hr_user_id), interview.application_id
+    )
+    if subject is None:
+        raise NotFoundError(_NO_LINK)
+    return PublicInterview(
+        state=state_of(interview),
+        first_name=_first_name(subject.candidate_name),
+        job_title=subject.job_title,
+        company=subject.company,
+        question_count=len(interview.questions),
+        max_seconds=settings.interview_max_seconds,
+    )
+
+
+async def start(
+    db: AsyncSession,
+    client: Redis,
+    voice: VoiceClient,
+    settings: Settings,
+    ip: str,
+    token: str,
+) -> Started:
+    """Consent given, an attempt begins: a session is minted with our questions
+    and our instructions. Every attempt starts from the first question."""
+    await _limit(client, f"interview-start:{ip}", START_PER_IP)
+    interview = await _usable(db, token)
+    if interview.attempts >= MAX_ATTEMPTS:
+        raise ConflictError(_TOO_MANY, code="TOO_MANY_ATTEMPTS")
+
+    scope = Scope(db, interview.hr_user_id)
+    subject = await applications.interview_subject(db, scope, interview.application_id)
+    if subject is None:
+        raise NotFoundError(_NO_LINK)
+
+    opened = await voice.open_session(
+        instructions=script.instructions(
+            first_name=_first_name(subject.candidate_name),
+            job_title=subject.job_title,
+            company=subject.company,
+            max_minutes=max(1, settings.interview_max_seconds // 60),
+        ),
+        tools=script.tools(),
+    )
+
+    now = _now()
+    interview.consented_at = interview.consented_at or now
+    interview.started_at = now
+    interview.attempts += 1
+    await audit_logs.record(
+        db,
+        action=STARTED,
+        hr_user_id=interview.hr_user_id,
+        ip_address=ip,
+        entity_type=ENTITY,
+        entity_id=interview.id,
+    )
+    await db.flush()
+    questions = list(interview.questions)
+    note = script.salary_note(subject.salary_min_lpa, subject.salary_max_lpa)
+    return Started(
+        client_secret=opened.client_secret,
+        model=opened.model,
+        questions=questions,
+        max_seconds=settings.interview_max_seconds,
+        greeting=script.greeting(
+            first_name=_first_name(subject.candidate_name),
+            job_title=subject.job_title,
+            company=subject.company,
+        ),
+        opening=script.opening(max(1, settings.interview_max_seconds // 60)),
+        closing=script.CLOSING,
+        # What to do once a question is answered, by its position — the
+        # budget, with the salary question.
+        notes={
+            index: note
+            for index, question in enumerate(questions)
+            if note and question == script.SALARY_QUESTION
+        },
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class Upload:
+    """One file from the page, as it arrived."""
+
+    data: bytes
+    content_type: str
+
+
+def _checked(upload: Upload) -> str:
+    """The recording's type, or a refusal. The type is what the browser said;
+    it decides only the file's name and how it is played back."""
+    kind = upload.content_type.split(";")[0].strip().lower()
+    if kind not in RECORDING_TYPES:
+        raise UnprocessableError("The recording must be WebM, Ogg or MP4 audio.")
+    if not upload.data or len(upload.data) > MAX_RECORDING_BYTES:
+        raise UnprocessableError("The recording is empty or too large.")
+    return kind
+
+
+async def finish(
+    db: AsyncSession,
+    store: ObjectStore,
+    token: str,
+    *,
+    call: Upload,
+    microphone: Upload,
+    question_marks: list[int],
+) -> Interview:
+    """The call is over and complete: keep the recording, mark the interview
+    done — which uses the link up — and leave the scoring to the worker.
+
+    `question_marks` is when each question was put to the candidate, in
+    milliseconds from the start of the recording. It only places answers under
+    questions; **nothing the browser says about what was said is kept**.
+    """
+    interview = await _usable(db, token)
+    if interview.started_at is None:
+        raise ConflictError(_NOT_STARTED, code="INTERVIEW_NOT_STARTED")
+    marks = question_marks[: len(interview.questions)]
+    if any(mark < 0 for mark in marks) or marks != sorted(marks):
+        raise UnprocessableError("The question timings are not in order.")
+
+    call_type = _checked(call)
+    microphone_type = _checked(microphone)
+    interview.recording_uri = await store.put(
+        folder="interviews", data=call.data, content_type=call_type
+    )
+    interview.recording_content_type = call_type
+    interview.microphone_uri = await store.put(
+        folder="interviews", data=microphone.data, content_type=microphone_type
+    )
+    interview.question_marks = marks
+    interview.status = InterviewStatus.COMPLETED
+    interview.completed_at = _now()
+    await audit_logs.record(
+        db,
+        action=COMPLETED,
+        hr_user_id=interview.hr_user_id,
+        ip_address=None,
+        entity_type=ENTITY,
+        entity_id=interview.id,
+    )
+    await db.flush()
+    logger.info(
+        "an interview was completed",
+        extra={
+            "event": COMPLETED,
+            "hrUserId": str(interview.hr_user_id),
+            "interviewId": str(interview.id),
+            "questionsAsked": len(marks),
+        },
+    )
+    return interview
+
+
+# --- The score, on the worker -------------------------------------------------
+
+
+_RESULT_WORDS = {
+    InterviewResult.PASS: "Passed — moved to the physical interview",
+    InterviewResult.UNSURE: "Needs your decision",
+    InterviewResult.FAIL: "Did not pass — rejected",
+}
+
+
+async def score(
+    db: AsyncSession,
+    scope: Scope,
+    store: ObjectStore,
+    voice: VoiceClient,
+    llm: LlmClient,
+    mailer: Mailer,
+    settings: Settings,
+    interview_id: UUID,
+) -> None:
+    """Transcribe, mark, decide, move, tell the HR. **Once**: a redelivered task
+    finds the result already written and stops. A failure part-way raises, so
+    the queue retries it — nothing is moved until the marks are in."""
+    interview = await repository.get(scope, interview_id)
+    if interview is None or interview.result is not None or interview.microphone_uri is None:
+        return
+
+    audio = await store.get(name=interview.microphone_uri)
+    extension = RECORDING_TYPES.get(interview.recording_content_type or "", "webm")
+    segments = await voice.transcribe(audio=audio, file_name=f"microphone.{extension}")
+    heard = assessment.split_by_question(
+        [(item.start, item.end, item.text) for item in segments],
+        interview.question_marks or [],
+        list(interview.questions),
+    )
+
+    subject = await applications.interview_subject(db, scope, interview.application_id)
+    job_title = subject.job_title if subject else "the role"
+    prompt = load_prompt(assessment.PROMPT_NAME, assessment.PROMPT_VERSION)
+    completion = await llm.complete(
+        prompt=assessment.render(
+            prompt.text,
+            job_title=job_title,
+            heard=heard,
+            salary_range=_range_words(subject),
+        ),
+        prompt_version=prompt.version,
+        expecting=assessment.Assessment,
+        reasoning_effort="low",
+    )
+    marked = completion.content
+    result = assessment.result_of(marked, len(interview.questions))
+
+    interview.answers = assessment.stored(marked, heard)
+    interview.summary = marked.summary.strip()
+    interview.result = result
+    interview.scored_at = _now()
+    # The candidate-only track has done its job; the call's recording stays.
+    await store.delete(name=interview.microphone_uri)
+    interview.microphone_uri = None
+    await db.flush()
+
+    if result != InterviewResult.UNSURE:
+        await applications.move_after_interview(
+            db, scope, interview.application_id, passed=result == InterviewResult.PASS
+        )
+
+    logger.info(
+        "an interview was scored",
+        extra={
+            "event": SCORED,
+            "hrUserId": str(scope.hr_user_id),
+            "interviewId": str(interview.id),
+            "result": result,
+            "model": completion.model_name,
+        },
+    )
+    await _tell_the_hr(db, scope, mailer, settings, interview, subject, result)
+
+
+def _range_words(subject: applications.InterviewSubject | None) -> str:
+    """The opening's salary range as the marking prompt reads it."""
+    if subject is None or subject.salary_max_lpa is None:
+        return "not stated"
+    low = f"{subject.salary_min_lpa:g} to " if subject.salary_min_lpa is not None else "up to "
+    return f"{low}{subject.salary_max_lpa:g} LPA"
+
+
+async def _tell_the_hr(
+    db: AsyncSession,
+    scope: Scope,
+    mailer: Mailer,
+    settings: Settings,
+    interview: Interview,
+    subject: applications.InterviewSubject | None,
+    result: InterviewResult,
+) -> None:
+    """The result, emailed every time. A send that fails is logged and left:
+    the result is on the candidate page either way."""
+    addresses = await hr_users.emails_of(db, [scope.hr_user_id])
+    email = addresses.get(scope.hr_user_id)
+    if email is None:
+        return
+    try:
+        await mailer.send_interview_result(
+            email=email,
+            candidate_name=(subject.candidate_name if subject else None) or "A candidate",
+            job_title=subject.job_title if subject else "your opening",
+            result=_RESULT_WORDS[result],
+            summary=interview.summary or "",
+            link=settings.public_base_url.rstrip("/")
+            + CANDIDATE_PAGE_PATH.format(application_id=interview.application_id),
+        )
+    except MailerError:
+        logger.warning(
+            "an interview result could not be emailed",
+            extra={"event": "interview.result_email_failed", "interviewId": str(interview.id)},
+        )
+
+
+# --- Forgetting (T30) ---------------------------------------------------------
+
+
+async def forget_for(db: AsyncSession, store: ObjectStore, application_ids: Sequence[UUID]) -> int:
+    """Delete these candidates' recordings and blank what was said, for
+    erasure and the retention purge. Files first, as everywhere: a crash leaves
+    a row naming a deleted file, which the next run finishes. Returns how many
+    files went."""
+    removed = 0
+    for interview in await repository.of_applications(db, application_ids):
+        for name in (interview.recording_uri, interview.microphone_uri):
+            if name is not None:
+                await store.delete(name=name)
+                removed += 1
+        interview.recording_uri = None
+        interview.microphone_uri = None
+        interview.answers = None
+        interview.summary = None
+    await db.flush()
+    return removed

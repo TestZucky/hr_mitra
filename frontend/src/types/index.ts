@@ -384,3 +384,72 @@ export interface QueueTaskRun {
   /** RUNNING for longer than the queue's reclaim window. */
   stuck: boolean;
 }
+
+/**
+ * The candidate's spoken interview (D21), as the HR sees it on the candidate
+ * page — `GET /applications/{id}/interview`.
+ */
+export type InterviewStatus = 'INVITED' | 'COMPLETED' | 'CANCELLED' | 'EXPIRED';
+/** PASS moved them to the physical interview, FAIL rejected them, UNSURE is the HR's. */
+export type InterviewResult = 'PASS' | 'UNSURE' | 'FAIL';
+
+export interface InterviewAnswer {
+  question: string;
+  /** What the candidate said, from our own transcription of their voice. */
+  answer: string;
+  /** Where the answer sits in the recording, so it can be played alone. */
+  startMs: number | null;
+  endMs: number | null;
+  answered: boolean;
+  /** Out of ten. */
+  score: number;
+  reason: string;
+  /** The candidate's own words the reason rests on, when there are any. */
+  quote: string | null;
+}
+
+export interface Interview {
+  id: string;
+  status: InterviewStatus;
+  createdAt: string;
+  /** Null when the email did not go; the page offers a resend. */
+  emailSentAt: string | null;
+  expiresAt: string;
+  attempts: number;
+  completedAt: string | null;
+  hasRecording: boolean;
+  questions: string[];
+  /** Null until scored. */
+  answers: InterviewAnswer[] | null;
+  summary: string | null;
+  result: InterviewResult | null;
+}
+
+/** What the link's page may show — `GET /interviews/{token}`. */
+export interface PublicInterview {
+  /** INVITED is a link that works; the others say why it does not. */
+  state: InterviewStatus;
+  firstName: string | null;
+  jobTitle: string;
+  company: string | null;
+  questionCount: number;
+  maxSeconds: number;
+}
+
+/** One attempt's session: a short-lived secret for the browser to open the
+ * call with, and the questions it hands the interviewer one at a time. */
+export interface StartedInterview {
+  clientSecret: string;
+  model: string;
+  questions: string[];
+  maxSeconds: number;
+  /** The first thing said, word for word. */
+  greeting: string;
+  /** Said before the first question: the recording disclosure, and whether
+   * now is a good time. Never scored. */
+  opening: string;
+  /** Said when the questions run out. */
+  closing: string;
+  /** What to do once a question is answered, by its position (as a string key). */
+  notes: Record<string, string>;
+}

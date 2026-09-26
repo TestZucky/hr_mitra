@@ -1,7 +1,7 @@
 """The rules about CVs sent to an opening, with no idea that HTTP exists."""
 
 import logging
-from collections.abc import Collection, Sequence
+from collections.abc import Awaitable, Callable, Collection, Sequence
 from dataclasses import dataclass, replace
 from datetime import date, datetime
 from enum import StrEnum
@@ -1471,11 +1471,12 @@ def _advance_if_passing(
     return True
 
 
-async def advance_passing(db: AsyncSession, scope: Scope, job_id: UUID) -> int:
+async def advance_passing(db: AsyncSession, scope: Scope, job_id: UUID) -> list[UUID]:
     """Move on every candidate of this opening that passes now and has not
     been moved yet — for when the HR lowers the bar (D23). Raising it moves
     nobody back: whoever is in the telephonic round was put there, by the bar
-    then or by a person. Returns how many moved."""
+    then or by a person. Returns the ones that moved, so each can be sent an
+    interview link (D21)."""
     waiting = await repository.all_matching(
         scope,
         repository.of_job(job_id),
@@ -1483,13 +1484,90 @@ async def advance_passing(db: AsyncSession, scope: Scope, job_id: UUID) -> int:
         *Filters(decision=Narrowing.PASS).criteria(scope),
     )
     standings = await standings_of(scope, waiting)
-    moved = sum(
-        _advance_if_passing(scope, application, standings[application.id])
+    moved = [
+        application.id
         for application in waiting
         if application.id in standings
-    )
+        and _advance_if_passing(scope, application, standings[application.id])
+    ]
     await db.flush()
     return moved
+
+
+@dataclass(frozen=True, slots=True)
+class InterviewSubject:
+    """What the interview (D21) needs to know about a candidate, and nothing
+    else of the row: whether they are in the telephonic round, how to reach and
+    address them, the role, and the questions already written for them."""
+
+    application_id: UUID
+    in_telephonic_round: bool
+    candidate_name: str | None
+    candidate_email: str | None
+    job_title: str
+    job_location: str | None
+    company: str | None
+    # The opening's salary range in lakhs a year, for the interviewer to
+    # compare an expectation with (D21). Either may be unset.
+    salary_min_lpa: float | None
+    salary_max_lpa: float | None
+    prescreen_questions: list[str]
+
+
+async def interview_subject(
+    db: AsyncSession, scope: Scope, application_id: UUID
+) -> InterviewSubject | None:
+    """The candidate an interview is about, or `None` for one that is not the
+    caller's or is in no opening — an interview is always for a role."""
+    application = await repository.get_by_id(scope, application_id)
+    if application is None or application.job_id is None:
+        return None
+    job = await jobs.get(scope, application.job_id)
+    profile = await hr_users.profile_for(db, scope.hr_user_id)
+    return InterviewSubject(
+        application_id=application.id,
+        in_telephonic_round=application.status == ApplicationStatus.TELEPHONIC_ROUND,
+        candidate_name=application.candidate_name,
+        candidate_email=application.candidate_email,
+        job_title=job.title,
+        job_location=job.location,
+        company=profile.company_name if profile else None,
+        salary_min_lpa=float(job.salary_min_lpa) if job.salary_min_lpa is not None else None,
+        salary_max_lpa=float(job.salary_max_lpa) if job.salary_max_lpa is not None else None,
+        prescreen_questions=[
+            str(item.get("text", "")).strip()
+            for item in application.prescreen_questions or []
+            if str(item.get("text", "")).strip()
+        ],
+    )
+
+
+# Where an interview's result takes a candidate (D21), and what the log calls
+# the move. Not audit-logged: no person decided it, like D23's move on a pass.
+MOVED_BY_INTERVIEW = "application.moved_by_interview"
+
+
+async def move_after_interview(
+    db: AsyncSession, scope: Scope, application_id: UUID, *, passed: bool
+) -> bool:
+    """Take the candidate on to the physical interview, or reject them — **only
+    from the telephonic round**: a candidate a person has moved since is
+    theirs. Returns whether anything moved."""
+    application = await repository.get_by_id(scope, application_id)
+    if application is None or application.status != ApplicationStatus.TELEPHONIC_ROUND:
+        return False
+    application.status = ApplicationStatus.SHORTLISTED if passed else ApplicationStatus.REJECTED
+    await db.flush()
+    logger.info(
+        "an interview moved a candidate",
+        extra={
+            "event": MOVED_BY_INTERVIEW,
+            "hrUserId": str(scope.hr_user_id),
+            "applicationId": str(application.id),
+            "to": application.status,
+        },
+    )
+    return True
 
 
 class HrVerdict(StrEnum):
@@ -1624,6 +1702,7 @@ async def erase_candidate(
     *,
     email: str | None,
     phone: str | None,
+    also_forget: Callable[[list[UUID]], Awaitable[int]] | None = None,
 ) -> Erased:
     """Remove one person from the caller's pipeline, everywhere (T30.2).
 
@@ -1649,7 +1728,10 @@ async def erase_candidate(
 
     doomed = await repository.for_candidate(scope, email=email, phone=phone)
 
-    files = 0
+    # What other features keep about these candidates in the bucket, deleted
+    # before the rows that point at it go — the interviews' recordings (D21).
+    # Handed in rather than imported, because those features import this one.
+    files = await also_forget([application.id for application in doomed]) if also_forget else 0
     for application in doomed:
         if application.cv_storage_uri is not None:
             await store.delete(name=application.cv_storage_uri)

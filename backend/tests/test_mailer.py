@@ -17,7 +17,7 @@ import yaml
 
 from app.core.config import AppEnv, ConfigurationError, Settings, load_settings, prod_violations
 from app.core.logs import configure_logging
-from app.features.auth.mailer import LoggingMailer, create_mailer
+from app.core.mailer import LoggingMailer, create_mailer
 from tests.conftest import capture_logs, log_lines
 from tests.database import PHRASE, committing_api, prepare_test_database
 
