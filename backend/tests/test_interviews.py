@@ -106,7 +106,10 @@ def test_an_expectation_above_the_budget_is_met_once_and_respectfully() -> None:
 
     assert note is not None
     assert "goes up to 10 LPA" in note
-    assert "once" in note and "and stop" in note
+    assert "stop" in note
+    haggle = script.negotiation(10)
+    assert haggle is not None and "negotiate once" in haggle and "10 LPA" in haggle
+    assert script.negotiation(None) is None
     assert script.salary_note(None, None) is None
     assert "recorded" in script.opening(5) and "good time" in script.opening(5)
     assert script.CLOSING.endswith("Do you have any questions for the team?")

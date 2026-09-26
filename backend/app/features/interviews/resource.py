@@ -142,6 +142,8 @@ class StartResponse(BaseModel):
     closing: str
     # What to do once a question is answered, by its position in `questions`.
     notes: dict[int, str]
+    # The one gentle counter on salary, when there is a budget to hold to.
+    negotiation: str | None
 
     @classmethod
     def of(cls, started: Started) -> "StartResponse":
@@ -154,4 +156,5 @@ class StartResponse(BaseModel):
             opening=started.opening,
             closing=started.closing,
             notes=started.notes,
+            negotiation=started.negotiation,
         )
