@@ -705,7 +705,8 @@ class TestTheDecision:
                     await self.decide(client, application_id, "TELEPHONIC_ROUND", seen["updatedAt"])
                 ).json()
 
-                assert after["screening"]["decision"] == ScreeningDecision.REVIEW
+                # Moved on by the HR, so it reads as the pass it now is.
+                assert after["screening"]["decision"] == ScreeningDecision.PASS
                 assert after["job"]["title"] == "Senior Backend Engineer"
 
         asyncio.run(check())

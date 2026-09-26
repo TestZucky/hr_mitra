@@ -2,7 +2,7 @@
 
 import logging
 from collections.abc import Collection, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime
 from enum import StrEnum
 from typing import Any, Literal
@@ -332,6 +332,29 @@ class Narrowing(StrEnum):
     PENDING = "PENDING"
 
 
+# Past the AI analysis, on the candidate's own line (D22). **A candidate here
+# reads as a PASS**, however they got here: a REVIEW the HR moved on is one the
+# HR passed, and a PASS whose bar was raised later has already been put
+# through. Rejected is not here: it says nothing about how the analysis went.
+MOVED_ON = (ApplicationStatus.TELEPHONIC_ROUND, ApplicationStatus.SHORTLISTED)
+
+_MOVED_ON_REASON = "Moved on past the AI analysis, so counted as a pass."
+
+
+def _as_it_reads(
+    application: Application, standing: cv_screenings.Standing
+) -> cv_screenings.Standing:
+    """The standing as the HR is shown it: a PASS once the candidate has
+    moved on, with what the bar says now kept after it."""
+    if application.status not in MOVED_ON or standing.decision == ScreeningDecision.PASS:
+        return standing
+    return replace(
+        standing,
+        decision=ScreeningDecision.PASS,
+        reason=f"{_MOVED_ON_REASON} At your bar now: {standing.reason}",
+    )
+
+
 @dataclass(frozen=True, slots=True)
 class Filters:
     """How a candidate list has been narrowed. Every field optional, and all of
@@ -361,14 +384,19 @@ class Filters:
             # As it stands against each row's own opening's bar (D22), which
             # is why the bars go in: `cv_screenings` owns the rule, and this
             # feature knows which opening each CV is in.
-            found.append(
-                repository.last_decided(
-                    cv_screenings.standing_as(
-                        scope,
-                        repository.bar_of_each(scope, jobs.bars(scope)),
-                        ScreeningDecision(self.decision),
-                    )
+            standing = repository.last_decided(
+                cv_screenings.standing_as(
+                    scope,
+                    repository.bar_of_each(scope, jobs.bars(scope)),
+                    ScreeningDecision(self.decision),
                 )
+            )
+            # And a candidate who has moved on reads as a PASS, whatever the
+            # bar says now — see `MOVED_ON`.
+            found.append(
+                repository.or_in(standing, MOVED_ON)
+                if self.decision is Narrowing.PASS
+                else repository.unless_in(standing, MOVED_ON)
             )
         if self.status is not None:
             found.append(repository.with_status(self.status))
@@ -547,11 +575,14 @@ async def standings_of(
         scope, {application.job_id for application in applications if application.job_id}
     )
     return {
-        application.id: cv_screenings.stand(
-            screenings[application.id],
-            openings[application.job_id].min_match_percent
-            if application.job_id in openings
-            else None,
+        application.id: _as_it_reads(
+            application,
+            cv_screenings.stand(
+                screenings[application.id],
+                openings[application.job_id].min_match_percent
+                if application.job_id in openings
+                else None,
+            ),
         )
         for application in applications
         if application.id in screenings
@@ -1355,9 +1386,14 @@ async def detail(scope: Scope, application_id: UUID) -> ApplicationDetail:
     return ApplicationDetail(
         application=application,
         job=job,
+        # The one that stands reads as the HR is shown it; the history is
+        # each run against the bar, as the analysis went.
         screenings=[
-            cv_screenings.stand(screening, job.min_match_percent if job else None)
-            for screening in await cv_screenings.history_of(scope, application.id)
+            _as_it_reads(application, standing) if position == 0 else standing
+            for position, standing in enumerate(
+                cv_screenings.stand(screening, job.min_match_percent if job else None)
+                for screening in await cv_screenings.history_of(scope, application.id)
+            )
         ],
     )
 
