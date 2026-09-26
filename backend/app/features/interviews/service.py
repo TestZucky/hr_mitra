@@ -305,6 +305,7 @@ class Started:
     opening: str
     closing: str
     notes: dict[int, str]
+    negotiation: str | None
 
 
 async def _limit(client: Redis, key: str, quota: int) -> None:
@@ -407,6 +408,7 @@ async def start(
         ),
         opening=script.opening(max(1, settings.interview_max_seconds // 60)),
         closing=script.CLOSING,
+        negotiation=script.negotiation(subject.salary_max_lpa),
         # What to do once a question is answered, by its position — the
         # budget, with the salary question.
         notes={

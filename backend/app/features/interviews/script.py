@@ -86,8 +86,25 @@ def salary_note(salary_min_lpa: float | None, salary_max_lpa: float | None) -> s
     top = _lakhs(salary_max_lpa)
     return (
         f"The candidate just gave their salary expectation. The budget for this role goes up "
-        f'to {top}. If their expectation is above {top}, say once, warmly: "The budget for '
-        f'this role goes up to {top}. Would you be open to something in that range?" and stop.'
+        f"to {top}. If their expectation is above {top}, tell them warmly, in your own words, "
+        f"that the budget for this role goes up to {top}, and ask whether they would be open "
+        "to something in that range. Then stop and let them answer."
+    )
+
+
+def negotiation(salary_max_lpa: float | None) -> str | None:
+    """The one gentle counter, if they will not come into the budget — and then
+    their answer is accepted. Two rounds at most, never a loop: pressing a
+    candidate harder than that is not what a screening call is for."""
+    if salary_max_lpa is None:
+        return None
+    top = _lakhs(salary_max_lpa)
+    return (
+        "They were told the budget and are replying. If they agreed or said they are open, "
+        "thank them warmly. If they declined or still want more, negotiate once, gently and "
+        "respectfully: mention the scope of the role and the room to grow, and ask whether "
+        f"they could consider something closer to {top}. Then stop and let them answer. Never "
+        "pressure them."
     )
 
 

@@ -226,6 +226,7 @@ export function useInterviewCall(started: StartedInterview, send: Send): CallApi
         questions: started.questions,
         closing: started.closing,
         notes: started.notes,
+        negotiation: started.negotiation,
       });
       call.current = {
         pc,
@@ -310,6 +311,12 @@ export function useInterviewCall(started: StartedInterview, send: Send): CallApi
                 ask(held.flow.checkIn());
               }, SILENCE_MS);
             }
+            break;
+          case 'output_audio_buffer.cleared':
+            // The candidate spoke over Maya and her voice was cut: what she was
+            // saying was not heard in full.
+            held.flow.replyCutOff();
+            update({ speaking: null, question: held.flow.current });
             break;
           case 'input_audio_buffer.speech_started':
             window.clearTimeout(held.quiet);

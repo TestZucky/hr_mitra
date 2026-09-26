@@ -455,4 +455,6 @@ export interface StartedInterview {
   closing: string;
   /** What to do once a question is answered, by its position (as a string key). */
   notes: Record<string, string>;
+  /** The one gentle counter on salary, when there is a budget to hold to. */
+  negotiation: string | null;
 }

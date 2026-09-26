@@ -14,6 +14,7 @@ const SCRIPT = {
   questions: ['Could you tell me about your current role?', 'What is your salary expectation?'],
   closing: "That's all my questions. Do you have any questions for the team?",
   notes: { '1': 'The budget for this role goes up to 10 LPA. If above, say so once and stop.' },
+  negotiation: 'If they declined, negotiate once, gently, towards 10 LPA.',
 };
 
 function through(flow: InterviewFlow, reply: string, at = 0): void {
@@ -93,6 +94,18 @@ describe('InterviewFlow', () => {
     expect(flow.marks).toEqual([4500]);
   });
 
+  it('takes back a line the candidate cut off while it was still playing', () => {
+    const flow = new InterviewFlow(SCRIPT);
+    through(flow, SCRIPT.greeting);
+    flow.candidateSpoke();
+    through(flow, SCRIPT.opening);
+
+    // "Sorry, can you say that again?" over the disclosure.
+    flow.replyCutOff();
+
+    expect(flow.candidateSpoke()?.instructions).toContain(SCRIPT.opening);
+  });
+
   it('asks again for a line the candidate talked over', () => {
     const flow = new InterviewFlow(SCRIPT);
     through(flow, SCRIPT.greeting);
@@ -110,6 +123,51 @@ describe('InterviewFlow', () => {
     through(flow, SCRIPT.opening);
 
     expect(flow.checkIn().instructions).toContain(SCRIPT.opening);
+  });
+});
+
+describe('InterviewFlow, like a real conversation', () => {
+  function atFirstQuestion(): InterviewFlow {
+    const flow = new InterviewFlow(SCRIPT);
+    through(flow, SCRIPT.greeting);
+    flow.candidateSpoke();
+    through(flow, 'I am well, thanks! Just so you know, this call is being recorded. Is now okay?');
+    flow.candidateSpoke();
+    through(flow, `Great. ${SCRIPT.questions[0]}`, 3000);
+    return flow;
+  }
+
+  it('takes the disclosure in her own words, as long as the recording is mentioned', () => {
+    const flow = atFirstQuestion();
+    expect(flow.current?.number).toBe(1);
+  });
+
+  it('never moves on past an off-topic question — it asks the same question again', () => {
+    const flow = atFirstQuestion();
+
+    // "What is 2 + 2?" — declined, and the role question asked again.
+    const turn = flow.candidateSpoke();
+    expect(turn?.instructions).toContain('do not answer it');
+    through(flow, `I can only talk about this interview. ${SCRIPT.questions[0]}`, 7000);
+
+    expect(flow.current?.number).toBe(1);
+    expect(flow.asked).toBe(1);
+  });
+
+  it('negotiates salary once, then accepts whatever they say', () => {
+    const flow = atFirstQuestion();
+    flow.candidateSpoke();
+    through(flow, `Got it. ${SCRIPT.questions[1]}`, 9000);
+
+    flow.candidateSpoke();
+    through(flow, 'The budget goes up to 10 LPA. Would you be open to that?');
+    // They decline: one gentle counter.
+    expect(flow.candidateSpoke()?.instructions).toContain('negotiate once');
+    through(flow, 'The role has real room to grow. Could you consider closer to 10 LPA?');
+    // They decline again: accepted, noted, and on to the close. No third round.
+    const settle = flow.candidateSpoke();
+    expect(settle?.instructions).toContain('Never argue');
+    expect(settle?.instructions).toContain(SCRIPT.closing);
   });
 });
 
