@@ -48,6 +48,10 @@ CV_DOWNLOADED = "application.cv_downloaded"
 CANDIDATE_ERASED = "application.candidate_erased"
 SHORTLISTED = "application.shortlisted"
 REJECTED_BY_HR = "application.rejected"
+MOVED_TO_TELEPHONIC_ROUND = "application.moved_to_telephonic_round"
+# A PASS moving itself on (D22): not a person's decision, so not in the audit
+# trail — logged, so the move is still traceable to the screening behind it.
+ADVANCED_ON_PASS = "application.advanced_on_pass"  # noqa: S105 - an event name
 
 ENTITY = "application"
 
@@ -923,6 +927,7 @@ async def screen_cv(db: AsyncSession, scope: Scope, llm: LlmClient, application_
         prompt_version=read.prompt_version if read else None,
     )
     application.status = ApplicationStatus.SCREENED
+    _advance_if_passing(scope, application, cv_screenings.stand(screening, job.min_match_percent))
     await db.flush()
 
     logger.info(
@@ -1406,15 +1411,62 @@ async def cv_download_url(
     return url, application.cv_file_name
 
 
-class HrVerdict(StrEnum):
-    """What a person decided about a candidate, as the API names it.
+def _advance_if_passing(
+    scope: Scope, application: Application, standing: cv_screenings.Standing
+) -> bool:
+    """A PASS goes straight on to the telephonic round (D22) — nobody needs to
+    decide what the bar already has. Only from SCREENED: a candidate a person
+    has already moved is theirs, and the bar moving does not move them back."""
+    if (
+        application.status != ApplicationStatus.SCREENED
+        or standing.decision != ScreeningDecision.PASS
+    ):
+        return False
+    application.status = ApplicationStatus.TELEPHONIC_ROUND
+    logger.info(
+        "a passing candidate moved on to the telephonic round",
+        extra={
+            "event": ADVANCED_ON_PASS,
+            "hrUserId": str(scope.hr_user_id),
+            "applicationId": str(application.id),
+            "screeningId": str(standing.screening.id),
+        },
+    )
+    return True
 
-    A narrower thing than `ApplicationStatus`: the two values here are the only
-    ones a person may set, and the other four are the pipeline's to write. The
-    enum is what keeps `PUT /applications/{id}/decision` from being a way to
-    put a row back into PROCESSING.
+
+async def advance_passing(db: AsyncSession, scope: Scope, job_id: UUID) -> int:
+    """Move on every candidate of this opening that passes now and has not
+    been moved yet — for when the HR lowers the bar (D22). Raising it moves
+    nobody back: whoever is in the telephonic round was put there, by the bar
+    then or by a person. Returns how many moved."""
+    waiting = await repository.all_matching(
+        scope,
+        repository.of_job(job_id),
+        repository.with_status(ApplicationStatus.SCREENED),
+        *Filters(decision=Narrowing.PASS).criteria(scope),
+    )
+    standings = await standings_of(scope, waiting)
+    moved = sum(
+        _advance_if_passing(scope, application, standings[application.id])
+        for application in waiting
+        if application.id in standings
+    )
+    await db.flush()
+    return moved
+
+
+class HrVerdict(StrEnum):
+    """Where a person may move a candidate, as the API names it.
+
+    A narrower thing than `ApplicationStatus`: these are the only values a
+    person may set, and the rest are the pipeline's to write. The enum is what
+    keeps `PUT /applications/{id}/decision` from being a way to put a row back
+    into PROCESSING — and `_MOVES` below is what keeps each one to its step.
     """
 
+    TELEPHONIC_ROUND = "TELEPHONIC_ROUND"
+    # The physical interview: the last step the product takes a candidate to.
     SHORTLISTED = "SHORTLISTED"
     REJECTED = "REJECTED"
 
@@ -1423,9 +1475,21 @@ class HrVerdict(StrEnum):
 # rejections is read by matching on it, and it is the number that says whether
 # this product is throwing people away.
 _DECISION_ACTIONS = {
+    HrVerdict.TELEPHONIC_ROUND: MOVED_TO_TELEPHONIC_ROUND,
     HrVerdict.SHORTLISTED: SHORTLISTED,
     HrVerdict.REJECTED: REJECTED_BY_HR,
 }
+
+# Where each move may be made from (D22). The telephonic round and a rejection
+# after the AI analysis are only for a REVIEW — a PASS has moved on by itself
+# and a REJECT is out — which `decide` checks against the bar as it is now.
+_MOVES = {
+    HrVerdict.TELEPHONIC_ROUND: (ApplicationStatus.SCREENED,),
+    HrVerdict.SHORTLISTED: (ApplicationStatus.TELEPHONIC_ROUND,),
+    HrVerdict.REJECTED: (ApplicationStatus.SCREENED, ApplicationStatus.TELEPHONIC_ROUND),
+}
+_NOT_A_NEXT_STEP = "That is not a step this candidate can take from where they are."
+_AI_REJECTED = "The AI analysis rejected this candidate, so there is nothing to decide."
 
 _STALE = (
     "Someone else already updated this candidate. "
@@ -1477,6 +1541,13 @@ async def decide(
 
     if application.updated_at != expected_updated_at:
         raise ConflictError(_STALE, code="STALE_APPLICATION")
+
+    if application.status not in _MOVES[verdict]:
+        raise ConflictError(_NOT_A_NEXT_STEP, code="NOT_A_NEXT_STEP")
+    if application.status == ApplicationStatus.SCREENED:
+        standing = (await standings_of(scope, [application])).get(application.id)
+        if standing is not None and standing.decision == ScreeningDecision.REJECT:
+            raise ConflictError(_AI_REJECTED, code="AI_REJECTED")
 
     application.status = ApplicationStatus(verdict.value)
     await audit_logs.record(

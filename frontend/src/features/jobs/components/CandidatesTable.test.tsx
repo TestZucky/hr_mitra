@@ -54,7 +54,7 @@ describe('CandidatesTable', () => {
     renderTable(<CandidatesTable applications={[application()]} />);
 
     expect(screen.getByText('priya-sharma-cv.pdf')).toBeInTheDocument();
-    expect(within(row('priya-sharma-cv.pdf')).getByText('Waiting to be screened')).toBeVisible();
+    expect(within(row('priya-sharma-cv.pdf')).getByText('Waiting for AI analysis')).toBeVisible();
   });
 
   it('shows the candidate once the CV has been read, with the file underneath', () => {
@@ -81,7 +81,7 @@ describe('CandidatesTable', () => {
   it('says a CV is being screened rather than showing a blank verdict', () => {
     renderTable(<CandidatesTable applications={[application({ status: 'PROCESSING' })]} />);
 
-    expect(within(row('priya-sharma-cv.pdf')).getByText('Screening…')).toBeVisible();
+    expect(within(row('priya-sharma-cv.pdf')).getByText('AI analysis in progress…')).toBeVisible();
   });
 
   it('carries the reason a CV could not be read', () => {
@@ -190,7 +190,7 @@ describe('CandidatesTable', () => {
     expect(screen.getByRole('img', { name: '62% match' })).toBeInTheDocument();
   });
 
-  it('shows only the HR’s own verdict once there is one', () => {
+  it('shows where the candidate has got to once they have moved on', () => {
     renderTable(
       <CandidatesTable
         applications={[
@@ -202,8 +202,29 @@ describe('CandidatesTable', () => {
     // One status per row: the engine's advice beside the HR's decision read
     // as a second, competing one.
     const row = screen.getByText('Priya Sharma').closest('tr') as HTMLElement;
-    expect(within(row).getByText('Shortlisted')).toBeVisible();
+    expect(within(row).getByText('Physical interview')).toBeVisible();
     expect(within(row).queryByText(/REJECT/)).not.toBeInTheDocument();
+  });
+
+  it('shows a PASS that moved on by itself as in the telephonic round, with its reason', () => {
+    renderTable(
+      <CandidatesTable
+        applications={[
+          application({
+            candidateName: 'Ishita Mehta',
+            status: 'TELEPHONIC_ROUND',
+            decision: 'PASS',
+            reason: '88% match, at or above your 60% bar.',
+            matchPercent: 88,
+          }),
+        ]}
+      />,
+    );
+
+    const row = screen.getByText('Ishita Mehta').closest('tr') as HTMLElement;
+    expect(within(row).getByText('Telephonic round')).toBeVisible();
+    expect(within(row).getByText(/at or above your 60% bar/)).toBeVisible();
+    expect(within(row).getByRole('img', { name: '88% match' })).toBeInTheDocument();
   });
 
   it('opens the candidate, including one whose CV could not be read', async () => {

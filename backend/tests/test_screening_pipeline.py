@@ -159,7 +159,8 @@ def test_a_cv_that_meets_the_opening_comes_out_a_pass() -> None:
             await run_the_steps(db, mine, store, llm, application.id)
 
             # T14.2's list and T14.4's poll both read this.
-            assert application.status == ApplicationStatus.SCREENED
+            # A PASS moves on to the telephonic round by itself (D22).
+            assert application.status == ApplicationStatus.TELEPHONIC_ROUND
             # T14.4's table reads these.
             assert application.candidate_name == "Priya Sharma"
             assert application.candidate_email == "priya.sharma@example.test"

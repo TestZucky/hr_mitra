@@ -229,6 +229,14 @@ async def list_page(
     return await scope.all(Application, *page, order_by=order, limit=limit)
 
 
+async def all_matching(
+    scope: Scope, *criteria: ColumnExpressionArgument[bool]
+) -> Sequence[Application]:
+    """Every one of the caller's applications that matches, to change each —
+    one opening's worth, which is bounded by what an HR uploads to it."""
+    return await scope.all(Application, *criteria)
+
+
 async def count_matching(scope: Scope, *criteria: ColumnExpressionArgument[bool]) -> int:
     """How many of the caller's applications match — for the stats a screen
     shows above the list, which until now were counted in the browser from one

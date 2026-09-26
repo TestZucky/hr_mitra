@@ -231,13 +231,17 @@ describe('CandidateDetailPage', () => {
 
   it('shows a decision the moment it is made, without asking again', async () => {
     fetchApplication.mockResolvedValue(detail());
-    decide.mockResolvedValue(detail({ status: 'SHORTLISTED', updatedAt: '2026-09-22T11:00:00Z' }));
+    decide.mockResolvedValue(
+      detail({ status: 'TELEPHONIC_ROUND', updatedAt: '2026-09-22T11:00:00Z' }),
+    );
 
     renderPage();
     await screen.findByRole('heading', { name: 'Priya Sharma' });
-    await userEvent.click(screen.getByRole('button', { name: /move to interview/i }));
+    await userEvent.click(screen.getByRole('button', { name: /move to telephonic round/i }));
 
-    expect(await screen.findByText('Shortlisted')).toBeVisible();
+    expect(await screen.findByText('Telephonic round')).toBeVisible();
+    // And the step from there, which is the only one left to offer.
+    expect(screen.getByRole('button', { name: /move to physical interview/i })).toBeVisible();
     // The decision answers with the whole application, so asking again would
     // only leave a moment showing the verdict that was just replaced.
     expect(fetchApplication).toHaveBeenCalledTimes(1);
@@ -277,23 +281,23 @@ describe('CandidateDetailPage', () => {
     // badge beside the name would say what happened.)
     await act(async () => landed(detail({ updatedAt: '2026-09-25T10:00:00Z' })));
 
-    expect(screen.getByRole('button', { name: /move to interview/i })).toBeEnabled();
+    expect(screen.getByRole('button', { name: /move to telephonic round/i })).toBeEnabled();
     expect(screen.getByRole('alert')).toHaveTextContent(
       'Someone else already updated this candidate.',
     );
   });
 
-  it('shows the HR’s verdict beside the name and no decision buttons once decided', async () => {
+  it('shows where the candidate has got to beside the name, and no buttons at the last step', async () => {
     fetchApplication.mockResolvedValue(detail({ status: 'SHORTLISTED' }));
 
     renderPage();
 
     const name = await screen.findByRole('heading', { name: 'Priya Sharma' });
     const badges = within(name.parentElement as HTMLElement);
-    expect(badges.getByText('Shortlisted')).toBeVisible();
-    // The engine said REVIEW; once the HR has decided, that is not the status.
-    expect(screen.queryByText('REVIEW')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /move to interview/i })).not.toBeInTheDocument();
+    expect(badges.getByText('Physical interview')).toBeVisible();
+    // The engine said REVIEW; once the candidate has moved on, that is not the status.
+    expect(badges.queryByText('REVIEW')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /move to/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^reject/i })).not.toBeInTheDocument();
   });
 

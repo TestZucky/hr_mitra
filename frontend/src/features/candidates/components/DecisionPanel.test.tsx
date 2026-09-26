@@ -2,11 +2,11 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/lib/api';
-import type { ApplicationDetail } from '@/types';
+import type { ApplicationDetail, ScreeningDecision, ScreeningRun } from '@/types';
 import { DecisionPanel } from './DecisionPanel';
 
 /**
- * The two decisions, and the conflict check that is the point of them.
+ * The next step for a candidate (D22), and the conflict check behind it.
  *
  * The thing worth protecting is what happens when **the copy on screen is out
  * of date** — another tab decided, or a screening landed while the page sat
@@ -18,6 +18,21 @@ import { DecisionPanel } from './DecisionPanel';
 
 const { decide } = vi.hoisted(() => ({ decide: vi.fn() }));
 vi.mock('../api', () => ({ decide }));
+
+function run(decision: ScreeningDecision): ScreeningRun {
+  return {
+    id: 'run-1',
+    decision,
+    matchedRequirements: [],
+    missingRequirements: [],
+    uncertainRequirements: [],
+    reason: 'because',
+    matchPercent: 57,
+    modelName: 'gpt-5.4-mini',
+    promptVersion: 'v3',
+    createdAt: '2026-09-22T09:00:00Z',
+  };
+}
 
 function application(overrides: Partial<ApplicationDetail> = {}): ApplicationDetail {
   return {
@@ -36,7 +51,8 @@ function application(overrides: Partial<ApplicationDetail> = {}): ApplicationDet
       totalExperienceYears: null,
       skills: [],
     },
-    screening: null,
+    // In the grey area: the one AI verdict a person decides about.
+    screening: run('REVIEW'),
     history: [],
     prescreenQuestions: null,
     ...overrides,
@@ -56,28 +72,41 @@ afterEach(() => decide.mockReset());
 
 describe('DecisionPanel', () => {
   it('sends the decision with the copy it was made from', async () => {
-    const decided = application({ status: 'SHORTLISTED', updatedAt: '2026-09-22T11:00:00Z' });
+    const decided = application({ status: 'TELEPHONIC_ROUND', updatedAt: '2026-09-22T11:00:00Z' });
     decide.mockResolvedValue(decided);
     const { onDecided } = renderPanel();
 
-    await userEvent.click(screen.getByRole('button', { name: /move to interview/i }));
+    await userEvent.click(screen.getByRole('button', { name: /move to telephonic round/i }));
 
     // The token, not just the verdict: without it the second of two tabs
     // overwrites the first with nothing to show it happened.
-    expect(decide).toHaveBeenCalledWith('app-1', 'SHORTLISTED', '2026-09-22T10:00:00Z');
+    expect(decide).toHaveBeenCalledWith('app-1', 'TELEPHONIC_ROUND', '2026-09-22T10:00:00Z');
     // The server sends the whole application back, so the page needs no second
     // request — and no moment showing the verdict that was just replaced.
     await vi.waitFor(() => expect(onDecided).toHaveBeenCalledWith(decided));
   });
 
-  it('offers two decisions and no third, and says which one stands', () => {
-    renderPanel({ status: 'REJECTED' });
+  it('offers the physical interview only from the telephonic round', () => {
+    renderPanel({ status: 'TELEPHONIC_ROUND', screening: run('PASS') });
 
-    expect(screen.getByText('Rejected. You can change this.')).toBeVisible();
-    expect(screen.getByRole('button', { name: /reject/i })).toHaveAttribute('aria-pressed', 'true');
-    // REVIEW is the engine's honest answer to a thin CV, not a decision a
-    // person can make (T17).
-    expect(screen.queryByRole('button', { name: /review/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /move to physical interview/i })).toBeVisible();
+    expect(screen.getByRole('button', { name: /^reject/i })).toBeVisible();
+    expect(screen.queryByRole('button', { name: /telephonic/i })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    // Moved on by itself: nobody needs to decide what the bar already has.
+    ['a PASS', { screening: run('PASS') }],
+    // Out: the AI analysis rejected them.
+    ['a REJECT', { screening: run('REJECT') }],
+    ['the last step', { status: 'SHORTLISTED' as const }],
+    ['a rejection', { status: 'REJECTED' as const }],
+  ])('offers nothing for %s', (_, overrides) => {
+    const { container } = render(
+      <DecisionPanel application={application(overrides)} onDecided={vi.fn()} onStale={vi.fn()} />,
+    );
+
+    expect(container).toBeEmptyDOMElement();
   });
 
   it('shows the refusal and reloads when somebody else got there first', async () => {
@@ -108,19 +137,19 @@ describe('DecisionPanel', () => {
     );
     const { onStale } = renderPanel();
 
-    await userEvent.click(screen.getByRole('button', { name: /move to interview/i }));
+    await userEvent.click(screen.getByRole('button', { name: /move to telephonic round/i }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Could not reach the server.');
     expect(onStale).not.toHaveBeenCalled();
     // Still usable: the decision was never made, so the HR can try again.
-    expect(screen.getByRole('button', { name: /move to interview/i })).toBeEnabled();
+    expect(screen.getByRole('button', { name: /move to telephonic round/i })).toBeEnabled();
   });
 
   it('will not let a second click race the first', async () => {
     decide.mockReturnValue(new Promise(() => {}));
     renderPanel();
 
-    await userEvent.click(screen.getByRole('button', { name: /move to interview/i }));
+    await userEvent.click(screen.getByRole('button', { name: /move to telephonic round/i }));
 
     // The token the first click sent is stale the moment it lands, so a second
     // decision made from the same copy would refuse itself.
