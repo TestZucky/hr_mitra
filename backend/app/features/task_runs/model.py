@@ -28,7 +28,7 @@ class TaskRun(TimestampMixin, Base):
     forgets a message once it is acknowledged, which is why this exists.
 
     **No personal data.** The task, the id it is about, its owner, and the
-    *type* of an error — never an exception's message, which can quote a CV.
+    *type* of an error, never an exception's message, which can quote a CV.
     Stack traces are in Sentry. Kept 30 days (T30's purge).
 
     Not `Owned`: the purge belongs to nobody, so `hr_user_id` is nullable. It
@@ -47,7 +47,7 @@ class TaskRun(TimestampMixin, Base):
     # and newest first is `id` descending.
     id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
 
-    # taskiq's own id, which a retry keeps — the key every update finds the
+    # taskiq's own id, which a retry keeps, the key every update finds the
     # row by. Text because it is taskiq's to shape.
     task_id: Mapped[str] = mapped_column(unique=True)
     task_name: Mapped[str]
@@ -63,11 +63,11 @@ class TaskRun(TimestampMixin, Base):
     state: Mapped[str]
     attempt: Mapped[int] = mapped_column(SmallInteger, server_default=text("1"))
 
-    # Null when the send was not seen — the purge is sent by the scheduler,
+    # Null when the send was not seen, the purge is sent by the scheduler,
     # which records nothing, so its row starts when a worker picks it up.
     queued_at: Mapped[datetime | None]
     started_at: Mapped[datetime | None]
     finished_at: Mapped[datetime | None]
     duration_ms: Mapped[int | None]
-    # `ValueError`, `TimeoutError` — the class name and nothing else.
+    # `ValueError`, `TimeoutError`, the class name and nothing else.
     error_type: Mapped[str | None]

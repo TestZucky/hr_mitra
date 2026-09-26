@@ -27,7 +27,7 @@ from app.features.task_runs.model import TaskState
 SERIES_DAYS = 30
 
 # Every read of `/admin`. The one place anybody sees across HRs, so the one
-# read — with the file downloads — that is recorded as well as allowed.
+# read, with the file downloads, that is recorded as well as allowed.
 ADMIN_VIEWED = "admin.viewed"
 
 
@@ -66,7 +66,7 @@ class Overview:
 
 async def overview(db: AsyncSession) -> Overview:
     """Each figure is one aggregate over its whole table, asked of the feature
-    that owns it — never a query per HR. **No cache**: the tables are small,
+    that owns it, never a query per HR. **No cache**: the tables are small,
     and a stale count is a wrong one."""
     return Overview(
         signups=await hr_users.signups(db),
@@ -95,7 +95,7 @@ async def hr_users_page(
     """A page of every HR, newest first, each with their counts.
 
     **Four queries per page, however long it is**: the page, then each count
-    grouped over the page's ids — never a query per row.
+    grouped over the page's ids, never a query per row.
     """
     accounts, next_cursor = await hr_users.accounts_page(db, after=after, limit=limit)
     ids = [account.hr_user_id for account in accounts]
@@ -132,7 +132,7 @@ async def queue_now(db: AsyncSession, redis: Redis) -> QueueNow:
 
 @dataclass(frozen=True, slots=True)
 class TaskRow:
-    """One task, with the owner's address and — for a CV that failed — the
+    """One task, with the owner's address and, for a CV that failed, the
     reason the HR was shown."""
 
     run: task_runs.Run

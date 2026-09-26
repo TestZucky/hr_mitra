@@ -1,7 +1,7 @@
 """Signing in: the rules, with no idea that HTTP exists.
 
-The whole job is to answer one question — does this email and password open a
-session — and to answer it the same way, in the same time, whether the address
+The whole job is to answer one question, does this email and password open a
+session, and to answer it the same way, in the same time, whether the address
 is unknown, the password is wrong, or the account has no password at all.
 """
 
@@ -33,7 +33,7 @@ logger = logging.getLogger(__name__)
 
 # What gets checked when there is no real hash to check against. Hashing a
 # value nobody can produce means an unknown address costs exactly what a known
-# one does — the comparison always fails, and it fails after the same work.
+# one does, the comparison always fails, and it fails after the same work.
 # Built at import rather than pasted in as a literal, so it cannot be a hash
 # somebody once knew the input to.
 _NO_SUCH_PASSWORD = hash_password(secrets.token_urlsafe(32))
@@ -55,7 +55,7 @@ SIGNED_OUT = "auth.signed_out"
 SIGN_IN_FAILED = "auth.sign_in_failed"
 # The right password against an address nobody has confirmed. Its own event
 # rather than `SIGN_IN_FAILED`: nothing was guessed wrong, and a rate of these
-# is people not finding the email — which is a product problem, not an attack.
+# is people not finding the email, which is a product problem, not an attack.
 SIGN_IN_UNVERIFIED = "auth.sign_in_unverified"
 SIGNED_UP = "auth.signed_up"
 SIGNUP_DUPLICATE = "auth.signup_duplicate"
@@ -97,7 +97,7 @@ async def sign_in(
     mailer: Mailer,
     code_required: Callable[[str], bool],
 ) -> SessionStarted | CodeSent:
-    """Check the credentials and open a session — or, for an owner, email a
+    """Check the credentials and open a session, or, for an owner, email a
     code and open nothing until it comes back (T41a, D22).
 
     `code_required` is asked about the account's own address once everything
@@ -105,19 +105,19 @@ async def sign_in(
     not already prove.
 
     Raises `UnauthenticatedError` for an unknown address, a wrong password and
-    an account without one alike — same response, and the same Argon2 work
+    an account without one alike, same response, and the same Argon2 work
     behind it, because the time taken is an answer too. Raises
     `TooManyRequestsError` before any of that when `ip` has spent its
     allowance, so a blocked address costs no hashing.
 
     **A locked account is one of those alike cases.** Saying so would turn
-    lockout into a way to ask whether an address has an account — lock it, and
-    read the answer off the response — so it is refused in the same words as a
+    lockout into a way to ask whether an address has an account, lock it, and
+    read the answer off the response, so it is refused in the same words as a
     wrong password.
 
     **An unconfirmed address is not.** It raises `ForbiddenError` with
     `EMAIL_NOT_VERIFIED`, and it is checked only once the password has already
-    matched — so the one refusal that says something specific is reachable only
+    matched, so the one refusal that says something specific is reachable only
     by somebody who could have signed in anyway (D4, T06.4c).
     """
     await rate_limit.guard(client, ip)
@@ -135,7 +135,7 @@ async def sign_in(
         await rate_limit.record_failure(client, ip)
         if credentials is not None:
             # An unknown address has no account to count against. Whether a
-            # failure counts at all is `lockout`'s rule, not this one's — it
+            # failure counts at all is `lockout`'s rule, not this one's, it
             # gets the lock and decides.
             await lockout.record_failure(
                 client, session_factory, credentials.hr_user_id, credentials.locked_until, ip
@@ -144,7 +144,7 @@ async def sign_in(
             session_factory,
             action=SIGN_IN_FAILED,
             # None for an address that belongs to nobody. What was typed is not
-            # recorded — see `audit_logs.service.record`.
+            # recorded, see `audit_logs.service.record`.
             hr_user_id=credentials.hr_user_id if credentials else None,
             ip_address=ip,
         )
@@ -154,7 +154,7 @@ async def sign_in(
 
     # **After the password, never before.** Refusing an unconfirmed address is
     # the one answer here that is not `_REFUSED`, and it is only reachable by
-    # somebody who already knows the password — so it cannot be used to ask
+    # somebody who already knows the password, so it cannot be used to ask
     # whether an address has an account. Checking it first would hand that
     # question to anybody.
     if not credentials.email_verified:
@@ -194,7 +194,7 @@ async def _send_code(
     db: AsyncSession, client: Redis, mailer: Mailer, ip: str, hr_user_id: UUID, email: str
 ) -> CodeSent:
     """Issue a challenge and email its code. A code that could not be sent is
-    forgotten at once, and the owner told to try again — there is nothing to
+    forgotten at once, and the owner told to try again, there is nothing to
     type, and a challenge nobody can answer is only a thing to guess at."""
     challenge_id, code = await sign_in_code.issue(client, hr_user_id)
     try:
@@ -222,7 +222,7 @@ async def complete_sign_in(
     """Exchange an emailed code for a session; returns its token (D22).
 
     **A wrong code counts like a wrong password** against the address it came
-    from, so the per-address limit covers both halves of an owner's sign-in —
+    from, so the per-address limit covers both halves of an owner's sign-in,
     and each challenge takes only a handful of tries before it is gone.
     Wrong, expired, used and unknown are one refusal, in one sentence.
     """
@@ -250,7 +250,7 @@ async def sign_out(db: AsyncSession, ip: str, token: str | None, hr_user_id: UUI
 
     Recorded only when a live session was actually ended. A cookie that expired
     an hour ago, or a second click of sign out, revokes nothing and belongs to
-    nobody — a row for it would name no actor and describe no change. The
+    nobody, a row for it would name no actor and describe no change. The
     endpoint still answers the same either way, because saying which it was is
     a way to ask the API whether a token is real.
     """
@@ -275,7 +275,7 @@ async def sign_up(
     max_attempts: int,
     company_name: str | None = None,
 ) -> None:
-    """Register an HR — or do nothing, if the address is already taken.
+    """Register an HR, or do nothing, if the address is already taken.
 
     **The caller is not told which.** A signup form that says "that address is
     already registered" is a way to ask whether someone has an account here,
@@ -283,7 +283,7 @@ async def sign_up(
     same, and both cost the same: the password is hashed before the address is
     even looked at, so the work is done whatever the answer turns out to be.
 
-    The address that is already taken still leaves a trail — recorded against
+    The address that is already taken still leaves a trail, recorded against
     the account that owns it, which is how its real owner can later be told
     that somebody tried.
     """
@@ -316,7 +316,7 @@ async def sign_up(
     except MailerError as exc:
         # **The account survives a provider having a bad minute.** Letting this
         # reach the request would roll the signup back, and the person on the
-        # form would be told to try again — against a provider that is still
+        # form would be told to try again, against a provider that is still
         # down, having lost the account they just made. They can ask for a new
         # code from the same screen, which is a click; a rolled-back
         # signup is a stranger deciding the product does not work.
@@ -347,7 +347,7 @@ async def resend_verification(
     """Send a new confirmation code, replacing the old one.
 
     **Two callers, one answer.** A signed-in HR passes `hr_user_id` and the
-    address comes from their session — nothing to mistype and nobody to
+    address comes from their session, nothing to mistype and nobody to
     enumerate. Somebody refused a sign-in for an unconfirmed address has no
     session yet, so they pass the `email` they just typed; that path answers
     the same 202 whatever the address turns out to be, because saying
@@ -355,7 +355,7 @@ async def resend_verification(
 
     Does nothing for an account that is already verified, and says nothing
     about it either: a code is pointless there, and the answer is the same 202
-    so the screen has one thing to handle. It still costs an attempt — free
+    so the screen has one thing to handle. It still costs an attempt, free
     retries against a verified account is a limit worth nothing.
     """
     if hr_user_id is None:
@@ -373,7 +373,7 @@ async def resend_verification(
             # here and a 202 there is the difference this endpoint must not show.
             await rate_limit.guard_resend(client, hr_user_id)
         except TooManyRequestsError:
-            # Silent to the caller, not to us — a refusal that leaves no trace
+            # Silent to the caller, not to us, a refusal that leaves no trace
             # anywhere is one nobody can explain when somebody writes in to say
             # the code never arrived.
             logger.info(
@@ -419,7 +419,7 @@ _BAD_CODE = "That code is not right, or it has expired. Ask for a new one."
 async def _send_verification_code(
     client: Redis, mailer: Mailer, hr_user_id: UUID, email: str
 ) -> None:
-    """Issue a code — replacing any the account had — and email it."""
+    """Issue a code, replacing any the account had, and email it."""
     code = await verification_code.issue(client, hr_user_id)
     await mailer.send_verification_code(
         email=email, code=code, minutes=int(verification_code.LIFETIME.total_seconds() // 60)
@@ -436,7 +436,7 @@ async def update_profile(
 
     Here rather than in `hr_users` for the reason every write in this file is:
     `hr_users` owns the account and this feature owns what a *request* may do
-    to it — which includes writing the trail entry, in the caller's own
+    to it, which includes writing the trail entry, in the caller's own
     transaction, so a row saying the profile changed cannot outlive the change
     itself.
 
@@ -476,8 +476,8 @@ async def update_profile(
 async def verify(db: AsyncSession, client: Redis, ip: str, email: str, code: str) -> None:
     """Confirm an address from the code emailed to it (D4, revised).
 
-    **One refusal for every failure** — a wrong code, an expired one, one used
-    already, and an address nobody has — in the same time, since an unknown
+    **One refusal for every failure**, a wrong code, an expired one, one used
+    already, and an address nobody has, in the same time, since an unknown
     address still costs the same Redis round trip. Wrong codes count against
     the caller's address like wrong passwords do, and each code takes only a
     handful before it is gone; a new one is a rate-limited resend.

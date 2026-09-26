@@ -23,7 +23,7 @@ const REFUSED_FALLBACK = 'Email or password is incorrect.';
  * to ask whether an address has an account. The server's own wording is used
  * where there is one, so the message stays in step with it.
  *
- * The 429 is the exception and the one worth telling apart — it is the reason
+ * The 429 is the exception and the one worth telling apart, it is the reason
  * the form stopped working, and it ends.
  */
 function messageFor(error: unknown): string {
@@ -45,7 +45,7 @@ export function LoginPage() {
   const [password, setPassword] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // Separate from `error`, because it is not a refusal to read and dismiss —
+  // Separate from `error`, because it is not a refusal to read and dismiss,
   // it is a different screen with something to do on it.
   const [unverified, setUnverified] = useState<string | null>(null);
   // An owner's password was right and a code is on its way (D22).
@@ -108,8 +108,8 @@ export function LoginPage() {
             intro={
               <>
                 Your password was right. Before you can sign in, enter the code we emailed to{' '}
-                <span className="font-medium text-ink">{unverified}</span> — it proves the address
-                is yours. Lost it? Send a new one.
+                <span className="font-medium text-ink">{unverified}</span>. It proves the address is
+                yours. Lost it? Send a new one.
               </>
             }
             // Confirmed: sign them in with what they already typed.
@@ -154,7 +154,7 @@ export function LoginPage() {
               />
               {error && (
                 <p
-                  // `alert`, so a screen reader announces it when it appears —
+                  // `alert`, so a screen reader announces it when it appears,
                   // the message is the whole outcome of pressing the button.
                   role="alert"
                   className="mb-4 rounded-control border border-reject-line bg-reject-tint px-3.5 py-3 text-[13px] text-reject"

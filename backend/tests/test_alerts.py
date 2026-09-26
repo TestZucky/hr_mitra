@@ -5,7 +5,7 @@ happening**, which is the worst way for a rule to be wrong: it looks like
 health. A dashboard panel with the same mistake is an empty graph somebody
 reads as "quiet".
 
-Nothing here evaluates an expression — there is no monitoring backend yet (D7).
+Nothing here evaluates an expression, there is no monitoring backend yet (D7).
 What it does is hold the operational files and the product to the same
 vocabulary: every metric named in `ops/` is one this code registers, every alert
 has a runbook, and every runbook belongs to an alert.
@@ -116,7 +116,7 @@ def _alerts() -> list[dict[str, object]]:
 
 
 def test_the_alert_file_is_valid_and_has_rules_in_it() -> None:
-    assert _alerts(), "no alerting rules — an empty file is not an absence of problems"
+    assert _alerts(), "no alerting rules, an empty file is not an absence of problems"
 
 
 @pytest.mark.parametrize("alert", _alerts(), ids=lambda rule: str(rule["alert"]))

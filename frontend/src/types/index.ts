@@ -5,14 +5,14 @@
 export type JobStatus = 'DRAFT' | 'OPEN' | 'HOLD' | 'CLOSED';
 
 /** Whether T13 has extracted the requirements from the description yet.
- * `READY` also means "the HR wrote these themselves" — a list somebody checked
+ * `READY` also means "the HR wrote these themselves", a list somebody checked
  * is the strongest state these can be in (T13.2). */
 export type RequirementsStatus = 'PENDING' | 'READY' | 'FAILED';
 
 /** Which of the screening engine's checks decides a requirement (T17.1). */
 export type RequirementKind = 'SKILL' | 'EXPERIENCE' | 'LOCATION' | 'CERTIFICATION';
 
-/** A `PREFERRED` item never rejects anybody — it only ever shows up as missing. */
+/** A `PREFERRED` item never rejects anybody, it only ever shows up as missing. */
 export type Necessity = 'REQUIRED' | 'PREFERRED';
 
 /** One thing an opening asks for, as `GET /jobs/{id}/requirements` sends it. */
@@ -44,8 +44,8 @@ export interface JobRequirements {
  * `UPLOADED` the moment the file is stored, `PROCESSING` while the worker has
  * it, then `SCREENED` with a decision or `FAILED` with a reason. After that
  * the candidate's own line (D23): `TELEPHONIC_ROUND` (a PASS goes there by
- * itself, a REVIEW when the HR says), then `SHORTLISTED` — the physical
- * interview, the last step — or `REJECTED`.
+ * itself, a REVIEW when the HR says), then `SHORTLISTED`, the physical
+ * interview, the last step, or `REJECTED`.
  */
 export type ApplicationStatus =
   | 'UPLOADED'
@@ -73,7 +73,7 @@ export type ScreeningDecision = 'PASS' | 'REJECT' | 'REVIEW';
  * One CV sent to an opening, as `GET /jobs/{id}/applications` sends it.
  *
  * Every candidate field is nullable because they are read out of the CV by the
- * worker (T16) — null means not parsed yet, or not found in the file. Until
+ * worker (T16), null means not parsed yet, or not found in the file. Until
  * then `cvFileName` is the only thing that names a row, which is why it is
  * always there.
  *
@@ -103,7 +103,7 @@ export interface ApplicationSummary {
  * What a candidate list may be narrowed to, on the engine's verdict (T20.1).
  *
  * Four where `ScreeningDecision` has three: **`PENDING` is the absence of a
- * decision**, which is the pile an HR most wants to single out — waiting,
+ * decision**, which is the pile an HR most wants to single out, waiting,
  * being read, or unreadable. It is not something the engine ever concludes, so
  * it is not in that type.
  */
@@ -116,7 +116,7 @@ export type ApplicationSort = 'newest' | 'oldest';
 /**
  * How one opening's CVs are doing, as `GET /jobs/{id}/applications/stats` says.
  *
- * **Of the whole opening, not of the page**, and unaffected by the filters —
+ * **Of the whole opening, not of the page**, and unaffected by the filters,
  * they are what these numbers are chosen from. Counted in the browser until
  * T20.1, which held only while the free allowance was smaller than one page.
  */
@@ -133,7 +133,7 @@ export interface ApplicationStats {
  * One requirement the engine looked at, and what it found (T17).
  *
  * `evidence` is the quote from the CV that settled it. A matched item **must**
- * have one — without evidence an item is uncertain, never matched — and that
+ * have one, without evidence an item is uncertain, never matched, and that
  * rule is the whole reason the field is here rather than a bare list of
  * labels: a screen that shows "✓ Python" with nothing behind it is asking the
  * HR to take the model's word for it.
@@ -158,7 +158,7 @@ export interface Screening {
   decision: ScreeningDecision;
   matchedRequirements: ScreenedRequirement[];
   missingRequirements: ScreenedRequirement[];
-  /** Neither met nor missing — the CV did not say enough either way. This is
+  /** Neither met nor missing, the CV did not say enough either way. This is
    * what keeps the engine from rejecting someone on thin evidence (T17). */
   uncertainRequirements: ScreenedRequirement[];
   /** The plain-language explanation the HR actually reads. Always written: a
@@ -175,7 +175,7 @@ export interface Screening {
  *
  * `Screening` is what a card renders; this is what the API stores about it. A
  * decision nobody can attribute to a prompt is one nobody can improve on, so
- * the model and the prompt version travel with every run — and the history is
+ * the model and the prompt version travel with every run, and the history is
  * a list of these, which is why they need an id and a time of their own.
  */
 export interface ScreeningRun extends Screening {
@@ -183,7 +183,7 @@ export interface ScreeningRun extends Screening {
   /** Null when no model answered: the CV had no text, or could not be read. */
   modelName: string | null;
   promptVersion: string | null;
-  /** ISO date-time. What orders the history — newest first. */
+  /** ISO date-time. What orders the history, newest first. */
   createdAt: string;
 }
 
@@ -191,7 +191,7 @@ export interface ScreeningRun extends Screening {
  *
  * Values only, and every one nullable: these are read out of the file by the
  * worker (T16), so null means the CV did not say. The evidence each was taken
- * from is kept on the row but is not here — the place evidence earns its keep
+ * from is kept on the row but is not here, the place evidence earns its keep
  * on screen is beside a decision, not beside a fact. */
 export interface ParsedCandidate {
   currentRole: string | null;
@@ -209,7 +209,7 @@ export interface JobBrief {
 }
 
 /** A row of the list across openings (T37): a candidate, and the opening they
- * are in — `null` for a CV sent from the jobs list that matched none. */
+ * are in, `null` for a CV sent from the jobs list that matched none. */
 export interface CandidateSummary extends ApplicationSummary {
   job: JobBrief | null;
 }
@@ -237,12 +237,12 @@ export interface ApplicationDetail {
   candidateEmail: string | null;
   candidatePhoneNumber: string | null;
   candidate: ParsedCandidate;
-  /** The decision that stands, and every one before it — the first of
+  /** The decision that stands, and every one before it, the first of
    * `history` is this same run, so a timeline needs no splicing. */
   screening: ScreeningRun | null;
   history: ScreeningRun[];
   /** Questions for a first call with this candidate, or `null` until the HR
-   * has asked for them — written from their CV and the opening, on demand. */
+   * has asked for them, written from their CV and the opening, on demand. */
   prescreenQuestions: PrescreenQuestion[] | null;
 }
 
@@ -262,11 +262,11 @@ export type ScreeningStatus = 'PASS' | 'REJECT' | 'REVIEW' | 'Pending';
 export interface Job {
   id: string;
   title: string;
-  /** The pasted job description. A file can be attached as well — `jdFileName`. */
+  /** The pasted job description. A file can be attached as well, `jdFileName`. */
   description: string;
   department: string | null;
   location: string | null;
-  /** Lakhs per annum, as a decimal string — `"18.00"`. A string because that is
+  /** Lakhs per annum, as a decimal string, `"18.00"`. A string because that is
    * what `numeric` serialises to, and parsing it to a float to display it is how
    * money starts drifting. */
   salaryMinLpa: string | null;
@@ -274,7 +274,7 @@ export interface Job {
   experience: string | null;
   noticePeriod: string | null;
   /** The strictness bar (T39.2): the match % a candidate needs to meet it. A
-   * filter only — changing it screens nothing again. */
+   * filter only, changing it screens nothing again. */
   minMatchPercent: number;
   /** The uploaded JD's name, or null when none was uploaded (T09.2b). */
   jdFileName: string | null;
@@ -284,7 +284,7 @@ export interface Job {
    * When the HR put this opening away, ISO, or null while it is in their list.
    *
    * **This is what deleting a job means here**: the opening leaves the list and
-   * stops taking changes and CVs, and everything sent to it is kept — restoring
+   * stops taking changes and CVs, and everything sent to it is kept, restoring
    * it brings the lot back. A moment rather than a flag, so the archive can say
    * when each one left.
    */
@@ -377,7 +377,7 @@ export interface QueueTaskRun {
   startedAt: string | null;
   finishedAt: string | null;
   durationMs: number | null;
-  /** The error's type — `TimeoutError` — never its message. */
+  /** The error's type, `TimeoutError`, never its message. */
   errorType: string | null;
   /** For a CV that failed, the reason its HR was shown. */
   failureReason: string | null;
@@ -387,7 +387,7 @@ export interface QueueTaskRun {
 
 /**
  * The candidate's spoken interview (D21), as the HR sees it on the candidate
- * page — `GET /applications/{id}/interview`.
+ * page, `GET /applications/{id}/interview`.
  */
 export type InterviewStatus = 'INVITED' | 'COMPLETED' | 'CANCELLED' | 'EXPIRED';
 /** PASS moved them to the physical interview, FAIL rejected them, UNSURE is the HR's. */
@@ -428,7 +428,7 @@ export interface Interview {
   result: InterviewResult | null;
 }
 
-/** What the link's page may show — `GET /interviews/{token}`. */
+/** What the link's page may show, `GET /interviews/{token}`. */
 export interface PublicInterview {
   /** INVITED is a link that works; the others say why it does not. */
   state: InterviewStatus;

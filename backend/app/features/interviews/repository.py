@@ -2,7 +2,7 @@
 
 Two kinds of access, kept apart by their signatures: **the HR's**, through a
 `Scope` like every owned table, and **the candidate's**, by the hash of the
-link's token — the link is their only credential, and it opens exactly one row.
+link's token, the link is their only credential, and it opens exactly one row.
 """
 
 from collections.abc import Sequence
@@ -52,7 +52,7 @@ async def by_token_hash(db: AsyncSession, token_hash: str) -> Interview | None:
 
 
 async def of_applications(db: AsyncSession, application_ids: Sequence[UUID]) -> Sequence[Interview]:
-    """Every interview of these applications — for erasure and the retention
+    """Every interview of these applications, for erasure and the retention
     purge, which are done across what they select and belong to nobody."""
     if not application_ids:
         return []

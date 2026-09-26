@@ -11,9 +11,9 @@ import { ProfilePage } from './ProfilePage';
 /**
  * The profile, which is now a form.
  *
- * What earns a test: **only what changed is sent** — a PATCH that carried every
+ * What earns a test: **only what changed is sent**, a PATCH that carried every
  * box would blank a field the page has not heard of the day the account grows
- * one — and **the email is not editable**, because it is the login and a box
+ * one, and **the email is not editable**, because it is the login and a box
  * that silently could not be saved is worse than a line saying why.
  *
  * The rule from before still holds too: nothing on this page is invented.
@@ -129,7 +129,7 @@ describe('ProfilePage', () => {
     await userEvent.type(screen.getByLabelText(/your name/i), '!');
     await userEvent.click(screen.getByRole('button', { name: /save changes/i }));
 
-    // The top bar carries the name, and the save already answered with it —
+    // The top bar carries the name, and the save already answered with it,
     // asking the server again for what is in hand would be a second request.
     expect(applyUser).toHaveBeenCalledWith(updated);
     expect(await screen.findByText('Saved')).toBeVisible();
@@ -192,7 +192,7 @@ describe('ProfilePage', () => {
   });
 
   it('offers the owner tools to an owner, and to nobody else', () => {
-    // T41a: a signpost only — the pages behind it check for themselves.
+    // T41a: a signpost only, the pages behind it check for themselves.
     renderFor(A_USER);
     expect(screen.queryByText('Owner tools')).not.toBeInTheDocument();
     cleanup();
@@ -204,7 +204,7 @@ describe('ProfilePage', () => {
       'href',
       '/admin?tab=queue',
     );
-    // The dashboard itself, in its own tab — not Grafana's front page.
+    // The dashboard itself, in its own tab, not Grafana's front page.
     const health = screen.getByRole('link', { name: /product health/i });
     expect(health).toHaveAttribute('href', 'http://localhost:13001/d/hr-mitra');
     expect(health).toHaveAttribute('target', '_blank');

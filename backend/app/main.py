@@ -60,7 +60,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             extra={"event": "admin.no_owner"},
         )
     # Watching the pipeline from outside it (T28.3). In the API rather than the
-    # worker, because the worker is the thing being watched — a monitor that
+    # worker, because the worker is the thing being watched, a monitor that
     # dies with its subject reports nothing at the moment it matters most.
     async with watching(app.state.db_session_factory):
         yield
@@ -68,7 +68,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     # and nothing is still trying to enqueue.
     #
     # **There is no matching `startup()`**, on purpose. The broker's is not a
-    # connect — it declares the consumer group, which is the *worker's* job,
+    # connect, it declares the consumer group, which is the *worker's* job,
     # and it dials Redis to do it. Calling it here would make an instance fail
     # to boot when Redis blips, which is exactly what the lazy engine and the
     # lazy Redis client above are shaped to avoid. Publishing opens its own
@@ -104,7 +104,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     # Per app rather than module-level, so importing this module needs no valid
     # database configuration and each test gets its own pool. Building the
-    # engine opens no connection — the first query does.
+    # engine opens no connection, the first query does.
     engine = create_database_engine(str(settings.database_url))
     app.state.db_engine = engine
     app.state.db_session_factory = create_session_factory(engine)
@@ -120,21 +120,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # What a request puts background work on (T11). This process only ever
     # publishes; the worker is a second process running the same image, and it
     # is the one that declares the consumer group. Building this opens nothing,
-    # like the engine and the Redis client above — the first enqueue does.
+    # like the engine and the Redis client above, the first enqueue does.
     app.state.broker = create_broker(str(settings.redis_url))
     # Records each task as it is sent (T42.1); the worker records the rest.
     # Reads the session factory when it writes, not now, so a test that swaps
     # the factory is the one it writes through.
     app.state.broker.add_middlewares(TaskRunMiddleware(lambda: app.state.db_session_factory))
 
-    # Chosen here, once, from configuration — never with an `if` further in.
+    # Chosen here, once, from configuration, never with an `if` further in.
     # Only the dev mailer exists, and `prod_violations()` refuses to boot prod
     # with it, so a fake can never reach a real inbox.
     mailer: Mailer = create_mailer(settings)
     app.state.mailer = mailer
 
     # Built here for the same reason, and cheap for the same reason: the client
-    # connects on its first upload, not now. Not a readiness check on purpose —
+    # connects on its first upload, not now. Not a readiness check on purpose,
     # `app/core/storage.py` says why.
     object_store: ObjectStore = create_object_store(settings)
     app.state.object_store = object_store
@@ -147,12 +147,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.llm = llm
 
     # The candidate's interview (D21): minting a session a browser can open,
-    # and nothing else — the call itself never passes through here.
+    # and nothing else, the call itself never passes through here.
     voice: VoiceClient = create_voice_client(settings)
     app.state.voice = voice
 
     # The published schema must describe the errors this API actually sends,
-    # not FastAPI's defaults — see `app/core/openapi.py`.
+    # not FastAPI's defaults, see `app/core/openapi.py`.
     app.openapi = describe_problems_correctly(app)  # type: ignore[method-assign]
 
     app.include_router(health_router)
@@ -171,7 +171,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # Reads across every HR (T41), behind `require_owner` on the router itself.
     # `identify_caller` first, like the rest: without a caller it is a 404.
     app.include_router(admin_router, dependencies=[Depends(identify_caller)])
-    # The HR's side of the interview, and the candidate's — whose link is their
+    # The HR's side of the interview, and the candidate's, whose link is their
     # only credential, so those endpoints ask for no caller at all.
     app.include_router(interview_router, dependencies=[Depends(identify_caller)])
     app.include_router(public_interview_router)
@@ -184,15 +184,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_middleware(UnhandledErrorMiddleware)
     app.add_middleware(RequestLoggingMiddleware)
 
-    # The frontend is served from a different origin than the API — a different
-    # port locally, a different Cloud Run service deployed (D7) — so without this
+    # The frontend is served from a different origin than the API, a different
+    # port locally, a different Cloud Run service deployed (D7), so without this
     # a browser refuses every request before sending it. An explicit list from
     # configuration, never `*`: `Settings` rejects that, because a wildcard
     # cannot be combined with the credentials every request here carries.
     #
     # **Added last, so it is the outermost of all of them.** Every layer above
-    # writes responses of its own — a 413 from the size limit, a 500 from the
-    # error handler — and a response without these headers is one the browser
+    # writes responses of its own, a 413 from the size limit, a 500 from the
+    # error handler, and a response without these headers is one the browser
     # discards and reports as a network failure. Inside them, those refusals
     # would reach the user as "something went wrong" instead of as the reason.
     #
@@ -217,8 +217,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
 
     # **Added last of all, so it is outside even CORS.** Every layer below
-    # writes responses of its own — a preflight answered by CORS, a 413 refused
-    # unread, a 500 from the error handler — and those are exactly the
+    # writes responses of its own, a preflight answered by CORS, a 413 refused
+    # unread, a 500 from the error handler, and those are exactly the
     # responses a per-route implementation would miss.
     #
     # The docs are the one place a `default-src 'none'` CSP is wrong, because

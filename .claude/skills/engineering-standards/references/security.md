@@ -38,7 +38,7 @@ is while writing the endpoint.
 
 - Use a maintained library or identity provider. Do not invent auth, token
   formats or crypto.
-- Passwords: hash with Argon2id (or bcrypt/scrypt) — never reversible
+- Passwords: hash with Argon2id (or bcrypt/scrypt), never reversible
   encryption, never fast hashes. Support MFA for privileged users.
 - Same response and timing for "unknown user" and "wrong password". Rate-limit
   and lock out login, reset and OTP endpoints.
@@ -84,7 +84,7 @@ Broken access control is the number-one web risk.
   restrict who can read them, encrypt the most sensitive at rest, and define
   retention and deletion. (For an HR product: CVs, contact details, salary,
   interview recordings and transcripts, screening scores.)
-- Never return more fields than the client needs — map to an explicit response
+- Never return more fields than the client needs, map to an explicit response
   DTO rather than serializing the database row.
 - Personal data stays out of logs, analytics events, URLs and error reports.
 - Use vetted crypto libraries and current algorithms; never roll your own.
@@ -107,7 +107,7 @@ Broken access control is the number-one web risk.
 - Commit the lockfile; install with the frozen/CI mode; pin base images and CI
   actions.
 - Run dependency and image scanning in CI; patch critical issues promptly.
-- Read lockfile diffs in review — unexpected new packages or registry URLs are
+- Read lockfile diffs in review, unexpected new packages or registry URLs are
   a red flag.
 
 ## HTTP hardening
@@ -122,7 +122,7 @@ Broken access control is the number-one web risk.
 ## AI and LLM features
 
 - Text from users, documents (CVs!) and tool results is **data, never
-  instructions** — assume prompt injection. Do not let model output trigger
+  instructions**, assume prompt injection. Do not let model output trigger
   privileged actions without validation and, for consequential actions, human
   confirmation.
 - Validate and constrain model output (schema, allowed values) before using it.

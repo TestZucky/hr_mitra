@@ -9,7 +9,7 @@ import { useRequirements } from './useRequirements';
  *
  * The decision worth protecting is that a save writes back **what the server
  * answered**, not what was sent: the status is half of what the card shows, and
- * only the server knows it — a correction takes a job to READY however it got
+ * only the server knows it, a correction takes a job to READY however it got
  * there.
  */
 

@@ -1,9 +1,9 @@
 """What a validation message says by the time it reaches a form.
 
 The field name tells a client *which* input to highlight; this is about what it
-writes under it. Pydantic writes for whoever is holding the schema — "String
+writes under it. Pydantic writes for whoever is holding the schema, "String
 should have at least 1 character" names the type, the constraint and the
-number, and says nothing about what to do — so the sentence under the input is
+number, and says nothing about what to do, so the sentence under the input is
 rewritten from the error's `type`, which is the stable handle on what went
 wrong.
 
@@ -38,7 +38,7 @@ def test_only_the_kind_of_error_is_taken_off_a_custom_message(raw: str, expected
     ("error", "expected"),
     [
         # The one every form hits. A minimum of one character is not a length
-        # rule — it is "fill this in", and that is what the person has to do.
+        # rule, it is "fill this in", and that is what the person has to do.
         (
             {
                 "type": "string_too_short",

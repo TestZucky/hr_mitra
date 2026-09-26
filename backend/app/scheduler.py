@@ -5,7 +5,7 @@ the schedules the worker files in Redis and kick each task onto the queue when
 its time comes.
 
 **Why it has to exist at all.** `SmartRetryMiddleware` delays a retry by
-filing it as a schedule rather than by sleeping — a worker that slept on a
+filing it as a schedule rather than by sleeping, a worker that slept on a
 failed task would hold a slot for the length of the wait, and lose the retry
 entirely if the container stopped. Filing it means the wait survives a restart,
 and means something has to read the file back. That is this.
@@ -45,7 +45,7 @@ class PeriodicJobs(ScheduleSource):
 
     **Not `LabelScheduleSource`.** That one reads `schedule` labels off a
     broker's registered tasks, which would mean importing the worker's
-    `build_broker()` here — and building that opens the worker's metrics port,
+    `build_broker()` here, and building that opens the worker's metrics port,
     so this process would start claiming to be the worker. Naming the task is
     enough: the broker on the other end looks it up by name.
 
@@ -74,7 +74,7 @@ def build_scheduler() -> TaskiqScheduler:
     `build_broker` is one: settings are read here, where an invalid environment
     stops the process with a readable message instead of an import error.
 
-    No middlewares. This process only publishes — it never executes a task, so
+    No middlewares. This process only publishes, it never executes a task, so
     the retry and failure middlewares have nothing to do here, and the broker
     it kicks through is the worker's own by virtue of being the same stream.
     """
@@ -89,7 +89,7 @@ def build_scheduler() -> TaskiqScheduler:
     init_error_reporting(settings)
 
     # The schedule source announces its sweep of past-minute buckets at INFO,
-    # and that sweep is every poll — a line every few seconds, forever, saying
+    # and that sweep is every poll, a line every few seconds, forever, saying
     # only that the scheduler is still alive. Raised so this process logs the
     # retries it kicks rather than its own heartbeat; a poll that actually
     # fails is a warning and still comes through.
@@ -98,9 +98,9 @@ def build_scheduler() -> TaskiqScheduler:
     redis_url = str(settings.redis_url)
     scheduler = TaskiqScheduler(
         broker=create_broker(redis_url),
-        # Two sources: the Redis one a delayed retry is filed in — the same
+        # Two sources: the Redis one a delayed retry is filed in, the same
         # prefix the worker writes under, which is the whole contract between
-        # the two processes — and the fixed list of jobs this product runs on a
+        # the two processes, and the fixed list of jobs this product runs on a
         # timer.
         sources=[create_schedule_source(redis_url), PeriodicJobs()],
     )

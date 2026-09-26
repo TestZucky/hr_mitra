@@ -9,7 +9,7 @@ Contents: [Two kinds of error](#two-kinds-of-error) ·
 
 ## Two kinds of error
 
-Treat these differently — mixing them up is the root of most bad error code.
+Treat these differently, mixing them up is the root of most bad error code.
 
 | Kind                        | Examples                                                                          | What to do                                                                                                                                   |
 | --------------------------- | --------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -19,19 +19,19 @@ Treat these differently — mixing them up is the root of most bad error code.
 Define a small set of application error types (for example `ValidationError`,
 `NotFoundError`, `ConflictError`, `ForbiddenError`, `UpstreamError`) carrying a
 stable machine-readable `code`. Callers branch on the type or code, never on
-message text — messages get reworded, codes are a contract.
+message text, messages get reworded, codes are a contract.
 
 ## Where to catch
 
 Catch an error only where you can add value:
 
-- **recover** — fall back, retry, use a default
-- **translate** — turn a low-level error into a domain error, or a domain error
+- **recover**, fall back, retry, use a default
+- **translate**, turn a low-level error into a domain error, or a domain error
   into an HTTP response
-- **add context** — wrap with what you were doing, preserving the original
+- **add context**, wrap with what you were doing, preserving the original
   cause (`new Error(msg, { cause })` in JS/TS, `raise X from e` in Python,
   `fmt.Errorf("…: %w", err)` in Go, cause chaining in Java/Kotlin)
-- **clean up** — release a resource, then rethrow
+- **clean up**, release a resource, then rethrow
 
 If none of those apply, let it propagate. Avoid:
 
@@ -52,12 +52,12 @@ consumer wrapper, job runner, process-level `unhandledRejection` /
 `uncaughtException`). It logs full detail server-side, maps known error types
 to responses, and turns everything else into a generic 500. After a truly
 unexpected process-level error, exit and let the orchestrator restart the
-process — state may be corrupt.
+process, state may be corrupt.
 
 ## Validate at the boundary
 
-Every place untrusted data enters — HTTP request, queue message, file, webhook,
-third-party response, environment variables — validate it against a schema
+Every place untrusted data enters, HTTP request, queue message, file, webhook,
+third-party response, environment variables, validate it against a schema
 immediately and reject with a clear error. Inside the boundary, code can then
 assume well-typed data and stay simple.
 
@@ -97,12 +97,12 @@ cite):
 
 Everything across a network will eventually be slow or down.
 
-- **Timeout on every call** — database, cache, HTTP, queue. Library defaults
+- **Timeout on every call**, database, cache, HTTP, queue. Library defaults
   are often "no timeout", and one hung dependency can then exhaust every
   thread or connection in the service.
 - **Retry only what is safe and likely to succeed**: transient failures
   (timeouts, 429, 502/503/504, connection reset) on idempotent operations. Use
-  exponential backoff **with jitter** and a small cap (2–3 attempts) —
+  exponential backoff **with jitter** and a small cap (2–3 attempts),
   synchronized fixed-delay retries turn a blip into an outage. Never retry
   validation or auth failures.
 - **Make writes idempotent** before retrying them: accept an idempotency key or
@@ -128,7 +128,7 @@ Everything across a network will eventually be slow or down.
 ## Frontend
 
 - Put **error boundaries** around independent regions (route, panel, widget),
-  each with a fallback and a way to retry — one broken widget should not blank
+  each with a fallback and a way to retry, one broken widget should not blank
   the page. Boundaries do not catch errors in event handlers or async code;
   those need explicit handling that sets error state.
 - Every async view has four states: loading, empty, error, success. Design the

@@ -13,7 +13,7 @@ from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
 
 # Argon2id at the library's own defaults, which are above the OWASP minimum and
-# are raised by new releases of argon2-cffi as hardware moves — a number pinned
+# are raised by new releases of argon2-cffi as hardware moves, a number pinned
 # here would be a number nobody revisits. A stored hash carries the parameters
 # it was made with, so raising them does not invalidate existing passwords.
 _hasher = PasswordHasher()
@@ -22,7 +22,7 @@ _hasher = PasswordHasher()
 def hash_password(password: str) -> str:
     """The encoded hash to store, salt and parameters included.
 
-    Deliberately slow — it is the only thing standing between a stolen database
+    Deliberately slow, it is the only thing standing between a stolen database
     and every account in it, so the cost is the feature.
     """
     return _hasher.hash(password)
@@ -31,7 +31,7 @@ def hash_password(password: str) -> str:
 def verify_password(password_hash: str, password: str) -> bool:
     """Whether the password matches. Never raises for a wrong password.
 
-    A hash argon2 cannot parse is a mismatch too — `InvalidHashError` is a
+    A hash argon2 cannot parse is a mismatch too, `InvalidHashError` is a
     `ValueError`, not a `VerificationError`, so it needs naming separately or a
     corrupted column would 500 the login instead of refusing it.
     """
@@ -102,7 +102,7 @@ PASSWORD_RULES: tuple[PasswordRule, ...] = (
 def unmet_rules(password: str) -> list[PasswordRule]:
     """Which of `PASSWORD_RULES` this password does not satisfy, in order.
 
-    All of them, rather than the first — a form that reveals one requirement
+    All of them, rather than the first, a form that reveals one requirement
     per attempt is a form somebody submits five times. The client shows the
     same list live as they type; this is what actually decides.
     """

@@ -3,8 +3,8 @@
 The step between the AI analysis and the physical interview (D23): a PASS
 moves into it on its own, a REVIEW when the HR says so, and from it the HR
 moves a candidate on to the physical interview (SHORTLISTED) or rejects them.
-A status rather than a flag because it is a step in the same line — a
-candidate is in exactly one of them — and the transitions are the service's
+A status rather than a flag because it is a step in the same line, a
+candidate is in exactly one of them, and the transitions are the service's
 to enforce.
 
 **NOT VALID, then VALIDATE.** Unlike `jobs`, `applications` grows with every
@@ -16,7 +16,7 @@ would: SCREENED, in an opening, and at or above its bar on their latest
 screening without a failed rule (`policy.against_bar`'s PASS). `updated_at`
 moves with them, so a page open on the old status is told it is stale rather
 than deciding over the move. Only rows whose status is the pipeline's are
-touched — nothing a person has decided.
+touched, nothing a person has decided.
 
 **Safe for a rolling deploy.** The new constraint only admits more; an instance
 of the previous release never writes TELEPHONIC_ROUND, and would show one as an

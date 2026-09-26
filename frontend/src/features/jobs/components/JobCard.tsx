@@ -7,7 +7,7 @@ import { paths } from '@/routes/paths';
 import type { ApplicationStats, Job } from '@/types';
 import { jobIconFor } from '../jobIcon';
 
-/** A picture of the kind of role, from its title — see `jobIconFor`. */
+/** A picture of the kind of role, from its title, see `jobIconFor`. */
 export function JobIcon({ title, className }: { title: string; className?: string }) {
   const { icon: Icon, tile } = jobIconFor(title);
   return (
@@ -30,7 +30,7 @@ export function JobIcon({ title, className }: { title: string; className?: strin
  *
  * **Two bars, both from the opening's stats**: how many of its CVs have been
  * screened, and how many of those passed. There is no bar for the telephonic
- * round — nothing counts it per opening yet, and a bar made up from one page
+ * round, nothing counts it per opening yet, and a bar made up from one page
  * of rows would be a guess drawn as a fact.
  *
  * `stats` is `undefined` while it is on its way and `null` if it failed; a
@@ -61,7 +61,7 @@ export function JobCard({
 
   const progress = isDraft ? (
     <p className="text-[12px] leading-[1.6] text-ink-muted">
-      Not taking CVs yet — review and publish it to start.
+      Not taking CVs yet. Review and publish it to start.
     </p>
   ) : (
     <div className="flex flex-col gap-3">
@@ -98,7 +98,7 @@ export function JobCard({
         <div className="min-w-0 flex-1">
           <h3 className="text-[14px] leading-[1.35] font-semibold text-ink">{job.title}</h3>
           <p className="mt-0.5 truncate text-[12px] text-ink-muted">
-            {meta || job.department || '—'}
+            {meta || job.department || '-'}
           </p>
         </div>
         {layout === 'row' && <div className="max-sm:hidden">{counts}</div>}
@@ -130,7 +130,7 @@ function Count({ label, value }: { label: string; value: number | undefined }) {
     <div className="flex flex-col-reverse">
       <dt className="mt-1 text-[12px] text-ink-muted">{label}</dt>
       <dd className="text-[20px] leading-none font-semibold tracking-[-0.4px] text-ink tabular-nums">
-        {value ?? <span className="text-ink-faint">—</span>}
+        {value ?? <span className="text-ink-faint">-</span>}
       </dd>
     </div>
   );

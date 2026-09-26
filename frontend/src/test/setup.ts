@@ -19,7 +19,7 @@ afterEach(() => {
   // are on, and they are not.
   cleanup();
   // A test that stubbed `fetch` or a timer does not leave it stubbed for the
-  // next one — the usual cause of a suite that passes alone and fails in order.
+  // next one, the usual cause of a suite that passes alone and fails in order.
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -28,7 +28,7 @@ afterEach(() => {
  * `<dialog>`, which jsdom renders but does not operate.
  *
  * It parses the element and gives it an `open` property, and then has no
- * `showModal` or `close` at all — so anything built on the native dialog
+ * `showModal` or `close` at all, so anything built on the native dialog
  * throws the moment it opens. The focus trap, the backdrop and the inert page
  * are the browser's and are not being tested here; what is, is that opening
  * one shows its contents and closing one takes them away, which is exactly

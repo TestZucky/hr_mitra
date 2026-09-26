@@ -10,7 +10,7 @@ import { writePrescreenQuestions } from '../api';
  * Questions to ask this candidate on a first call.
  *
  * **This candidate's, and only when asked for.** They are written from the CV
- * and the opening together, leaning on what the screening left unsettled — so
+ * and the opening together, leaning on what the screening left unsettled, so
  * two people applying for the same job get different first calls. Nothing is
  * written until the HR presses the button: most candidates never reach a
  * call, and a question nobody reads is a model call nobody needed. Grouped
@@ -24,7 +24,9 @@ import { writePrescreenQuestions } from '../api';
 const PARTS: { category: QuestionCategory; title: string }[] = [
   { category: 'HR', title: 'HR' },
   { category: 'COMMUNICATION', title: 'Communication' },
-  { category: 'TECHNICAL', title: 'Technical' },
+  // `TECHNICAL` in the API; "role skills" on screen, because the role may be
+  // a nurse's or a salesperson's, and the questions are about that job's work.
+  { category: 'TECHNICAL', title: 'Role skills' },
 ];
 
 interface PrescreenQuestionsCardProps {

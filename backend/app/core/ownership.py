@@ -2,7 +2,7 @@
 
 HR Mitra is multi-tenant and the tenant is the HR (D10), so "may I?" is always
 "is this row mine?". Relying on every query to remember `WHERE hr_user_id = …`
-is how a leak happens — it takes one forgotten clause, in one endpoint, to show
+is how a leak happens, it takes one forgotten clause, in one endpoint, to show
 one customer another's candidates. So the filter is not something a repository
 applies; it is something `Scope` applies for it, and a repository is given a
 `Scope` instead of a session so that there is nothing else to run a query with.
@@ -32,7 +32,7 @@ class Scope:
     The session stays private for the same reason.
 
     Constructed from the request by `caller_scope` below, and directly by code
-    that has no request — the seed, and the worker that will screen CVs. Both
+    that has no request, the seed, and the worker that will screen CVs. Both
     have to answer "on whose behalf?" before they can read anything, which is
     the point.
     """
@@ -51,7 +51,7 @@ class Scope:
     async def first(
         self, model: type[OwnedT], *criteria: ColumnExpressionArgument[bool]
     ) -> OwnedT | None:
-        """The caller's first matching row, or `None` — never another HR's.
+        """The caller's first matching row, or `None`, never another HR's.
 
         `None` rather than a "not yours" of any kind: a caller must not be able
         to tell a row that does not exist from one it may not see, which is why
@@ -89,7 +89,7 @@ class Scope:
         group: InstrumentedAttribute[Any],
         newest: InstrumentedAttribute[Any],
     ) -> Sequence[OwnedT]:
-        """One row per distinct `group` — the one with the highest `newest`.
+        """One row per distinct `group`, the one with the highest `newest`.
 
         `cv_screenings` is append-only and the latest row for an application is
         the decision that stands, so a list of applications needs the newest of
@@ -100,7 +100,7 @@ class Scope:
         `DISTINCT ON` is PostgreSQL's own answer and is what the
         `(application_id, created_at)` index is shaped for. It is here rather
         than in a repository because the `ORDER BY` it needs has to lead with
-        the grouping column — build that by hand next to a `WHERE` somebody
+        the grouping column, build that by hand next to a `WHERE` somebody
         wrote themselves and the owner filter is one edit away from being
         forgotten, which is the whole reason `Scope` builds its own statements.
         """
@@ -109,7 +109,7 @@ class Scope:
         return rows.all()
 
     async def count(self, model: type[OwnedT], *criteria: ColumnExpressionArgument[bool]) -> int:
-        """How many of the caller's rows match — never anybody else's.
+        """How many of the caller's rows match, never anybody else's.
 
         A count rather than `len(await self.all(...))`, because the one place
         this is wanted is an allowance (D10), and loading every row of every
@@ -128,7 +128,7 @@ class Scope:
 
         The owner is stamped here, over whatever the row carried: a repository
         cannot pass one in, so no request body can choose who a row belongs to.
-        Flushed rather than committed — the row gets its id and defaults now,
+        Flushed rather than committed, the row gets its id and defaults now,
         and the request boundary still decides what the unit of work is.
         """
         row.hr_user_id = self.hr_user_id
@@ -142,7 +142,7 @@ async def caller_hr_user_id(request: Request) -> UUID:
 
     Put on `request.state` by `identify_caller` in the auth feature, which is
     applied to each router that has endpoints needing one. A router without it
-    has no caller and answers 401 — the safe way round, and loud enough that a
+    has no caller and answers 401, the safe way round, and loud enough that a
     router wired up without it fails its first test.
     """
     hr_user_id: UUID | None = getattr(request.state, "hr_user_id", None)
@@ -159,7 +159,7 @@ async def caller_scope(
 
 
 # What a route handler depends on: `scope: CallerScope`. It gets no session of
-# its own, so the scope is not one way to reach the data — it is the way.
+# its own, so the scope is not one way to reach the data, it is the way.
 CallerScope = Annotated[Scope, Depends(caller_scope)]
 
 # For an endpoint that needs to know who is calling but reads no owned rows.

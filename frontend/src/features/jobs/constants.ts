@@ -10,7 +10,7 @@ import type {
  *
  * Display text, because `FilterTabs` renders what it is given.
  * `NARROWING_BY_FILTER` turns the chosen one into what the API understands, at
- * the one place that asks it something — which is also where "All" correctly
+ * the one place that asks it something, which is also where "All" correctly
  * becomes no filter at all.
  */
 export const SCREENING_STATUS_FILTERS = [
@@ -28,7 +28,7 @@ export const NARROWING_BY_FILTER = {
   PASS: 'PASS',
   REVIEW: 'REVIEW',
   REJECT: 'REJECT',
-  // Not a decision the engine reaches — the absence of one (T20.1).
+  // Not a decision the engine reaches, the absence of one (T20.1).
   Pending: 'PENDING',
 } as const satisfies Record<ScreeningFilter, ScreeningNarrowing | undefined>;
 
@@ -56,14 +56,16 @@ export const APPLICATION_SORTS = {
 } as const satisfies Record<ApplicationSort, string>;
 
 /**
- * The job titles a dropdown can save somebody typing.
+ * The job titles a dropdown can save somebody typing, across industries.
  *
- * **Suggestions, not a list to choose from** — see `ComboBox`. Most openings
+ * **Suggestions, not a list to choose from**: see `ComboBox`. Most openings
  * are one of these and some are "Staff SRE, Platform (Contract)", so a closed
  * list would be wrong exactly where it matters and a bare text field makes
- * everybody type the common case.
+ * everybody type the common case. Not only software: the product screens for
+ * any role, so the list covers the industries it is used in.
  */
 export const COMMON_JOB_TITLES = [
+  // Technology
   'Software Engineer',
   'Senior Software Engineer',
   'Backend Engineer',
@@ -75,20 +77,88 @@ export const COMMON_JOB_TITLES = [
   'Data Engineer',
   'Data Analyst',
   'Data Scientist',
+  'IT Support Engineer',
+  'Network Engineer',
   'Product Manager',
   'Product Designer',
   'UI/UX Designer',
+  // Business and management
   'Business Analyst',
   'Project Manager',
+  'Operations Manager',
+  'Operations Executive',
+  'Administrative Assistant',
+  'Office Manager',
+  // Sales, marketing and service
   'Sales Executive',
+  'Sales Manager',
+  'Business Development Executive',
+  'Area Sales Manager',
+  'Territory Sales Manager',
+  'Relationship Manager',
   'Account Manager',
   'Customer Success Manager',
+  'Customer Support Executive',
+  'Telecaller',
   'Marketing Manager',
+  'Digital Marketing Executive',
   'Content Writer',
+  'Graphic Designer',
+  // People and finance
   'HR Executive',
+  'HR Manager',
   'Talent Acquisition Specialist',
+  'Accountant',
   'Finance Analyst',
-  'Operations Manager',
+  'Chartered Accountant',
+  'Auditor',
+  'Company Secretary',
+  'Legal Associate',
+  // Banking and insurance
+  'Branch Manager',
+  'Loan Officer',
+  'Credit Analyst',
+  'Insurance Advisor',
+  // Manufacturing and engineering
+  'Production Engineer',
+  'Quality Control Inspector',
+  'Maintenance Engineer',
+  'Mechanical Engineer',
+  'Electrical Engineer',
+  'Civil Engineer',
+  'Site Engineer',
+  'Plant Manager',
+  'Machine Operator',
+  'Technician',
+  // Supply chain and logistics
+  'Supply Chain Manager',
+  'Procurement Executive',
+  'Warehouse Supervisor',
+  'Logistics Coordinator',
+  'Delivery Executive',
+  'Driver',
+  // Healthcare and pharma
+  'Staff Nurse',
+  'Doctor',
+  'Pharmacist',
+  'Lab Technician',
+  'Medical Representative',
+  'Clinical Research Associate',
+  // Education
+  'Teacher',
+  'Lecturer',
+  'Academic Counsellor',
+  // Retail and hospitality
+  'Store Manager',
+  'Retail Sales Associate',
+  'Cashier',
+  'Front Office Executive',
+  'Chef',
+  'Housekeeping Supervisor',
+  'Restaurant Manager',
+  // Facilities
+  'Security Guard',
+  'Electrician',
 ] as const;
 
 /** The same idea for departments, which repeat far more than titles do. */
@@ -100,42 +170,52 @@ export const COMMON_DEPARTMENTS = [
   'Quality Assurance',
   'IT & Infrastructure',
   'Sales',
+  'Business Development',
   'Marketing',
   'Customer Success',
+  'Customer Support',
   'Human Resources',
   'Finance',
+  'Accounts',
   'Legal',
+  'Administration',
   'Operations',
+  'Production',
+  'Manufacturing',
+  'Quality Control',
+  'Maintenance',
+  'Research & Development',
+  'Supply Chain',
+  'Procurement',
+  'Logistics',
+  'Warehouse',
+  'Retail',
+  'Hospitality',
+  'Clinical',
+  'Nursing',
+  'Pharmacy',
+  'Teaching',
+  'Facilities',
+  'Security',
 ] as const;
 
 /**
- * Experience, as bands rather than as free text.
+ * Experience, as a minimum and a maximum in whole years.
  *
- * The column is a string and stays one — "4-7 years" is what an HR writes and
- * what T13 reads. What changed is how it is *entered*: a text field took
- * "-5 years" and "abcd" and sent both, and every real answer is one of these.
- * The empty string is the first option because the field is optional.
+ * The column is a string and stays one: "2-4 years" is what an HR writes and
+ * what the opening shows. What the form asks for is two numbers, because fixed
+ * bands ("1-3", "3-5") had no room for an opening that wants 2 to 4.
  */
-export const EXPERIENCE_BANDS = [
-  '',
-  'Fresher',
-  '0-1 years',
-  '1-3 years',
-  '3-5 years',
-  '5-8 years',
-  '8-12 years',
-  '12+ years',
-] as const;
-
-export const JOB_LOCATIONS = [
-  'Pune',
-  'Mumbai',
-  'Bengaluru',
-  'Hyderabad',
-  'Chennai',
-  'Delhi',
-  'Remote',
-] as const;
+export function experienceText(min: string, max: string): string | undefined {
+  const years = (count: number) => `${count} ${count === 1 ? 'year' : 'years'}`;
+  const low = min === '' ? 0 : Number(min);
+  const high = max === '' ? null : Number(max);
+  if (high === null) return low === 0 ? undefined : `${low}+ years`;
+  if (high === 0) return 'Fresher';
+  if (low === 0) return `Up to ${years(high)}`;
+  if (low === high) return years(low);
+  return `${low}-${high} years`;
+}
 
 /**
  * What the pay band may hold, mirroring `jobs/resource.py`.
@@ -151,7 +231,7 @@ export const MAX_SALARY_LPA = 999.99;
  * Anything past it is a typo the form can refuse as it is typed. */
 export const MAX_REQUIREMENT_YEARS = 60;
 
-/** Lakhs per annum, to two places — which is what the column holds. */
+/** Lakhs per annum, to two places, which is what the column holds. */
 export const SALARY_DECIMALS = 2;
 
 export const NOTICE_PERIODS = [
@@ -168,7 +248,7 @@ export const NOTICE_PERIODS = [
  * `core/request_limits.py`.
  *
  * **Copied, not fetched.** They are the server's rules and it enforces them
- * whatever the browser believes — these exist so that an HR who picked a
+ * whatever the browser believes, these exist so that an HR who picked a
  * hundred and one files is told before a fifty-megabyte upload rather than
  * after it. The cost is two places to change, which is why each one says where
  * its twin lives.

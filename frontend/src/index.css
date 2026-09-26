@@ -14,7 +14,7 @@
    * The old palette drew every boundary with a hairline and never lifted
    * anything off the page, which is the look of an internal admin tool: cards,
    * tables and the sidebar all read as regions of the same sheet. These are
-   * arranged so depth comes from the surface first and the border second —
+   * arranged so depth comes from the surface first and the border second,
    * `canvas` sits back, `surface` sits on it, and the shadows below do the
    * separating that a 1px line used to do alone.
    */
@@ -105,7 +105,7 @@
   /*
    * Radii, roughly doubled.
    *
-   * 4px on a 36px control is the tell of a 2015 admin theme — it is a
+   * 4px on a 36px control is the tell of a 2015 admin theme, it is a
    * rectangle with the corners filed off rather than a shape. These are picked
    * so a control inside a card looks concentric with it: 10 inside 14 inside
    * 18 leaves the same 4px of padding all the way round.
@@ -137,7 +137,7 @@ body {
   color: var(--color-ink);
   background: var(--color-canvas);
   -webkit-font-smoothing: antialiased;
-  /* `cv11` disambiguates the single-storey shapes Inter defaults to — the
+  /* `cv11` disambiguates the single-storey shapes Inter defaults to, the
      lowercase l in a CV filename next to a capital I is otherwise a guess.
      `ss01` gives the flat-top 1 and 7 that keep a salary column even. */
   font-feature-settings: 'cv11', 'ss01';
@@ -150,7 +150,7 @@ body {
  * thing it clicked; the outline offset is what keeps it legible against both a
  * white card and the canvas. Declared once here rather than per component,
  * because a control that forgets it is a control somebody cannot see with a
- * keyboard — and the browser default it replaces is invisible on this palette.
+ * keyboard, and the browser default it replaces is invisible on this palette.
  */
 :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
   outline: 2px solid var(--color-primary);
@@ -204,7 +204,7 @@ body:has(dialog[open]) {
  * Everything below loops on its own rather than waiting for a scroll, so all
  * of it is decoration: every call site pairs it with a `motion-reduce:`
  * escape, and nothing the reader has to understand is carried by a frame of
- * it. The keyframes sit outside `@theme` deliberately — several are driven by
+ * it. The keyframes sit outside `@theme` deliberately, several are driven by
  * an inline `animationDelay` rather than by the utility that names them, and
  * at the top level they are always emitted.
  */
@@ -292,7 +292,7 @@ body:has(dialog[open]) {
 }
 
 /* Light crossing the primary button, then a long wait before it comes round
-   again — a highlight, not a loading bar. */
+   again, a highlight, not a loading bar. */
 @keyframes sheen {
   0% {
     transform: translateX(-130%) skewX(-18deg);
@@ -320,11 +320,11 @@ body:has(dialog[open]) {
  * The two roads.
  *
  * Each keyframe moves a rail that spans its lane, so `translateX(100%)` is one
- * lane's width whatever that turns out to be — fluid without measuring, and
+ * lane's width whatever that turns out to be, fluid without measuring, and
  * composited because it never touches layout.
  *
- * The manual road stalls at every one of its five stations — reading,
- * understanding, shortlisting, calling, deciding — because those stretches are
+ * The manual road stalls at every one of its five stations, reading,
+ * understanding, shortlisting, calling, deciding, because those stretches are
  * where the work actually sits, and the CV waits at each of them while the
  * percentages tick past. Ours has one stop and does not stall at it.
  */
@@ -396,7 +396,7 @@ body:has(dialog[open]) {
 
 /* The ones the old way loses: they leave the road between the call and the
    decision and are never heard from again. Timed against `lane-manual`, which carries
-   them sideways while this drops them — and they are the same grey as every
+   them sideways while this drops them, and they are the same grey as every
    other CV until the moment they fall, because nothing marked them out on the
    way in either. */
 @keyframes dropoff {
@@ -443,7 +443,7 @@ body:has(dialog[open]) {
  *
  * Separate from the landing page's loops above: these all run once, in
  * response to something the person did, and every call site pairs them with a
- * `motion-reduce:` escape. Nothing they carry is information — the screen says
+ * `motion-reduce:` escape. Nothing they carry is information, the screen says
  * the same thing with every frame of this removed.
  */
 @theme {
@@ -471,7 +471,7 @@ body:has(dialog[open]) {
  * Kicking off an opening, up the whole screen.
  *
  * It squashes before it goes, which is the whole reason this reads as a launch
- * and not as a thing sliding off the top of the screen — the anticipation is
+ * and not as a thing sliding off the top of the screen, the anticipation is
  * what the eye is actually reading. It leaves at the end and does not come
  * back, because the screen it leaves behind is the list with the new opening
  * on it. Viewport units rather than pixels: it has to clear the top edge of a

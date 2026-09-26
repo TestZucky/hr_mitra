@@ -15,7 +15,7 @@ import type {
  * One CV of the caller's, with the screening that stands and every one before it.
  *
  * Rejects with `ApiError` and a 404 both for somebody else's application and
- * for one that never existed — the API answers the same either way on purpose,
+ * for one that never existed, the API answers the same either way on purpose,
  * so that guessing an id cannot be used to find out which ones are real.
  */
 export function fetchApplication(
@@ -30,7 +30,7 @@ export function fetchApplication(
 /** Where to fetch a CV from, and what the browser should save it as. */
 export interface CvDownload {
   /** Signed and short-lived, so it is asked for when the HR clicks rather than
-   * minted with the page — one made at page load stops working while the tab
+   * minted with the page, one made at page load stops working while the tab
    * sits open. */
   url: string;
   fileName: string;
@@ -54,7 +54,7 @@ export function fetchCvDownload(applicationId: string): Promise<CvDownload> {
  * `expectedUpdatedAt` is the `updatedAt` from the copy they were looking at,
  * and sending it is not ceremony: the same person may have the candidate open
  * in two tabs, and without it the second decision overwrites the first with
- * nothing to show it happened — which, for "reject this candidate", is the
+ * nothing to show it happened, which, for "reject this candidate", is the
  * worst thing to lose quietly.
  *
  * Rejects with `ApiError`: **409 `STALE_APPLICATION`** when the row has moved
@@ -62,7 +62,7 @@ export function fetchCvDownload(applicationId: string): Promise<CvDownload> {
  * is not the caller's.
  *
  * Answers with the whole application as it now stands, history included, so the
- * page that decided needs no second request — and it carries a fresh token, so
+ * page that decided needs no second request, and it carries a fresh token, so
  * an HR who changes their mind immediately is not made to reload first.
  */
 export function decide(
@@ -85,7 +85,7 @@ export function decide(
  *
  * Rejects with `ApiError`: **409** while the CV is still being screened, or
  * for one in no opening or with no text; **503 `QUESTIONS_UNAVAILABLE`** when
- * the model did not answer — nothing was written, and pressing again is the
+ * the model did not answer, nothing was written, and pressing again is the
  * whole of what to do; **429** past the hourly limit.
  */
 export function writePrescreenQuestions(applicationId: string): Promise<ApplicationDetail> {
@@ -96,7 +96,7 @@ export function writePrescreenQuestions(applicationId: string): Promise<Applicat
 }
 
 /**
- * Put a CV back through the AI analysis from the start — for one that could not
+ * Put a CV back through the AI analysis from the start, for one that could not
  * be read, where the cause may have been passing (the model not answering).
  * Answers with the row as it now stands, back in the queue.
  *
@@ -135,7 +135,7 @@ export function interviewRecordingUrl(applicationId: string): string {
   return `${apiBaseUrl}/applications/${encodeURIComponent(applicationId)}/interview/recording`;
 }
 
-/** The value of the opening filter that means "matched none" — the API's own. */
+/** The value of the opening filter that means "matched none", the API's own. */
 export const NO_OPENING = 'none';
 
 /** What the list across openings can be narrowed to (T37). `opening` is a job
@@ -144,7 +144,7 @@ export interface CandidateQuery {
   opening?: string;
   decision?: ScreeningNarrowing;
   status?: ApplicationStatus;
-  /** Name, email, file name or skill — the same box an opening's list has. */
+  /** Name, email, file name or skill, the same box an opening's list has. */
   search?: string;
   sort?: ApplicationSort;
   cursor?: string;
@@ -158,7 +158,7 @@ export interface CandidatePage {
 }
 
 /**
- * Every candidate of the caller's, across every opening, newest first — each
+ * Every candidate of the caller's, across every opening, newest first, each
  * with the opening they are in.
  *
  * Rejects with `ApiError` 404 for an `opening` that is not the caller's, and

@@ -5,7 +5,7 @@ import { PasswordRules } from './PasswordRules';
 /**
  * The rules checklist.
  *
- * The labels are the server's — `GET /auth/password-rules` — so this reads
+ * The labels are the server's, `GET /auth/password-rules`, so this reads
  * what each one is asking for rather than carrying its own copy of the policy.
  * A rule it does not recognise is shown and never ticked, which is the safe
  * way to be wrong: the person still reads it, and the server still decides.
@@ -22,8 +22,8 @@ const RULES = [
 function met(): string[] {
   return screen
     .getAllByRole('listitem')
-    .filter((item) => item.textContent?.includes('— done'))
-    .map((item) => item.textContent?.replace(' — done', '') ?? '');
+    .filter((item) => item.textContent?.includes(', done'))
+    .map((item) => item.textContent?.replace(', done', '') ?? '');
 }
 
 describe('PasswordRules', () => {

@@ -1,12 +1,12 @@
-"""`POST /jobs/{job_id}/applications` — the bulk CV upload.
+"""`POST /jobs/{job_id}/applications`, the bulk CV upload.
 
 The main action of the product, so what is worth testing here is what makes a
 batch different from a single file: one bad file does not take the other
 ninety-nine with it, the same CV sent twice is one application, and a batch that
 would go past the free allowance is refused before anything is stored.
 
-The two that are security rather than bookkeeping are the ownership check — the
-foreign key only says the job exists, not whose it is — and the type being
+The two that are security rather than bookkeeping are the ownership check, the
+foreign key only says the job exists, not whose it is, and the type being
 decided by reading the file. Both have a test of their own below.
 
 The store is the in-memory fake, so what a request stored can be read back
@@ -54,7 +54,7 @@ A_JOB: dict[str, Any] = {
 
 
 def pdf(content: str) -> bytes:
-    """A PDF whose bytes differ per candidate, so each one hashes differently —
+    """A PDF whose bytes differ per candidate, so each one hashes differently,
     which is what stops every file in a batch looking like a duplicate."""
     return f"%PDF-1.7\n{content}\n%%EOF".encode()
 
@@ -208,7 +208,7 @@ def test_the_content_decides_the_type_not_what_the_client_called_it() -> None:
 
 
 def test_the_same_cv_twice_in_one_batch_is_one_application() -> None:
-    """Two copies of one file in a batch never reach the unique constraint —
+    """Two copies of one file in a batch never reach the unique constraint,
     the request catches the second itself, which is what makes the answer a
     line beside that file rather than a failed request."""
 
@@ -311,7 +311,7 @@ def test_an_opening_that_never_existed_is_not_found() -> None:
 
 def test_an_unconfirmed_address_cannot_upload_cvs() -> None:
     """The other half of what an unproven address must not be able to spend
-    (D4, T06.4) — the half T06.4 left to this story."""
+    (D4, T06.4), the half T06.4 left to this story."""
 
     async def check() -> None:
         async with committing_api() as (client, db):
@@ -366,7 +366,7 @@ def test_a_draft_takes_no_cvs_until_it_is_published() -> None:
 
 def test_a_paused_opening_takes_no_cvs_until_it_is_resumed() -> None:
     """Paused is the HR saying the opening is not recruiting right now, so it
-    takes no CVs — from its own page or from the jobs list — until resumed."""
+    takes no CVs, from its own page or from the jobs list, until resumed."""
     store = InMemoryObjectStore()
 
     async def check() -> None:
@@ -405,7 +405,7 @@ def test_a_batch_that_would_go_past_the_free_allowance_is_refused_whole() -> Non
             assert response.status_code == HTTPStatus.FORBIDDEN
             problem = response.json()
             assert problem["code"] == "FREE_ALLOWANCE_EXHAUSTED"
-            # What to do about it, with the numbers — not just that it failed.
+            # What to do about it, with the numbers, not just that it failed.
             assert problem["detail"] == (
                 "You have 1 free CV left and this batch has 2. Remove 1 and upload again."
             )
@@ -474,7 +474,7 @@ def test_a_request_with_no_files_says_so() -> None:
 
 def test_more_files_than_one_request_may_carry_are_refused_whole() -> None:
     """The count is checked before a byte is read, so an oversized batch costs
-    nothing — and it is refused rather than truncated, for the same reason the
+    nothing, and it is refused rather than truncated, for the same reason the
     allowance is."""
 
     async def check() -> None:
@@ -583,7 +583,7 @@ async def _upload_without_an_opening(
 
 
 def test_cvs_sent_from_the_jobs_list_are_stored_with_no_opening() -> None:
-    """T35.1: the worker picks the opening, so the row starts without one — and
+    """T35.1: the worker picks the opening, so the row starts without one, and
     the same file twice is still one CV."""
 
     async def check() -> None:
@@ -608,7 +608,7 @@ def test_cvs_sent_from_the_jobs_list_are_stored_with_no_opening() -> None:
 
 def test_cvs_from_the_jobs_list_are_refused_while_no_opening_is_recruiting() -> None:
     """There would be nothing to place any of them in: every CV would be read,
-    paid for and filed as matching nothing. Refused before a byte is stored —
+    paid for and filed as matching nothing. Refused before a byte is stored,
     a draft does not count, because it takes no CVs until it is published."""
 
     async def check() -> None:

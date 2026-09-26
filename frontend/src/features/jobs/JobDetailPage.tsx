@@ -72,7 +72,7 @@ function DetailShell({ children }: { children: ReactNode }) {
 }
 
 /**
- * The filters live in the URL, so a refresh keeps them (T20.2) — and so a
+ * The filters live in the URL, so a refresh keeps them (T20.2), and so a
  * filtered list is a link somebody can send to themselves. Anything unknown in
  * the address is ignored rather than trusted: the server validates what it is
  * given, and a hand-edited parameter should leave the page working.
@@ -136,7 +136,7 @@ export function JobDetailPage() {
     );
   }
 
-  // 404 means the job is not the caller's, or never existed — the API answers
+  // 404 means the job is not the caller's, or never existed, the API answers
   // the same either way, deliberately. Said out loud rather than redirected to
   // the list, which leaves somebody who followed a stale link wondering whether
   // they clicked the wrong thing.
@@ -182,7 +182,7 @@ export function JobDetailPage() {
   return (
     <div className="p-4 sm:p-6 lg:p-10">
       {/* On a phone the actions take a row of their own under the title,
-          lined up with it rather than with the back button — beside it they
+          lined up with it rather than with the back button, beside it they
           squeezed a job title into a column one word wide. */}
       <header className="mb-6 flex flex-wrap items-start gap-3">
         <BackButton to={paths.jobs} label="Back to jobs" className="mt-0.5" />
@@ -193,7 +193,7 @@ export function JobDetailPage() {
           </div>
           <div className="flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-ink-muted">
             {/* All three were added to `jobs` after rows existed, so an older
-                opening genuinely has none — better a shorter line than "null". */}
+                opening genuinely has none, better a shorter line than "null". */}
             {job.department && <MetaItem icon={Building2}>{job.department}</MetaItem>}
             {job.location && <MetaItem icon={MapPin}>{job.location}</MetaItem>}
             <MetaItem icon={Banknote}>
@@ -237,12 +237,12 @@ export function JobDetailPage() {
         <>
           {/* **The counts and the upload side by side.** The counts are what
               a filter below is chosen from, and sending CVs is the thing an HR
-              does most on this page — both belong above the tabs, where they
+              does most on this page, both belong above the tabs, where they
               are the same whichever tab is open. On a phone they stack. */}
           <div className="mb-6 grid gap-5 max-lg:items-start lg:grid-cols-3">
             <PipelineCard stats={stats} className="min-w-0 lg:col-span-2" />
             {/* The upload tells the list when CVs have landed, rather than the
-                list finding out on its next poll — the rows should appear as
+                list finding out on its next poll, the rows should appear as
                 the card says they were added, not four seconds later. */}
             <CvUploadCard
               jobId={job.id}
@@ -315,7 +315,7 @@ export function JobDetailPage() {
                   <div className="flex flex-wrap items-center gap-2">
                     {/* Labelled on screen, not only for a screen reader: "Any status" beside
           tabs that are also a kind of status did not say which one it was. This
-          is how far the CV has got, or what the HR decided — not what the
+          is how far the CV has got, or what the HR decided, not what the
           screening concluded. */}
                     <label className="flex items-center gap-2 text-[12px] font-medium text-ink-muted">
                       Stage
@@ -376,7 +376,7 @@ export function JobDetailPage() {
  * Archiving, with the sentence that makes it a decision rather than a click.
  *
  * **This is the product's "delete this job"**, and the only reason it can be
- * offered is that it destroys nothing — so the confirmation says exactly that,
+ * offered is that it destroys nothing, so the confirmation says exactly that,
  * with the number of candidates it is keeping. A dialog that said "this cannot
  * be undone" would be frightening *and* untrue.
  */
@@ -397,7 +397,7 @@ function ArchiveButton({
     setFailed(null);
     try {
       await archiveJob(jobId);
-      // Back to the list, which is where the opening has just left from —
+      // Back to the list, which is where the opening has just left from,
       // staying on a page for a job that is no longer in the list is the
       // confusing half of a successful action.
       navigate(paths.jobs);
@@ -440,7 +440,7 @@ function ArchiveButton({
  * or resume recruiting, close.
  *
  * **Only Close asks first.** Publishing, pausing and resuming change nothing an
- * HR would regret — each is one click to undo or is the thing they came to do.
+ * HR would regret, each is one click to undo or is the thing they came to do.
  * Closing stops CVs, freezes the requirements its candidates were judged
  * against, and cannot be undone, so it says all three before it happens and
  * points at Archive for somebody who only wanted it off their list.
@@ -523,7 +523,7 @@ function StatusActions({
         onCancel={() => setAsking(false)}
       >
         It stops taking CVs, and its requirements can no longer be changed. Its candidates stay.
-        This cannot be undone — to hire for it again, create a new opening. To only pause it, use
+        This cannot be undone. To hire for it again, create a new opening. To only pause it, use
         Pause; to only take it off your list, archive it.
       </ConfirmDialog>
     </div>
@@ -532,7 +532,7 @@ function StatusActions({
 
 /**
  * A draft's page: the summary to review, and why there is nothing to upload
- * to yet (T36). No stats, no candidate list — a draft has neither, and a list
+ * to yet (T36). No stats, no candidate list, a draft has neither, and a list
  * saying "no candidates yet" invites a CV the opening would refuse.
  */
 function DraftBody({ jobId }: { jobId: string }) {
@@ -550,7 +550,7 @@ function DraftBody({ jobId }: { jobId: string }) {
 }
 
 /**
- * Review, then publish — the step between creating an opening and sending CVs
+ * Review, then publish, the step between creating an opening and sending CVs
  * to it (T36).
  *
  * The summary is the requirements card itself, editable here as on the page.
@@ -571,7 +571,7 @@ function ReviewDialog({
   onClose: () => void;
   onPublished: () => void;
 }) {
-  // Only for "is it still being read" — the card below keeps its own copy for
+  // Only for "is it still being read", the card below keeps its own copy for
   // editing. Both poll while it is PENDING.
   const { answer } = useRequirements(jobId);
   const [busy, setBusy] = useState(false);
@@ -606,7 +606,7 @@ function ReviewDialog({
           Review and publish
         </h2>
         <p className="mt-0.5 text-[13px] text-ink-muted">
-          {title} — check the summary, fix anything that is wrong, then publish to start taking CVs.
+          {title}: check the summary, fix anything that is wrong, then publish to start taking CVs.
         </p>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto p-6">
@@ -692,8 +692,8 @@ function ArchivedBanner({ jobId, onRestored }: { jobId: string; onRestored: () =
  * What the list is doing, beside the filters.
  *
  * Three different things, and they are not the same sentence: CVs are being
- * watched, the watching gave up, or a poll failed — more rows than one page
- * holds is the pager's to say. Silence would be wrong for all three — the
+ * watched, the watching gave up, or a poll failed, more rows than one page
+ * holds is the pager's to say. Silence would be wrong for all three, the
  * first because a still list looks finished, and the rest because the HR would be reading something
  * out of date without knowing it.
  */
@@ -731,7 +731,7 @@ function ListNote({
 /**
  * How far through the batch the screening is.
  *
- * It was a sentence — "Screening in progress, this updates itself" — which is
+ * It was a sentence, "Screening in progress, this updates itself", which is
  * true of every second of a five-minute wait and says the same thing at the
  * first CV as at the ninety-ninth. Somebody who has just dropped a folder is
  * asking *how long*, and the only honest answer the page has is how many of

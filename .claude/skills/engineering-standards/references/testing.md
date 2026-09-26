@@ -2,7 +2,7 @@
 
 Tests exist to let the team change code with confidence. A test earns its place
 by catching a real regression someday; a test that cannot do that is pure
-maintenance cost and makes refactoring harder. **More tests is not the goal —
+maintenance cost and makes refactoring harder. **More tests is not the goal,
 the right tests are.**
 
 ## Write a test when
@@ -13,7 +13,7 @@ the right tests are.**
 - **It pins the contract of a public boundary**: an API endpoint's status codes
   and response shape, an exported function, behaviour a user sees in a
   component.
-- **It is a regression test for a bug you just fixed** — fails before the fix,
+- **It is a regression test for a bug you just fixed**, fails before the fix,
   passes after. This is the one test that is almost always worth writing.
 - **The edge case carries real risk**: empty input, boundaries, duplicates,
   invalid data, concurrency, a dependency failing or timing out.
@@ -26,7 +26,7 @@ the right tests are.**
   router routes, that a validator library validates).
 - The code is **trivial**: getters/setters, constructors, constants, plain
   data mapping, pass-through wrappers with no branching.
-- It **asserts implementation details** — private methods, internal state,
+- It **asserts implementation details**, private methods, internal state,
   which helper got called, the exact order of internal calls. Such tests break
   on every refactor while behaviour is unchanged, which trains people to
   ignore failures.
@@ -51,14 +51,14 @@ than padding.
 - **Prefer a few integration-level tests over many isolated unit tests** for
   typical application code (handler → service → real test database). They give
   the most confidence per test. Use unit tests for dense pure logic, and keep
-  end-to-end tests to a handful of critical journeys — they are slow and
+  end-to-end tests to a handful of critical journeys, they are slow and
   brittle.
 - **Mock only at true boundaries** you do not control: third-party HTTP APIs,
   payment/LLM/telephony providers, the clock, randomness. Do not mock your own
   modules, and prefer a real database over a mocked repository.
 - **Deterministic and fast**: no real network, no `sleep`, no reliance on wall
   clock, time zone, ordering of unordered collections, or state left by another
-  test. A flaky test is worse than none — people stop trusting the suite.
+  test. A flaky test is worse than none, people stop trusting the suite.
 - **One behaviour per test, named as a sentence**:
   `rejects_job_when_salary_max_is_below_min`, not `test_create_job_2`.
 - Arrange → act → assert, with the smallest setup that makes the point. Use
@@ -72,11 +72,11 @@ than padding.
 
 Use the existing test framework, layout, helpers and naming. If the area you
 are touching has no tests and no harness, do not introduce a test framework as
-a side effect of an unrelated task — raise it as a follow-up.
+a side effect of an unrelated task, raise it as a follow-up.
 
 ## Review checklist
 
-- [ ] Tests cover the behaviour that changed — and would fail without the change
+- [ ] Tests cover the behaviour that changed, and would fail without the change
 - [ ] Bug fixes come with a regression test
 - [ ] No tests of trivial code, the framework, or implementation details
 - [ ] No over-mocking or large snapshots

@@ -34,8 +34,8 @@ import {
  * Home once signed in: what is waiting on the HR, how each open opening is
  * doing, and who arrived last.
  *
- * **Only what the API already says.** No activity feed with times — nothing
- * records when a candidate moved — and no per-opening count of the telephonic
+ * **Only what the API already says.** No activity feed with times, nothing
+ * records when a candidate moved, and no per-opening count of the telephonic
  * round; the cards and the list below are built from the endpoints the other
  * screens use.
  */

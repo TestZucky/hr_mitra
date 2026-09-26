@@ -1,7 +1,7 @@
 """What the `jobs` table itself refuses, regardless of who is asking.
 
 The API checks the pay band too (T08.1b). This is the check that holds for
-every other writer — a fix-up script, an importer, a hand-typed UPDATE — and
+every other writer, a fix-up script, an importer, a hand-typed UPDATE, and
 the reason it has a test of its own is that **autogenerate left the constraint
 out of the migration**, silently, and nothing else would have noticed.
 """
@@ -41,7 +41,7 @@ def test_a_pay_band_that_runs_backwards_is_refused() -> None:
 
 def test_a_strictness_bar_outside_nought_to_a_hundred_is_refused() -> None:
     """T39.2. A bar of 120 would hide every candidate and one of -5 none, for
-    any writer — the API validates it too, but this is the one place that
+    any writer, the API validates it too, but this is the one place that
     holds for all of them."""
 
     async def check() -> None:

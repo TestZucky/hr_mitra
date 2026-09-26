@@ -69,8 +69,8 @@ def register_error_handlers(app: FastAPI) -> None:
     async def invalid_request(request: Request, exc: RequestValidationError) -> JSONResponse:
         _rejected(422, "VALIDATION_ERROR")
         # Only the location and message: pydantic's `input` would echo what the
-        # client sent. The message is rewritten for the person filling the form
-        # — pydantic's own is written for whoever is holding the schema.
+        # client sent. The message is rewritten for the person filling the form,
+        # pydantic's own is written for whoever is holding the schema.
         errors: list[FieldError] = [
             {
                 "field": ".".join(str(part) for part in error["loc"][1:]) or str(error["loc"][0]),

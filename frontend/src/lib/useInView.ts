@@ -11,7 +11,7 @@ import { useEffect, useRef, useState } from 'react';
  *
  * The default margin pulls the trigger 12% up from the bottom edge, so the
  * animation starts as the element enters rather than when its first pixel
- * technically has — otherwise a fast scroll shows the whole card mid-fade.
+ * technically has, otherwise a fast scroll shows the whole card mid-fade.
  */
 export function useInView<T extends Element>(rootMargin = '0px 0px -12% 0px') {
   const ref = useRef<T>(null);

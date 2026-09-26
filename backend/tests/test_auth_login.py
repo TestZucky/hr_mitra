@@ -1,6 +1,6 @@
 """`POST /auth/login` end to end: the real app, the real database.
 
-These are contract tests — they go through routing, validation, the middleware
+These are contract tests, they go through routing, validation, the middleware
 and the error handlers, because that is where a login actually lives. What they
 protect is the part of the product that is attacked first.
 """
@@ -127,7 +127,7 @@ def test_an_unknown_address_costs_the_same_work_as_a_wrong_password() -> None:
 
     **The hash is made before the clock starts.** Timing it as well measured
     roughly two and a half verifies and then halved that, so the floor sat
-    *above* the work a login actually does — the test passed on the request's
+    *above* the work a login actually does, the test passed on the request's
     own overhead making up the difference, and failed whenever that overhead
     dipped. That is the flake T27.1 went looking for, and it was in the
     measurement rather than in the rule.

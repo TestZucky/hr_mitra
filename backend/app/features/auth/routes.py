@@ -1,4 +1,4 @@
-"""The `/auth` endpoints. Wiring only — no rules live here."""
+"""The `/auth` endpoints. Wiring only, no rules live here."""
 
 from typing import Annotated
 
@@ -60,7 +60,7 @@ async def register(
 
     **202 whether or not an account was created**, and no body: telling the
     caller that an address is taken is telling them who has an account here.
-    The HR finds out by email either way — T06.4b sends it.
+    The HR finds out by email either way, T06.4b sends it.
     """
     await service.sign_up(
         db,
@@ -74,7 +74,7 @@ async def register(
         company_name=body.company_name,
     )
     # An explicit empty response: returning `None` from a 202 serialises the
-    # body as `null`, and 202 — unlike 204 — is allowed to carry one.
+    # body as `null`, and 202, unlike 204, is allowed to carry one.
     return Response(status_code=status.HTTP_202_ACCEPTED)
 
 
@@ -82,7 +82,7 @@ async def register(
 async def password_rules() -> PasswordRules:
     """What a new password must have, in the words the signup form shows.
 
-    Unauthenticated — it is on the signup page, before anybody has an account.
+    Unauthenticated, it is on the signup page, before anybody has an account.
     Served rather than written out in the client so the checklist somebody
     reads and the rule the server applies are the same list (`hr_users.passwords`).
     """
@@ -95,7 +95,7 @@ async def verify(db: Session, client: RedisClient, request: Request, body: Verif
 
     Not authenticated: whoever has the code is whoever received the email,
     which is the whole proof being collected. **422 `INVALID_CODE` for every
-    way of failing** — wrong, expired, used, or an address nobody has — and
+    way of failing**, wrong, expired, used, or an address nobody has, and
     wrong codes count against the caller like wrong passwords (429 after too
     many). `POST /auth/resend-verification` sends a new code.
     """
@@ -131,7 +131,7 @@ async def login(
 
     **403 `EMAIL_NOT_VERIFIED` for the right password against an unconfirmed
     address** (D4). The one refusal that says something specific, and the only
-    one reachable by somebody who already knows the password — so it gives
+    one reachable by somebody who already knows the password, so it gives
     nothing away. `POST /auth/resend-verification` takes the address they just
     typed and puts a new code in their inbox.
 
@@ -172,8 +172,8 @@ async def login_code(
     response: Response,
 ) -> None:
     """The second half of an owner's sign-in (D22): the emailed code opens the
-    session. **401 for a code that is wrong, expired, used or unknown** — one
-    answer — counted against the address like a wrong password; a challenge
+    session. **401 for a code that is wrong, expired, used or unknown**, one
+    answer, counted against the address like a wrong password; a challenge
     takes five wrong codes before it is gone."""
     token = await service.complete_sign_in(
         db, client, sessions_factory, client_ip(request), body.challenge_id, body.code
@@ -184,8 +184,8 @@ async def login_code(
 async def identify_caller(request: Request, db: Session) -> None:
     """Turn the session cookie into `request.state.hr_user_id`, or leave it unset.
 
-    Everything downstream — `CallerId`, `CallerScope` and so every owned query
-    — reads that one attribute, which is why this is the only place a cookie
+    Everything downstream, `CallerId`, `CallerScope` and so every owned query,
+    reads that one attribute, which is why this is the only place a cookie
     becomes an identity.
 
     A dependency rather than middleware so that it shares the request's own
@@ -196,7 +196,7 @@ async def identify_caller(request: Request, db: Session) -> None:
 
     It never refuses. An absent, unknown, expired or revoked cookie all just
     leave the caller unset, and it is the endpoint that decides whether that
-    matters — `POST /auth/logout` does not care, `GET /auth/me` does.
+    matters, `POST /auth/logout` does not care, `GET /auth/me` does.
     """
     token = session_token(request)
     if token is None:
@@ -224,7 +224,7 @@ async def update_me(
     """Change the signed-in HR's own name or company.
 
     `PATCH` and not `PUT`: the body is the fields somebody edited, and the
-    account has more on it than a form may touch — the address is the login and
+    account has more on it than a form may touch, the address is the login and
     the verification is evidence, so neither is here. A field left out is left
     alone; an explicit `null` on `companyName` clears it, which is how an HR
     says they have left one.
@@ -253,14 +253,14 @@ async def resend_verification(
     """Send a new confirmation code, replacing the old one.
 
     **Works with or without a session.** A signed-in HR sends no body and the
-    address comes from their session — there is nothing to mistype and nobody
+    address comes from their session, there is nothing to mistype and nobody
     to enumerate. Somebody whose sign-in was refused for an unconfirmed address
     has no session yet, so they send the address they just typed; that path
     answers 202 whatever it turns out to be, which is the same reason
     `/register` does.
 
     202 whether a code was sent, the address was already confirmed, or nobody
-    has it — so the screen has one answer to handle rather than three that mean
+    has it, so the screen has one answer to handle rather than three that mean
     the same to the person reading it.
     """
     hr_user_id = getattr(request.state, "hr_user_id", None)

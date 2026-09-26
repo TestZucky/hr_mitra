@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 # The default, and what the API logs as. The worker passes its own name to
-# `configure_logging` — two processes now write to the same log stream, and a
+# `configure_logging`, two processes now write to the same log stream, and a
 # line that does not say which one wrote it is a line you cannot act on.
 SERVICE_NAME = "hr-api"
 
@@ -97,6 +97,6 @@ def configure_logging(level: str, service: str = SERVICE_NAME) -> None:
     # The HTTP client under the OpenAI SDK writes one INFO line per request
     # (T12.2). It is the outbound twin of the access line above: a second
     # account of a call this application already reports on, in a format
-    # nothing here chose. What is worth knowing about a model call — how long,
-    # how many tokens, what it cost — is logged by the client itself.
+    # nothing here chose. What is worth knowing about a model call, how long,
+    # how many tokens, what it cost, is logged by the client itself.
     logging.getLogger("httpx2").setLevel(logging.WARNING)

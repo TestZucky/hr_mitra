@@ -9,7 +9,7 @@ vi.mock('@/lib/errorReporting', () => ({ reportError }));
  * The boundary, for the failure it exists to replace: **a blank page**.
  *
  * Without one, a component that throws unmounts the whole tree and the person
- * is left looking at nothing — they close the tab, and the only trace is an
+ * is left looking at nothing, they close the tab, and the only trace is an
  * event nobody connects to a customer who quietly stopped using the product.
  */
 
@@ -61,7 +61,7 @@ describe('AppErrorBoundary', () => {
   });
 
   it('reports the crash, which React would otherwise swallow', () => {
-    // That is what an error boundary does — so without this call a handled
+    // That is what an error boundary does, so without this call a handled
     // crash is the one failure nothing hears about.
     render(
       <AppErrorBoundary>

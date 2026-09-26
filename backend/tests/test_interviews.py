@@ -5,7 +5,7 @@ completed call, replaced by a resend); **the call's setup** (our questions and
 our instructions, minted server-side); **the score** (made from the candidate's
 own recording, never from text the browser sends, and decided by code); and
 **what it does to the candidate** (a clear pass to the physical interview, a
-clear fail rejected, anything else left for the HR — emailed every time).
+clear fail rejected, anything else left for the HR, emailed every time).
 """
 
 import asyncio
@@ -89,6 +89,14 @@ def test_without_a_company_the_role_is_asked_about_instead() -> None:
     assert asked[-1] == script.SALARY_QUESTION
 
 
+def test_a_remote_role_is_not_asked_about_relocating() -> None:
+    asked = script.questions_for(
+        job_title="Content Writer", job_location="Remote", company=None, prescreen_questions=[]
+    )
+
+    assert not any("based in" in question for question in asked)
+
+
 def test_the_brief_introduces_maya_as_an_ai_and_leaves_the_moments_to_code() -> None:
     brief = script.instructions(
         first_name="Rahul", job_title="Content Writer", company="Tijori Cloud", max_minutes=5
@@ -100,7 +108,7 @@ def test_the_brief_introduces_maya_as_an_ai_and_leaves_the_moments_to_code() -> 
 
 
 def test_an_expectation_above_the_budget_is_met_once_and_respectfully() -> None:
-    """The top of the range, said once; never argued — handed over with the
+    """The top of the range, said once; never argued, handed over with the
     salary question rather than trusted to the brief."""
     note = script.salary_note(6, 10)
 
@@ -240,7 +248,7 @@ def test_a_candidate_in_the_round_is_sent_one_link_stored_only_as_a_hash() -> No
             inbox = Inbox()
 
             await _invite(db, hr_user_id, application_id, inbox)
-            # Asked twice — the worker after a screening, and a redelivery —
+            # Asked twice, the worker after a screening, and a redelivery,
             # sends once.
             await _invite(db, hr_user_id, application_id, inbox)
 
@@ -297,7 +305,7 @@ def test_the_link_opens_the_page_and_starts_a_session_we_configured() -> None:
 
 
 def test_the_link_is_used_up_only_by_a_completed_call() -> None:
-    """Starting twice is fine — a bad moment, a dropped line. Sending the
+    """Starting twice is fine, a bad moment, a dropped line. Sending the
     recording completes it, and after that the link says so."""
 
     async def check() -> None:

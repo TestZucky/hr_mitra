@@ -9,7 +9,7 @@ import { useAuth } from './useAuth';
  *
  * **Waits while the session is being checked.** Whether there is a session is a
  * request, so treating "not yet known" as signed out would send a signed-in HR
- * to the login screen on every page refresh — and lose the page they were on.
+ * to the login screen on every page refresh, and lose the page they were on.
  */
 export function RequireAuth() {
   const { status } = useAuth();

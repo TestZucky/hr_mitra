@@ -34,7 +34,7 @@ import { CANDIDATES_PAGE_SIZE, useCandidates } from './useCandidates';
  *
  * **Three filters and nothing else**: a search box (email, or name), the
  * opening, and the screening decision. Stage and sort were an opening's list's
- * controls copied over, and here they were noise — newest first is the order.
+ * controls copied over, and here they were noise, newest first is the order.
  */
 export function CandidatesPage() {
   const [params, setParams] = useSearchParams();
@@ -42,7 +42,7 @@ export function CandidatesPage() {
     'All') as ScreeningFilter;
   const search = params.get('search') ?? '';
   const opening = params.get('opening') ?? '';
-  // Only ever arrives in a link — the overview's "in the telephonic round" —
+  // Only ever arrives in a link, the overview's "in the telephonic round",
   // so it has a chip to clear rather than a control of its own.
   const stage = params.get('status') ?? '';
   const stageLabel =
@@ -177,7 +177,7 @@ export function CandidatesPage() {
  * The openings the filter offers, newest first. Asked once; a failure leaves
  * only "All openings" and "Didn't match", which still work.
  *
- * Archived openings are not offered — the list is the ones in play — but their
+ * Archived openings are not offered, the list is the ones in play, but their
  * candidates are still in "All openings", which is what the page is for.
  */
 function useOpeningOptions(): JobBrief[] {

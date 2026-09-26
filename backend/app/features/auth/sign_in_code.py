@@ -43,7 +43,7 @@ async def discard(client: Redis, challenge_id: str) -> None:
 @dataclass(frozen=True, slots=True)
 class Redeemed:
     """What a typed code turned out to be. `hr_user_id` is whose challenge it
-    was, when there was one — the audit trail wants it either way."""
+    was, when there was one, the audit trail wants it either way."""
 
     hr_user_id: UUID | None
     accepted: bool

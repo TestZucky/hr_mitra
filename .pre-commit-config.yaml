@@ -1,6 +1,6 @@
 # Two sets of hooks. **On every commit**, cheap checks on staged files only.
-# **On every push**, the slow ones CI used to run on GitHub — mypy, the test
-# suites and the frontend build — so a branch is checked before it leaves the
+# **On every push**, the slow ones CI used to run on GitHub, mypy, the test
+# suites and the frontend build, so a branch is checked before it leaves the
 # machine and no Actions minutes are spent on it. CI itself is manual now
 # (`.github/workflows/ci.yml`).
 #
@@ -92,7 +92,7 @@ repos:
       # commands. Each runs only when the push touches its half of the repo,
       # and whole-project rather than per-file: a type error or a failing test
       # is rarely in the file that was changed. The images and the two scans
-      # stay on the manual CI run — slow, and rarely changed by a feature.
+      # stay on the manual CI run, slow, and rarely changed by a feature.
       - id: backend-mypy
         name: mypy (backend)
         language: system
@@ -127,7 +127,7 @@ repos:
         pass_filenames: false
         stages: [pre-push]
 
-      # The build, then the check that reads what it produced — the CSP's
+      # The build, then the check that reads what it produced, the CSP's
       # no-inline-script premise (T29.1b).
       - id: frontend-build
         name: build + CSP check (frontend)

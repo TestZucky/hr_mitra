@@ -1,9 +1,9 @@
-"""`GET /admin/hr-users` — every HR, with their counts (T41.3).
+"""`GET /admin/hr-users`, every HR, with their counts (T41.3).
 
 What is worth protecting: every HR is listed newest first and paged without
 repeats, each row's counts are that HR's own, an HR with nothing has zeros and
 no "last active" rather than a missing row, and **a row carries the address
-and the counts, nothing more** — no name, no company, nothing of a candidate's.
+and the counts, nothing more**, no name, no company, nothing of a candidate's.
 """
 
 import asyncio

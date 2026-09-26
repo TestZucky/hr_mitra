@@ -15,7 +15,7 @@ them may be allowed to do the work they are asking for.
 
 The PDFs are built by hand (`tests/pdfs.py`) so the tests own the coordinates;
 the DOCX files are built with `python-docx`, which is the library under test
-only for parsing — what is being checked is this module's walk of the body.
+only for parsing, what is being checked is this module's walk of the body.
 """
 
 import asyncio
@@ -77,7 +77,7 @@ class TestPdf:
 
     def test_two_columns_are_read_down_and_not_across(self) -> None:
         """**The reason `LAParams` is passed at all.** Sorting runs by position
-        reads line one of both columns, then line two of both — so "Backend
+        reads line one of both columns, then line two of both, so "Backend
         Engineer" is followed by "Python" and a CV becomes two jobs shuffled
         together. What is asserted is that each column arrives whole."""
         experience = ["EXPERIENCE", "Backend Engineer", "Flipkart, 2019-2024"]
@@ -104,7 +104,7 @@ class TestPdf:
 
     def test_reading_stops_at_the_page_cap(self) -> None:
         """A CV is one to three pages. Past the cap it is not a CV, and reading
-        it is work with no ceiling — which is the shape of every parser
+        it is work with no ceiling, which is the shape of every parser
         denial-of-service there has ever been."""
         pages = [
             text_at([(LEFT_COLUMN, TOP, f"page {number}")]) for number in range(MAX_PDF_PAGES + 5)
@@ -117,7 +117,7 @@ class TestPdf:
 
     def test_a_scanned_cv_is_empty_rather_than_an_error(self) -> None:
         """A picture of a CV parses perfectly and says nothing. OCR is out of
-        scope for V1, so the honest answer is no text — and it is T15.2, not
+        scope for V1, so the honest answer is no text, and it is T15.2, not
         this module, that decides what no text means."""
         # A page with a MediaBox and no content stream at all: pages, no text.
         text = pdf_to_text(pdf([""]))
@@ -154,7 +154,7 @@ class TestPdf:
 class TestDocx:
     def test_paragraphs_and_tables_keep_the_order_they_were_written_in(self) -> None:
         """**Not `doc.paragraphs` then `doc.tables`.** Those are two lists, so
-        reading them in turn moves every table to the end — and a CV whose
+        reading them in turn moves every table to the end, and a CV whose
         employment history is a table becomes a header followed by everything
         else, with the history after the referees."""
         document = a_cv()
@@ -207,7 +207,7 @@ class TestDocx:
 
     def test_a_zip_that_expands_past_the_cap_is_refused_unread(self) -> None:
         """Forty kilobytes on disk declaring forty megabytes of XML. Refused
-        from the archive's index, so **nothing is decompressed to find out** —
+        from the archive's index, so **nothing is decompressed to find out**,
         which is the entire point of the check."""
         buffer = BytesIO()
         with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
@@ -270,7 +270,7 @@ class TestExtractText:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """The backstop under the page and size caps. It bounds the *task*, not
-        the thread — Python cannot interrupt running code — so what this proves
+        the thread, Python cannot interrupt running code, so what this proves
         is that the CV reaches the HR as unreadable rather than the worker
         waiting on it forever."""
         import time
@@ -291,7 +291,7 @@ class TestExtractText:
 
     def test_a_type_nothing_reads_is_refused_rather_than_guessed_at(self) -> None:
         """Only the two types `document_type` admits ever get this far, so this
-        is a programming error — but it is one that must not be silent."""
+        is a programming error, but it is one that must not be silent."""
 
         async def check() -> None:
             with pytest.raises(UnreadableDocument) as refused:

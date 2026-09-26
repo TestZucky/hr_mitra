@@ -7,10 +7,10 @@ looking exactly like one that was read off the page. So `usable()` drops it,
 and most of what is worth testing here is what it drops.
 
 The three `candidate_*` columns are filled from the same answer rather than
-asked for separately, and the answer is the one call a CV gets — the same one
+asked for separately, and the answer is the one call a CV gets, the same one
 that judges the requirements (`test_cv_matching.py` covers that half). The
-duplication into columns is deliberate — those are what a list query sorts on
-(T20) and what T22 dials — so what needs a test is that the two cannot
+duplication into columns is deliberate, those are what a list query sorts on
+(T20) and what T22 dials, so what needs a test is that the two cannot
 disagree.
 
 The model is the fake throughout. What a real one makes of a real CV is
@@ -63,7 +63,7 @@ def detail(value: str, evidence: str = "as written on the CV") -> Detail:
 
 
 def answer(**overrides: Any) -> ParsedCandidate:
-    """A complete answer, which is the only kind the model may give — every
+    """A complete answer, which is the only kind the model may give, every
     field is nullable and none is optional."""
     fields: dict[str, Any] = {
         "name": detail("Priya Sharma", "Priya Sharma"),
@@ -101,7 +101,7 @@ async def an_application(scope: Scope, *, text: str | None = A_CV) -> Applicatio
 
 def answering(*candidates: ParsedCandidate) -> LlmClient:
     """The one call's answer: this candidate, and nothing to say about
-    requirements — the opening here asks for none."""
+    requirements, the opening here asks for none."""
     fake = FakeLlmClient()
     fake.script(*(CvReading(candidate=candidate, matches=[]) for candidate in candidates))
     return fake
@@ -148,7 +148,7 @@ class TestUsable:
         }
 
     def test_an_impossible_amount_of_experience_is_dropped(self) -> None:
-        """Arithmetic gone wrong — a graduation year read as a start date —
+        """Arithmetic gone wrong, a graduation year read as a start date,
         rather than a candidate. Dropped, so the rule layer compares against
         nothing instead of against a number that cannot be true."""
         parsed = usable(
@@ -236,7 +236,7 @@ class TestReadingTheCandidate:
 
     def test_a_phone_number_loses_the_formatting_a_person_typed(self) -> None:
         """Two CVs writing the same number differently must store the same
-        string. **Not full E.164** — a number without a country code cannot be
+        string. **Not full E.164**, a number without a country code cannot be
         made into one without guessing the country, and guessing wrong dials a
         stranger (T22)."""
 
@@ -316,7 +316,7 @@ class TestReadingTheCandidate:
     def test_a_model_that_cannot_answer_leaves_the_candidate_unread(self) -> None:
         """Not re-raised, so the queue does not retry: the SDK has already
         retried what was worth retrying inside that call (T12.2). A candidate
-        the model could not read is a thinner screening, not a failed one — and
+        the model could not read is a thinner screening, not a failed one, and
         thin evidence is exactly what REVIEW is for."""
 
         async def check() -> None:

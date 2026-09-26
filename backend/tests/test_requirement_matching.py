@@ -4,7 +4,7 @@ Two kinds of test here, and they are about different things.
 
 **What is enforced in code**, which is most of it: a `MATCHED` with no quote
 becomes `UNCERTAIN`, an item the model skipped becomes `UNCERTAIN`, and answers
-are paired with requirements by number — across every opening the CV was
+are paired with requirements by number, across every opening the CV was
 asked about. The prompt asks for the first of those as well, and a prompt is a
 request; this is the layer where it is true.
 
@@ -111,7 +111,7 @@ class TestWhatIsEnforcedInCode:
         assert resolved.evidence is None
 
     def test_an_item_the_model_skipped_is_uncertain_and_not_missing(self) -> None:
-        """It did not say the CV lacks this — it said nothing at all, and those
+        """It did not say the CV lacks this, it said nothing at all, and those
         reach the HR as different sentences."""
         resolved = split(
             [requirement("PostgreSQL"), requirement("Kubernetes")],
@@ -126,7 +126,7 @@ class TestWhatIsEnforcedInCode:
     def test_answers_are_paired_by_number_and_not_by_label(self) -> None:
         """Pairing on the label would mean trusting the model to echo a string
         exactly, and an answer about "Python 3" for a requirement that said
-        "Python" would be dropped or attached to the wrong row — silently."""
+        "Python" would be dropped or attached to the wrong row, silently."""
         resolved = split(
             [requirement("Django"), requirement("Kubernetes")],
             Match(index=1, verdict=MatchVerdict.MATCHED, evidence="Ran the cluster on EKS"),
@@ -175,7 +175,7 @@ class TestWhatIsEnforcedInCode:
 
     def test_the_model_and_prompt_that_answered_come_back(self) -> None:
         """A decision nobody can attribute to a prompt is a decision nobody can
-        improve on (T12) — and T17.3 stores both on the row."""
+        improve on (T12), and T17.3 stores both on the row."""
         read = asyncio.run(
             candidates.read(
                 reading(Match(index=0, verdict=MatchVerdict.MISSING, evidence="")),
@@ -202,8 +202,8 @@ class TestWhatLeavesTheProcess:
 
     def test_the_model_is_told_the_kind_but_not_the_necessity(self) -> None:
         """**The distinction, and it is the whole of T18a.2.** `kind` says what
-        is being asked — a certificate somebody holds is not a skill they can
-        demonstrate — and the model cannot judge the two differently without
+        is being asked, a certificate somebody holds is not a skill they can
+        demonstrate, and the model cannot judge the two differently without
         it. `necessity` says how much the answer *matters*, and telling the
         model which items are the important ones is an invitation to try harder
         on those: a thumb on the scale rather than better matching."""
@@ -268,8 +268,8 @@ class TestRender:
         assert "Opening: Data\n1. [SKILL] Spark" in rendered
 
     def test_with_nothing_to_judge_the_model_is_told_so(self) -> None:
-        """A CV sent without an opening while none is recruiting is still read
-        — the candidate's facts are worth having — but there is nothing to
+        """A CV sent without an opening while none is recruiting is still read,
+        the candidate's facts are worth having, but there is nothing to
         judge, and the prompt says so rather than leaving an empty heading."""
         prompt = load_prompt(candidates.PROMPT_NAME, candidates.PROMPT_VERSION)
 
@@ -292,7 +292,7 @@ class TestRender:
 
     def test_the_prompt_has_no_placeholder_for_a_cv(self) -> None:
         """A shape guard, like T16.2's. The day somebody adds one and splices
-        the CV in, every other test here still passes — the CV would be in the
+        the CV in, every other test here still passes, the CV would be in the
         prompt *and* in the message."""
         prompt = load_prompt(candidates.PROMPT_NAME, candidates.PROMPT_VERSION)
 
@@ -302,7 +302,7 @@ class TestRender:
 
     def test_present_is_measured_to_today(self) -> None:
         """Without a date, "March 2020 - present" has no end, and the model
-        hedged on CVs whose dates plainly added up — one run in seven, on the
+        hedged on CVs whose dates plainly added up, one run in seven, on the
         evaluation's `pass-experience-only-from-dates`."""
         prompt = load_prompt(candidates.PROMPT_NAME, candidates.PROMPT_VERSION)
 

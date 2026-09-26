@@ -6,7 +6,7 @@ import { cn } from '@/lib/cn';
  *
  * `role="progressbar"` so a screen reader hears a value rather than a
  * coloured box. With no total the bar stays empty and the figure is an em
- * dash — a 0% would be a claim about CVs that do not exist.
+ * dash, a 0% would be a claim about CVs that do not exist.
  */
 export function ProgressBar({
   label,
@@ -31,7 +31,7 @@ export function ProgressBar({
       <div className="mb-1.5 flex items-baseline justify-between gap-2 text-[12px]">
         <span className="text-ink-muted">{label}</span>
         <span className="font-medium text-ink tabular-nums">
-          {total > 0 ? (figure ?? `${percent}%`) : <span className="text-ink-faint">—</span>}
+          {total > 0 ? (figure ?? `${percent}%`) : <span className="text-ink-faint">-</span>}
         </span>
       </div>
       <div

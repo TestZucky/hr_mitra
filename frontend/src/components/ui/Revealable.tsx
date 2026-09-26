@@ -11,7 +11,7 @@ import { cn } from '@/lib/cn';
  * and the quote opens under it. A real button with `aria-expanded`, so it works
  * from the keyboard and a screen reader says whether it is open.
  *
- * With no detail it is just the label — an arrow that opens nothing would be a
+ * With no detail it is just the label, an arrow that opens nothing would be a
  * promise the finding cannot keep.
  */
 
@@ -19,7 +19,7 @@ interface RevealableProps {
   label: ReactNode;
   /** What opens under the label: the CV's words, as quoted. */
   detail: string | null;
-  /** Always shown, between the label and the detail — so the quote opens at
+  /** Always shown, between the label and the detail, so the quote opens at
    * the end of what it backs, not in the middle of it. */
   children?: ReactNode;
   className?: string;
@@ -46,7 +46,7 @@ export function Revealable({ label, detail, children, className }: RevealablePro
         onClick={() => setOpen((previous) => !previous)}
         // **Inline, not a flex box**, so the label wraps like the sentence it
         // is and the arrow follows its last word. As a box, the label was
-        // sized on its own and the arrow parked at its right edge — beside a
+        // sized on its own and the arrow parked at its right edge, beside a
         // wrapped line, far from the words it belongs to.
         className="-mx-1 cursor-pointer rounded-sm px-1 text-left hover:bg-surface-hover"
       >

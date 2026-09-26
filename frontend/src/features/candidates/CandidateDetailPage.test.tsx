@@ -120,8 +120,8 @@ describe('CandidateDetailPage', () => {
       'tel:+919820000000',
     );
     expect(screen.getByText('Pune')).toBeVisible();
-    // The model answers with the arithmetic it did — this is a figure a real
-    // CV produced — and printing it whole would claim a precision nobody has.
+    // The model answers with the arithmetic it did, this is a figure a real
+    // CV produced, and printing it whole would claim a precision nobody has.
     expect(screen.getByText('6.1 years')).toBeVisible();
     // No reason sentence: the met / not-met lists are the reason (T39.5).
     expect(
@@ -174,7 +174,7 @@ describe('CandidateDetailPage', () => {
     expect(screen.getByText('No contact details were found in the CV.')).toBeVisible();
     expect(screen.getByText('Screening in progress')).toBeVisible();
     expect(screen.getAllByText('Not stated').length).toBeGreaterThan(0);
-    // Nothing to write questions from until the screening has finished —
+    // Nothing to write questions from until the screening has finished,
     // and nothing to decide from either.
     expect(screen.queryByText('Pre-screening questions')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /move to interview/i })).not.toBeInTheDocument();
@@ -185,7 +185,7 @@ describe('CandidateDetailPage', () => {
     fetchApplication.mockResolvedValue(
       detail({
         status: 'FAILED',
-        failureReason: 'This PDF has no text in it — it may be a scan.',
+        failureReason: 'This PDF has no text in it. It may be a scan.',
         screening: null,
         history: [],
       }),
@@ -194,10 +194,10 @@ describe('CandidateDetailPage', () => {
     renderPage();
 
     expect(await screen.findByText('This CV could not be read')).toBeVisible();
-    expect(screen.getByText('This PDF has no text in it — it may be a scan.')).toBeVisible();
+    expect(screen.getByText('This PDF has no text in it. It may be a scan.')).toBeVisible();
     // The screening card's empty state would be a lie that never resolves.
     expect(screen.queryByText('Screening in progress')).not.toBeInTheDocument();
-    // The file is still there to read by hand — and the one button that
+    // The file is still there to read by hand, and the one button that
     // offers it is at the top, not under three panels about a CV nothing
     // could read.
     expect(screen.getByRole('button', { name: /^Download / })).toBeVisible();
@@ -264,7 +264,7 @@ describe('CandidateDetailPage', () => {
     await screen.findByRole('heading', { name: 'Priya Sharma' });
     await userEvent.click(screen.getByRole('button', { name: /move to telephonic round/i }));
 
-    // The badge beside the name — the interview section below has the same words.
+    // The badge beside the name, the interview section below has the same words.
     const name = screen.getByRole('heading', { name: 'Priya Sharma' });
     expect(
       await within(name.parentElement as HTMLElement).findByText('Telephonic round'),
@@ -304,7 +304,7 @@ describe('CandidateDetailPage', () => {
     expect(screen.queryByText('Loading candidate…')).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Priya Sharma' })).toBeVisible();
 
-    // What the other tab left behind arrives underneath the message — here a
+    // What the other tab left behind arrives underneath the message, here a
     // fresh screening, so there is still a decision to make. (Had the other
     // tab decided, the buttons and this message would go with it, and the
     // badge beside the name would say what happened.)

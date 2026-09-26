@@ -4,8 +4,8 @@ import type { FieldProblem, Problem } from './problem';
  * Every way a request can fail, as one type.
  *
  * A screen should never have to tell a 422 from a dropped connection by looking
- * at two different shapes. `status` is `0` when the request never got an answer
- * — offline, DNS, a CORS refusal — which is the one case with no `code` from
+ * at two different shapes. `status` is `0` when the request never got an answer,
+ * offline, DNS, a CORS refusal, which is the one case with no `code` from
  * the server and the one where retrying is worth offering.
  */
 export class ApiError extends Error {
@@ -19,7 +19,7 @@ export class ApiError extends Error {
   /** Quote this in a support conversation; it ties the failure to the server's logs. */
   readonly traceId?: string;
   /** From `Retry-After` on a 429: how long until trying again is worth it.
-   * Absent unless the server sent it — and it only does when it knows. */
+   * Absent unless the server sent it, and it only does when it knows. */
   readonly retryAfterSeconds?: number;
 
   constructor(init: {
@@ -73,8 +73,8 @@ export const ErrorCode = {
   validation: 'VALIDATION_ERROR',
   requestTooLarge: 'REQUEST_TOO_LARGE',
   unsupportedFileType: 'UNSUPPORTED_FILE_TYPE',
-  /** A decision was made against a copy of the candidate that has since moved
-   * — another tab, or a screening that landed while the page sat open. */
+  /** A decision was made against a copy of the candidate that has since moved,
+   * another tab, or a screening that landed while the page sat open. */
   staleApplication: 'STALE_APPLICATION',
   /** The request never reached the API. Ours, not the server's. */
   networkFailure: 'NETWORK_FAILURE',

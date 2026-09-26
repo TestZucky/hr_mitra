@@ -1,4 +1,4 @@
-"""`PUT /jobs/{job_id}/jd` — attaching the job description document.
+"""`PUT /jobs/{job_id}/jd`, attaching the job description document.
 
 The one thing here that is genuinely security and not bookkeeping: the type is
 decided by reading the file. A test that uploads a real PDF proves almost
@@ -166,7 +166,7 @@ def test_a_docx_is_accepted_and_stored_as_one() -> None:
 
 
 def test_an_empty_file_says_so_rather_than_being_called_the_wrong_type() -> None:
-    """Uploading nothing is a likely mistake and deserves its own answer — "not
+    """Uploading nothing is a likely mistake and deserves its own answer, "not
     a PDF" would send somebody looking for a conversion tool."""
 
     async def check() -> None:
@@ -205,7 +205,7 @@ def test_another_hrs_job_is_not_found() -> None:
 def test_an_unconfirmed_address_cannot_upload() -> None:
     """The other half of what an unproven address must not be able to spend
     (D4). Creating the job needed a confirmed one too, so this cannot be
-    provoked through the API today — it is asserted against the service's own
+    provoked through the API today, it is asserted against the service's own
     guard, which T14 relies on for CVs."""
 
     async def check() -> None:
@@ -259,7 +259,7 @@ def test_a_signed_out_caller_gets_nowhere() -> None:
 
 def test_uploading_again_replaces_what_the_job_points_at() -> None:
     """`PUT`, so the second request leaves the same job rather than a second
-    description. The object it replaces is left in the bucket — deleting it is
+    description. The object it replaces is left in the bucket, deleting it is
     T30's, and an orphan costs a fraction of a cent."""
     store = InMemoryObjectStore()
 

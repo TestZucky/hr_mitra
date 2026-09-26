@@ -4,7 +4,7 @@ Screening a CV calls an external model and takes seconds to minutes, so it
 cannot happen inside the upload request (T11). The request writes the row and
 puts a task here; the worker picks it up and the HR watches the status change.
 
-**Redis Streams, not a list.** A list broker pops a job and owns it — if the
+**Redis Streams, not a list.** A list broker pops a job and owns it, if the
 worker dies a moment later, that job is gone and nobody knows. A stream
 delivers through a consumer group, and a message stays pending until it is
 acknowledged, so a worker that dies mid-job leaves the message for another one
@@ -12,7 +12,7 @@ to claim. That is the whole reason the queue is here rather than in a thread.
 
 Redis holds tasks, not records: the application's own state is the
 `applications` row in PostgreSQL, and a task is only the nudge that says to
-look at it. If Redis is lost, no decision is lost with it — the rows are still
+look at it. If Redis is lost, no decision is lost with it, the rows are still
 there to be re-queued.
 """
 
@@ -55,8 +55,8 @@ STREAM_NAME = "hr-mitra:tasks"
 CONSUMER_GROUP = "hr-mitra-workers"
 
 # Three attempts in total, not three retries on top of the first. Bounded
-# because the failures worth retrying are the transient ones — a model that
-# timed out, a database that was briefly away — and a CV that fails for a
+# because the failures worth retrying are the transient ones, a model that
+# timed out, a database that was briefly away, and a CV that fails for a
 # reason that will not change should reach the HR as FAILED quickly rather
 # than after twenty minutes of hope.
 MAX_ATTEMPTS = 3
@@ -73,7 +73,7 @@ MAX_RETRY_DELAY_SECONDS = 60
 # its message, and this is how long the CV waits before somebody picks it up.
 #
 # It cannot be short. A message is reclaimed on *idleness*, which a worker that
-# is simply slow looks exactly like — so a value below the longest honest
+# is simply slow looks exactly like, so a value below the longest honest
 # screening would let a second worker start on a CV the first is still working
 # through, and the HR would pay for two model calls. Screening takes seconds to
 # minutes (T11), so ten minutes leaves room and still bounds how long a crash
@@ -94,7 +94,7 @@ def trace_labels() -> dict[str, str]:
     """The trace of whatever is enqueueing, to send with the task.
 
     Called inside the request, where `RequestLoggingMiddleware` has already put
-    the trace on the context — which is the only place it can be read from.
+    the trace on the context, which is the only place it can be read from.
     """
     return {TRACE_ID_LABEL: trace_id_var.get() or uuid4().hex}
 
@@ -127,7 +127,7 @@ class MetricsMiddleware(TaskiqMiddleware):
     """Counts every task that finishes, and how long it took (T28.1).
 
     **Both outcomes.** A success-only counter makes a task that always fails
-    invisible — and that is the one worth waking somebody for. `post_execute`
+    invisible, and that is the one worth waking somebody for. `post_execute`
     is called either way and carries the result, so one hook answers both
     rather than two that can disagree about how many ran.
 
@@ -136,7 +136,7 @@ class MetricsMiddleware(TaskiqMiddleware):
     a number that silently included another middleware's work would be measuring
     the wrong thing.
 
-    The label is the **task name** — a fixed set decided in `app/worker.py` —
+    The label is the **task name**, a fixed set decided in `app/worker.py`,
     never an argument, which is an application id.
     """
 
@@ -153,7 +153,7 @@ def create_schedule_source(redis_url: str) -> ListRedisScheduleSource:
 
     **This is the piece that makes the delay real** (T11.2b). Without it
     `SmartRetryMiddleware` computes a delay and then re-sends immediately with
-    the number as a label the stream broker does not read — measured, three
+    the number as a label the stream broker does not read, measured, three
     attempts inside ten milliseconds.
 
     `ListRedisScheduleSource` files a timed schedule under the *minute* it is
@@ -161,7 +161,7 @@ def create_schedule_source(redis_url: str) -> ListRedisScheduleSource:
     everything. The cost is that a schedule due in the next minute is invisible
     to a poll taken in this one, which is why the scheduler polls for new
     schedules every few seconds rather than at taskiq's default of once a
-    minute — see the `scheduler` service in compose.yaml.
+    minute, see the `scheduler` service in compose.yaml.
 
     `skip_past_schedules` is left at its default of False, which is what makes
     the source sweep minute buckets already gone by on every poll. It costs a
@@ -178,12 +178,12 @@ def retry_middleware(schedule_source: ScheduleSource) -> SmartRetryMiddleware:
     `default_retry_label=True` is the important one: taskiq retries **nothing**
     by default and waits to be told task by task, so a task whose label somebody
     forgot would fail once and vanish. Here that is a CV nobody screened and
-    nobody was told about, so the default is inverted — a task that should not
+    nobody was told about, so the default is inverted, a task that should not
     be retried says so, rather than the other way round.
 
     **The source is not optional.** Passing it is the difference between a
     retry that waits and one that does not, and taskiq's signature makes it
-    default to None — so it is required here, where forgetting it would put
+    default to None, so it is required here, where forgetting it would put
     the failure back exactly as it was found, silently.
 
     The jitter matters: a batch of CVs is uploaded at once and fails at once,
@@ -209,8 +209,8 @@ class ReclaimingStreamBroker(RedisStreamBroker):
     The library reclaims abandoned messages only *after* a batch of new ones
     arrives: its loop does `xreadgroup`, and on an empty read it `continue`s
     straight past the `XAUTOCLAIM` that would pick up work whose worker died.
-    On a quiet queue — which is exactly what a queue looks like after the last
-    CV of a batch crashed its worker — nothing is ever reclaimed, and that CV
+    On a quiet queue, which is exactly what a queue looks like after the last
+    CV of a batch crashed its worker, nothing is ever reclaimed, and that CV
     stays in PROCESSING until somebody happens to upload again. Measured
     against a real Redis before this was written, and
     `tests/test_crash_recovery.py` fails without it.
@@ -246,7 +246,7 @@ class ReclaimingStreamBroker(RedisStreamBroker):
                 #
                 # Indexed rather than unpacked: XAUTOCLAIM answers with two
                 # elements on Redis 6 and three on Redis 7, so `a, b = ...`
-                # raises against the version this actually runs on — and it
+                # raises against the version this actually runs on, and it
                 # raises *inside the listen loop*, where it stops the worker
                 # consuming anything at all.
                 claimed = await redis_conn.xautoclaim(
@@ -263,7 +263,7 @@ class ReclaimingStreamBroker(RedisStreamBroker):
         """One message, with the callback that acknowledges it.
 
         `Any` because redis-py types a reply as text while this pool decodes
-        nothing — the payload really is bytes under a `bytes` key, which is
+        nothing, the payload really is bytes under a `bytes` key, which is
         how the library writes and reads it.
         """
         return AckableMessage(
@@ -284,7 +284,7 @@ def create_broker(redis_url: str, *, reclaim_after_ms: int = RECLAIM_AFTER_MS) -
         queue_name=STREAM_NAME,
         consumer_group_name=CONSUMER_GROUP,
         # Named rather than left to the library's default, because it is the
-        # recovery window and a test needs to be able to shorten it — waiting
+        # recovery window and a test needs to be able to shorten it, waiting
         # ten minutes to prove a crash is survived is not a test anybody runs.
         idle_timeout=reclaim_after_ms,
     )
@@ -296,10 +296,10 @@ class TaskQueue:
     **Published after the request's transaction commits, not during it.** A
     request's session commits in `db_session`'s finalizer, *after* the handler
     has returned, so a task sent from inside the handler can be picked up by a
-    worker before the row it is about exists — a race measured in the
+    worker before the row it is about exists, a race measured in the
     milliseconds it takes Redis to hand the message over, which is less than
     the commit takes. The publish is handed to `db.after_commit`, which runs it
-    once the commit has landed — and never for a request that failed, so no
+    once the commit has landed, and never for a request that failed, so no
     work is queued about a row that was rolled back.
 
     (It used to go to the response's background tasks, on the belief that
@@ -326,7 +326,7 @@ class TaskQueue:
         belonging to nothing.
 
         `labels` are what middleware on the worker reads off the message without
-        running the task — `FailApplicationMiddleware` needs the application and
+        running the task, `FailApplicationMiddleware` needs the application and
         its owner to mark a CV failed once the retries are gone, and it has only
         the message to learn them from. The trace is merged in last, so a caller
         cannot overwrite it with one of its own.
@@ -340,7 +340,7 @@ class TaskQueue:
     ) -> None:
         """Put the message on the stream, or say why it could not be.
 
-        **Failing here does not fail anything the caller did** — the row is
+        **Failing here does not fail anything the caller did**, the row is
         written and committed, and this is the nudge that says to look at it.
         There is no request left to return an error to either: this runs after
         the commit, where an exception would reach the server as an unhandled
@@ -348,8 +348,8 @@ class TaskQueue:
 
         What it costs is that the work does not happen, so the row is left in
         whatever state says "not done yet" and the line below is the only place
-        that says why. Broad, because every client failure — a broken
-        connection, a refused one, a timeout — has the same answer here.
+        that says why. Broad, because every client failure, a broken
+        connection, a refused one, a timeout, has the same answer here.
         """
         try:
             await AsyncKicker(task_name, self._broker, labels).kiq(**arguments)
@@ -366,7 +366,7 @@ async def queue_of(
     """This request's way of putting work on the queue.
 
     Built per request rather than at startup, because it publishes through
-    `after_commit` — which is what puts the send after the session commits.
+    `after_commit`, which is what puts the send after the session commits.
     **Depends on `db_session`** (the same session the route uses, since
     dependencies are cached per request) so that there is always a commit for
     the send to wait for: a route that queued work without one would otherwise
@@ -386,7 +386,7 @@ class QueueDepth:
     """What is on the queue this moment, read from Redis (T42.2)."""
 
     # In the stream and not yet handed to any worker. `None` when Redis cannot
-    # say — it reports the group's lag as nil after some stream operations.
+    # say, it reports the group's lag as nil after some stream operations.
     waiting: int | None
     # Handed to a worker and not yet acknowledged: running, or held by a
     # worker that died, until another reclaims it.
@@ -398,7 +398,7 @@ class QueueDepth:
 async def depth(redis: Redis) -> QueueDepth:
     """Three numbers from Redis, no rows. Zero everywhere before the first task
     ever sent, when neither the stream nor its group exists yet. **503** when
-    Redis cannot be reached — a zero then would say the queue is empty."""
+    Redis cannot be reached, a zero then would say the queue is empty."""
     try:
         try:
             groups = await redis.xinfo_groups(STREAM_NAME)

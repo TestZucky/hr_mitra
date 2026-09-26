@@ -10,7 +10,7 @@ import { JobDetailPage } from './JobDetailPage';
  * The candidate list's filters, and the counts above it (T20.2).
  *
  * Two things earn a test here. **The counts come from the API**, over the whole
- * opening — they were added up in the browser from one page, which held only
+ * opening, they were added up in the browser from one page, which held only
  * while the free allowance was smaller than a page, and a screen showing twenty
  * rows above a total of four hundred is a contradiction.
  *
@@ -98,7 +98,7 @@ function renderPage(query = '', state?: unknown) {
  * job has resolved, which can be *after* the assertion a test was waiting for;
  * and a file's `afterEach` runs **before** the global `cleanup()` that unmounts
  * the tree. So a mock reset in `afterEach` is still reachable by an effect that
- * React flushes while unmounting — it returns `undefined`, and the page dies on
+ * React flushes while unmounting, it returns `undefined`, and the page dies on
  * `.then` of nothing.
  *
  * It failed about one run in six, and first showed up in CI on a pull request
@@ -145,7 +145,7 @@ describe('JobDetailPage', () => {
 
     renderPage();
 
-    // One row on screen, four hundred on the opening — which is the whole
+    // One row on screen, four hundred on the opening, which is the whole
     // reason these are counted by the API now.
     const total = (await screen.findByText('Total applicants')).closest('div');
     expect(within(total as HTMLElement).getByText('412')).toBeVisible();

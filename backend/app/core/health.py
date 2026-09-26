@@ -39,7 +39,7 @@ async def live() -> Liveness:
 
 @router.get("/ready")
 async def ready(request: Request, response: Response) -> Readiness:
-    """Can this instance take traffic? Reports which checks failed, never why — that is logged."""
+    """Can this instance take traffic? Reports which checks failed, never why, that is logged."""
     checks: dict[str, ReadinessCheck] = request.app.state.readiness_checks
     passed = await asyncio.gather(*(_passes(name, check) for name, check in checks.items()))
     if not all(passed):

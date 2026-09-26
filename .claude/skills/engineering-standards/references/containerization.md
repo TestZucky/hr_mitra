@@ -16,7 +16,7 @@ without losing work.**
   runtime artifacts into a minimal final stage. Compilers, dev dependencies,
   source and caches never ship. This is the biggest lever on both image size
   and attack surface.
-- **Small, pinned base image.** Prefer slim/distroless/minimal bases — fewer
+- **Small, pinned base image.** Prefer slim/distroless/minimal bases, fewer
   packages, fewer CVEs. Pin by tag **and digest** (`node:22-slim@sha256:…`):
   tags are mutable, only the digest is reproducible. Let Renovate/Dependabot
   bump the pin so it does not rot. Never `latest`.
@@ -28,7 +28,7 @@ without losing work.**
   `poetry install --no-root` with a lock, `go mod download`. Production stage
   excludes dev dependencies.
 - **`.dockerignore`** keeps `.git`, `node_modules`, build output, `.env*`,
-  local data and editor files out of the build context — faster builds and no
+  local data and editor files out of the build context, faster builds and no
   accidentally baked-in secrets.
 - One concern per image (one process). Web, worker and migration runner may
   share an image but run as separate containers with different commands.
@@ -65,18 +65,18 @@ secret manager), never baked in.
   orchestrator's grace period (Kubernetes default 30 s, shared with any
   `preStop` hook).
 - **Stateless and disposable.** No local session state, uploads or caches that
-  matter — use the database, object storage or a cache service. Containers are
+  matter, use the database, object storage or a cache service. Containers are
   replaced, not repaired.
 - **Logs to stdout/stderr**, never to files inside the container.
 - **Fast startup**, and fail fast with a clear message when required config is
   missing.
-- **Health endpoints**: liveness (process not stuck; **no** dependency checks —
+- **Health endpoints**: liveness (process not stuck; **no** dependency checks,
   otherwise a slow database causes restart storms), readiness (able to serve;
   may check critical dependencies), and a startup probe for slow boots. A
   Dockerfile `HEALTHCHECK` is useful for plain Docker/Compose; orchestrator
   probes replace it in Kubernetes.
 - **Database migrations run as a separate, explicit step** (job, release
-  phase, init container) — not on every container start, where N replicas race
+  phase, init container), not on every container start, where N replicas race
   each other and a bad migration blocks all of them from booting.
 - Set CPU/memory requests and limits in the orchestrator, and make the runtime
   respect the container limit (JVM/Node heap sizing, worker counts).
@@ -113,7 +113,7 @@ secret manager), never baked in.
   health checks, and `depends_on: condition: service_healthy`.
 - Named volumes for data; bind-mount source only in the dev override.
 - Dev conveniences (hot reload, debug ports, seed data) live in an override
-  file or a `dev` build target — not in the production image.
+  file or a `dev` build target, not in the production image.
 - One command from clone to running app, documented in the README.
 
 ## CI/CD

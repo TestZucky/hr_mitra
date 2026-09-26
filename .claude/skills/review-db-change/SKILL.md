@@ -1,7 +1,7 @@
 ---
 name: review-db-change
-description: Rigorously review a database change — migrations, schema or model changes, new indexes and constraints, raw SQL, backfills and data-fix scripts, and new or changed queries — for locking and downtime risk, compatibility with the running app during deploy, data loss, reversibility, performance and data protection. Use this whenever a change adds or edits a migration file, ORM model/entity, schema file or SQL, whenever the user asks to check, review or write a migration or schema change ("is this migration safe", "review my schema", "add a column to…"), and as part of any merge request review that touches the database.
-argument-hint: "[migration file, MR/PR number or branch — defaults to the current branch]"
+description: Rigorously review a database change, migrations, schema or model changes, new indexes and constraints, raw SQL, backfills and data-fix scripts, and new or changed queries, for locking and downtime risk, compatibility with the running app during deploy, data loss, reversibility, performance and data protection. Use this whenever a change adds or edits a migration file, ORM model/entity, schema file or SQL, whenever the user asks to check, review or write a migration or schema change ("is this migration safe", "review my schema", "add a column to…"), and as part of any merge request review that touches the database.
+argument-hint: "[migration file, MR/PR number or branch, defaults to the current branch]"
 ---
 
 # Review a database change
@@ -16,7 +16,7 @@ The rules, the table of risky operations with lock modes and safe alternatives,
 the release sequence for non-additive changes, and the full checklist are in
 [`../engineering-standards/references/database-changes.md`](../engineering-standards/references/database-changes.md)
 (from the repo root: `.claude/skills/engineering-standards/references/database-changes.md`).
-**Read it before reviewing** — it carries version-specific details that are
+**Read it before reviewing**, it carries version-specific details that are
 easy to misremember, and this file does not repeat them.
 
 If a step below has nothing to look at (a lone `.sql` file has no application
@@ -33,7 +33,7 @@ You cannot judge risk without knowing the environment. Establish:
   concurrent index builds), how are down-migrations written?
 - **Size and traffic of each affected table.** Treat any core business table as
   large and hot.
-- **How deploys happen**: rolling (old and new code overlap — assume this
+- **How deploys happen**: rolling (old and new code overlap, assume this
   unless told otherwise), and whether migrations run before or after the new
   code starts.
 - **Current column types, indexes and constraints** on the affected tables.
@@ -55,10 +55,10 @@ First look at the migration **as a whole**, then statement by statement.
 
 1. **Is this change necessary?** The cheapest fix for a risky statement is
    often to drop it. A cosmetic rename or a type change with no stated reason
-   may not be worth a multi-release rollout — ask what problem it solves.
+   may not be worth a multi-release rollout, ask what problem it solves.
 2. **What is held from the first statement until `COMMIT`?** Locks last for the
    whole transaction. Identify the strongest lock taken and the total duration
-   of everything after it — a fast `ALTER` followed by an index build or
+   of everything after it, a fast `ALTER` followed by an index build or
    `UPDATE` in the same transaction blocks the table for the slow part as well.
    Unrelated changes bundled into one migration are a finding in themselves.
 3. **Does it keep the currently deployed app working?** During a deploy the old
@@ -79,7 +79,7 @@ First look at the migration **as a whole**, then statement by statement.
    ones.
 6. **Is it reversible?** Is there a down migration, and does it truly restore
    the previous state? For destructive changes a generated "down" is a
-   fiction — is there a backup/export and a written plan?
+   fiction, is there a backup/export and a written plan?
 7. **Is it a new migration?** Editing a migration that may already have been
    applied somewhere is blocking; changes go in a new migration. Check with
    `git log --follow <file>` (was it merged before this change?) and the
@@ -98,7 +98,7 @@ tenant keys, bounded and parameterized queries, N+1, transaction boundaries.
 
 Two points deserve a deliberate look every time because they are easy to skip:
 
-- **Personal or sensitive data** in new columns — who can read it, is there a
+- **Personal or sensitive data** in new columns, who can read it, is there a
   retention/deletion path, can it leak into logs or API responses? Also check
   that new foreign keys do not make required deletions (erasure requests)
   impossible.
@@ -109,7 +109,7 @@ Two points deserve a deliberate look every time because they are easy to skip:
 Where a local database is available: apply the migration, roll it back, apply
 it again; run it against realistic row counts if such a dataset exists; confirm
 the generated SQL matches expectation. If none of that is possible, list what
-was not verified and how to verify it — do not imply it was tested, and label
+was not verified and how to verify it, do not imply it was tested, and label
 any duration figures as estimates.
 
 ## 5. Report
@@ -117,11 +117,11 @@ any duration figures as estimates.
 ```markdown
 ## Database change review: <migration or MR ref>
 
-**Verdict:** Safe to deploy | Safe with conditions | Not safe — <one-line reason>
+**Verdict:** Safe to deploy | Safe with conditions | Not safe, <one-line reason>
 **Assumptions:** <facts taken from the change> · <guesses, each with how to confirm>
 
 ### Blocking
-1. **issue (blocking):** `migrations/0042_add_status.sql:3` — <operation>.
+1. **issue (blocking):** `migrations/0042_add_status.sql:3`, <operation>.
    Risk: <lock / downtime / incompatibility / data loss, on which table>.
    Safe alternative: <the concrete statements or release sequence>.
 
@@ -129,7 +129,7 @@ any duration figures as estimates.
 - **suggestion:** …
 
 ### Fine as is
-<statements that look risky but are safe, and why — so they are not "fixed">
+<statements that look risky but are safe, and why, so they are not "fixed">
 
 ### Questions for the author
 <what you need answered to finish judging the change>
@@ -142,7 +142,7 @@ and how to undo each step>
 <what could not be checked, and the command or query that would check it>
 ```
 
-A finding may span several statements or the whole file (`file:3-18`) — the
+A finding may span several statements or the whole file (`file:3-18`), the
 transaction-wide lock is usually the most important finding and does not belong
 to one line. Omit sections that would be empty.
 

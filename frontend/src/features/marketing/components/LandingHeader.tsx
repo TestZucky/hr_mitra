@@ -19,7 +19,7 @@ const NAV_LINKS = [
  * arrive together to say so.
  *
  * The section links appear at `lg`, not `md`. At tablet width they fit only by
- * wrapping onto a second line, which breaks the bar — and they are reachable by
+ * wrapping onto a second line, which breaks the bar, and they are reachable by
  * scrolling the page they point into anyway.
  */
 export function LandingHeader() {

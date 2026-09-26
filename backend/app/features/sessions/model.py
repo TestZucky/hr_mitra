@@ -12,7 +12,7 @@ class Session(Owned, Base):
 
     One HR has many: a laptop and a phone are two rows, and signing out of one
     leaves the other alone. Rows here are the reason logging out means
-    something — a signed token could not be taken back.
+    something, a signed token could not be taken back.
 
     Carries `Owned` like every other table hanging off an HR, but it is the one
     whose main read cannot go through `Scope`: looking a session up by its

@@ -15,10 +15,10 @@ export interface JobDetail {
   job: Job | null;
   status: 'loading' | 'ready' | 'error';
   error: ApiError | null;
-  /** The job is not the caller's, or never existed — the API does not say which. */
+  /** The job is not the caller's, or never existed, the API does not say which. */
   isMissing: boolean;
   retry: () => void;
-  /** Show the opening a change came back as, without asking again — so saving
+  /** Show the opening a change came back as, without asking again, so saving
    * a detail does not blank the page to "Loading" while it is refetched. */
   apply: (job: Job) => void;
 }

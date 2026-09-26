@@ -2,7 +2,7 @@
 
 The per-address limit does not cover the attack this does: one account guessed
 at from many addresses never trips a per-address counter. These also pin down
-the two things lockout is easy to get wrong — it must not say that it happened,
+the two things lockout is easy to get wrong, it must not say that it happened,
 and it must not be a way to keep a real HR out for good.
 """
 
@@ -31,7 +31,7 @@ def database() -> None:
 
 async def _register(db: AsyncSession) -> None:
     """Committed, not just flushed: the requests run on a different connection
-    and would otherwise see no account at all — and then 401 for the wrong
+    and would otherwise see no account at all, and then 401 for the wrong
     reason, which is a test that passes while proving nothing."""
     await register_hr(db, EMAIL, PHRASE)
     await db.commit()

@@ -1,4 +1,4 @@
-"""The `/metrics` endpoint. Wiring only — the instruments live in `metrics.py`."""
+"""The `/metrics` endpoint. Wiring only, the instruments live in `metrics.py`."""
 
 import secrets
 from typing import Annotated
@@ -22,7 +22,7 @@ async def metrics(request: Request, settings: AppSettings) -> Response:
     **Behind a token whenever one is configured**, and prod refuses to boot
     without one (`prod_violations`). None of this is personal data, but request
     rates, error counts and what the product spends on a model are nobody
-    else's business — and an open `/metrics` is a free description of how a
+    else's business, and an open `/metrics` is a free description of how a
     service is doing to whoever is deciding whether to attack it.
 
     Compared with `compare_digest`, because a plain `==` on a secret returns

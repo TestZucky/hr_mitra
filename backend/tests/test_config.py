@@ -22,7 +22,7 @@ def test_the_environment_defaults_to_prod(monkeypatch: pytest.MonkeyPatch, tmp_p
     than a deploy that forgot `APP_ENV` quietly running unguarded."""
     monkeypatch.delenv("APP_ENV")
     # Settings also reads `.env` from the working directory, so run somewhere
-    # that has none — otherwise a developer's own `.env` answers for prod.
+    # that has none, otherwise a developer's own `.env` answers for prod.
     monkeypatch.chdir(tmp_path)
 
     assert Settings().app_env is AppEnv.PROD
@@ -34,7 +34,7 @@ def test_the_environment_defaults_to_prod(monkeypatch: pytest.MonkeyPatch, tmp_p
         ("DOCS_ENABLED", "true", "DOCS_ENABLED"),
         ("LOG_LEVEL", "DEBUG", "LOG_LEVEL"),
         # A prod instance on the fake client would screen every CV against a
-        # script — a decision the HR would read as the model's.
+        # script, a decision the HR would read as the model's.
         ("LLM_PROVIDER", "fake", "LLM_PROVIDER"),
         # A prod instance signing with the throwaway key would hand out links
         # real GCS rejects, and one pointed at the emulator would put real CVs in
@@ -95,8 +95,8 @@ def test_the_openai_key_is_optional(monkeypatch: pytest.MonkeyPatch, tmp_path: P
     """Nothing reads it until T12, so an environment without one is valid.
 
     **Both the variable and `.env` have to be out of the way.** `Settings` reads
-    that file too, so a developer who has put a real key in theirs — which is
-    where it is supposed to go — would otherwise fail this. That is the same
+    that file too, so a developer who has put a real key in theirs, which is
+    where it is supposed to go, would otherwise fail this. That is the same
     leak `conftest.py` exists to stop, arriving through a file rather than an
     export.
     """
@@ -140,7 +140,7 @@ def test_a_blank_model_price_is_unset_rather_than_a_crash(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     """Compose forwards the prices as `${…:-}`, so an `.env` that sets none hands
-    the containers an empty string. That has to mean "not priced" — a service
+    the containers an empty string. That has to mean "not priced", a service
     that refuses to start over it would take screening down with it."""
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("OPENAI_INPUT_PRICE_PER_MTOK", "")

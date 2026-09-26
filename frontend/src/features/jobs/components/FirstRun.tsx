@@ -4,7 +4,7 @@ import { OpeningForm } from './OpeningForm';
  * The screen an account sees exactly once: no openings, nothing to list.
  *
  * **It does the first step rather than pointing at it.** What was here was a
- * centred icon, a sentence and a button to a six-field form — the pattern that
+ * centred icon, a sentence and a button to a six-field form, the pattern that
  * makes a new account's first screen the emptiest one in the product. The form
  * is here now, whole, and the opening is created without leaving this screen.
  *

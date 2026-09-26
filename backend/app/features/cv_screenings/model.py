@@ -33,7 +33,7 @@ class CvScreening(Owned, Base):
     which.
 
     **Append-only.** A retry inserts a new row and the previous one is kept, so
-    the history of what was decided about a candidate — and under which prompt —
+    the history of what was decided about a candidate, and under which prompt,
     survives a re-run. Nothing updates a row here, which is why there is no
     `updated_at`: the latest `created_at` for an application is the decision
     that stands.
@@ -86,7 +86,7 @@ class CvScreening(Owned, Base):
     match_percent: Mapped[int | None] = mapped_column(SmallInteger)
 
     # Which model and which prompt produced this, so a quality change can be
-    # traced to what changed (T18). Null when no model was called — the rules
+    # traced to what changed (T18). Null when no model was called, the rules
     # in code settled it on their own (T17.1), and naming a model there would
     # claim something that never ran.
     model_name: Mapped[str | None]
@@ -94,7 +94,7 @@ class CvScreening(Owned, Base):
 
     # No `updated_at`: a row here is written once and never changed, and the
     # latest one wins. `now()` is the *transaction's* start time, so this
-    # orders screenings written in separate transactions — a screening per
+    # orders screenings written in separate transactions, a screening per
     # queued task, a retry per request, which is what the product does. Two
     # written in one transaction would share a value and not be ordered by it.
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())

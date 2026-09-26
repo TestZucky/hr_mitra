@@ -15,7 +15,7 @@ what the project already exposes before anything else.
 - One naming style for JSON fields across the whole API (follow the existing
   one). IDs are opaque strings to clients.
 - Timestamps are ISO-8601 in UTC; money is an integer minor unit or a decimal
-  string plus a currency code — never a float.
+  string plus a currency code, never a float.
 
 ## Status codes
 
@@ -25,13 +25,13 @@ allowed · `404` not found (also when the caller may not know it exists) · `409
 conflict/duplicate · `422` valid syntax, invalid semantics · `429` rate limited
 (with `Retry-After`) · `5xx` server fault only.
 
-Errors use one shape everywhere — RFC 9457 Problem Details; see
+Errors use one shape everywhere, RFC 9457 Problem Details; see
 [`error-handling.md`](error-handling.md#api-error-responses).
 
 ## Requests and responses
 
 - Validate every request against a schema; reject unknown fields on writes.
-- Return explicit response DTOs, never raw database rows — internal columns
+- Return explicit response DTOs, never raw database rows, internal columns
   leak otherwise, and the schema becomes the API.
 - **Every list endpoint is paginated from day one**, with a default and a
   maximum page size. Prefer cursor/keyset pagination for large or fast-changing
@@ -55,7 +55,7 @@ Errors use one shape everywhere — RFC 9457 Problem Details; see
   breaking.
 - Clients should ignore unknown response fields; servers should not reuse a
   field name for a new meaning.
-- Version when a breaking change is unavoidable (`/v1` prefix or a header —
+- Version when a breaking change is unavoidable (`/v1` prefix or a header,
   follow the project), and run old and new side by side through a deprecation
   window.
 - Keep an OpenAPI description (generated from code where possible) in step

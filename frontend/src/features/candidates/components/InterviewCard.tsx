@@ -11,7 +11,7 @@ import type { InterviewState } from '../useInterview';
 
 /**
  * The telephonic round on the candidate page (D21): where the link is, and
- * once the call is scored, what came of it — the recording, each question
+ * once the call is scored, what came of it, the recording, each question
  * with what the candidate said and how it was marked, and the summary.
  *
  * **What was said is our transcription of the candidate's own voice**, never
@@ -24,7 +24,7 @@ const DATE = new Intl.DateTimeFormat(undefined, {
   year: 'numeric',
 });
 
-/** `state` is the page's, shared with the decision buttons — which wait for
+/** `state` is the page's, shared with the decision buttons, which wait for
  * the result this card shows. */
 export function InterviewCard({
   applicationId,
@@ -83,7 +83,7 @@ function InterviewBody({
     return (
       <p className="flex items-center gap-2 text-[13px] text-ink-muted">
         <Loader size={14} className="animate-spin" /> Completed
-        {interview.completedAt ? ` on ${DATE.format(new Date(interview.completedAt))}` : ''} — being
+        {interview.completedAt ? ` on ${DATE.format(new Date(interview.completedAt))}` : ''}, being
         scored.{' '}
         <button type="button" className="underline" onClick={onRefresh}>
           Refresh

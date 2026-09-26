@@ -53,8 +53,8 @@ async def record_started(
     attempt: int,
 ) -> None:
     """RUNNING, on attempt `attempt`, with whatever the last attempt left
-    cleared. Inserts the row if the send was never recorded — the purge, or a
-    sender whose write failed — so a task is never missing from the table just
+    cleared. Inserts the row if the send was never recorded, the purge, or a
+    sender whose write failed, so a task is never missing from the table just
     because it did not start in the API."""
     statement = insert(TaskRun).values(
         task_id=task_id,
@@ -105,7 +105,7 @@ async def record_failure(
     error_type: str,
 ) -> None:
     """RETRYING while the attempt recorded at its start is below
-    `attempts_allowed`, FAILED and finished once it is not — pass 1 for a task
+    `attempts_allowed`, FAILED and finished once it is not, pass 1 for a task
     that is not retried.
 
     **Decided from the row, not from the message.** The retry middleware bumps

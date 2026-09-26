@@ -10,7 +10,7 @@ import { CreateJobPage } from './CreateJobPage';
 
 /**
  * The create form, for what it decides: what it sends, where a refusal is
- * shown, and — the one worth arguing about — what happens when the opening
+ * shown, and, the one worth arguing about, what happens when the opening
  * saves and the file does not.
  */
 
@@ -61,14 +61,15 @@ const AFTER_LAUNCH = { timeout: 4000 };
 /**
  * Fill the form and press the button.
  *
- * **A file or the pasted text, never both.** They are alternatives now — the
- * one in use disables the other — so a helper that did both would be arranging
+ * **A file or the pasted text, never both.** They are alternatives now, the
+ * one in use disables the other, so a helper that did both would be arranging
  * a state the form deliberately cannot reach.
  */
 async function fillAndSubmit({ file }: { file?: File } = {}) {
   const user = userEvent.setup();
   await user.type(screen.getByLabelText(/job title/i), 'Senior Backend Engineer');
   await user.type(screen.getByLabelText(/department/i), 'Engineering');
+  await user.type(screen.getByLabelText(/city or town/i), 'Indore');
   await user.type(screen.getByLabelText(/salary from/i), '18');
   await user.type(screen.getByLabelText(/salary to/i), '24');
   if (file) {
@@ -94,14 +95,60 @@ describe('CreateJobPage', () => {
       title: 'Senior Backend Engineer',
       department: 'Engineering',
       description: 'Python and PostgreSQL.',
+      location: 'Indore, India',
       salaryMinLpa: '18',
       salaryMaxLpa: '24',
     });
-    // Blank is not an answer, and the API rejects an unknown field — so an
+    // Blank is not an answer, and the API rejects an unknown field, so an
     // untouched optional one is absent rather than an empty string.
     expect(sent).not.toHaveProperty('experience');
     // No status: a new opening is a draft, and the API decides that.
     expect(sent).not.toHaveProperty('status');
+  });
+
+  it('sends the experience range as the text the opening shows', async () => {
+    createJob.mockResolvedValue(SAVED);
+    renderForm();
+    const user = userEvent.setup();
+
+    await user.type(screen.getByLabelText(/experience from/i), '2');
+    await user.type(screen.getByLabelText(/experience to/i), '4');
+    await fillAndSubmit();
+
+    await waitFor(() => expect(createJob).toHaveBeenCalled());
+    expect(createJob.mock.calls[0][0]).toMatchObject({ experience: '2-4 years' });
+  });
+
+  it('refuses an experience range that runs backwards', async () => {
+    renderForm();
+    const user = userEvent.setup();
+
+    await user.type(screen.getByLabelText(/experience from/i), '5');
+    await user.type(screen.getByLabelText(/experience to/i), '2');
+    await fillAndSubmit();
+
+    expect(await screen.findByText('The maximum cannot be below the minimum.')).toBeVisible();
+    expect(createJob).not.toHaveBeenCalled();
+  });
+
+  it('needs no city when the role is remote', async () => {
+    createJob.mockResolvedValue(SAVED);
+    renderForm();
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole('combobox', { name: /country/i }));
+    await user.click(screen.getByRole('option', { name: 'Remote' }));
+    expect(screen.getByLabelText(/city or town/i)).toBeDisabled();
+
+    await user.type(screen.getByLabelText(/job title/i), 'Content Writer');
+    await user.type(screen.getByLabelText(/department/i), 'Marketing');
+    await user.type(screen.getByLabelText(/salary from/i), '6');
+    await user.type(screen.getByLabelText(/salary to/i), '9');
+    await user.type(screen.getByLabelText(/^job description$/i), 'Writing.');
+    await user.click(screen.getByRole('button', { name: /save as draft/i }));
+
+    await waitFor(() => expect(createJob).toHaveBeenCalled());
+    expect(createJob.mock.calls[0][0]).toMatchObject({ location: 'Remote' });
   });
 
   it('asks how strict to be, and sends the bar it was left at or moved to', async () => {
@@ -200,7 +247,7 @@ describe('CreateJobPage', () => {
   });
 
   it('keeps the saved opening when the file is refused, and says so', async () => {
-    // The opening exists — losing everything typed because the attachment was
+    // The opening exists, losing everything typed because the attachment was
     // wrong would be the worst possible answer here.
     createJob.mockResolvedValue(SAVED);
     uploadJd.mockRejectedValue(
@@ -256,12 +303,14 @@ describe('CreateJobPage', () => {
   });
 
   it('will not save an opening with no description at all', async () => {
-    // Either one, but not neither — the requirements are read out of it, so an
+    // Either one, but not neither, the requirements are read out of it, so an
     // opening without one screens nobody against anything.
     renderForm();
     const user = userEvent.setup();
     await user.type(screen.getByLabelText(/job title/i), 'Senior Backend Engineer');
     await user.type(screen.getByLabelText(/department/i), 'Engineering');
+    await user.type(screen.getByLabelText(/city or town/i), 'Indore');
+    await user.type(screen.getByLabelText(/city or town/i), 'Indore');
     await user.type(screen.getByLabelText(/salary from/i), '18');
     await user.type(screen.getByLabelText(/salary to/i), '24');
 
@@ -307,6 +356,8 @@ describe('CreateJobPage', () => {
     const user = userEvent.setup();
     await user.type(screen.getByLabelText(/job title/i), 'Senior Backend Engineer');
     await user.type(screen.getByLabelText(/department/i), 'Engineering');
+    await user.type(screen.getByLabelText(/city or town/i), 'Indore');
+    await user.type(screen.getByLabelText(/city or town/i), 'Indore');
     await user.type(screen.getByLabelText(/salary from/i), '24');
     await user.type(screen.getByLabelText(/salary to/i), '18');
     await user.type(screen.getByLabelText(/^job description$/i), 'Python and PostgreSQL.');

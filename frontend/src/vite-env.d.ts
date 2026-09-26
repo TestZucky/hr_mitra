@@ -12,7 +12,7 @@ interface ImportMetaEnv {
   readonly VITE_API_BASE_URL: string;
   /** Where browser errors are reported (T28.2). **Empty sends nothing
    * anywhere**, and the SDK is then never even downloaded. A DSN is a public
-   * value by design — it identifies a project to write to, not an account to
+   * value by design, it identifies a project to write to, not an account to
    * read from. */
   readonly VITE_SENTRY_DSN: string;
   /** The commit this bundle was built from, so a report names the deploy that

@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router';
 import { Button } from '@/components/ui/Button';
 import { buttonStyles } from '@/components/ui/buttonStyles';
 import { Card, CardHeader } from '@/components/ui/Card';
-import { ComboBox, FormField, NumberField, Select } from '@/components/ui/FormControls';
+import { ComboBox, Dropdown, FormField, NumberField } from '@/components/ui/FormControls';
 import { ApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { paths } from '@/routes/paths';
@@ -12,12 +12,13 @@ import { createJob, uploadJd, type NewJob } from '../api';
 import {
   COMMON_DEPARTMENTS,
   COMMON_JOB_TITLES,
-  EXPERIENCE_BANDS,
-  JOB_LOCATIONS,
+  experienceText,
+  MAX_REQUIREMENT_YEARS,
   MAX_SALARY_LPA,
   NOTICE_PERIODS,
   SALARY_DECIMALS,
 } from '../constants';
+import { COUNTRIES, DEFAULT_COUNTRY, locationText, PLACES_BY_COUNTRY, REMOTE } from '../locations';
 import { JdInput } from './JdInput';
 import { MatchBarField } from './MatchBarField';
 import { RocketLaunch } from './RocketLaunch';
@@ -26,7 +27,7 @@ import { RocketLaunch } from './RocketLaunch';
  * Everything an opening needs, and the one request that creates it.
  *
  * **One form, two places.** It is the whole of `CreateJobPage`, and it is also
- * what a new account sees on `/jobs` before it has anything — those were a form
+ * what a new account sees on `/jobs` before it has anything, those were a form
  * and a screen that handed a half-answer to the form, which meant two ideas of
  * what an opening is and a job description carried through the navigation.
  * There is one now, and the first run creates the opening where it stands.
@@ -39,10 +40,13 @@ import { RocketLaunch } from './RocketLaunch';
 interface JobForm {
   title: string;
   department: string;
-  location: string;
+  country: string;
+  /** The city or town in `country`. Unused when the country is `REMOTE`. */
+  place: string;
   salaryMin: string;
   salaryMax: string;
-  experience: string;
+  experienceMin: string;
+  experienceMax: string;
   noticePeriod: string;
   jd: string;
   /** The strictness bar (T39.2). A number, not a string like the rest: it
@@ -53,10 +57,12 @@ interface JobForm {
 const INITIAL_FORM: JobForm = {
   title: '',
   department: '',
-  location: 'Pune',
+  country: DEFAULT_COUNTRY,
+  place: '',
   salaryMin: '',
   salaryMax: '',
-  experience: '',
+  experienceMin: '',
+  experienceMax: '',
   noticePeriod: '30 days',
   jd: '',
   // The server's default too, so leaving the slider alone sends what it shows.
@@ -64,19 +70,20 @@ const INITIAL_FORM: JobForm = {
 };
 
 /** The request body. Optional fields are left out rather than sent empty: the
- * API treats a blank string as something somebody meant. No `status` — a new
+ * API treats a blank string as something somebody meant. No `status`, a new
  * opening is always a draft, which the API decides and the one button says. */
 function toNewJob(form: JobForm): NewJob {
+  const experience = experienceText(form.experienceMin, form.experienceMax);
   return {
     title: form.title.trim(),
     // May be empty, and legitimately is when the JD was attached as a file
-    // instead — `PUT /jobs/{id}/jd` reads the document's text into it.
+    // instead, `PUT /jobs/{id}/jd` reads the document's text into it.
     description: form.jd.trim(),
     department: form.department.trim(),
-    location: form.location,
+    location: locationText(form.country, form.place),
     salaryMinLpa: form.salaryMin,
     salaryMaxLpa: form.salaryMax,
-    ...(form.experience.trim() ? { experience: form.experience.trim() } : {}),
+    ...(experience ? { experience } : {}),
     ...(form.noticePeriod ? { noticePeriod: form.noticePeriod } : {}),
     minMatchPercent: form.minMatchPercent,
   };
@@ -88,9 +95,10 @@ const FIELD_LABELS: Record<string, string> = {
   title: 'Job title',
   description: 'Job description',
   department: 'Department',
-  location: 'Location',
+  location: 'City or town',
   salaryMinLpa: 'Salary min',
   salaryMaxLpa: 'Salary max',
+  experience: 'Experience',
 };
 
 /**
@@ -107,10 +115,10 @@ function fileMessage(error: ApiError): string {
 /**
  * What this form can answer before asking the server.
  *
- * Only the things the server would refuse and the form already knows: a
- * description that is neither typed nor attached, and a pay band that runs
- * backwards. Everything else is the API's to judge — duplicating its rules here
- * is how the two drift apart.
+ * Only what the form already knows: a description that is neither typed nor
+ * attached, a place left empty, and a pay band or an experience range that runs
+ * backwards. Everything else is the API's to judge, because duplicating its
+ * rules here is how the two drift apart.
  */
 function localProblems(
   form: JobForm,
@@ -125,10 +133,22 @@ function localProblems(
       : 'Paste the job description, or attach the document.';
   }
 
+  if (form.country !== REMOTE && form.place.trim() === '') {
+    problems.location = 'Pick or type the city or town.';
+  }
+
   const min = Number(form.salaryMin);
   const max = Number(form.salaryMax);
   if (form.salaryMin !== '' && form.salaryMax !== '' && max < min) {
     problems.salaryMaxLpa = 'The top of the band cannot be below the bottom.';
+  }
+
+  if (
+    form.experienceMin !== '' &&
+    form.experienceMax !== '' &&
+    Number(form.experienceMax) < Number(form.experienceMin)
+  ) {
+    problems.experience = 'The maximum cannot be below the minimum.';
   }
 
   return problems;
@@ -177,11 +197,11 @@ function Section({
 }
 
 interface OpeningFormProps {
-  /** Plain sections instead of cards — for the box on the first-run screen. */
+  /** Plain sections instead of cards, for the box on the first-run screen. */
   flat?: boolean;
   /** What the one button says. The opening is a draft either way. */
   submitLabel: string;
-  /** Take the JD as a document and nothing else — no paste box, no "or". */
+  /** Take the JD as a document and nothing else, no paste box, no "or". */
   documentOnly?: boolean;
   /** Where Cancel goes. Left out on the first run: there is nowhere back to. */
   cancelTo?: string;
@@ -202,6 +222,8 @@ export function OpeningForm({
   // Set once the opening exists. From here the screen is a celebration of
   // something already true, and the only thing left is when the list appears.
   const [launched, setLaunched] = useState<Job | null>(null);
+
+  const remote = form.country === REMOTE;
 
   const setField = (key: Exclude<keyof JobForm, 'minMatchPercent'>, value: string) =>
     setForm((previous) => ({ ...previous, [key]: value }));
@@ -245,7 +267,7 @@ export function OpeningForm({
     }
 
     // The job exists either way. A refused file is the *upload* failing, not
-    // the opening — so the draft is kept and the person is told about the file,
+    // the opening, so the draft is kept and the person is told about the file,
     // rather than losing everything they typed over a wrong attachment.
     if (jdFile) {
       try {
@@ -295,8 +317,8 @@ export function OpeningForm({
               <ComboBox
                 suggestions={COMMON_JOB_TITLES}
                 value={form.title}
-                onChange={(event) => setField('title', event.target.value)}
-                placeholder="e.g. Senior Backend Engineer"
+                onValueChange={(value) => setField('title', value)}
+                placeholder="e.g. Area Sales Manager"
                 aria-invalid={fieldErrors.title ? true : undefined}
                 required
               />
@@ -305,21 +327,52 @@ export function OpeningForm({
               <ComboBox
                 suggestions={COMMON_DEPARTMENTS}
                 value={form.department}
-                onChange={(event) => setField('department', event.target.value)}
-                placeholder="e.g. Engineering"
+                onValueChange={(value) => setField('department', value)}
+                placeholder="e.g. Sales"
                 aria-invalid={fieldErrors.department ? true : undefined}
                 required
               />
             </FormField>
-            <FormField label="Location" error={fieldErrors.location} required>
-              <Select
-                value={form.location}
-                onChange={(event) => setField('location', event.target.value)}
-              >
-                {JOB_LOCATIONS.map((location) => (
-                  <option key={location}>{location}</option>
-                ))}
-              </Select>
+            <FormField label="Notice period accepted" error={fieldErrors.noticePeriod}>
+              <Dropdown
+                value={form.noticePeriod}
+                options={NOTICE_PERIODS}
+                onValueChange={(value) => setField('noticePeriod', value)}
+              />
+            </FormField>
+            <FormField label="Country" required>
+              <Dropdown
+                value={form.country}
+                options={COUNTRIES}
+                // A place belongs to its country: a new country starts empty.
+                onValueChange={(value) =>
+                  setForm((previous) => ({ ...previous, country: value, place: '' }))
+                }
+              />
+            </FormField>
+            {/* Kept in place for a remote role, only disabled: removing it
+                would shift every field after it into a different column. */}
+            <FormField
+              label="City or town"
+              error={fieldErrors.location}
+              hint={remote ? undefined : 'Pick from the list, or type any place.'}
+              required={!remote}
+            >
+              <ComboBox
+                suggestions={PLACES_BY_COUNTRY[form.country] ?? []}
+                value={remote ? '' : form.place}
+                onValueChange={(value) => setField('place', value)}
+                placeholder={
+                  remote
+                    ? 'Anywhere'
+                    : form.country === DEFAULT_COUNTRY
+                      ? 'e.g. Indore'
+                      : 'e.g. the city'
+                }
+                disabled={remote}
+                aria-invalid={fieldErrors.location ? true : undefined}
+                required={!remote}
+              />
             </FormField>
             {/* `NumberField`, not `type="number"`: that accepts `e`, `+`, `-`
                 and a second point, so the old form took `-5` and `1e9` and
@@ -347,30 +400,29 @@ export function OpeningForm({
                 required
               />
             </FormField>
-            {/* A band rather than free text. The column is still a string —
-                "3-5 years" is what T13 reads — but a text field here took
-                "-5 years" and "abcd" and sent both. */}
-            <FormField label="Experience" error={fieldErrors.experience}>
-              <Select
-                value={form.experience}
-                onChange={(event) => setField('experience', event.target.value)}
-              >
-                {EXPERIENCE_BANDS.map((band) => (
-                  <option key={band || 'any'} value={band}>
-                    {band || 'Any experience'}
-                  </option>
-                ))}
-              </Select>
+            {/* Two numbers rather than fixed bands: "2-4 years" fits no band
+                of "1-3" and "3-5". Sent as the text the opening shows. */}
+            <FormField
+              label="Experience from (years)"
+              error={fieldErrors.experience}
+              hint="Leave both empty for any experience. 0 to 0 is a fresher."
+            >
+              <NumberField
+                value={form.experienceMin}
+                onValueChange={(value) => setField('experienceMin', value)}
+                max={MAX_REQUIREMENT_YEARS}
+                placeholder="2"
+                aria-invalid={fieldErrors.experience ? true : undefined}
+              />
             </FormField>
-            <FormField label="Notice period accepted" error={fieldErrors.noticePeriod}>
-              <Select
-                value={form.noticePeriod}
-                onChange={(event) => setField('noticePeriod', event.target.value)}
-              >
-                {NOTICE_PERIODS.map((period) => (
-                  <option key={period}>{period}</option>
-                ))}
-              </Select>
+            <FormField label="Experience to (years)">
+              <NumberField
+                value={form.experienceMax}
+                onValueChange={(value) => setField('experienceMax', value)}
+                max={MAX_REQUIREMENT_YEARS}
+                placeholder="4"
+                aria-invalid={fieldErrors.experience ? true : undefined}
+              />
             </FormField>
           </div>
         </Section>
@@ -379,13 +431,13 @@ export function OpeningForm({
           flat={flat}
           className={flat ? 'mt-7' : 'mt-5'}
           title="Job description"
-          // The quality of everything downstream — the requirements, every
-          // CV's match and the interview's questions — rests on this, so the
+          // The quality of everything downstream, the requirements, every
+          // CV's match and the interview's questions, rests on this, so the
           // form says so where the JD is given.
           note={
             documentOnly
               ? 'The document this role is written in. The more complete and detailed it is, the better your screening and interview results.'
-              : 'Attach the document or paste the text — either one. The more complete and detailed your JD, the better your screening and interview results.'
+              : 'Attach the document or paste the text, either one. The more complete and detailed your JD, the better your screening and interview results.'
           }
         >
           <JdInput

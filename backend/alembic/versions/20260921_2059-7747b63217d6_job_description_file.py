@@ -1,7 +1,7 @@
 """job description file
 
 Where an uploaded JD lives, and what it was called. `jobs.description` is the
-*pasted* job description and stays exactly what it is — a job may have either,
+*pasted* job description and stays exactly what it is, a job may have either,
 both or neither, and T13 extracts requirements from whichever is there.
 
 **`jd_storage_uri` holds the object's name inside this environment's bucket, not
@@ -12,7 +12,7 @@ which calls the CV equivalent `cv_storage_uri`; T14 introduces that one and can
 settle whether both should say `object_name` instead.
 
 Both nullable, and no default. Every job that exists has no JD file, and there
-is nothing truthful to put there — a default would claim each of them points at
+is nothing truthful to put there, a default would claim each of them points at
 an object that was never written.
 
 Additive, so an instance of the previous release keeps working: it neither reads
@@ -41,7 +41,7 @@ depends_on: str | Sequence[str] | None = None
 def upgrade() -> None:
     # An `ALTER TABLE` that waits for its lock queues *every* later query on
     # `jobs` behind it, so failing fast and being retried beats a pile-up. The
-    # statements below are metadata-only and should never wait at all — this is
+    # statements below are metadata-only and should never wait at all, this is
     # for the case where something else is already holding a lock. `LOCAL`, so it
     # lasts only for this migration's transaction.
     #

@@ -2,8 +2,8 @@
  * The one error shape this API sends: RFC 9457 problem details, plus the three
  * fields the backend adds (`code`, `errors`, `traceId`).
  *
- * Mirrors `app/core/error_handlers.py`. Every refusal arrives in this shape —
- * a 401, a 409, a 422 with field errors — so the client parses it once and no
+ * Mirrors `app/core/error_handlers.py`. Every refusal arrives in this shape,
+ * a 401, a 409, a 422 with field errors, so the client parses it once and no
  * screen has to guess what an error looks like.
  */
 
@@ -33,7 +33,7 @@ export const PROBLEM_MEDIA_TYPE = 'application/problem+json';
  * Deliberately total and defensive: this parses what arrives from the network,
  * which includes a proxy's HTML error page, an empty 502 and a truncated body.
  * Anything unrecognisable becomes `null` and the caller falls back to the
- * status — a parser that throws here would replace a useful error with a
+ * status, a parser that throws here would replace a useful error with a
  * confusing one.
  */
 export function parseProblem(body: unknown): Problem | null {

@@ -6,7 +6,7 @@ import { QUEUE_POLL_MS, useQueueNow } from './useQueueNow';
 
 /**
  * The live counts' poll (T42). Both halves matter: it has to **run** while the
- * page is watched, and it has to **stop** while the page is hidden — a tab
+ * page is watched, and it has to **stop** while the page is hidden, a tab
  * left open in the background must not read Redis all night. Coming back asks
  * at once, and a failed poll keeps what was on screen and carries on.
  */

@@ -1,9 +1,9 @@
-"""`POST /applications/{id}/screening/retry` — screening one CV again (T17.4).
+"""`POST /applications/{id}/screening/retry`, screening one CV again (T17.4).
 
 The two things worth protecting are both about what a retry must **not** lose.
 
 **The previous screening is kept.** `cv_screenings` is append-only, so a retry
-adds a row beside the old one rather than replacing it — which is what makes
+adds a row beside the old one rather than replacing it, which is what makes
 "the model used to say REJECT and now says REVIEW" something an HR can see
 rather than something that silently happened. T19 shows that history.
 
@@ -11,7 +11,7 @@ rather than something that silently happened. T19 shows that history.
 state and the person's own decision, so resetting a SHORTLISTED row to
 UPLOADED would throw away a judgement somebody made. That is refused.
 
-The task is enqueued through `TaskQueue`, which sends after the response — so
+The task is enqueued through `TaskQueue`, which sends after the response, so
 in these tests nothing is actually published, and what is asserted is the state
 the row is left in for the worker to find.
 """
@@ -78,7 +78,7 @@ async def _a_screened_cv(
 
     Returns the **id**, not the row. These tests expire the session to read
     what a request wrote, and an expired ORM object refreshes itself on the
-    next attribute read — which in async SQLAlchemy is a lazy load with no
+    next attribute read, which in async SQLAlchemy is a lazy load with no
     greenlet to run in, and fails with an error about nothing to do with the
     test.
 
@@ -160,7 +160,7 @@ def test_the_previous_screening_is_kept() -> None:
 
 
 def test_the_answer_carries_the_decision_that_still_stands() -> None:
-    """Until the worker writes a new row, the old one is the decision — which
+    """Until the worker writes a new row, the old one is the decision, which
     is the truth, and what the list would show anyway (T14.2)."""
 
     async def check() -> None:
@@ -284,7 +284,7 @@ def test_an_application_that_never_existed_is_not_found() -> None:
 
 
 def test_an_unconfirmed_address_cannot_spend_a_screening() -> None:
-    """Redundant today — uploading the CV needed a confirmed one — but this
+    """Redundant today, uploading the CV needed a confirmed one, but this
     spends a model call, and every other thing that spends is fenced the same
     way (D4)."""
 

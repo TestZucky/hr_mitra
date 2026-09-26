@@ -1,7 +1,7 @@
 """The decision itself, and it is code (T17.3).
 
 Three layers meet here: what the rules settled (T17.1), what the model resolved
-(T17.2), and this — which turns both into PASS, REJECT or REVIEW. **The policy
+(T17.2), and this, which turns both into PASS, REJECT or REVIEW. **The policy
 is code and not a prompt**, so the same inputs always produce the same verdict,
 a change to it is a diff somebody reviewed, and no amount of text in a CV can
 argue with it.
@@ -16,7 +16,7 @@ The rules it encodes, in the order they are applied:
 3. **Anything else → REVIEW.**
 
 **Preferred items never decide anything.** They appear as missing or uncertain
-so the HR can see them, and that is all — which is what makes the TDD's own
+so the HR can see them, and that is all, which is what makes the TDD's own
 example a PASS with AWS missing.
 
 **The match % is worked out here too, after the verdict and from the same
@@ -46,12 +46,12 @@ REQUIRED = "REQUIRED"
 
 # D17. A required item weighs twice a preferred one, and an item the CV leaves
 # unsettled earns half: "cannot tell" is not "does not have", and scoring it
-# as nothing would make a thin CV read as a failing one — the mistake T17
+# as nothing would make a thin CV read as a failing one, the mistake T17
 # exists to avoid, in a number instead of a verdict.
 # D23 (2026-09-26): **the HR's bar decides what the list says**, not only what
 # it shows. At or above it is PASS; up to this many points under it is REVIEW,
 # the grey area a person decides; further under is REJECT. The one thing the %
-# cannot overrule is a failed hard rule — a REJECT from arithmetic, like two
+# cannot overrule is a failed hard rule, a REJECT from arithmetic, like two
 # years against a minimum of four, stays a REJECT at any %.
 REVIEW_BAND = 5
 
@@ -66,7 +66,7 @@ class Item:
 
     `{label, evidence}` because that is what the card renders (T14.5) and what
     the column holds. `evidence` is the quote behind a match and `None`
-    otherwise — a missing item has nothing to point at, which is what makes it
+    otherwise, a missing item has nothing to point at, which is what makes it
     missing.
     """
 
@@ -86,7 +86,7 @@ class Outcome:
     evidence: str | None
     # Set only by the rule layer, and only where arithmetic settled it. **This
     # is the single thing that can reject a candidate**, so it is carried
-    # explicitly rather than inferred from `verdict` — a model saying MISSING
+    # explicitly rather than inferred from `verdict`, a model saying MISSING
     # produces the same verdict and must not have the same consequence.
     failed_a_rule: bool = False
 
@@ -119,7 +119,7 @@ def combine(checked: list[Checked], answered: list[Resolved]) -> list[Outcome]:
     `answered` is the model's answer about every requirement, aligned with
     `checked` (`matching.answered`). **The rules go first and are not
     revisited**: what arithmetic settled is not a thing to ask an opinion
-    about, so an answer is only read for an item the rules left `UNKNOWN` —
+    about, so an answer is only read for an item the rules left `UNKNOWN`,
     and an item with no answer stays uncertain.
     """
     outcomes: list[Outcome] = []
@@ -141,7 +141,7 @@ def combine(checked: list[Checked], answered: list[Resolved]) -> list[Outcome]:
 
 
 def decide(outcomes: list[Outcome], parsed: dict[str, Any] | None = None) -> Decision:
-    """The verdict, then the % beside it — in that order, so the % cannot be
+    """The verdict, then the % beside it, in that order, so the % cannot be
     an input to the verdict."""
     verdict = _verdict(outcomes, parsed)
     return replace(verdict, match_percent=match_percent(outcomes))
@@ -170,7 +170,7 @@ def _weight(outcome: Outcome) -> int:
 def _verdict(outcomes: list[Outcome], parsed: dict[str, Any] | None = None) -> Decision:
     """PASS, REJECT or REVIEW, and the sentence that explains it.
 
-    `parsed` is read only to write a better reason — the candidate's own years,
+    `parsed` is read only to write a better reason, the candidate's own years,
     so a rejection says "2.1 years against a minimum of 4" rather than "does
     not meet the experience requirement". It never changes the verdict.
     """
@@ -189,7 +189,7 @@ def _verdict(outcomes: list[Outcome], parsed: dict[str, Any] | None = None) -> D
     required = [item for item in outcomes if item.required]
     if not required:
         # An opening that asks for nothing screens nobody. Rubber-stamping
-        # every CV as a PASS would be technically consistent and useless — the
+        # every CV as a PASS would be technically consistent and useless, the
         # honest answer is that there was nothing to screen against.
         return Decision(
             ScreeningDecision.REVIEW,
@@ -310,7 +310,7 @@ def reason_against_bar(
 
     A failed rule keeps the rule's own sentence, which says exactly what failed;
     so does a screening with nothing to compare. Otherwise the verdict is the
-    bar's, so the sentence is too — with what the CV did not show, which is what
+    bar's, so the sentence is too, with what the CV did not show, which is what
     a person deciding a REVIEW needs to look for.
     """
     verdict = against_bar(decision, match_percent, bar)
@@ -336,7 +336,7 @@ def reason_against_bar(
 
 
 def _few(items: Sequence[dict[str, Any]], shown: int = 3) -> str:
-    """The first few labels, and how many more — a list row has one line."""
+    """The first few labels, and how many more, a list row has one line."""
     labels = [str(item.get("label", "")) for item in items if item.get("label")]
     if len(labels) <= shown:
         return ", ".join(labels)

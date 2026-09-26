@@ -1,10 +1,10 @@
-"""`GET /applications` — every candidate, across every opening (T37).
+"""`GET /applications`, every candidate, across every opening (T37).
 
 What is worth protecting is what makes this list different from an opening's
 own: **it spans openings and says which one each row is in**, "none" is one of
 the things it can be narrowed to, and it is still one HR's list and nobody
 else's. The filters themselves are the ones `test_applications_filters.py`
-covers for an opening's list, shared rather than written twice — so one of
+covers for an opening's list, shared rather than written twice, so one of
 them is checked here, to show they are wired, and not all of them again.
 """
 
@@ -95,7 +95,7 @@ def test_every_candidate_is_listed_with_the_opening_they_are_in() -> None:
 
             rows = await _rows(client)
 
-            # Newest first, across openings — and the one that matched nothing
+            # Newest first, across openings, and the one that matched nothing
             # is in the list, saying so.
             assert [(row["cvFileName"], row["job"]) for row in rows] == [
                 ("meera.pdf", None),
@@ -181,7 +181,7 @@ def test_another_hrs_candidates_and_openings_are_out_of_reach() -> None:
             await _sign_in(client, db, email=OTHER_EMAIL)
 
             assert await _rows(client) == []
-            # Asking for their opening by id is a 404, as its own list answers —
+            # Asking for their opening by id is a 404, as its own list answers,
             # not an empty page, which would confirm the id is real.
             refused = await client.get(f"/applications?opening={theirs}")
             assert refused.status_code == HTTPStatus.NOT_FOUND

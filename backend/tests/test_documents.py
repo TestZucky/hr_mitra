@@ -46,7 +46,7 @@ def zipped(*entries: str) -> bytes:
         (b"<html><script>alert(1)</script></html>", None),
         (b"just text", None),
         (b"\x89PNG\r\n\x1a\n", None),
-        # A zip is not a Word document just because it starts with `PK` — this
+        # A zip is not a Word document just because it starts with `PK`, this
         # one is a spreadsheet.
         (zipped("xl/workbook.xml"), None),
         (zipped(), None),
@@ -70,7 +70,7 @@ def test_the_type_comes_from_the_content(content: bytes, expected: str | None) -
         (r"C:\Users\asha\Desktop\jd.pdf", "jd.pdf"),
         ("/home/asha/Documents/jd.pdf", "jd.pdf"),
         # Would climb out of a directory if this were ever used as one. It never
-        # is — `put()` generates the object's name — and it still does not
+        # is, `put()` generates the object's name, and it still does not
         # survive being one.
         ("../../etc/passwd", "passwd"),
         # Ends the filename early in a `Content-Disposition` header (T09.2d).

@@ -4,8 +4,8 @@
 than real ones. Ten real CVs are ten real people's employment histories, home
 addresses and phone numbers; committing them to a repository to test a parser
 would be the single worst piece of data handling in this product. What the
-criterion is actually about is the *shapes* real CVs come in — one column, two
-columns, tables, several pages, DOCX, scanned, broken — and each of those is
+criterion is actually about is the *shapes* real CVs come in, one column, two
+columns, tables, several pages, DOCX, scanned, broken, and each of those is
 built here with the trait that makes it interesting.
 
 The rule under test is the one the whole screening engine rests on: **when the
@@ -13,8 +13,8 @@ evidence does not settle anything, a person decides.** A scan parses perfectly
 and says nothing, and the wrong answer is to drop the candidate. The right one
 is a REVIEW that tells the HR to open the file themselves.
 
-`FAILED` is kept for the one case that is ours rather than the candidate's — a
-row pointing at a file that is no longer in the bucket — because there the HR's
+`FAILED` is kept for the one case that is ours rather than the candidate's, a
+row pointing at a file that is no longer in the bucket, because there the HR's
 move is to upload it again.
 """
 
@@ -218,7 +218,7 @@ def test_the_corpus_is_read_or_reaches_a_person(sample: Sample) -> None:
             assert screening.application_id == application.id
             # Written for the HR to act on: open the file yourself.
             assert screening.reason == UNREADABLE_CV_REASON
-            # SCREENED, not FAILED — a REVIEW is a decision, and the candidate
+            # SCREENED, not FAILED, a REVIEW is a decision, and the candidate
             # is still in the running.
             assert application.status == ApplicationStatus.SCREENED
             assert application.failure_reason is None
@@ -269,7 +269,7 @@ def test_a_cv_missing_from_the_bucket_is_a_failure_not_a_review() -> None:
 
 def test_another_hrs_cv_cannot_be_reached_by_pointing_a_task_at_it() -> None:
     """The task carries an application id and an owner, and the owner is what
-    the scope applies. A task crafted with somebody else's id finds nothing —
+    the scope applies. A task crafted with somebody else's id finds nothing,
     exactly as for an id that never existed."""
     store = InMemoryObjectStore()
 

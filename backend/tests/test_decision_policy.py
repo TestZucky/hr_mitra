@@ -6,7 +6,7 @@ has to hold for those three to be right rather than coincidental.
 
 The rule the whole product rests on is negative, so most of these tests are
 too: **a model's opinion never rejects anybody.** Only the rule layer can
-produce a rejection, and only from arithmetic — an opening asking for four
+produce a rejection, and only from arithmetic, an opening asking for four
 years against a CV showing two. A model saying "missing" produces the same
 `MISSING` verdict on the same list and must not have the same consequence,
 which is why that distinction is carried explicitly through the policy rather
@@ -48,7 +48,7 @@ def matched(label: str, evidence: str = "on the CV", **extra: Any) -> Outcome:
 
 
 def missing(label: str, **extra: Any) -> Outcome:
-    """Missing because a *model* said so — which never rejects anybody."""
+    """Missing because a *model* said so, which never rejects anybody."""
     return Outcome(requirement(label, **extra), MatchVerdict.MISSING, None)
 
 
@@ -76,7 +76,7 @@ class TestTheDecision:
     def test_a_model_saying_missing_does_not_reject(self) -> None:
         """**The distinction this policy exists to carry.** A model's opinion
         produces the same `MISSING` on the same list as arithmetic does, and it
-        must not have the same consequence — so a required item the model
+        must not have the same consequence, so a required item the model
         could not find sends the candidate to a person, not to the bin."""
         decided = decide([matched("Python"), missing("Kubernetes")])
 
@@ -105,7 +105,7 @@ class TestTheDecision:
 
     def test_a_preferred_item_that_failed_a_rule_still_does_not_reject(self) -> None:
         """A preferred minimum is a strange thing for an HR to write, and the
-        answer to it is not a rejection — `necessity` is read before
+        answer to it is not a rejection, `necessity` is read before
         `failed_a_rule`, in that order, on purpose."""
         decided = decide(
             [matched("Python"), failed_a_rule("2 years", necessity="PREFERRED", minimum_years=2)]
@@ -116,7 +116,7 @@ class TestTheDecision:
     def test_an_opening_that_asks_for_nothing_screens_nobody(self) -> None:
         """Rubber-stamping every CV as a PASS would be technically consistent
         and useless. The honest answer is that there was nothing to screen
-        against — so a person reads it."""
+        against, so a person reads it."""
         decided = decide([])
 
         assert decided.decision == ScreeningDecision.REVIEW
@@ -195,7 +195,7 @@ class TestTheMatchPercent:
 
     def test_a_rejection_keeps_the_percent_it_earned(self) -> None:
         """The % says how much was found and the verdict what that means. A
-        REJECT at 50% is still a REJECT — the bar (T39.2) excludes it, not the
+        REJECT at 50% is still a REJECT, the bar (T39.2) excludes it, not the
         number."""
         decided = decide([matched("Python"), failed_a_rule("4 years", minimum_years=4)])
 
@@ -231,8 +231,8 @@ class TestCombine:
         assert outcomes[0].failed_a_rule is False
 
     def test_the_models_answers_fill_the_gaps_and_only_the_gaps(self) -> None:
-        """The model answers about every requirement, in the opening's order —
-        the rules run on facts from the same call — and only the answers about
+        """The model answers about every requirement, in the opening's order,
+        the rules run on facts from the same call, and only the answers about
         what the rules left `UNKNOWN` are read. Its word on Python, which the
         CV names, changes nothing."""
         checked = [
@@ -257,8 +257,8 @@ class TestCombine:
         assert outcomes[2].evidence == "Ran it on EKS"
 
     def test_a_gap_the_model_never_answered_stays_uncertain(self) -> None:
-        """A model that answered nothing at all — because it could not be
-        reached — must not turn every open question into a shortfall."""
+        """A model that answered nothing at all, because it could not be
+        reached, must not turn every open question into a shortfall."""
         checked = [Checked(requirement("AWS"), Verdict.UNKNOWN)]
 
         outcomes = combine(checked, [])
@@ -323,7 +323,7 @@ class TestTheTddWorkedExamples:
     def test_an_unclear_cv_is_reviewed(self) -> None:
         """ "CV mentions Python development but doesn't clearly establish the
         candidate's total professional experience." The rules could not settle
-        the years and the model could not either — and the answer to that is a
+        the years and the model could not either, and the answer to that is a
         person, not a guess in either direction."""
         outcomes = [
             matched("Python", "Python development"),

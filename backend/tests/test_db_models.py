@@ -31,13 +31,13 @@ def test_uuid7s_made_in_the_same_millisecond_are_still_unique() -> None:
 
 def test_every_table_but_hr_users_carries_the_tenant_key() -> None:
     """D10: `hr_user_id` is the whole permission model. A table that forgets it
-    cannot be filtered by owner, so one HR's rows leak into another's list — and
+    cannot be filtered by owner, so one HR's rows leak into another's list, and
     that is a schema mistake, made once and then lived with. Deliberately over
     the whole metadata rather than a list of models, so the next table added is
     covered by this test without anyone remembering to add it.
     """
     tables = {name: table for name, table in Base.metadata.tables.items() if name != "hr_users"}
 
-    assert tables, "the metadata is empty — no model module was imported"
+    assert tables, "the metadata is empty, no model module was imported"
     for name, table in tables.items():
         assert "hr_user_id" in table.columns, f"{name} has no owner"

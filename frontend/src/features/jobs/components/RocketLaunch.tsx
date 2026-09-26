@@ -6,7 +6,7 @@ import { useEffect, useRef } from 'react';
 const FLIGHT_MS = 1750;
 
 /** Where each spark is thrown off the pad, as a transform. Eight of them,
- * deliberately uneven — evenly spaced sparks read as a loading spinner. */
+ * deliberately uneven, evenly spaced sparks read as a loading spinner. */
 const SPARKS = [
   'translate(-62px, 30px)',
   'translate(-40px, 52px)',
@@ -22,7 +22,7 @@ const SPARKS = [
  * The opening leaving the pad, across the whole screen.
  *
  * **Decoration, and nothing else.** The opening is already created by the time
- * this renders — the request came back before the form handed over — so every
+ * this renders, the request came back before the form handed over, so every
  * frame of this can be removed and nothing is lost. That is what lets
  * `motion-reduce` keep the sentence and drop the flight, and why the only
  * thing on a timer is when the list appears.
@@ -34,7 +34,7 @@ const SPARKS = [
  */
 export function RocketLaunch({ title, onDone }: { title: string; onDone: () => void }) {
   // Kept in a ref so the timer below can be set once. A caller passing an
-  // inline arrow — which is the normal thing to do — hands over a new function
+  // inline arrow, which is the normal thing to do, hands over a new function
   // on every render of the page behind this, and with `onDone` as a dependency
   // each of those would clear the timer and start the flight again.
   const finish = useRef(onDone);
@@ -54,8 +54,8 @@ export function RocketLaunch({ title, onDone }: { title: string; onDone: () => v
       role="status"
       className="fixed inset-0 z-50 overflow-hidden bg-canvas/95 backdrop-blur-[3px]"
     >
-      {/* The pad. The shockwave is what gives the rocket a floor to push off
-          — without it the thing reads as sliding rather than launching. */}
+      {/* The pad. The shockwave is what gives the rocket a floor to push off,
+          without it the thing reads as sliding rather than launching. */}
       <span
         aria-hidden
         className="absolute top-[74%] left-1/2 size-16 -translate-x-1/2 -translate-y-1/2 rounded-full bg-primary-soft motion-safe:animate-ring-out motion-reduce:hidden"

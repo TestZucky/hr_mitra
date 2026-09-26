@@ -1,4 +1,4 @@
-"""The CORS allow-list — the thing without which the frontend cannot make a
+"""The CORS allow-list, the thing without which the frontend cannot make a
 single call.
 
 What matters is not that a header appears somewhere, but *which* responses carry
@@ -36,7 +36,7 @@ def test_a_listed_origin_is_allowed_and_may_send_the_session_cookie() -> None:
 
 
 def test_an_origin_nobody_listed_gets_no_headers() -> None:
-    """The response still happens — CORS is enforced by the browser, not by us —
+    """The response still happens, CORS is enforced by the browser, not by us,
     but without the header the browser refuses to hand it to the page."""
     response = client(ALLOWED).get("/health/live", headers={"Origin": STRANGER})
 
@@ -70,7 +70,7 @@ def test_the_trace_id_is_readable_by_the_page() -> None:
 
 def test_a_refusal_from_the_middleware_above_still_carries_the_headers() -> None:
     """The reason CORS is the outermost layer. This 413 is written by the size
-    limit, which never reaches the application — inside CORS it would arrive at
+    limit, which never reaches the application, inside CORS it would arrive at
     the browser as an opaque network error, and the upload screen could not say
     the file was too big.
     """
@@ -86,7 +86,7 @@ def test_a_refusal_from_the_middleware_above_still_carries_the_headers() -> None
 
 def test_no_origins_configured_means_no_cors_at_all() -> None:
     """The default, and what the rest of this suite runs against. An environment
-    that forgets to configure one gets a frontend that cannot reach it — not an
+    that forgets to configure one gets a frontend that cannot reach it, not an
     API that anything may call."""
     response = client().get("/health/live", headers={"Origin": ALLOWED})
 
@@ -121,7 +121,7 @@ def test_both_spellings_of_a_loopback_origin_have_to_be_listed() -> None:
 
 def test_a_wildcard_is_refused_in_every_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     """Not a prod-only guard. `*` is invalid alongside credentials, and every
-    request here carries a session cookie — so it is not a laxer setting, it is
+    request here carries a session cookie, so it is not a laxer setting, it is
     one that does not work. A laptop that accepts any origin is also a laptop
     whose bugs nobody else can reproduce."""
     monkeypatch.setenv("APP_ENV", "dev")

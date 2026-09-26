@@ -2,12 +2,12 @@
 # run on GCP: PostgreSQL 16 (Cloud SQL), Redis 7 (Memorystore) and a Cloud
 # Storage emulator. Images are pinned by tag and digest, like the backend's.
 #
-# This file is the production-shaped stack. Dev conveniences — bind-mounted
-# source and hot reload — live in compose.override.yaml, which Docker loads on
+# This file is the production-shaped stack. Dev conveniences, bind-mounted
+# source and hot reload, live in compose.override.yaml, which Docker loads on
 # top of this automatically. `docker compose -f compose.yaml up` gets this alone.
 #
-# Published ports bind to 127.0.0.1 only — a laptop on shared wifi should not
-# be serving its dev database to the network — and the backing services use
+# Published ports bind to 127.0.0.1 only, a laptop on shared wifi should not
+# be serving its dev database to the network, and the backing services use
 # offset host ports so a stack from another project can run alongside this one.
 #
 # No restart policies on purpose: a container that dies here should stay dead
@@ -28,11 +28,11 @@ services:
       # Hardcoded, not taken from .env: this stack is the local form of dev, and
       # a laptop must never be able to claim it is prod.
       APP_ENV: dev
-      # The web container and nothing else (D11) — one address, not a range.
+      # The web container and nothing else (D11), one address, not a range.
       #
       # **A range would include the host.** Requests published to the API's own
       # port arrive from this network's gateway, which any private-pool CIDR
-      # also covers — so the API would believe an `X-Real-IP` sent by anyone on
+      # also covers, so the API would believe an `X-Real-IP` sent by anyone on
       # the laptop, and the guard would read as working while proving nothing.
       # Measured, not assumed: with `172.16.0.0/12` here, a forged header sent
       # to the published port was counted against the address it claimed.
@@ -47,9 +47,9 @@ services:
       HSTS_ENABLED: "false"
       # Built from the same variables the db service uses, so the credentials
       # are written once. `db:5432` is the service on this network, not the
-      # host port — which is why this differs from backend/.env.dev.example.
+      # host port, which is why this differs from backend/.env.dev.example.
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
-      # `redis:6379` is the service on this network, not the host port — which
+      # `redis:6379` is the service on this network, not the host port, which
       # is why this differs from backend/.env.dev.example in the same way.
       REDIS_URL: redis://redis:6379/0
       # Local-only, like the database password: this stack is dev, and a
@@ -62,12 +62,12 @@ services:
       # which is recoverable, and a real email reaches a person, which is not.
       # There is no key here and no variable to set, so the dev stack cannot
       # send whatever is in anyone's `.env` (D9's email exception). The real
-      # path is proved by a script run once against Resend's test addresses —
+      # path is proved by a script run once against Resend's test addresses,
       # not by making this configurable.
       EMAIL_PROVIDER: log
       # The bucket `gcs-init` creates below, in the emulator.
       STORAGE_BUCKET: ${STORAGE_BUCKET:-hr-mitra-dev}
-      # `gcs:4443` is the emulator on this network — the address the API uploads
+      # `gcs:4443` is the emulator on this network, the address the API uploads
       # through. The JSON API answers on any host, so this one needs no match.
       STORAGE_API_ENDPOINT: http://gcs:4443
       # The address in the download links the API hands out, so it is the one
@@ -75,7 +75,7 @@ services:
       STORAGE_PUBLIC_ENDPOINT: http://localhost:${GCS_PORT:-14443}
       # Hardcoded like the others: signs with a throwaway key real GCS rejects.
       STORAGE_SIGNER: dev-key
-      # From the repo-root `.env`, which is git-ignored — unlike the values
+      # From the repo-root `.env`, which is git-ignored, unlike the values
       # above, this one is a real credential when it is set at all. Empty
       # unless somebody has put a key there, and nothing reads it until T12.
       SENTRY_DSN: ${SENTRY_DSN:-}
@@ -86,7 +86,7 @@ services:
       # **Dev screens with the real model**, the same one prod uses, so what you
       # see locally is what an HR would see. Every local upload is real spend,
       # which is why the key in `.env` should carry a low spend cap. Without a
-      # key the worker refuses to start and says so — there is no quiet fallback
+      # key the worker refuses to start and says so, there is no quiet fallback
       # to a scripted client. The fake one is for the test suite only.
       LLM_PROVIDER: ${LLM_PROVIDER:-openai}
       OPENAI_MODEL: ${OPENAI_MODEL:-gpt-5.4-mini}
@@ -102,7 +102,7 @@ services:
       INTERVIEW_LINK_DAYS: ${INTERVIEW_LINK_DAYS:-10}
       INTERVIEW_MAX_SECONDS: ${INTERVIEW_MAX_SECONDS:-300}
       # How many CVs an HR may upload before paying (D10). The same number dev
-      # and prod use — it is the product's offer, not a local convenience — and
+      # and prod use, it is the product's offer, not a local convenience, and
       # here so a pilot can be given a different one without a release.
       FREE_CV_ALLOWANCE: ${FREE_CV_ALLOWANCE:-25}
       # Generous on purpose: every request from the host arrives here from the
@@ -110,10 +110,10 @@ services:
       # spend the whole machine's allowance. Prod uses five.
       SIGNUP_MAX_ATTEMPTS: ${SIGNUP_MAX_ATTEMPTS:-500}
       # Who may read `/admin` (D19). The account `make dev-reset` creates, unless
-      # the repo-root `.env` names others — set it there to add your own.
+      # the repo-root `.env` names others, set it there to add your own.
       OWNER_EMAILS: ${OWNER_EMAILS:-admin@email.com}
-      # Where the browser loads the frontend from. Two ways to run it — this
-      # stack's own nginx on WEB_PORT, and `npm run dev` from `frontend/` — and
+      # Where the browser loads the frontend from. Two ways to run it, this
+      # stack's own nginx on WEB_PORT, and `npm run dev` from `frontend/`, and
       # **both spellings of each**, because `localhost` and `127.0.0.1` are
       # different origins to a browser and both are normal to type. Leaving one
       # out does not fail visibly: the browser refuses the request and the app
@@ -137,7 +137,7 @@ services:
 
   # The same image as the api service with a different command (T11.1): one
   # build, one set of dependencies, one place a bug can be. It publishes
-  # nothing and serves nothing — it takes tasks off the Redis stream — so it
+  # nothing and serves nothing, it takes tasks off the Redis stream, so it
   # has no ports and no healthcheck endpoint to poll.
   worker:
     build:
@@ -154,7 +154,7 @@ services:
       REDIS_URL: redis://redis:6379/0
       SECRET_KEY: ${SECRET_KEY:-local-dev-only-not-a-real-secret-key}
       PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:13000}
-      # **This process sends nothing** — only the API does. The value is here
+      # **This process sends nothing**, only the API does. The value is here
       # because every process loads the same settings, and `prod_violations()`
       # refuses `log` in prod whichever process is booting.
       EMAIL_PROVIDER: log
@@ -179,15 +179,15 @@ services:
       INTERVIEW_LINK_DAYS: ${INTERVIEW_LINK_DAYS:-10}
       INTERVIEW_MAX_SECONDS: ${INTERVIEW_MAX_SECONDS:-300}
       # **On the worker rather than the API**, because the worker is what runs
-      # the purge (T30.1) — the API never reads it, and the scheduler only
+      # the purge (T30.1), the API never reads it, and the scheduler only
       # names the task. Overridable so a short value can be set to watch the
       # purge remove something rather than waiting six months for it.
       RETENTION_DAYS: ${RETENTION_DAYS:-180}
     # The image's HEALTHCHECK polls /health/live, which only the API serves.
     # Overridden rather than disabled: `disable: true` compiles to
     # `test: ["NONE"]`, and `docker compose up --wait` then holds the service to
-    # `service_healthy` — a condition a container with no health state can never
-    # meet — so `make up` fails on a worker that is running perfectly well.
+    # `service_healthy`, a condition a container with no health state can never
+    # meet, so `make up` fails on a worker that is running perfectly well.
     # (A service with no healthcheck key at all is waited on as "running"; one
     # that has the key and disables it is not, which is the trap here.)
     #
@@ -208,18 +208,18 @@ services:
       # stops being parseable.
       - --no-configure-logging
       # One worker process per container, against taskiq's default of two.
-      # The container is the unit that scales — on Cloud Run you add instances,
-      # not child processes — and one process per container is what makes the
+      # The container is the unit that scales, on Cloud Run you add instances,
+      # not child processes, and one process per container is what makes the
       # concurrency below the whole story rather than half of it.
       - --workers=1
       # taskiq's default is 100 simultaneous tasks per process. The database
       # pool is ten connections and screening calls an external model, so a
       # hundred at once would exhaust the pool and the model's rate limit both.
-      # Four, against ten connections, leaves room — and is raised when a
+      # Four, against ten connections, leaves room, and is raised when a
       # measured workload asks for it, exactly like the pool itself.
       - --max-async-tasks=4
       # On SIGTERM, finish what is in hand before exiting. Bounded, so a task
-      # that hangs cannot stop the container from stopping — the message goes
+      # that hangs cannot stop the container from stopping, the message goes
       # unacknowledged and another worker claims it, which is the behaviour the
       # stream was chosen for.
       - --wait-tasks-timeout=25
@@ -236,7 +236,7 @@ services:
 
   # The third process (D12). It runs no task itself: it reads the schedules the
   # worker files when a task fails, and puts each one back on the queue when its
-  # delay is up. **Without it, retries never come back** — the worker computes a
+  # delay is up. **Without it, retries never come back**, the worker computes a
   # wait and files it, and nothing reads the file.
   scheduler:
     build:
@@ -253,7 +253,7 @@ services:
       REDIS_URL: redis://redis:6379/0
       SECRET_KEY: ${SECRET_KEY:-local-dev-only-not-a-real-secret-key}
       PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:13000}
-      # **This process sends nothing** — only the API does. The value is here
+      # **This process sends nothing**, only the API does. The value is here
       # because every process loads the same settings, and `prod_violations()`
       # refuses `log` in prod whichever process is booting.
       EMAIL_PROVIDER: log
@@ -268,7 +268,7 @@ services:
       # reach a model is one where no CV is ever screened by one.
       LLM_PROVIDER: ${LLM_PROVIDER:-openai}
       OPENAI_MODEL: ${OPENAI_MODEL:-gpt-5.4-mini}
-    # Listens on no port, like the worker, and healthy on the same terms — see
+    # Listens on no port, like the worker, and healthy on the same terms, see
     # the note there for why this is a check that passes and not `disable: true`.
     healthcheck:
       test: ['CMD', 'true']
@@ -284,14 +284,14 @@ services:
       - --no-configure-logging
       # **The important flag.** taskiq re-reads the schedule list once a minute
       # by default, and the source files a timed schedule under the minute it is
-      # due — so a retry due five seconds from now is invisible to the poll that
+      # due, so a retry due five seconds from now is invisible to the poll that
       # just ran, and a default scheduler would serve it up to a minute late.
       # The base retry delay is five seconds (`RETRY_DELAY_SECONDS`), so polling
       # at five bounds the lateness at roughly the delay itself.
       #
       # It is not free: each poll sweeps past minute buckets with a SCAN, which
       # is what recovers a schedule the scheduler was down for. Raise this if
-      # that SCAN ever shows up against a large keyspace — the cost is retries
+      # that SCAN ever shows up against a large keyspace, the cost is retries
       # landing later, never retries lost.
       - --update-interval=5
     depends_on:
@@ -341,7 +341,7 @@ services:
     # frontend down with it.
     #
     # No override entry either. A bind-mount would not give this container hot
-    # reload — that is `make run-frontend`, which runs Vite directly. This
+    # reload, that is `make run-frontend`, which runs Vite directly. This
     # service is here to run the real, built image.
 
   db:
@@ -381,8 +381,8 @@ services:
     # startup. Pointing both at the volume is what makes buckets and objects
     # survive `make down`.
     #
-    # -public-host is the host the emulator answers `/{bucket}/{object}` on —
-    # the path a signed URL uses — and it 404s a request whose Host is anything
+    # -public-host is the host the emulator answers `/{bucket}/{object}` on,
+    # the path a signed URL uses, and it 404s a request whose Host is anything
     # else. That request comes from the *browser*, so this is the published
     # port, not `gcs:4443`: the API talks to the emulator by the service name
     # (STORAGE_API_ENDPOINT above), which the JSON API paths accept from any
@@ -408,7 +408,7 @@ services:
       timeout: 3s
       retries: 10
 
-  # The bucket the API uploads to. It has to exist before the first upload — the
+  # The bucket the API uploads to. It has to exist before the first upload, the
   # emulator 404s a write to a bucket it has never heard of, and creating buckets
   # is not something the application should be able to do: in prod that is a
   # deploy-time job with permissions the API does not have (T27).
@@ -442,7 +442,7 @@ services:
   # **Always on with the stack**, so there is history before anybody thinks
   # to look. Prometheus scrapes the api and the worker and evaluates the real
   # alert rules; Grafana draws `ops/dashboard.md`'s seven questions from it.
-  # About 300 MB between them. Dev only — prod reads the same rules and
+  # About 300 MB between them. Dev only, prod reads the same rules and
   # dashboard through Google Managed Prometheus (T27.2).
   prometheus:
     image: prom/prometheus:v3.15.0@sha256:efd719c99d83b060d9daefdcf00360461adf279f45ef5391f8d111892118753e
@@ -467,7 +467,7 @@ services:
   grafana:
     image: grafana/grafana-oss:13.0.2@sha256:5dad0df181cb644a14e13617b913b261a54f7d4fd4510721dba420929f35bea2
     environment:
-      # **No login, and an admin once in** — acceptable only because the port
+      # **No login, and an admin once in**, acceptable only because the port
       # is bound to 127.0.0.1 and nothing here is anybody's data but counts.
       GF_AUTH_ANONYMOUS_ENABLED: 'true'
       GF_AUTH_ANONYMOUS_ORG_ROLE: Admin

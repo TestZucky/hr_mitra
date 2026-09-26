@@ -28,11 +28,11 @@ import {
  *
  * **First match wins, so the order is the rule.** "Data Engineer" is data
  * before it is engineering, and "Content Marketing" is writing before it is
- * marketing — the more specific kinds sit above the general ones.
+ * marketing, the more specific kinds sit above the general ones.
  */
 export interface JobIconKind {
   icon: LucideIcon;
-  /** The tile behind it — one of the avatar tints, so no new colours. */
+  /** The tile behind it, one of the avatar tints, so no new colours. */
   tile: string;
 }
 

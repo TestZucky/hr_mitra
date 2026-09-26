@@ -23,7 +23,7 @@ describe('formatSalaryRange', () => {
   ])('says nothing rather than guessing when there is %s', (_label, min, max) => {
     // Both columns are nullable: they were added to `jobs` after rows existed,
     // so an older opening genuinely has no band. "₹0–24" would be a claim.
-    expect(formatSalaryRange(min, max)).toBe('—');
+    expect(formatSalaryRange(min, max)).toBe('-');
   });
 
   it('leaves a figure with no decimal point alone', () => {

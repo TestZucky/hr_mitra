@@ -7,7 +7,7 @@ import { cn } from '@/lib/cn';
 import type { ApplicationDetail } from '@/types';
 
 /**
- * How to reach the candidate — the email and phone read out of their CV.
+ * How to reach the candidate, the email and phone read out of their CV.
  *
  * Links rather than text: an email opens the HR's mail app and a phone number
  * dials on a phone, which is what anybody reading them wants to do next. Each

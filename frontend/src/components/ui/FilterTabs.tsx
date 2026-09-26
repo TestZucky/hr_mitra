@@ -5,7 +5,7 @@ import { cn } from '@/lib/cn';
  *
  * The chips each carried their own border, so four of them side by side read
  * as four buttons that happened to be adjacent rather than as one choice with
- * four settings — and the selected one was distinguished only by a tint. One
+ * four settings, and the selected one was distinguished only by a tint. One
  * recessed track with a raised tile in it says "pick one of these" without any
  * text having to.
  */

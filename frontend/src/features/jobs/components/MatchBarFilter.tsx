@@ -7,7 +7,7 @@ import type { Job } from '@/types';
 import { changeMatchBar } from '../api';
 import { MatchBarField } from './MatchBarField';
 
-/** How far under the bar is still a person's to decide (D23) — the backend's
+/** How far under the bar is still a person's to decide (D23), the backend's
  * `REVIEW_BAND`, which decides; this only says so. */
 export const REVIEW_BAND = 5;
 
@@ -16,7 +16,7 @@ export const REVIEW_BAND = 5;
  * move it.
  *
  * **Not a filter any more**: at or above the bar is PASS, up to five points
- * under it REVIEW, further under REJECT — so the PASS tab is what "meets the
+ * under it REVIEW, further under REJECT, so the PASS tab is what "meets the
  * bar" used to be. Moving it re-labels candidates at once and screens nobody
  * again, which is why it is a small dialog and not a warning.
  */
@@ -99,7 +99,7 @@ function ChangeBarDialog({
         </h2>
         <p className="mt-0.5 text-[13px] text-ink-muted">
           At or above it they pass; up to {REVIEW_BAND} points under, you decide; further under,
-          they are rejected. Every candidate is re-labelled at once — nobody is screened again.
+          they are rejected. Every candidate is re-labelled at once, and nobody is screened again.
         </p>
       </div>
       <div className="p-6">

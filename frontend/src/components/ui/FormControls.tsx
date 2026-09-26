@@ -1,6 +1,7 @@
-import { ChevronDown } from 'lucide-react';
+import { Check, ChevronDown } from 'lucide-react';
 import {
   useId,
+  useState,
   type InputHTMLAttributes,
   type ReactNode,
   type SelectHTMLAttributes,
@@ -29,7 +30,7 @@ interface FormFieldProps {
   className?: string;
   /** What the server said about this field, shown under the control. */
   error?: string;
-  /** A sentence under the control when there is no error — what to type, or why. */
+  /** A sentence under the control when there is no error, what to type, or why. */
   hint?: string;
   /** Marks the caption, so "*" is not the only thing carrying it. */
   required?: boolean;
@@ -39,7 +40,7 @@ interface FormFieldProps {
  * Wraps a control in a `<label>` so the caption is associated with it.
  *
  * The error sits inside the label too, so a screen reader reads it as part of
- * the field rather than as a stray sentence somewhere on the page — and
+ * the field rather than as a stray sentence somewhere on the page, and
  * `role="alert"` so it is announced when it appears after a failed submit.
  *
  * `hint` is hidden while there is an error: two sentences under one input,
@@ -87,12 +88,12 @@ export function Input({ className, ...props }: InputHTMLAttributes<HTMLInputElem
  * operating system.
  *
  * `appearance-none` and a drawn chevron, because the native control renders a
- * different widget on every platform — a beige lozenge on one, a flat grey
- * triangle on another — and it is the one element that made the old form look
+ * different widget on every platform, a beige lozenge on one, a flat grey
+ * triangle on another, and it is the one element that made the old form look
  * like it came from a different decade than everything beside it.
  */
 interface SelectProps extends SelectHTMLAttributes<HTMLSelectElement> {
-  /** Layout for the wrapper the chevron is positioned against — width, flex
+  /** Layout for the wrapper the chevron is positioned against, width, flex
    * sizing. `className` styles the control itself and cannot do this, because
    * the control no longer is the outermost element. */
   containerClassName?: string;
@@ -119,7 +120,80 @@ export function Textarea({ className, ...props }: TextareaHTMLAttributes<HTMLTex
   return <textarea className={cn(CONTROL, 'resize-y p-3 leading-[1.65]', className)} {...props} />;
 }
 
-interface ComboBoxProps extends InputHTMLAttributes<HTMLInputElement> {
+/** The popup list every dropdown in a form opens: one look, whichever control
+ * owns it, so a combo box and a picker beside it read as the same family. */
+const OPTION_LIST =
+  'absolute top-full right-0 left-0 z-30 mt-1.5 max-h-64 overflow-y-auto rounded-md border border-line/70 bg-surface p-1 shadow-lg motion-safe:animate-lift-in';
+
+const OPTION =
+  'flex cursor-pointer items-center justify-between gap-2 rounded-sm px-2.5 py-2 text-[13px] text-ink-body touch:py-3';
+
+const OPTION_ACTIVE = 'bg-primary-tint text-ink';
+
+/** How many suggestions a combo box shows at once. A long list (every city in a
+ * country) is narrowed by typing, not scrolled through. */
+const MAX_SHOWN = 50;
+
+function OptionList({
+  id,
+  options,
+  active,
+  selected,
+  onPick,
+  onHover,
+}: {
+  id: string;
+  options: readonly string[];
+  active: number;
+  selected?: string;
+  onPick: (option: string) => void;
+  onHover: (index: number) => void;
+}) {
+  return (
+    <ul id={id} role="listbox" className={OPTION_LIST}>
+      {options.map((option, index) => (
+        <li
+          key={option}
+          id={`${id}-${index}`}
+          role="option"
+          aria-selected={option === selected}
+          className={cn(OPTION, index === active && OPTION_ACTIVE)}
+          // Keeps focus on the control, so picking does not blur and close
+          // the list before the click lands.
+          onMouseDown={(event) => event.preventDefault()}
+          onMouseEnter={() => onHover(index)}
+          onClick={(event) => {
+            // Inside a `<label>`: without this the click is forwarded to the
+            // control and opens the list again.
+            event.preventDefault();
+            onPick(option);
+          }}
+        >
+          {option}
+          {option === selected && (
+            <Check size={14} strokeWidth={2.25} aria-hidden className="text-primary" />
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** The suggestions worth showing for what has been typed: those that start
+ * with it first, then those that contain it. */
+function narrowed(suggestions: readonly string[], typed: string): string[] {
+  const query = typed.trim().toLowerCase();
+  if (!query) return suggestions.slice(0, MAX_SHOWN);
+  const starts = suggestions.filter((item) => item.toLowerCase().startsWith(query));
+  const contains = suggestions.filter(
+    (item) => !item.toLowerCase().startsWith(query) && item.toLowerCase().includes(query),
+  );
+  return [...starts, ...contains].slice(0, MAX_SHOWN);
+}
+
+interface ComboBoxProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange'> {
+  value: string;
+  onValueChange: (value: string) => void;
   /** The common answers, offered as you type. Anything else is still accepted. */
   suggestions: readonly string[];
 }
@@ -127,27 +201,190 @@ interface ComboBoxProps extends InputHTMLAttributes<HTMLInputElement> {
 /**
  * A text field that knows the usual answers.
  *
- * **Not a `Select`.** Job titles and departments are mostly the same twenty
- * strings and occasionally something nobody could have listed — "Staff SRE,
- * Platform (Contract)" — so a closed list would be wrong for the openings that
+ * **Not a `Select`.** Job titles and departments are mostly the same few dozen
+ * strings and occasionally something nobody could have listed, "Staff SRE,
+ * Platform (Contract)", so a closed list would be wrong for the openings that
  * need it most, and a bare text field makes everybody type the common case.
- * A `<datalist>` is both: the browser offers the list and takes anything.
  *
- * It degrades to a plain input where `<datalist>` is unsupported, which is the
- * reason the suggestions are not load-bearing for anything.
+ * **Its own list, not a `<datalist>`.** The browser draws a datalist in its
+ * own colours and font, differently on every platform, which is what made the
+ * opening form's dropdowns look like three different products.
  */
-export function ComboBox({ suggestions, className, ...props }: ComboBoxProps) {
+export function ComboBox({
+  value,
+  onValueChange,
+  suggestions,
+  className,
+  onBlur,
+  onKeyDown,
+  ...props
+}: ComboBoxProps) {
   const listId = useId();
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(-1);
+  const shown = open ? narrowed(suggestions, value) : [];
+
+  const pick = (option: string) => {
+    onValueChange(option);
+    setOpen(false);
+    setActive(-1);
+  };
 
   return (
-    <>
-      <Input list={listId} autoComplete="off" className={className} {...props} />
-      <datalist id={listId}>
-        {suggestions.map((suggestion) => (
-          <option key={suggestion} value={suggestion} />
-        ))}
-      </datalist>
-    </>
+    <span className="relative block">
+      <Input
+        role="combobox"
+        aria-expanded={shown.length > 0}
+        aria-controls={listId}
+        aria-autocomplete="list"
+        aria-activedescendant={active >= 0 && shown.length > 0 ? `${listId}-${active}` : undefined}
+        autoComplete="off"
+        value={value}
+        onChange={(event) => {
+          onValueChange(event.target.value);
+          setOpen(true);
+          setActive(-1);
+        }}
+        onFocus={() => setOpen(true)}
+        onClick={() => setOpen(true)}
+        onBlur={(event) => {
+          setOpen(false);
+          onBlur?.(event);
+        }}
+        onKeyDown={(event) => {
+          onKeyDown?.(event);
+          if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+            event.preventDefault();
+            setOpen(true);
+            const count = narrowed(suggestions, value).length;
+            if (count === 0) return;
+            const step = event.key === 'ArrowDown' ? 1 : -1;
+            setActive((index) => (index + step + count) % count);
+          } else if (event.key === 'Enter' && open && active >= 0 && shown[active]) {
+            // Picks the highlighted one rather than submitting the form.
+            event.preventDefault();
+            pick(shown[active]);
+          } else if (event.key === 'Escape' && open) {
+            event.preventDefault();
+            setOpen(false);
+          }
+        }}
+        className={className}
+        {...props}
+      />
+      {shown.length > 0 && (
+        <OptionList
+          id={listId}
+          options={shown}
+          active={active}
+          selected={value}
+          onPick={pick}
+          onHover={setActive}
+        />
+      )}
+    </span>
+  );
+}
+
+interface DropdownProps {
+  value: string;
+  onValueChange: (value: string) => void;
+  options: readonly string[];
+  /** What the control says while nothing is picked. */
+  placeholder?: string;
+  'aria-invalid'?: boolean;
+}
+
+/**
+ * A closed list, drawn like `ComboBox`'s so the two sit together.
+ *
+ * `Select` stays for filters and tables, where the native control is fine;
+ * this is for a form where it would sit beside a combo box and look like it
+ * came from somewhere else. Keyboard: arrows move, Enter or Space picks,
+ * Escape closes, and a letter jumps to the first option starting with it.
+ */
+export function Dropdown({
+  value,
+  onValueChange,
+  options,
+  placeholder,
+  'aria-invalid': invalid,
+}: DropdownProps) {
+  const listId = useId();
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(-1);
+
+  const show = () => {
+    setActive(Math.max(0, options.indexOf(value)));
+    setOpen(true);
+  };
+  const pick = (option: string) => {
+    onValueChange(option);
+    setOpen(false);
+  };
+
+  return (
+    <span className="relative block">
+      <button
+        type="button"
+        role="combobox"
+        aria-expanded={open}
+        aria-controls={listId}
+        aria-haspopup="listbox"
+        aria-activedescendant={open && active >= 0 ? `${listId}-${active}` : undefined}
+        aria-invalid={invalid}
+        onClick={() => (open ? setOpen(false) : show())}
+        onBlur={() => setOpen(false)}
+        onKeyDown={(event) => {
+          if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+            event.preventDefault();
+            if (!open) return show();
+            const step = event.key === 'ArrowDown' ? 1 : -1;
+            setActive((index) => (index + step + options.length) % options.length);
+          } else if ((event.key === 'Enter' || event.key === ' ') && open) {
+            event.preventDefault();
+            if (options[active]) pick(options[active]);
+          } else if (event.key === 'Escape' && open) {
+            event.preventDefault();
+            setOpen(false);
+          } else if (event.key.length === 1 && /\S/.test(event.key)) {
+            const found = options.findIndex((option) =>
+              option.toLowerCase().startsWith(event.key.toLowerCase()),
+            );
+            if (found < 0) return;
+            if (open) setActive(found);
+            else onValueChange(options[found]);
+          }
+        }}
+        className={cn(
+          CONTROL,
+          FIELD_HEIGHT,
+          'relative cursor-pointer pr-9 text-left',
+          !value && 'text-ink-subtle',
+        )}
+      >
+        <span className="block truncate">{value || placeholder}</span>
+        <ChevronDown
+          size={15}
+          strokeWidth={2}
+          aria-hidden
+          className={cn(
+            'pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-ink-subtle transition-transform',
+            open && 'rotate-180',
+          )}
+        />
+      </button>
+      {open && (
+        <OptionList
+          id={listId}
+          options={options}
+          active={active}
+          selected={value}
+          onPick={pick}
+          onHover={setActive}
+        />
+      )}
+    </span>
   );
 }
 
@@ -163,21 +400,21 @@ interface NumberFieldProps extends Omit<
   decimals?: number;
 }
 
-/** Digits, and at most one point. Nothing else — this is the whole rule. */
+/** Digits, and at most one point. Nothing else, this is the whole rule. */
 const DIGITS = /^\d*\.?\d*$/;
 
 /**
  * A number field that only holds numbers.
  *
  * **`type="number"` does not do this.** It accepts `e`, `+`, `-` and a second
- * point, because the HTML spec's "number" is a floating-point literal — so a
+ * point, because the HTML spec's "number" is a floating-point literal, so a
  * salary field built on it takes `-5` and `1e9` and hands both to the server.
  * It also puts spinners on the control that nobody uses and that read as
  * clutter at this size, and scrolling over a focused one silently changes the
  * value.
  *
- * So this is a text field with `inputMode="decimal"` — which is what actually
- * brings up the numeric keypad on a phone — and a change handler that refuses
+ * So this is a text field with `inputMode="decimal"`, which is what actually
+ * brings up the numeric keypad on a phone, and a change handler that refuses
  * anything but digits and one point. There is no negative to reject, because
  * there is no way to type one.
  */

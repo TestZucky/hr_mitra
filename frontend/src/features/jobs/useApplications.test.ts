@@ -9,7 +9,7 @@ import { useApplications } from './useApplications';
  *
  * The polling is the part worth protecting, and both halves of it are. It has
  * to **run** while a worker still has something, or a batch sits there looking
- * finished until somebody reloads. And it has to **stop** — when everything has
+ * finished until somebody reloads. And it has to **stop**, when everything has
  * landed, and also when nothing is changing at all, because a worker that is
  * down (or a task nothing is registered to answer, which is every CV until
  * T17) would otherwise leave a tab asking the same question every four seconds
@@ -125,7 +125,7 @@ describe('useApplications', () => {
     // Bounded, rather than one request every four seconds until the tab closes.
     expect(fetchApplications.mock.calls.length).toBeLessThanOrEqual(MAX_STILL_POLLS + 1);
     expect(result.current.gaveUp).toBe(true);
-    // And not pretending the list is final — the screen offers a refresh.
+    // And not pretending the list is final, the screen offers a refresh.
     expect(result.current.watching).toBe(false);
   });
 
@@ -198,7 +198,7 @@ describe('useApplications, narrowed by the server', () => {
 
     await waitFor(() => expect(result.current.status).toBe('ready'));
     // Filtering what is already on screen would be a filter that lies about
-    // everything past the first page — and the counts above would disagree.
+    // everything past the first page, and the counts above would disagree.
     expect(fetchApplications).toHaveBeenCalledWith(
       'job-1',
       { decision: 'PASS', status: 'SHORTLISTED', search: undefined, sort: 'oldest', limit: 100 },

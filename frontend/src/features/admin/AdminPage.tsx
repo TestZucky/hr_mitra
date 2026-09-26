@@ -19,8 +19,8 @@ import { useHrUsers } from './useHrUsers';
  * The owner's view of the whole product (T41, D19): counts across every HR,
  * CVs per day, and every HR with their own counts.
  *
- * **Anybody else is sent where an unknown address sends them** — the jobs
- * list — without a request being made. That is a courtesy, not the guard: the
+ * **Anybody else is sent where an unknown address sends them**, the jobs
+ * list, without a request being made. That is a courtesy, not the guard: the
  * API answers 404 to them whatever this page does.
  */
 export function AdminPage() {
@@ -32,7 +32,7 @@ export function AdminPage() {
 const TABS = ['Overview', 'Queue'] as const;
 
 /** Two tabs, the choice kept in the address so a reload or a shared link
- * lands on the same one. Each tab asks for its own data only while shown —
+ * lands on the same one. Each tab asks for its own data only while shown,
  * the queue's polling in particular. */
 function OwnerDashboard() {
   const [params, setParams] = useSearchParams();

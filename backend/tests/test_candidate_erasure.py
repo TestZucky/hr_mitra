@@ -1,9 +1,9 @@
-"""`POST /candidates/erasure` — removing one person from everything (T30.2).
+"""`POST /candidates/erasure`, removing one person from everything (T30.2).
 
 Retention forgets a candidate on a timer and keeps the HR's record. This is the
 other thing: somebody asking to be removed, which takes the rows as well.
 
-Three properties are worth protecting. That it removes **everything** — the
+Three properties are worth protecting. That it removes **everything**, the
 applications, the files, and the screenings that quote the CV verbatim. That it
 removes **only the caller's**, because an address is not a secret and an HR must
 not be able to reach into another's pipeline by knowing one. And that it answers

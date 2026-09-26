@@ -51,7 +51,7 @@ async def claim_for_processing(scope: Scope, application_id: UUID) -> Applicatio
     """Take this application for screening, or `None` if there is nothing to do.
 
     **This is the idempotency key.** A Redis stream redelivers a message whose
-    worker died before acknowledging it, so a task must expect to run twice —
+    worker died before acknowledging it, so a task must expect to run twice,
     and screening a CV twice means paying for a second model call and writing a
     second decision nobody asked for.
 
@@ -77,7 +77,7 @@ async def claim_for_processing(scope: Scope, application_id: UUID) -> Applicatio
 async def mark_failed(scope: Scope, application_id: UUID, reason: str) -> Application | None:
     """Give up on this application, with something the HR can read.
 
-    Returns `None` when there is no such application of the caller's — a task
+    Returns `None` when there is no such application of the caller's, a task
     can outlive the row it was about, and a failure to record a failure is not
     worth raising over.
     """
@@ -93,11 +93,11 @@ async def mark_failed(scope: Scope, application_id: UUID, reason: str) -> Applic
 async def by_content_hash(
     scope: Scope, job_id: UUID | None, content_hash: str
 ) -> Application | None:
-    """The application this job already has for these exact bytes, if any —
+    """The application this job already has for these exact bytes, if any,
     or, for `job_id=None`, one of the CVs with no opening (T35.1).
 
     What T14.1 reports a duplicate from. The unique constraint on
-    `(job_id, cv_content_hash)` is what actually enforces it — this read is how
+    `(job_id, cv_content_hash)` is what actually enforces it, this read is how
     the upload answers "you already sent this one" instead of letting the
     insert fail. Scoped like everything else, so it cannot be used to ask
     whether another HR has seen a file.
@@ -108,8 +108,8 @@ async def by_content_hash(
 
 
 # How much of a CV the search looks at. A name and a file name are short; the
-# skills are a parsed list. **The CV's full text is deliberately not searched**
-# — it would match the word "Python" in a covering letter that says the
+# skills are a parsed list. **The CV's full text is deliberately not searched**,
+# it would match the word "Python" in a covering letter that says the
 # candidate is learning it, and a list that answers a skill search with people
 # who once mentioned a skill is worse than one that answers with nobody.
 def matching_text(search: str) -> ColumnExpressionArgument[bool]:
@@ -164,7 +164,7 @@ def _escaped(search: str) -> str:
 
 
 def of_job(job_id: UUID | None) -> ColumnExpressionArgument[bool]:
-    """This opening's applications — or, for `None`, the ones with no opening
+    """This opening's applications, or, for `None`, the ones with no opening
     (T35.1). Here rather than written out at each call site, so the list, the
     page count and the stats cannot drift apart.
 
@@ -178,7 +178,7 @@ def with_status(status: ApplicationStatus) -> ColumnExpressionArgument[bool]:
 
 
 def last_decided(decided: Select[tuple[UUID]]) -> ColumnExpressionArgument[bool]:
-    """Applications in the set this subquery names — built by `cv_screenings`,
+    """Applications in the set this subquery names, built by `cv_screenings`,
     because which screening counts is that feature's rule (T20.1)."""
     return Application.id.in_(decided)
 
@@ -226,12 +226,12 @@ async def list_page(
     Keyset, not offset, for the reason `jobs` is: `id` is a uuid7, so it
     already sorts by the moment the row was made, and paging on it means a CV
     uploaded while somebody is reading cannot shunt the next page and make them
-    see a row twice — or miss one. That matters more here than on jobs, because
+    see a row twice, or miss one. That matters more here than on jobs, because
     this is the list a screen **polls** while a batch is being uploaded.
 
     **The sort is over the same column the cursor is**, which is what keeps
     paging correct: reversing it reverses the comparison too. Sorting by
-    anything else — a name, a decision — needs a cursor of that column *and*
+    anything else, a name, a decision, needs a cursor of that column *and*
     the id to break ties, and nothing has asked for one (T20.1).
 
     Returns up to `limit` rows; the caller asks for one more than it needs to
@@ -248,13 +248,13 @@ async def list_page(
 async def all_matching(
     scope: Scope, *criteria: ColumnExpressionArgument[bool]
 ) -> Sequence[Application]:
-    """Every one of the caller's applications that matches, to change each —
+    """Every one of the caller's applications that matches, to change each,
     one opening's worth, which is bounded by what an HR uploads to it."""
     return await scope.all(Application, *criteria)
 
 
 async def count_matching(scope: Scope, *criteria: ColumnExpressionArgument[bool]) -> int:
-    """How many of the caller's applications match — for the stats a screen
+    """How many of the caller's applications match, for the stats a screen
     shows above the list, which until now were counted in the browser from one
     page of a hundred (T14.4)."""
     return await scope.count(Application, *criteria)
@@ -280,7 +280,7 @@ async def insert(
 ) -> Application:
     """One uploaded CV, before the worker has looked at it.
 
-    `status` is left to the column's own default of UPLOADED — the row is a
+    `status` is left to the column's own default of UPLOADED, the row is a
     file and nothing more until a task claims it.
     """
     return await scope.insert(
@@ -306,7 +306,7 @@ async def backlog(db: AsyncSession) -> list[Stuck]:
     """What the pipeline has not finished with, across the whole system (T28.3).
 
     **Deliberately not scoped, and the only read here that is not.** This
-    answers a question about the *service* — is the worker running? — and an
+    answers a question about the *service*, is the worker running?, and an
     alert cannot be per-HR: nobody is watching one customer's queue. What makes
     that safe is what it returns: two numbers per state and no rows, so there is
     nothing here that belongs to anybody.
@@ -333,7 +333,7 @@ async def backlog(db: AsyncSession) -> list[Stuck]:
         str(status): (int(waiting), float(oldest_seconds or 0.0))
         for status, waiting, oldest_seconds in rows.all()
     }
-    # Every state, every time — including the ones with nothing in them. A gauge
+    # Every state, every time, including the ones with nothing in them. A gauge
     # that simply stops being reported keeps its last value in most systems,
     # which is how a backlog that cleared goes on paging somebody.
     return [Stuck(state, *found.get(state, (0, 0.0))) for state in UNFINISHED]
@@ -348,7 +348,7 @@ async def due_for_purge(db: AsyncSession, cutoff: datetime, limit: int) -> Seque
 
     `cv_storage_uri IS NOT NULL` is what makes this safe to run again. The
     purge nulls it last, so a row that has been through already is not selected
-    a second time — and a crash between the file and the row leaves the row
+    a second time, and a crash between the file and the row leaves the row
     selected, which is the direction that loses nothing.
 
     `limit` so one run is bounded: a first purge over a year of rows should be
@@ -369,7 +369,7 @@ async def for_candidate(
     """Every one of the caller's applications belonging to one person (T30.2).
 
     **Through `Scope`, unlike the retention sweep above.** This one is reachable
-    from a request, so the owner filter has to be the structural one — an HR
+    from a request, so the owner filter has to be the structural one, an HR
     erasing a candidate must not be able to reach into another HR's pipeline by
     knowing an address.
 
@@ -380,7 +380,7 @@ async def for_candidate(
     identifier an erasure request actually arrives with.
 
     **A candidate already forgotten by retention cannot be found here**, because
-    the columns this matches on are null — which is right: there is nothing left
+    the columns this matches on are null, which is right: there is nothing left
     of them to erase.
     """
     matches = [
@@ -405,8 +405,8 @@ async def delete_by_ids(db: AsyncSession, application_ids: Sequence[UUID]) -> in
     built from criteria here would be a second place the filter could be
     forgotten.
 
-    `cv_screenings.application_id` is `ON DELETE CASCADE` — checked against the
-    database, not the comment beside it — so the evidence quoted from the CV
+    `cv_screenings.application_id` is `ON DELETE CASCADE`, checked against the
+    database, not the comment beside it, so the evidence quoted from the CV
     goes with the row rather than being left behind the way retention once left
     it.
     """
@@ -422,7 +422,7 @@ async def delete_by_ids(db: AsyncSession, application_ids: Sequence[UUID]) -> in
 
 async def upload_counts(db: AsyncSession) -> tuple[int, int, int, int]:
     """Every CV, those uploaded in the last 7 and 30 days, and those that could
-    not be screened — every HR's, in one pass.
+    not be screened, every HR's, in one pass.
 
     **Deliberately not scoped**, like `backlog` above: it is for the owner
     dashboard (T41), and four numbers belong to nobody. `FAILED` is the state

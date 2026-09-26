@@ -10,7 +10,7 @@ import { FirstRun } from './FirstRun';
 /**
  * The screen an account sees exactly once.
  *
- * The form itself is `OpeningForm`, tested through `CreateJobPage` — what is
+ * The form itself is `OpeningForm`, tested through `CreateJobPage`, what is
  * worth protecting here is that this screen **is** that form. It used to take
  * half an answer and hand it to a form on another page, and the way that broke
  * was silent: the screen still looked right while making people describe the
@@ -65,6 +65,8 @@ describe('FirstRun', () => {
     const user = userEvent.setup();
     await user.type(screen.getByLabelText(/job title/i), 'Senior Backend Engineer');
     await user.type(screen.getByLabelText(/department/i), 'Engineering');
+    await user.type(screen.getByLabelText(/city or town/i), 'Indore');
+    await user.type(screen.getByLabelText(/city or town/i), 'Indore');
     await user.type(screen.getByLabelText(/salary from/i), '18');
     await user.type(screen.getByLabelText(/salary to/i), '24');
     await user.upload(
@@ -114,11 +116,13 @@ describe('FirstRun', () => {
     const user = userEvent.setup();
     await user.type(screen.getByLabelText(/job title/i), 'Senior Backend Engineer');
     await user.type(screen.getByLabelText(/department/i), 'Engineering');
+    await user.type(screen.getByLabelText(/city or town/i), 'Indore');
+    await user.type(screen.getByLabelText(/city or town/i), 'Indore');
     await user.type(screen.getByLabelText(/salary from/i), '18');
     await user.type(screen.getByLabelText(/salary to/i), '24');
     await user.click(screen.getByRole('button', { name: /continue/i }));
 
-    // Not "paste it, or attach it" — there is nothing here to paste into.
+    // Not "paste it, or attach it", there is nothing here to paste into.
     expect(await screen.findByText(/attach the job description document/i)).toBeInTheDocument();
     expect(createJob).not.toHaveBeenCalled();
   });

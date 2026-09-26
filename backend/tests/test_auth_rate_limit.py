@@ -1,8 +1,8 @@
 """Login rate limiting, end to end against the real app and a real Redis.
 
 What this protects is the endpoint everything else hangs off. Without it a
-login form is an open invitation to work through a password list, and — because
-Argon2 costs about 35 ms a guess — a way to buy the server's CPU by the
+login form is an open invitation to work through a password list, and, because
+Argon2 costs about 35 ms a guess, a way to buy the server's CPU by the
 request.
 """
 

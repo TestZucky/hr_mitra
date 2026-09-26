@@ -11,7 +11,7 @@ class AppError(Exception):
 
     `detail` and `errors` are sent to the client: write them for the user and keep
     internals and other people's data out of them. `code` is the machine-readable
-    contract clients branch on — pass a specific one (`"JOB_CLOSED"`) when the
+    contract clients branch on, pass a specific one (`"JOB_CLOSED"`) when the
     default for the type is too coarse, and never reword one that is in use.
     """
 
@@ -27,7 +27,7 @@ class AppError(Exception):
         self.code = code or self.default_code
         self.errors = errors
         # Response headers this failure needs, for the few that mean nothing
-        # without one — `Retry-After` on a 429. Set by the subclass.
+        # without one, `Retry-After` on a 429. Set by the subclass.
         self.headers: dict[str, str] | None = None
 
 
@@ -50,7 +50,7 @@ class NotFoundError(AppError):
 
 
 class ServiceUnavailableError(AppError):
-    """A dependency this request needs is not answering. Not a bug — a 500
+    """A dependency this request needs is not answering. Not a bug, a 500
     would say the code is broken and fill the logs with stack traces for what
     is an operational condition.
     """

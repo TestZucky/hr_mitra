@@ -9,7 +9,7 @@ label here comes from a set the code decides: a route template, a method, a
 status, a task name, a model, a fixed outcome.
 
 **Failures are counted.** A success-only counter shows a provider outage, or a
-task that always fails, as silence — and those are the events an alert exists
+task that always fails, as silence, and those are the events an alert exists
 for.
 """
 
@@ -55,7 +55,7 @@ def _settings(**overrides: object) -> Settings:
 
 def test_a_request_is_counted_under_its_route_template_not_its_path() -> None:
     """`/jobs/{job_id}`, never `/jobs/01a0…`. A uuid in a label is a new time
-    series per row — the classic way a metrics system is taken down by the
+    series per row, the classic way a metrics system is taken down by the
     thing meant to watch it."""
     before = _value("http_requests_total", method="GET", route="/health/live", status="200")
 
@@ -117,13 +117,13 @@ def test_a_model_call_that_never_answered_is_still_counted() -> None:
 
     The model label is unique to this test. **The registry is global to the
     process**, so a name another module also records under makes an absolute
-    assertion here depend on what ran first — which is how this one failed in
+    assertion here depend on what ran first, which is how this one failed in
     the full suite while passing on its own.
     """
     record_llm_call("gpt-that-was-unreachable", "unreachable", 0.4)
 
     assert _value("llm_calls_total", model="gpt-that-was-unreachable", outcome="unreachable") == 1
-    # Nothing was billed, so there is no token series at all — see below for
+    # Nothing was billed, so there is no token series at all, see below for
     # why that is not the same as a zero.
     assert (
         REGISTRY.get_sample_value(
@@ -134,7 +134,7 @@ def test_a_model_call_that_never_answered_is_still_counted() -> None:
 
 
 def test_tokens_are_absent_rather_than_zero_when_the_provider_sent_none() -> None:
-    """A missing `usage` block must cost a number, never produce a wrong one —
+    """A missing `usage` block must cost a number, never produce a wrong one,
     this is what a per-resume price gets set from (D10).
 
     Asserted as **no series at all**, not as zero: a zero is a measurement
@@ -150,7 +150,7 @@ def test_tokens_are_absent_rather_than_zero_when_the_provider_sent_none() -> Non
         )
         is None
     )
-    # The call itself is counted, though — it happened and it was billed for,
+    # The call itself is counted, though, it happened and it was billed for,
     # whatever the response said about it.
     assert _value("llm_calls_total", model="gpt-never-reports-usage", outcome="answered") == 1.0
 
@@ -252,7 +252,7 @@ def test_a_task_series_exists_at_zero_before_the_first_task_runs() -> None:
 
 def test_spend_starts_at_zero_only_for_a_priced_model() -> None:
     """A priced model's spend is $0 until it is called, so its first call
-    counts. An unpriced one has no spend series at all — "Prices not set",
+    counts. An unpriced one has no spend series at all, "Prices not set",
     never a $0 that reads as free."""
     start_llm_series("gpt-priced-not-called", priced=True)
     start_llm_series("gpt-unpriced-not-called", priced=False)

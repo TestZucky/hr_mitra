@@ -5,14 +5,14 @@ import type { CSSProperties } from 'react';
  * reaches any edge.
  *
  * **The four floating sheets of paper are gone.** They were decoration that
- * drew the eye away from the one thing the hero is for — the sentence and the
- * button — and on a wide screen they framed the product shot with clutter it
+ * drew the eye away from the one thing the hero is for, the sentence and the
+ * button, and on a wide screen they framed the product shot with clutter it
  * did not need.
  *
  * All of this is `aria-hidden` and none of it is interactive: the hero's
  * meaning is entirely in the words on top. It is also the only thing on the
  * page that moves without being asked to, which is why the moving layers are
- * wrapped in `motion-reduce:hidden` rather than merely stopped — a frozen
+ * wrapped in `motion-reduce:hidden` rather than merely stopped, a frozen
  * gradient mesh is scenery the reader did not ask for either. The grid stays:
  * it never moved.
  */

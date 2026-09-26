@@ -18,7 +18,7 @@ BATCH = 1000
 
 # RUNNING for longer than this is **stuck** (T42). The queue's own reclaim
 # window: no honest attempt takes this long, and past it the message is handed
-# to another worker — so a row still RUNNING is one whose worker died, or one
+# to another worker, so a row still RUNNING is one whose worker died, or one
 # the reclaim did not reach, the case T28.3's alert pages on.
 STUCK_AFTER = timedelta(milliseconds=RECLAIM_AFTER_MS)
 
@@ -77,7 +77,7 @@ async def runs_page(
     after: int | None,
     limit: int,
 ) -> tuple[list[Run], int | None]:
-    """A page of tasks, newest first, and the cursor for the next — one row
+    """A page of tasks, newest first, and the cursor for the next, one row
     more is asked for only to learn whether there is another page."""
     found = await repository.newest_page(
         db, task_name=task_name, state=state, stuck_after=STUCK_AFTER, after=after, limit=limit + 1

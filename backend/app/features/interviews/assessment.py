@@ -88,7 +88,7 @@ def result_of(assessment: Assessment, asked: int) -> InterviewResult:
 def stored(assessment: Assessment, heard: list[Heard]) -> list[dict[str, object]]:
     """Each question with what was said and how it was marked, as the page
     shows it. **A quote the candidate never said is dropped**: a reason must
-    rest on their words — from anywhere in the interview, since an answer often
+    rest on their words, from anywhere in the interview, since an answer often
     comes while replying to another question."""
     marks = {item.number: item for item in assessment.answers}
     everything = " ".join(item.answer for item in heard)

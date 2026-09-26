@@ -4,7 +4,7 @@
 `audit_logs` is deliberately not an `Owned` table: its `hr_user_id` is nullable,
 because a sign-in attempt against an address nobody has belongs to nobody, and
 it survives the account rather than cascading with it (T30). `Scope` filters
-`Owned` models and nothing else, so the owner filter below is applied by hand —
+`Owned` models and nothing else, so the owner filter below is applied by hand,
 which makes it the one place in the product where forgetting it would leak one
 HR's trail to another, and why it is written once, here, with a test that says
 so rather than a comment that hopes so.
@@ -36,7 +36,7 @@ async def insert(
     than passed as `{}`, so the column's own answer is the only answer.
 
     `entity_type` and `entity_id` name what the action was done to, for the
-    actions that were done to something — a sign-in is not, creating a job is.
+    actions that were done to something, a sign-in is not, creating a job is.
     """
     db.add(
         AuditLog(
@@ -64,8 +64,8 @@ async def page_for(
     """One page of this HR's own entries, newest first (T20a.2).
 
     **`hr_user_id` is compared, never defaulted.** An equality test also
-    excludes the rows whose owner is null — the failed sign-ins against
-    addresses nobody has — which is right: they name nobody, so they are
+    excludes the rows whose owner is null, the failed sign-ins against
+    addresses nobody has, which is right: they name nobody, so they are
     nobody's to read.
 
     Keyset on `id`, which is a `bigint identity` and therefore already in
@@ -81,7 +81,7 @@ async def page_for(
         criteria.append(AuditLog.action == action)
     if category is not None:
         # The actions are named `feature.what_happened`, so the prefix is the
-        # feature — which is the grouping a person actually reads by: "anything
+        # feature, which is the grouping a person actually reads by: "anything
         # about candidates", not `application.cv_downloaded`.
         criteria.append(AuditLog.action.startswith(f"{category}."))
     if since is not None:

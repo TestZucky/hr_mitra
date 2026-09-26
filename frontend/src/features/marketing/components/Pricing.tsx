@@ -11,12 +11,12 @@ interface Plan {
   price: string;
   per?: string;
   note: string;
-  /** The one capability that is not on both plans — and which **nobody can buy
+  /** The one capability that is not on both plans, and which **nobody can buy
    * yet**: it is built after the first release, and only if the pilot says to. */
   phoneScreening: boolean;
   action: string;
   /** Whether somebody can actually start on this plan today. **Nothing bills
-   * yet** — the free allowance is the whole product (D10, T33) — so the paid
+   * yet**, the free allowance is the whole product (D10, T33), so the paid
    * plan's button says so and does nothing, rather than sending somebody to a
    * signup that quietly puts them on the free plan under another name. */
   available: boolean;
@@ -24,8 +24,8 @@ interface Plan {
 }
 
 /**
- * Both plans are the same product. Volume and price are what separate them —
- * that lives in `price` and `note` — and the only capability either one lacks
+ * Both plans are the same product. Volume and price are what separate them,
+ * that lives in `price` and `note`, and the only capability either one lacks
  * is the phone screen. So the list is written once: a capability added here
  * cannot quietly end up on one card and not the other.
  */

@@ -1,6 +1,6 @@
 """Redis access: the client, and the readiness check that goes with it.
 
-Redis holds the things that are allowed to be lost — rate-limit counters now,
+Redis holds the things that are allowed to be lost, rate-limit counters now,
 the task queue from T11. Nothing here is a record: anything that has to survive
 a restart belongs in PostgreSQL.
 

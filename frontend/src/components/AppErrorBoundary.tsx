@@ -11,8 +11,8 @@ interface State {
 /**
  * The last thing between a bug and a blank white page.
  *
- * **Without one, a component that throws unmounts the whole tree** — React's
- * documented behaviour since 16 — and the person is left looking at nothing.
+ * **Without one, a component that throws unmounts the whole tree**, React's
+ * documented behaviour since 16, and the person is left looking at nothing.
  * They close the tab, and the only trace is a Sentry event nobody connects to
  * a customer who quietly stopped using the product.
  *
@@ -51,7 +51,7 @@ export class AppErrorBoundary extends Component<{ children: ReactNode }, State> 
             Something went wrong
           </h1>
           <p className="mt-2 text-[13px] leading-[1.65] text-ink-muted">
-            This screen stopped working. Nothing you had saved is affected — reloading usually puts
+            This screen stopped working. Nothing you had saved is affected. Reloading usually puts
             it right, and we have been told it happened.
           </p>
           <Button

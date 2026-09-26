@@ -48,7 +48,7 @@ def test_another_hrs_job_cannot_be_read_by_its_id() -> None:
             )
 
             assert await jobs.get_by_id(mine, job.id) is None
-            # Present, just not mine — otherwise this would pass for the wrong reason.
+            # Present, just not mine, otherwise this would pass for the wrong reason.
             assert await jobs.get_by_id(theirs, job.id) is not None
 
     asyncio.run(check())
@@ -138,7 +138,7 @@ def test_a_row_carrying_another_owner_is_still_written_to_the_caller() -> None:
 
 
 def test_the_endpoint_answers_404_for_another_hrs_job() -> None:
-    """The same rule as the tests above, one layer up — and the layer a
+    """The same rule as the tests above, one layer up, and the layer a
     customer actually meets.
 
     Uses the committing harness rather than `two_hrs()`: two HRs signing in
@@ -169,7 +169,7 @@ def test_the_endpoint_answers_404_for_another_hrs_job() -> None:
 
 
 async def _all(scope: Scope) -> Sequence[Job]:
-    """Everything this scope can see, in one page big enough to hold it — the
+    """Everything this scope can see, in one page big enough to hold it, the
     listing these tests are about is who owns what, not how it is paged."""
     return await jobs.list_page(
         scope, status=None, search=None, archived=False, after=None, limit=100

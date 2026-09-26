@@ -1,6 +1,6 @@
 """What every response tells the browser it may not do (T29.1a).
 
-The API returns JSON, never a document — so the interesting question is not
+The API returns JSON, never a document, so the interesting question is not
 what it should be allowed to load but what happens when a browser decides to
 render one of its responses anyway. `default-src 'none'` is the answer: a JSON
 body opened in a tab, or a content-type a proxy rewrote, cannot fetch a script,
@@ -26,7 +26,7 @@ logger = logging.getLogger(__name__)
 
 # What a browser may load on behalf of this API: nothing, from anywhere.
 #
-# `frame-ancestors 'none'` is what stops the API being framed — it supersedes
+# `frame-ancestors 'none'` is what stops the API being framed, it supersedes
 # `X-Frame-Options` in every browser that implements CSP, which is every
 # browser this product supports. `base-uri` and `form-action` are here because
 # `default-src` does not cover them, so leaving them out would leave a rendered
@@ -54,7 +54,7 @@ HEADERS = {
     # Content types are honoured as sent. Without this a browser may sniff a
     # JSON error body as HTML and run what it finds in it.
     "X-Content-Type-Options": "nosniff",
-    # Nothing about an API URL should reach a third party — the path alone can
+    # Nothing about an API URL should reach a third party, the path alone can
     # name a job or an application.
     "Referrer-Policy": "no-referrer",
     "Permissions-Policy": PERMISSIONS_POLICY,
@@ -82,8 +82,8 @@ class SecurityHeadersMiddleware:
         # Paths that get every header except the CSP. One caller, one purpose:
         # Swagger UI loads its script and stylesheet from a CDN, so
         # `default-src 'none'` would serve it as a blank page. `create_app`
-        # passes these **only when the docs are enabled**, so in prod — where
-        # the docs are refused outright — the exception does not exist at all
+        # passes these **only when the docs are enabled**, so in prod, where
+        # the docs are refused outright, the exception does not exist at all
         # rather than sitting unused behind a path that 404s.
         self.unpoliced_paths = unpoliced_paths
 

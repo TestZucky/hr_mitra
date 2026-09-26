@@ -8,9 +8,9 @@ import { useApplication } from './useApplication';
  * One candidate, and the poll that keeps the page current.
  *
  * The polling is the part worth protecting, and both halves of it are: it has
- * to **run** while the worker still has the CV — an HR can open a candidate
+ * to **run** while the worker still has the CV, an HR can open a candidate
  * seconds after uploading it, and a page stuck on "screening in progress"
- * until somebody reloads is worse than the list they clicked through from —
+ * until somebody reloads is worse than the list they clicked through from,
  * and it has to **stop**, both when the CV lands and when nothing is changing
  * at all, so a worker that is down does not cost a request every four seconds
  * for the rest of the day.
@@ -118,7 +118,7 @@ describe('useApplication', () => {
 
     expect(fetchApplication.mock.calls.length).toBeLessThanOrEqual(MAX_STILL_POLLS + 1);
     expect(result.current.gaveUp).toBe(true);
-    // And not pretending the CV is finished — the page offers a refresh.
+    // And not pretending the CV is finished, the page offers a refresh.
     expect(result.current.watching).toBe(false);
   });
 

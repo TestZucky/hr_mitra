@@ -28,7 +28,7 @@ async def issue(client: Redis, hr_user_id: UUID) -> str:
 
 
 async def redeem(client: Redis, hr_user_id: UUID | None, code: str) -> bool:
-    """Whether `code` is this account's live code — once.
+    """Whether `code` is this account's live code, once.
 
     `None` for an address nobody has: the lookup still happens, against a key
     that cannot exist, so an unknown address costs the same round trip as a

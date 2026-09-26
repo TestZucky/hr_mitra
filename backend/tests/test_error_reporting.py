@@ -1,8 +1,8 @@
 """What leaves this product when it crashes (T28.2).
 
 The interesting tests here are all about **subtraction**. An error tracker's
-defaults exist to capture the context that solves a bug — request bodies, stack
-frame locals, who was signed in — and for this product those are a candidate's
+defaults exist to capture the context that solves a bug, request bodies, stack
+frame locals, who was signed in, and for this product those are a candidate's
 CV, a password and somebody's identity leaving for a third party's servers.
 
 So: nothing is sent without a DSN, and what is sent has been through `scrub`.
@@ -29,12 +29,12 @@ def _settings(**overrides: object) -> Settings:
 
 def test_nothing_is_reported_anywhere_without_a_dsn() -> None:
     """A tracker that reports a developer's own crashes buries the ones that
-    happened to a real person — and the suite must never send anything."""
+    happened to a real person, and the suite must never send anything."""
     assert init_error_reporting(_settings()) is False
 
 
 def test_a_blank_dsn_is_no_dsn_rather_than_a_claim_that_reporting_is_on() -> None:
-    """A variable declared and blank is how a value actually goes missing — a
+    """A variable declared and blank is how a value actually goes missing, a
     compose default nobody set, or `SENTRY_DSN=` in a file. The SDK treats it as
     disabled and says nothing, so a check for `None` alone leaves the process
     logging "error tracking on" while nothing is reported anywhere.
@@ -100,7 +100,7 @@ def test_a_report_says_a_crash_happened_not_who_it_happened_to() -> None:
 
 def test_extra_context_goes_through_the_same_list_the_logs_use() -> None:
     """A field name cannot be sensitive in a log line and fine in a crash
-    report — the list is imported, not repeated."""
+    report, the list is imported, not repeated."""
     event = {
         "extra": {"api_key": "sk-live-1234", "applicationId": "01a0c906-…"},
         "tags": {"secret_name": "signing", "route": "/jobs/{job_id}"},
@@ -132,7 +132,7 @@ def test_prod_refuses_to_boot_without_somewhere_to_report_and_something_to_blame
     """An unhandled error in prod with no tracker is a log line nobody is
     watching; one with no release cannot be tied to the deploy that caused it."""
     # Everything else configured, so the only thing missing is the one under
-    # test — otherwise the assertion passes on somebody else's violation.
+    # test, otherwise the assertion passes on somebody else's violation.
     configured: dict[str, object] = {
         "sentry_dsn": SecretStr("https://public@sentry.invalid/1"),
         "git_sha": "abc123",

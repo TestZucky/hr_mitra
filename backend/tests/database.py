@@ -5,8 +5,8 @@ statement gets built. Ownership is the one thing that has to be proved against
 the database itself: the question is not what the query says, it is what
 PostgreSQL hands back when one HR asks for another's row.
 
-These run against `hr_mitra_test` on the compose stack — never the dev
-database, which someone is using by hand — and everything they write is rolled
+These run against `hr_mitra_test` on the compose stack, never the dev
+database, which someone is using by hand, and everything they write is rolled
 back, so each test starts from an empty database and no two of them can
 interfere.
 
@@ -52,7 +52,7 @@ from app.main import create_app
 # One copy, here, rather than nine identical literals: it has to satisfy
 # `PASSWORD_RULES`, and a rule added there must not mean finding every test
 # file that happens to spell a password out. Named PHRASE rather than for what
-# it is — ruff reads the obvious name as a credential left in the source.
+# it is, ruff reads the obvious name as a credential left in the source.
 PHRASE = "Correct-Horse-Battery-Staple-9"
 
 
@@ -65,7 +65,7 @@ TEST_DATABASE_URL = os.environ.get(
     "postgresql+asyncpg://hr_mitra:local-dev-only@127.0.0.1:15432/hr_mitra_test",
 )
 
-# Logical database 1 on the same Redis, never 0 — that is the one dev uses,
+# Logical database 1 on the same Redis, never 0, that is the one dev uses,
 # and these tests empty whatever they are pointed at.
 TEST_REDIS_URL = os.environ.get("TEST_REDIS_URL", "redis://127.0.0.1:16379/1")
 
@@ -90,7 +90,7 @@ def prepare_test_database() -> None:
         asyncio.run(_create_database_if_missing())
     except (OSError, SQLAlchemyError) as exc:
         url = make_url(TEST_DATABASE_URL).render_as_string(hide_password=True)
-        pytest.skip(f"no PostgreSQL for {url} — run `make up` first ({exc})")
+        pytest.skip(f"no PostgreSQL for {url}, run `make up` first ({exc})")
 
     _migrate()
     _prepared = True
@@ -121,7 +121,7 @@ def _migrate() -> None:
     Configured in code rather than from `alembic.ini`, because `env.py` calls
     `fileConfig()` on the ini and that would reconfigure logging for the rest of
     the suite. `alembic/env.py` reads `DATABASE_URL` through `Settings`, so it
-    is set for the call and put back — every other test needs the URL that
+    is set for the call and put back, every other test needs the URL that
     nothing dials.
     """
     config = Config()
@@ -177,7 +177,7 @@ async def register_hr(
     db: AsyncSession, email: str, password: str | None = None, *, verified: bool = True
 ) -> UUID:
     """An HR to hang rows off, for a test that needs the session itself rather
-    than a scope — the sessions feature, which runs before a caller exists.
+    than a scope, the sessions feature, which runs before a caller exists.
 
     With a `password`, one that can sign in.
 
@@ -200,7 +200,7 @@ async def register_hr(
 
 class Inbox:
     """A mailer that keeps the codes it sends, for a test that has to type
-    them — a confirmation code (D4) or an owner's sign-in code (D22)."""
+    them, a confirmation code (D4) or an owner's sign-in code (D22)."""
 
     def __init__(self) -> None:
         self.verification_codes: list[str] = []
@@ -265,13 +265,13 @@ async def api(
     """The real application, over a transaction that is rolled back.
 
     A contract test has to go through everything a deployed request goes
-    through — routing, validation, the middleware, the error handlers — so this
+    through, routing, validation, the middleware, the error handlers, so this
     drives the app built by `create_app`, not the services underneath it.
 
     What makes that safe to run repeatedly is the session factory: every
     request gets a session bound to **one** connection whose transaction is
     discarded at the end. `join_transaction_mode="create_savepoint"` is the
-    part that matters — the request boundary always commits, and this turns
+    part that matters, the request boundary always commits, and this turns
     that into releasing a savepoint, so a successful request still leaves
     nothing behind.
 
@@ -284,8 +284,8 @@ async def api(
     reason that has nothing to do with the code.
 
     Pass `owner_emails` to name an owner (D19), and `routers` to mount routes
-    only a test needs — a probe behind a dependency that guards nothing yet.
-    Pass `mailer` — an `Inbox` — to read what was sent, such as an owner's
+    only a test needs, a probe behind a dependency that guards nothing yet.
+    Pass `mailer`, an `Inbox`, to read what was sent, such as an owner's
     sign-in code.
     """
     engine = create_async_engine(TEST_DATABASE_URL)
@@ -331,14 +331,14 @@ async def emptied_redis() -> Redis:
     """A client on the test database, emptied first.
 
     Rate-limit counters outlive a request by design, so unlike the SQL side
-    there is no transaction to roll back — the way one test stops affecting the
+    there is no transaction to roll back, the way one test stops affecting the
     next is that each starts from nothing.
     """
     client = create_redis_client(TEST_REDIS_URL)
     try:
         await client.flushdb()
     except (OSError, RedisError) as exc:
-        pytest.skip(f"no Redis at {TEST_REDIS_URL} — run `make up` first ({exc})")
+        pytest.skip(f"no Redis at {TEST_REDIS_URL}, run `make up` first ({exc})")
     return client
 
 
@@ -353,12 +353,12 @@ async def committing_api(
     """`api()`, but the writes are real, and the tables are emptied afterwards.
 
     For the few things that are *about* a write outliving the request that made
-    it — a lockout is set while a login is being refused, so it is written in a
+    it, a lockout is set while a login is being refused, so it is written in a
     session of its own and committed. The rolled-back harness cannot show that
     working: everything there shares one connection, so the second session
     nests inside the first one's savepoint and the request's rollback discards
     it. Bound to separate connections, which is what production does, it
-    survives — and that is the behaviour worth a test.
+    survives, and that is the behaviour worth a test.
 
     The price is that these tests really commit, so they clean up after
     themselves rather than being undone. Emptied from the metadata rather than
@@ -367,11 +367,11 @@ async def committing_api(
 
     Pass `mailer` for the same reason in the other direction: the default one
     always succeeds, so a test about what a *failed* send costs has to hand in
-    one that fails. Pass `llm` — a scripted fake — for an endpoint that asks
+    one that fails. Pass `llm`, a scripted fake, for an endpoint that asks
     the model in the request.
 
     The object store is always the fake, never the one `create_app` built, so
-    nothing here reaches the emulator — `test_storage.py` is the only module that
+    nothing here reaches the emulator, `test_storage.py` is the only module that
     should depend on it being up. Pass `object_store` and keep the reference when
     the test needs to read back what the request stored.
     """
@@ -411,7 +411,7 @@ async def committing_api(
 
 
 async def post_open_job(client: AsyncClient, body: dict[str, Any]) -> Response:
-    """`POST /jobs`, then publish it — an opening takes CVs only once it is OPEN
+    """`POST /jobs`, then publish it, an opening takes CVs only once it is OPEN
     (T36). Returns the creation response, so a caller reads the id as before."""
     created = await client.post("/jobs", json=body)
     assert created.status_code == HTTPStatus.CREATED

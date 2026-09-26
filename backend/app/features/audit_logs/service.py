@@ -4,12 +4,12 @@ Which transaction a row belongs in depends on what it records:
 
 - **What succeeded** goes in the caller's own transaction, so the row and the
   thing it describes stand or fall together. A row saying an account was
-  created, for an account that was not, is worse than no row — and a row
+  created, for an account that was not, is worse than no row, and a row
   referring to one that has not been committed yet cannot even be written, as
   its foreign key has nothing to point at.
 - **What was refused** goes in a transaction of its own, because the request
   recording it is about to be rolled back, and a row written there would go
-  with it — leaving no trace of exactly the event most worth having one.
+  with it, leaving no trace of exactly the event most worth having one.
 """
 
 from collections.abc import Collection
@@ -53,11 +53,11 @@ async def record_regardless(
 ) -> None:
     """Write one event in a transaction of its own. For what was refused.
 
-    `hr_user_id` is `None` when there is no known actor — a sign-in attempt for
+    `hr_user_id` is `None` when there is no known actor, a sign-in attempt for
     an address that belongs to nobody. What was typed is deliberately **not**
     recorded: an unknown address is personal data belonging to whoever owns it,
     and this table is built to outlive account deletion (T30). The cost is real
-    and accepted — a failure against an address with no account says only that
+    and accepted, a failure against an address with no account says only that
     it happened, and from where.
 
     Errors are not swallowed. A trail that quietly drops entries is worse than
@@ -74,7 +74,7 @@ class Category(StrEnum):
 
     Actions are named `feature.what_happened`, so the category is the prefix.
     It is an enum rather than free text because it is an alternative to
-    scanning twenty exact action names — a filter offering those is a filter
+    scanning twenty exact action names, a filter offering those is a filter
     nobody uses, and this is the grouping somebody actually thinks in:
     "anything about my account", "anything about this opening", "anything about
     candidates".
@@ -109,8 +109,8 @@ async def trail_for(
 ) -> Trail:
     """This HR's own entries, newest first (T20a.2).
 
-    Under D10 the trail is not an oversight tool for an administrator — there
-    are none — it is **the HR's own record**, and the question it answers is
+    Under D10 the trail is not an oversight tool for an administrator, there
+    are none, it is **the HR's own record**, and the question it answers is
     "did I do that, or did somebody with my password?".
 
     Asks for one row more than the page holds. That row is never returned; it
@@ -132,7 +132,7 @@ async def trail_for(
 
 
 async def last_active(db: AsyncSession, hr_user_ids: Collection[UUID]) -> dict[UUID, datetime]:
-    """When each of these HRs last did anything recorded — signing in, uploading,
+    """When each of these HRs last did anything recorded, signing in, uploading,
     deciding. The trail is the one place every such act lands, which is why it,
     and not the sessions table, answers "last active" (T41). Absent for an HR
     who has done nothing recorded."""

@@ -1,4 +1,4 @@
-"""What the system is doing, as numbers — rate, errors and duration (T28.1).
+"""What the system is doing, as numbers, rate, errors and duration (T28.1).
 
 Logs explain one request. These answer "is the product working right now?"
 across all of them, and they are what an alert can be written against: a log
@@ -9,7 +9,7 @@ counting.
 new time series, so a user id, an application id or a raw URL path turns one
 metric into one per row and eventually takes the scraper down with it. The
 labels here are a route *template*, an HTTP method, a status code, a task name,
-a model name and a fixed outcome — sets whose size is decided by the code, not
+a model name and a fixed outcome, sets whose size is decided by the code, not
 by traffic. `route_label` is the one that would otherwise be attacker-chosen,
 and it is the reason unmatched requests are counted under a single value.
 
@@ -113,7 +113,7 @@ emails = Counter(
 
 # **Gauges, not counters, and read from the database rather than from this
 # process.** Every instance reports the same number because it is a fact about
-# the system and not about the instance — which is what makes an alert on it
+# the system and not about the instance, which is what makes an alert on it
 # mean something whether one container is running or six.
 screening_backlog = Gauge(
     "screening_backlog",
@@ -167,7 +167,7 @@ def start_task_series(tasks: tuple[str, ...]) -> None:
 
 
 def start_llm_series(model: str, *, priced: bool) -> None:
-    """This model's call, token and cost series, at zero — for the reason
+    """This model's call, token and cost series, at zero, for the reason
     `start_task_series` gives. Cost only when priced: a spend of $0 for a model
     nobody priced would read as free rather than as unknown."""
     for outcome in LLM_OUTCOMES:
@@ -181,7 +181,7 @@ def start_llm_series(model: str, *, priced: bool) -> None:
 
 def record_task(task: str, outcome: str, seconds: float) -> None:
     """One queued task that finished, either way. **Failures are counted, not
-    dropped** — a task that always fails is invisible in a success-only
+    dropped**, a task that always fails is invisible in a success-only
     counter, and it is the one worth waking somebody for."""
     worker_tasks.labels(task=task, outcome=outcome).inc()
     worker_task_duration.labels(task=task).observe(seconds)
@@ -208,20 +208,20 @@ def record_llm_call(
 
 
 def record_task_run_failure(stage: str) -> None:
-    """A write to `task_runs` that did not land (T42). The task ran on — that is
-    the rule — so this counter is the only sign the history has a hole."""
+    """A write to `task_runs` that did not land (T42). The task ran on, that is
+    the rule, so this counter is the only sign the history has a hole."""
     task_run_record_failures.labels(stage=stage).inc()
 
 
 def record_email(kind: str, outcome: str) -> None:
-    """One email, sent or not. `kind` is which of the four there are — the
+    """One email, sent or not. `kind` is which of the four there are, the
     verification code, an owner's sign-in code (T41a), a candidate's interview
-    link, or the HR's interview result — a fixed set, so it cannot become one
+    link, or the HR's interview result, a fixed set, so it cannot become one
     series per message.
 
     No address, and nothing else about who it was to: metrics are read by
     whoever can reach the monitoring system, which is a wider audience than
-    the logs. The outcome is the whole point — if every send is failing, nobody
+    the logs. The outcome is the whole point, if every send is failing, nobody
     can finish signing up, and that is invisible in a success-only counter.
     """
     emails.labels(kind=kind, outcome=outcome).inc()
@@ -248,14 +248,14 @@ def serve_worker_metrics(port: int) -> None:
 
     **Without this, everything the worker counts is counted into a void.** The
     API exposes `/metrics` because it already has a server; the worker is a
-    `taskiq` process with no listener, and it is where the screening happens —
+    `taskiq` process with no listener, and it is where the screening happens,
     most of the model calls, and every queued task. A counter nothing can read
     is a comment.
 
     **No token here, unlike the API's.** The worker publishes no port at all
     (see `compose.yaml`, and the deploy it is heading for), so this listens on
     an address only the private network can reach. The moment that stops being
-    true, this needs the same check `/metrics` has — which is why it says so
+    true, this needs the same check `/metrics` has, which is why it says so
     here rather than in a runbook nobody opens.
 
     Failing to open the port does not stop the worker. A process that refuses
@@ -265,7 +265,7 @@ def serve_worker_metrics(port: int) -> None:
         start_http_server(port)
     except OSError as exc:
         logger.warning(
-            "could not open the metrics port — the worker runs, unwatched",
+            "could not open the metrics port; the worker runs unwatched",
             extra={"event": "metrics.port_unavailable", "port": port, "err": str(exc)},
         )
         return

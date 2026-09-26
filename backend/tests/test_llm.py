@@ -1,6 +1,6 @@
 """The model seam, and the fake everything else runs against (T12.1).
 
-What is worth pinning about the fake is not that a dict comes back — it is that
+What is worth pinning about the fake is not that a dict comes back, it is that
 it behaves like a client rather than like a helpful test double. It refuses when
 it has nothing to say, and it rejects an answer of the wrong shape, because both
 are things the real client will do and a fake that is softer than what it stands
@@ -98,8 +98,8 @@ def test_an_answer_of_the_wrong_shape_is_rejected() -> None:
 
 
 def test_answers_are_handed_out_in_the_order_they_were_scripted() -> None:
-    """One run asks more than once — T13 for requirements, then T17 for a match
-    against them — so a test has to be able to say what each call gets."""
+    """One run asks more than once, T13 for requirements, then T17 for a match
+    against them, so a test has to be able to say what each call gets."""
 
     async def check() -> None:
         client = FakeLlmClient()

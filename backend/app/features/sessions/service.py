@@ -1,7 +1,7 @@
 """What a sign-in session means: starting one, checking one, ending one.
 
-Server-side by design (D4). The alternative — a signed token the server does
-not remember — cannot be taken back, so a sign-out would be the browser
+Server-side by design (D4). The alternative, a signed token the server does
+not remember, cannot be taken back, so a sign-out would be the browser
 promising to forget, and a stolen token would stay good until it expired.
 """
 
@@ -18,7 +18,7 @@ from app.features.sessions import repository
 # abandoned session on a shared laptop does not stay good for a month.
 SESSION_LIFETIME = timedelta(days=14)
 
-# 256 bits from the OS. The token is never guessed, it is stolen or it is not —
+# 256 bits from the OS. The token is never guessed, it is stolen or it is not,
 # which is what lets the stored hash below be a fast one.
 TOKEN_BYTES = 32
 
@@ -35,7 +35,7 @@ def _hash(token: str) -> bytes:
 
 
 async def start(db: AsyncSession, hr_user_id: UUID) -> str:
-    """Open a session and return its token — the one moment it is readable.
+    """Open a session and return its token, the one moment it is readable.
 
     Only the hash is written, so this return value is the only copy: hand it to
     the caller, and never log it.
@@ -57,7 +57,7 @@ async def authenticate(db: AsyncSession, token: str) -> UUID | None:
 
     Unknown, expired and revoked are one answer on purpose: none of them is
     something the holder of a bad token should be able to tell apart, and all
-    three mean the same thing to the caller — sign in again.
+    three mean the same thing to the caller, sign in again.
     """
     session = await repository.get_by_token_hash(db, _hash(token))
     if session is None or session.revoked_at is not None:

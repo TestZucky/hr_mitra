@@ -9,15 +9,15 @@ import { isDevEnvironment, release, sentryDsn } from './env';
  * out about before a customer writes in.
  *
  * **Loaded only when there is a DSN**, with a dynamic import, so the SDK is a
- * separate chunk the browser never fetches in a build without one — a
+ * separate chunk the browser never fetches in a build without one, a
  * development build stays as small as it was, and so does any environment that
  * has not configured it.
  *
  * **What is deliberately not sent.** `sendDefaultPii` stays off, so no IP
  * address and no cookies. There is no user context: a report says a crash
- * happened, not who it happened to — the trace id already ties a session's
+ * happened, not who it happened to, the trace id already ties a session's
  * requests together on the server, and it names nobody. Breadcrumbs keep the
- * URL a person was on, which for this product is `/applications/{uuid}` — an
+ * URL a person was on, which for this product is `/applications/{uuid}`, an
  * id, not a name, in a product whose screens carry candidates' personal data
  * everywhere else.
  */
@@ -36,7 +36,7 @@ export async function startErrorReporting(): Promise<boolean> {
     release,
     sendDefaultPii: false,
     // Errors only. Tracing measures ordinary page loads and carries their
-    // parameters — a different feature with a different privacy question.
+    // parameters, a different feature with a different privacy question.
     tracesSampleRate: 0,
     beforeSend: (event) => {
       // Whoever it happened to is not part of the report.
@@ -45,7 +45,7 @@ export async function startErrorReporting(): Promise<boolean> {
     },
     beforeBreadcrumb: (breadcrumb) => {
       // A `console.log` left in by accident can carry anything the page had in
-      // hand — a candidate's name, a CV's text. The other kinds (navigation,
+      // hand, a candidate's name, a CV's text. The other kinds (navigation,
       // fetch, clicks) carry URLs and status codes, which are ids at worst.
       return breadcrumb.category === 'console' ? null : breadcrumb;
     },
@@ -57,8 +57,8 @@ export async function startErrorReporting(): Promise<boolean> {
 /**
  * Report an error the app caught itself.
  *
- * React swallows what an error boundary catches — that is the whole point of
- * one — so a crash handled by `AppErrorBoundary` never reaches the global
+ * React swallows what an error boundary catches, that is the whole point of
+ * one, so a crash handled by `AppErrorBoundary` never reaches the global
  * handler and would otherwise be the one failure nothing hears about. This is
  * how it gets there anyway.
  *

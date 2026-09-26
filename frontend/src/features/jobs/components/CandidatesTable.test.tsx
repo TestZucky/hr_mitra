@@ -10,7 +10,7 @@ import { CandidatesTable } from './CandidatesTable';
  * What a row says about a CV, which changes three times on its way through.
  *
  * Before the worker has read it there is no candidate to name, so the file is
- * the handle — a row that said "—" where the name goes would be a row the HR
+ * the handle, a row that said "-" where the name goes would be a row the HR
  * cannot match to anything they uploaded. While it is being screened the row
  * says so rather than showing a blank verdict. And a CV that could not be read
  * carries the worker's reason, because that is the only one the HR can act on.
@@ -32,7 +32,7 @@ function application(overrides: Partial<ApplicationSummary> = {}): ApplicationSu
   };
 }
 
-/** Rows navigate, so every render needs somewhere to navigate from — and one
+/** Rows navigate, so every render needs somewhere to navigate from, and one
  * test needs somewhere to land. */
 function renderTable(ui: React.ReactElement) {
   render(
@@ -99,13 +99,13 @@ describe('CandidatesTable', () => {
     const failed = row('priya-sharma-cv.pdf');
     expect(within(failed).getByText('Could not be read')).toBeVisible();
     expect(
-      within(failed).getByText('— We could not read this CV. Try uploading it again.'),
+      within(failed).getByText('(We could not read this CV. Try uploading it again.)'),
     ).toBeVisible();
   });
 
   it('offers no column the API cannot fill', () => {
     // Experience, location and notice period were all on the fixture-driven
-    // design, and none is on this endpoint — a column of em dashes is a
+    // design, and none is on this endpoint, a column of em dashes is a
     // promise the product does not keep. Match is: every screening since T39
     // carries its % (D17).
     renderTable(<CandidatesTable applications={[application()]} />);
@@ -162,7 +162,7 @@ describe('CandidatesTable', () => {
     );
 
     // A rejection is a hard rule that failed, whatever the %, so it shows no
-    // % — only the rule.
+    // %, only the rule.
     const rejected = row('Riya Fernandes');
     expect(within(rejected).queryByRole('img')).not.toBeInTheDocument();
     expect(within(rejected).getByText(/0\.67 years of experience/)).toBeVisible();

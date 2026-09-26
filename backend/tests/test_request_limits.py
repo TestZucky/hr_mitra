@@ -6,7 +6,7 @@ it ran at all. A limit that answers 413 *after* the multipart parser has spooled
 the file to disk would pass a test written the lazy way and protect nothing.
 
 The declared `Content-Length` is what decides it, so a test can say it is
-enormous without sending anything — which is the same thing the limit is
+enormous without sending anything, which is the same thing the limit is
 counting on.
 """
 
@@ -108,7 +108,7 @@ def test_a_get_carries_no_body_and_is_left_alone() -> None:
 
 
 def test_the_limit_is_wired_into_the_real_app_and_answers_the_api_error_shape() -> None:
-    """Through `create_app`, because the wiring is the part that can be missing —
+    """Through `create_app`, because the wiring is the part that can be missing,
     and a refusal has to look like every other error this API sends, or a client
     that handles errors generically breaks on this one.
 

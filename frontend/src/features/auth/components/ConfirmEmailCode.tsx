@@ -10,7 +10,7 @@ import { waitFor } from '../waitFor';
 interface ConfirmEmailCodeProps {
   email: string;
   title: string;
-  /** What to say above the box — each place has its own reason for being here. */
+  /** What to say above the box, each place has its own reason for being here. */
   intro: ReactNode;
   /** Called once the code is accepted: sign them in, usually. */
   onConfirmed: () => Promise<void>;
@@ -21,7 +21,7 @@ interface ConfirmEmailCodeProps {
 type Sending = 'idle' | 'sending' | 'sent';
 
 /**
- * Confirm an address with the six digits emailed to it (D4, revised) — after
+ * Confirm an address with the six digits emailed to it (D4, revised), after
  * signing up, and when sign-in was refused for an unconfirmed address. One
  * screen for both, so the two ways here look and behave the same.
  *

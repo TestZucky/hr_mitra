@@ -1,4 +1,4 @@
-"""The `/audit-logs` endpoint. Wiring only — no rules live here."""
+"""The `/audit-logs` endpoint. Wiring only, no rules live here."""
 
 from datetime import datetime
 from typing import Annotated
@@ -49,8 +49,8 @@ async def list_audit_entries(
     cannot both claim the same entry.
 
     **Only the caller's own entries, ever.** There is no parameter that could
-    ask for anybody else's, and the rows whose owner is null — a sign-in tried
-    against an address nobody has — belong to nobody and appear in no trail.
+    ask for anybody else's, and the rows whose owner is null, a sign-in tried
+    against an address nobody has, belong to nobody and appear in no trail.
 
     Not itself audited: reading your own history is not an action a history is
     kept of, and a record that grew every time it was read would drown the

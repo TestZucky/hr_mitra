@@ -1,4 +1,4 @@
-"""`POST /jobs` end to end — the first business endpoint.
+"""`POST /jobs` end to end, the first business endpoint.
 
 It is also the template every later one follows, so what is checked here is as
 much about the shape as about jobs: the owner comes from the session and not
@@ -97,7 +97,7 @@ def test_a_job_is_created_as_a_draft_and_comes_back() -> None:
 
 
 def test_the_new_job_belongs_to_the_caller() -> None:
-    """The body has no say in whose job this is — `Scope` stamps the owner."""
+    """The body has no say in whose job this is, `Scope` stamps the owner."""
 
     async def check() -> None:
         async with committing_api() as (client, db):
@@ -160,7 +160,7 @@ def test_a_signed_out_caller_gets_nowhere() -> None:
 
 def test_a_pay_band_that_runs_backwards_names_the_field() -> None:
     """The database refuses it too, but a form needs to know which input to
-    highlight — "something is wrong somewhere" is not an error message.
+    highlight, "something is wrong somewhere" is not an error message.
 
     And the message is the sentence, not pydantic's `"Value error, "` in front of
     it: this string is rendered under the input, where the name of the error
@@ -287,8 +287,8 @@ def test_a_malformed_id_is_rejected_rather_than_looked_up() -> None:
 
 
 def test_reading_a_job_needs_a_caller_but_not_a_confirmed_address() -> None:
-    """The fence is on what a job leads to — money spent, candidates
-    contacted — not on looking at one you already own."""
+    """The fence is on what a job leads to, money spent, candidates
+    contacted, not on looking at one you already own."""
 
     async def check() -> None:
         async with committing_api() as (client, db):
@@ -305,7 +305,7 @@ def test_reading_a_job_needs_a_caller_but_not_a_confirmed_address() -> None:
 
 def test_the_right_job_comes_back_when_the_caller_has_several() -> None:
     """With one job each, a lookup that ignored the id and returned the
-    caller's only job would pass every other test in this file — it did, when
+    caller's only job would pass every other test in this file, it did, when
     the id filter was removed to check."""
 
     async def check() -> None:

@@ -4,7 +4,7 @@ Its own module because the two have to be importable by *separate processes*:
 the wait between retries is produced by a worker filing a schedule and a
 scheduler reading it back, so neither half on its own would show anything.
 
-It records attempt times in Redis rather than in memory for the same reason —
+It records attempt times in Redis rather than in memory for the same reason,
 three processes have to see the same list.
 
 Not a test itself, and pytest does not collect it: the filename is deliberately
@@ -47,7 +47,7 @@ def build_broker() -> AsyncBroker:
     """What `taskiq worker tests.retry_worker:build_broker` runs.
 
     The real `retry_middleware`, with the real delay, because the delay is what
-    is under test — a shortened one here would leave the production number
+    is under test, a shortened one here would leave the production number
     proved by nothing.
     """
     broker = create_broker(REDIS_URL)

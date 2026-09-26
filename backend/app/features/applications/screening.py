@@ -1,6 +1,6 @@
 """What the worker is asked to do about one uploaded CV.
 
-The task's name and the labels it carries, and nothing else yet — T15 writes the
+The task's name and the labels it carries, and nothing else yet, T15 writes the
 extraction it starts with and T17 the decision it ends in.
 
 Here rather than in `tasks.py` for the reason `jobs/requirements.py` holds
@@ -12,7 +12,7 @@ there would make the two import each other.
 from uuid import UUID
 
 # What the worker's side of this is called on the queue. Enqueued by T14.1 and
-# registered by T17 — **until then no worker answers to it**, so an uploaded CV
+# registered by T17, **until then no worker answers to it**, so an uploaded CV
 # stays UPLOADED and the worker logs that the task is not registered.
 SCREENING_TASK = "screen_application"
 
@@ -24,7 +24,7 @@ def application_labels(*, application_id: UUID, hr_user_id: UUID) -> dict[str, s
     """The labels every task about an application is sent with.
 
     Labels rather than only arguments, because `FailApplicationMiddleware`
-    reads them off the message *without running the task* — that is how a CV
+    reads them off the message *without running the task*, that is how a CV
     whose retries are gone still reaches the HR as FAILED. `hr_user_id` is one
     of them on purpose: the write goes through a `Scope` like every other owned
     write, so a task cannot be crafted to fail another HR's application.

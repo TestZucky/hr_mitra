@@ -1,8 +1,8 @@
 """The queue mechanism, against a real Redis: publish, consume, and what is
 left behind when a worker does not finish.
 
-No task is registered in `app/worker.py` yet — T14 enqueues the first one and
-T17 writes the screening it runs — so these register one of their own. What is
+No task is registered in `app/worker.py` yet, T14 enqueues the first one and
+T17 writes the screening it runs, so these register one of their own. What is
 under test is the wiring beneath that: a task published by one broker is run by
 another, and the delivery is a consumer group rather than a pop, which is what
 T11.2 and T11.3 build their reliability on.
@@ -29,7 +29,7 @@ from tests.database import TEST_REDIS_URL, emptied_redis
 
 @pytest.fixture(autouse=True)
 def empty_redis() -> None:
-    """Skips this module, with a reason, when the stack is not up — and starts
+    """Skips this module, with a reason, when the stack is not up, and starts
     each test from an empty stream, since a queue is state that outlives a
     test by design."""
 
@@ -42,7 +42,7 @@ def empty_redis() -> None:
 
 def test_a_task_published_by_one_broker_is_run_by_another() -> None:
     """The whole point of the process split: the API publishes and a separate
-    process does the work. Two brokers on purpose — in production they are two
+    process does the work. Two brokers on purpose, in production they are two
     containers that share nothing but Redis.
 
     Both register the task, because both run the same image and therefore the
@@ -154,7 +154,7 @@ def _probe_task(
 
 
 async def _receive_one(broker: AsyncBroker) -> None:
-    """Run exactly one message, the way the worker process does — through
+    """Run exactly one message, the way the worker process does, through
     taskiq's own receiver, so the test exercises the real execution path
     rather than calling the function itself."""
     receiver = Receiver(broker, run_startup=False)

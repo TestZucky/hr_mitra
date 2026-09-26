@@ -18,7 +18,7 @@ const DOTS: Record<TaskState, string> = {
 /**
  * Every task, newest first. The ids and the owner's address say what a task
  * was about; the error is its type and, for a CV, the sentence its HR was
- * shown — nothing read out of the CV itself.
+ * shown, nothing read out of the CV itself.
  */
 export function QueueTasksTable({ runs }: { runs: QueueTaskRun[] }) {
   return (
@@ -92,5 +92,5 @@ export function QueueTasksTable({ runs }: { runs: QueueTaskRun[] }) {
 }
 
 function Dash() {
-  return <span className="text-ink-muted">—</span>;
+  return <span className="text-ink-muted">-</span>;
 }

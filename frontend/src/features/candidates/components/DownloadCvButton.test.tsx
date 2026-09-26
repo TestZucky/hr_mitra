@@ -9,7 +9,7 @@ import { DownloadCvButton } from './DownloadCvButton';
  *
  * Two things are worth protecting. The link is **asked for on the click**, not
  * with the page: it expires in minutes, and asking is also what makes the audit
- * entry true — a link minted for a page nobody clicked would record a download
+ * entry true, a link minted for a page nobody clicked would record a download
  * nobody performed. And a refusal has to be **visible**: a button that silently
  * does nothing on a phone is exactly the failure this shape was chosen to
  * avoid.
@@ -46,7 +46,7 @@ describe('DownloadCvButton', () => {
     expect(fetchCvDownload).toHaveBeenCalledWith('app-1');
     // Assigned rather than opened in a window: the URL only exists after a
     // round trip, and a window opened after an `await` is no longer part of
-    // the user's gesture — which is what mobile Safari blocks.
+    // the user's gesture, which is what mobile Safari blocks.
     await vi.waitFor(() => expect(goTo).toHaveBeenCalledWith('https://storage.test/signed'));
   });
 

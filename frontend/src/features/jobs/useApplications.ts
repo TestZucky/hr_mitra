@@ -8,10 +8,10 @@ import { fetchApplications, type ApplicationQuery } from './api';
  * The CVs sent to one opening: narrowed by the server, paged, and kept up to
  * date while any of them is still moving.
  *
- * The same question-and-answer shape as `useJobList` — a question, and an
+ * The same question-and-answer shape as `useJobList`, a question, and an
  * answer that names the question it answers, so loading is what it means for
- * the two to disagree rather than a flag somebody has to remember to turn off
- * — with a poll on top, because screening happens on a worker and the rows
+ * the two to disagree rather than a flag somebody has to remember to turn off,
+ * with a poll on top, because screening happens on a worker and the rows
  * change without anybody touching the page.
  *
  * **Narrowing is the server's** (T20.1). Filtering the page the browser
@@ -35,14 +35,14 @@ const POLL_MS = 4000;
 
 /**
  * How many polls in a row may change nothing before the page stops asking.
- * Thirty at four seconds is two minutes of a completely still list — long
+ * Thirty at four seconds is two minutes of a completely still list, long
  * enough for one slow CV, short enough that a dead worker does not cost a poll
  * every four seconds for the rest of the day. Any change resets it.
  */
 const MAX_STILL_POLLS = 30;
 
 /** One page, the same as the most one upload may carry, so a screen that has
- * just sent a batch sees all of it at once — and the poll, which watches the
+ * just sent a batch sees all of it at once, and the poll, which watches the
  * page on screen, watches the whole batch. */
 export const APPLICATIONS_PAGE_SIZE = 100;
 
@@ -75,13 +75,13 @@ export interface ApplicationsState {
   next: () => void;
   /** Something is still being screened, so the list is being watched. */
   watching: boolean;
-  /** Watching stopped because nothing changed for a while — not because
+  /** Watching stopped because nothing changed for a while, not because
    * everything finished. The screen offers a refresh instead of going quiet. */
   gaveUp: boolean;
   /** Ask again now. Also what the upload card calls when CVs have landed. */
   refresh: () => void;
   /**
-   * Changes whenever the rows do — a new CV, a status, a decision.
+   * Changes whenever the rows do, a new CV, a status, a decision.
    *
    * What the counts above the list are refetched on. Without it they would
    * either be fetched once and go stale beside a list that updates itself, or
@@ -250,7 +250,7 @@ function asApiError(cause: unknown): ApiError {
  * `value`, but only once it has stopped changing for `delay`.
  *
  * Without it every keystroke is a request, and they come back in whatever order
- * the network feels like — so the list can settle on the results for "seni"
+ * the network feels like, so the list can settle on the results for "seni"
  * after those for "senior".
  */
 function useDebounced<T>(value: T, delay: number): T {

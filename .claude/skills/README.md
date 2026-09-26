@@ -21,7 +21,7 @@ The house rules that run through all of them:
 - Every merge request stays small enough to review in one sitting; bigger
   tasks are split into sub-tasks, one branch and one request each. (The fixed
   500-changed-line limit is lifted for now and will come back later.)
-- Do the minimal task needed — no speculative abstractions, no drive-by
+- Do the minimal task needed, no speculative abstractions, no drive-by
   refactors; note follow-ups instead of doing them.
 - Write only tests that protect real behaviour; no coverage padding.
 - Treat database changes as the riskiest part of any change.

@@ -3,7 +3,7 @@
 The rule layer (T17.1) is strict on purpose: it confirms what a CV plainly
 says and answers `UNKNOWN` to everything else, because a near miss becoming a
 confident verdict is how a machine rejects somebody for their choice of words.
-The model's answers are where those near misses go — "Postgres" against
+The model's answers are where those near misses go, "Postgres" against
 PostgreSQL, "REST services" against REST APIs, a CV that describes running
 Kubernetes without naming it.
 
@@ -11,11 +11,11 @@ Kubernetes without naming it.
 The requirements are numbered here, for every opening the CV might be screened
 against, and the answers come back by number and are split out again here. The
 model answers about every requirement, because the rules run on facts that the
-same call returns — but **what the rules settle stays settled** (`policy.combine`):
+same call returns, but **what the rules settle stays settled** (`policy.combine`):
 an answer is only used where the rules said `UNKNOWN`.
 
 **Evidence or it did not happen.** A `MATCHED` without a quote is downgraded to
-`UNCERTAIN` here, in code — not left to the prompt, which asks for the same
+`UNCERTAIN` here, in code, not left to the prompt, which asks for the same
 thing and is a request rather than a guarantee. It is the same rule T16.1
 applies to a parsed field, and it is what makes an answer checkable: the HR
 sees the line from the CV, not the model's word for it.
@@ -36,14 +36,14 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 # What the rendered prompt puts the numbered requirements in place of. **The CV
-# is not in the prompt at all** — it goes as `data` (T16.2).
+# is not in the prompt at all**, it goes as `data` (T16.2).
 REQUIREMENTS_PLACEHOLDER = "{{requirements}}"
 # Today's date, for a role that runs to "present". Without it the model has no
 # end to measure a current job to, and hedged on CVs whose dates plainly added
 # up (T38.2's unsteady case).
 TODAY_PLACEHOLDER = "{{today}}"
 
-# What the model is told when there is nothing to judge — a CV uploaded without
+# What the model is told when there is nothing to judge, a CV uploaded without
 # an opening while none is recruiting. It still reads the candidate.
 NO_REQUIREMENTS = "There are none. Answer with an empty `matches` list."
 
@@ -101,12 +101,12 @@ def render(prompt_text: str, openings: Sequence[Opening], *, today: date | None 
     comes back by number. Pairing on the label instead would mean trusting the
     model to echo a string exactly, and an answer about "Python 3" when the
     requirement said "Python" would either be dropped or matched to the wrong
-    row — silently, and in the HR's favour or the candidate's depending on the
+    row, silently, and in the HR's favour or the candidate's depending on the
     day. `answered` below undoes the numbering.
 
     **The requirements go in the prompt and the CV does not.** They are the
     question being asked, and they came from the signed-in customer's own job
-    description rather than from a stranger — the same asymmetry T16.2 recorded
+    description rather than from a stranger, the same asymmetry T16.2 recorded
     for the JD extractor, and the same place to revisit it.
     """
     lines: list[str] = []
@@ -128,7 +128,7 @@ def _describe(requirement: dict[str, Any]) -> str:
     """One requirement as a line the model reads.
 
     **`kind` is included and `necessity` is not**, and the difference is the
-    point. `kind` says what is being asked — a certificate somebody holds is
+    point. `kind` says what is being asked, a certificate somebody holds is
     not a skill they can demonstrate, and T18a.2 exists because the model was
     reading six years of AWS work as an AWS certification on a CV that said
     "no formal certifications". `necessity` says how much the answer matters,
@@ -164,7 +164,7 @@ def answered(openings: Sequence[Opening], matches: Sequence[Match]) -> list[list
 
 
 def unanswered(requirements: list[dict[str, Any]]) -> list[Resolved]:
-    """Every requirement `UNCERTAIN` — what a CV the model could not read is
+    """Every requirement `UNCERTAIN`, what a CV the model could not read is
     judged with. Not a failure of the screening: uncertainty is a state this
     product has a decision for, and T17.3 turns it into REVIEW."""
     return [_unresolved(item) for item in requirements]

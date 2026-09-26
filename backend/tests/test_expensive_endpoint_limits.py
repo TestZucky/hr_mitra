@@ -10,7 +10,7 @@ counts `applications` rows and a retry creates none, so before this it was
 bounded neither by the allowance nor by a limit, and each call spent.
 
 The two dimensions are tested where they live: per account against the endpoint,
-per IP against `app/core/rate_limit.py` directly — driving thirty requests
+per IP against `app/core/rate_limit.py` directly, driving thirty requests
 through HTTP to watch a second account share a counter would take seconds to say
 what one function call says.
 """
@@ -88,7 +88,7 @@ async def _mark_screened(db: AsyncSession, application_id: UUID) -> None:
     """Put the row back where a retry is allowed.
 
     A retry sets the status to UPLOADED for the worker to claim, and asking
-    again in that state is a 409 rather than a 429 — so without this, a loop
+    again in that state is a 409 rather than a 429, so without this, a loop
     would be testing the conflict check instead of the limit.
     """
     db.expire_all()
@@ -159,7 +159,7 @@ async def _audit_rows(db: AsyncSession) -> int:
 
 def test_a_second_account_on_one_machine_still_runs_into_a_wall() -> None:
     """**Why per account is not enough on its own.** Signup is open (D10), so
-    another account costs nothing — a limit counted only against the account is
+    another account costs nothing, a limit counted only against the account is
     escaped by making a new one. The per-IP counter is what that runs into.
 
     Driven against the limiter rather than the endpoint: what is being checked
@@ -180,7 +180,7 @@ def test_a_second_account_on_one_machine_still_runs_into_a_wall() -> None:
         with pytest.raises(TooManyRequestsError):
             await guard(client, limit, hr_user_id=first, ip=ip)
 
-        # A brand new account starts clean — and gets exactly one request before
+        # A brand new account starts clean, and gets exactly one request before
         # the machine's own counter, already at two, reaches three.
         await guard(client, limit, hr_user_id=second, ip=ip)
         await record(client, limit, hr_user_id=second, ip=ip)

@@ -2,7 +2,7 @@
 
 The logs already carry every error this product raises on purpose. What they
 cannot do is tell somebody that a crash is happening *now*, to a real person,
-in a release that went out an hour ago — that is what an error tracker is for,
+in a release that went out an hour ago, that is what an error tracker is for,
 and it is the difference between finding out from a dashboard and finding out
 from a customer.
 
@@ -45,7 +45,7 @@ ERROR_REPORTING_OFF = "error_reporting.off"
 REDACTED = "[REDACTED]"
 
 # Parts of a report that are somebody's data rather than a clue, and are
-# removed whole rather than scrubbed key by key. `data` is a request body — for
+# removed whole rather than scrubbed key by key. `data` is a request body, for
 # this API, a CV or a password.
 DROPPED_REQUEST_KEYS = ("data", "cookies", "env", "query_string")
 
@@ -57,14 +57,14 @@ def init_error_reporting(settings: Settings) -> bool:
     rather than leaving somebody to guess from silence.
     """
     # **Empty counts as unset**, not just `None`. A variable declared and blank
-    # is the ordinary way a value goes missing — `SENTRY_DSN=` in a file, or a
-    # compose default nobody set — and it arrives as `SecretStr('')`. The SDK
+    # is the ordinary way a value goes missing, `SENTRY_DSN=` in a file, or a
+    # compose default nobody set, and it arrives as `SecretStr('')`. The SDK
     # treats that as disabled and says nothing, so without this check the log
     # line below would claim error tracking is on while nothing is reported
     # anywhere. Found by reading the dev stack's own startup line.
     if settings.sentry_dsn is None or not settings.sentry_dsn.get_secret_value():
         logger.info(
-            "no error tracking — unhandled errors will only be in the logs",
+            "no error tracking: unhandled errors will only be in the logs",
             extra={"event": ERROR_REPORTING_OFF},
         )
         return False
@@ -83,11 +83,11 @@ def init_error_reporting(settings: Settings) -> bool:
         # **The important one.** A stack frame in the screening path holds the
         # text of a CV; in the auth path it holds a password. Sentry sends
         # frame locals by default because for most products that is the context
-        # that solves the bug — here it is the leak.
+        # that solves the bug, here it is the leak.
         include_local_variables=False,
         max_request_body_size="never",
         # Errors only. Tracing samples normal requests, and a sampled request
-        # carries its parameters — a different feature with a different privacy
+        # carries its parameters, a different feature with a different privacy
         # question, and not this story's.
         traces_sample_rate=0.0,
         integrations=[

@@ -1,7 +1,7 @@
 """The owner's view of the queue (T42.2).
 
-What is worth protecting: `/queue/now` reads the real stream — what is waiting,
-what a worker holds, what is filed to retry — and a Redis that cannot be read
+What is worth protecting: `/queue/now` reads the real stream, what is waiting,
+what a worker holds, what is filed to retry, and a Redis that cannot be read
 is a 503, never a reassuring zero. `/queue/tasks` lists every task newest
 first, narrowed by task and state; a task RUNNING past the reclaim window is
 **stuck**; and a failed CV carries the reason its HR was shown.

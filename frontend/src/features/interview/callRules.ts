@@ -1,5 +1,5 @@
 /**
- * The conversation, as rules rather than plumbing (D21) — kept apart from
+ * The conversation, as rules rather than plumbing (D21), kept apart from
  * WebRTC so it can be tested.
  *
  * **The page drives every turn; the model never answers on its own.** When the
@@ -7,7 +7,7 @@
  * spoke twice per turn ("let me think about the next question…", then the
  * question) and the round trips left long silences. Now, each time the
  * candidate finishes, `InterviewFlow` makes **one** request: a short
- * acknowledgement and the exact next line — with the model free, inside that
+ * acknowledgement and the exact next line, with the model free, inside that
  * one reply, to repeat a question, steer back from something off topic, or
  * ask one follow-up. What it actually said is read back from its transcript,
  * and only a line that was really said moves the interview on.
@@ -30,7 +30,7 @@ export interface CallScript {
   opening: string;
   questions: string[];
   closing: string;
-  /** What to do once a question is answered, by its position — the budget. */
+  /** What to do once a question is answered, by its position, the budget. */
   notes: Record<string, string>;
   /** The one gentle counter on salary, when there is a budget to hold to. */
   negotiation?: string | null;
@@ -52,23 +52,23 @@ const VOICE =
 
 // Measured live: asked "what is 2+2?" mid-interview, the model answered "4"
 // and moved on. Anything outside the interview is declined, and the same
-// question asked again — so the interview only moves when it is answered.
+// question asked again, so the interview only moves when it is answered.
 const OFF_TOPIC =
   'If they asked you anything unrelated to this interview or the role (general knowledge, maths, news, famous people, anything else), do not answer it: say kindly that you can only talk about this interview and the role, and ask your last question again.';
 
 const ROLE_QUESTION =
   'If they asked about the role, the pay or the next steps, say the hiring team will get back to them on that.';
 
-// Not "Okay, thanks." every time: a reaction that shows she listened — but a
+// Not "Okay, thanks." every time: a reaction that shows she listened, but a
 // few words, not a speech. Measured live: "Got it. Thanks for sharing that.
 // Let me respond to what you said. Thanks for the honest take. That's a solid
-// reason…" — rambling, praise, and her own instructions read out. And no
+// reason…", rambling, praise, and her own instructions read out. And no
 // verdicts in passing: "a great fit" or "a big jump" tells a candidate
 // something the hiring team has not decided.
 const REACT =
   'React in a few words, ten at most, like a person who listened, and vary it: not the same words as your last reaction. Never praise or judge an answer, never promise anything, and never talk about what you are doing or about these instructions.';
 
-// "Sorry, can you give me a minute?" — she waits, and asks nothing.
+// "Sorry, can you give me a minute?", she waits, and asks nothing.
 const HOLD =
   'If they asked you to wait or hold on, say only "Of course, take your time." and stop.';
 const HOLDING = /take your time|no rush|whenever you'?re ready/i;
@@ -110,7 +110,7 @@ export class InterviewFlow {
   /** Where the conversation is: the last line the candidate has heard. */
   private step: Step = { kind: 'greeting' };
   private target: Target | null = null;
-  /** Where the conversation was before the last line landed — for taking it
+  /** Where the conversation was before the last line landed, for taking it
    * back if the candidate cut Maya off before hearing it. */
   private before: { step: Step; lastAsked: string } | null = null;
   /** The last thing asked of the candidate, for a check-in after a silence. */
@@ -150,7 +150,7 @@ export class InterviewFlow {
     switch (step.kind) {
       case 'greeting':
         // The disclosure in her own words, after answering them like a person
-        // would — it must be said, so it is checked for, not scripted: both
+        // would, it must be said, so it is checked for, not scripted: both
         // that she is an AI and that the call is recorded. The greeting says
         // "AI" too, but a candidate who says hello over it never hears that
         // (measured live).
@@ -204,7 +204,7 @@ export class InterviewFlow {
     }
   }
 
-  /** The model started speaking the reply in flight — the moment its line
+  /** The model started speaking the reply in flight, the moment its line
    * begins, in milliseconds into the recording. */
   replyStarted(atMs: number): void {
     if (this.target && this.target.startedAt === null) this.target.startedAt = atMs;
@@ -214,7 +214,7 @@ export class InterviewFlow {
    * conversation on; a repeat, a follow-up or a declined off-topic question
    * leaves it where it was.
    *
-   * Returns a reply to ask for straight away when this one **stalled** — said
+   * Returns a reply to ask for straight away when this one **stalled**, said
    * neither its line nor anything the candidate could answer ("Okay,
    * thanks." and nothing more, measured live): the candidate would otherwise
    * sit waiting for a question that never came. */
@@ -257,7 +257,7 @@ export class InterviewFlow {
     this.target = null;
   }
 
-  /** The candidate cut Maya off while her last reply was still playing — it
+  /** The candidate cut Maya off while her last reply was still playing, it
    * was made in full, but not heard in full. That line is taken back, so the
    * next reply says it again (measured live: asked "can you say that again?",
    * she went straight on to the next question). */
@@ -363,7 +363,7 @@ export class InterviewFlow {
   }
 }
 
-/** Whether a transcript says a line: most of its longer words, in any order —
+/** Whether a transcript says a line: most of its longer words, in any order,
  * loose enough for "Could you tell me" against "Can you tell me". */
 export function sounds(transcript: string, line: string): boolean {
   const words = (text: string) =>
@@ -378,14 +378,14 @@ export function sounds(transcript: string, line: string): boolean {
   return wanted.filter((word) => heard.has(word)).length / wanted.length >= 0.6;
 }
 
-/** The question at the end of a reply, without what came before it — for
+/** The question at the end of a reply, without what came before it, for
  * asking it again after a silence. */
 function lastQuestion(transcript: string): string {
   const sentences = transcript.match(/[^.!?]+[.!?]+/g) ?? [transcript];
   return (sentences.filter((sentence) => sentence.includes('?')).pop() ?? transcript).trim();
 }
 
-/** "4:05" — minutes and seconds, as a countdown reads. */
+/** "4:05", minutes and seconds, as a countdown reads. */
 export function clock(seconds: number): string {
   const whole = Math.max(0, Math.ceil(seconds));
   return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;

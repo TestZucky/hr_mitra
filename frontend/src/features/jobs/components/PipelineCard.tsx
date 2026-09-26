@@ -7,7 +7,7 @@ import type { ApplicationStats } from '@/types';
  * How the opening's CVs are doing: the counts, and the funnel they make.
  *
  * **Counted by the API over the whole opening** (T20.1), and deliberately
- * unaffected by the filters below — these are what the filters are chosen
+ * unaffected by the filters below, these are what the filters are chosen
  * from, and a count that shrank as you narrowed would be the size of the page
  * already on screen.
  *
@@ -59,7 +59,7 @@ export function PipelineCard({
             <dd className="text-[22px] leading-none font-semibold tracking-[-0.5px] text-ink tabular-nums">
               {/* An em dash until the first answer: a zero would be a number
                   somebody could act on, and a made-up one. */}
-              {stats === null ? <span className="text-ink-faint">—</span> : stats[of]}
+              {stats === null ? <span className="text-ink-faint">-</span> : stats[of]}
             </dd>
           </div>
         ))}
@@ -93,7 +93,7 @@ export function PipelineCard({
                   {reached && <Check size={13} strokeWidth={2.75} />}
                 </span>
                 <span className="mt-1.5 text-[15px] leading-none font-semibold text-ink tabular-nums">
-                  {step.value ?? '—'}
+                  {step.value ?? '-'}
                 </span>
                 <span className="mt-1 text-[11.5px] whitespace-nowrap text-ink-muted">
                   {step.label}

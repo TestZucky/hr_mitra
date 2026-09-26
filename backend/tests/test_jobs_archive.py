@@ -1,10 +1,10 @@
-"""`POST /jobs/{job_id}/archive` and `/restore` — putting an opening away.
+"""`POST /jobs/{job_id}/archive` and `/restore`, putting an opening away.
 
 This is the product's answer to "delete this job", and the whole reason it is an
 answer rather than a refusal is that **nothing is destroyed**: the CVs sent to
 the opening, their screenings and their files stay exactly where they are, and
 the opening comes back whole. The first test below is that promise; the rest are
-the ones that make it safe to offer — an archived job leaves the list, takes no
+the ones that make it safe to offer, an archived job leaves the list, takes no
 more changes and no more CVs, and archiving twice is not two events in the HR's
 own history.
 """
@@ -236,7 +236,7 @@ def test_restoring_one_that_is_not_archived_changes_nothing() -> None:
 
 def test_archiving_somebody_elses_opening_is_a_404() -> None:
     """The same answer a job that never existed gets, so guessing an id cannot
-    be used to find out which ones are real — and so one HR cannot make another
+    be used to find out which ones are real, and so one HR cannot make another
     HR's opening disappear from their list."""
 
     async def check() -> None:

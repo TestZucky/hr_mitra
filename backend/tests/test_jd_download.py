@@ -1,4 +1,4 @@
-"""`GET /jobs/{job_id}/jd` — handing back the job description.
+"""`GET /jobs/{job_id}/jd`, handing back the job description.
 
 The endpoint returns a link rather than the bytes, so what is worth asserting is
 who gets one, what it is addressed to, and that asking for it leaves a record.
@@ -115,8 +115,8 @@ def test_the_link_makes_the_browser_save_the_file_rather_than_render_it() -> Non
 
 
 def test_a_job_with_no_file_says_so_rather_than_looking_like_a_missing_job() -> None:
-    """Both are 404 — the job is the caller's either way, so there is nothing to
-    hide — but "you have no file" and "no such job" send somebody in different
+    """Both are 404, the job is the caller's either way, so there is nothing to
+    hide, but "you have no file" and "no such job" send somebody in different
     directions, which is what `code` is for."""
 
     async def check() -> None:

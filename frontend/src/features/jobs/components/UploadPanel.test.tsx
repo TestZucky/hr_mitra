@@ -83,7 +83,7 @@ describe('UploadPanel', () => {
 
   it('shows the upload but will not take CVs until an opening is recruiting', async () => {
     // Every CV would come back "didn't match" with nothing to match it to. The
-    // card is still there, as it will be — just not usable, and it says why.
+    // card is still there, as it will be, just not usable, and it says why.
     renderPanel({ jobs: [] });
 
     expect(screen.getByText('Add candidate CVs')).toBeVisible();

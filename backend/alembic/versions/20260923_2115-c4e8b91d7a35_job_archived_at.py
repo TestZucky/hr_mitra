@@ -14,12 +14,12 @@ when, which is the question anybody asking about an opening that vanished is
 actually asking. It costs the same eight bytes.
 
 **No index.** The list narrows by `hr_user_id` first, which `Owned` already
-indexes, and one HR's openings are tens of rows — an index on this column would
+indexes, and one HR's openings are tens of rows, an index on this column would
 be paid for by every write to `jobs` to save nothing measurable on the read. A
 partial index belongs with a query slow enough to measure it against.
 
 Additive with no default, so an instance of the previous release keeps working:
-it neither reads nor writes the column, and its inserts stay valid — they simply
+it neither reads nor writes the column, and its inserts stay valid, they simply
 leave a null, which is "not archived" and is the truth about every row that
 exists today. Adding a nullable column with no volatile default is metadata-only,
 so the `ACCESS EXCLUSIVE` lock on `jobs` is held for microseconds and nothing is
@@ -55,8 +55,8 @@ def upgrade() -> None:
 def downgrade() -> None:
     """Drops the column, which un-archives every archived opening.
 
-    Reversible as schema, not as data: nothing is destroyed — the openings and
-    their candidates are all still there — but which ones the HR had put away is
+    Reversible as schema, not as data: nothing is destroyed, the openings and
+    their candidates are all still there, but which ones the HR had put away is
     forgotten, and they come back into the list.
     """
     op.execute("SET LOCAL lock_timeout = '5s'")

@@ -6,7 +6,7 @@ import { fetchInterview } from './api';
 
 /**
  * The candidate's interview (D21), asked once per visit and again on
- * `refresh` — `useAdminOverview`'s shape: a question and an answer that says
+ * `refresh`, `useAdminOverview`'s shape: a question and an answer that says
  * which question it answers, so loading is derived.
  */
 export interface InterviewState {

@@ -1,6 +1,6 @@
 """The headers every response carries, and the two that are conditional (T29.1a).
 
-What is worth protecting is not the spelling of the policy — that is a constant,
+What is worth protecting is not the spelling of the policy, that is a constant,
 and a test asserting a constant contains what it contains proves nothing. It is
 **which responses get one**: the paths nothing routed, and the errors refused
 before the application saw them. Those are the responses a per-route
@@ -50,7 +50,7 @@ async def _request(method: str, path: str, content: object = None, **overrides: 
     "path",
     [
         "/health/live",
-        # Nothing routes this, so the answer is Starlette's own 404 — a path
+        # Nothing routes this, so the answer is Starlette's own 404, a path
         # nobody wrote a handler for is exactly where a per-route header is not.
         "/not-a-route",
     ],
@@ -67,7 +67,7 @@ def test_every_response_is_policed_including_the_ones_nothing_routed(path: str) 
 def test_a_request_refused_before_the_app_saw_it_is_policed_too() -> None:
     """**The reason this middleware is the outermost one.** A body with no
     `Content-Length` is refused by `RequestSizeLimitMiddleware`, which writes
-    its own response without routing — so this 411 never reaches a handler, and
+    its own response without routing, so this 411 never reaches a handler, and
     anything added further in would not be on it.
     """
 
@@ -75,7 +75,7 @@ def test_a_request_refused_before_the_app_saw_it_is_policed_too() -> None:
         yield b"{}"
 
     # An async body has no length until it has been read, so `httpx` sends it
-    # chunked — which is the shape `RequestSizeLimitMiddleware` refuses,
+    # chunked, which is the shape `RequestSizeLimitMiddleware` refuses,
     # because a size it cannot know in advance is one it cannot enforce.
     response = asyncio.run(_request("POST", "/auth/login", content=chunked()))
 
@@ -88,7 +88,7 @@ def test_a_request_refused_before_the_app_saw_it_is_policed_too() -> None:
 def test_the_docs_are_the_one_page_without_a_policy() -> None:
     """Swagger UI loads its script and stylesheet from a CDN, so
     `default-src 'none'` would serve a blank page with a console full of
-    violations. Only the CSP is dropped — the rest still apply."""
+    violations. Only the CSP is dropped, the rest still apply."""
     response = asyncio.run(_request("GET", "/docs", docs_enabled=True))
 
     assert response.status_code == HTTPStatus.OK
@@ -99,7 +99,7 @@ def test_the_docs_are_the_one_page_without_a_policy() -> None:
 
 def test_the_docs_path_is_not_a_way_out_of_the_policy_where_there_are_no_docs() -> None:
     """The exemption is handed to the middleware only when the docs are on, so
-    an environment that refuses them — prod — carries no path exemption at all.
+    an environment that refuses them, prod, carries no path exemption at all.
     `/docs` is then a 404 like any other unknown path, and policed like one."""
     response = asyncio.run(_request("GET", "/docs", docs_enabled=False))
 

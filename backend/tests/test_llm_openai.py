@@ -3,7 +3,7 @@
 The criteria here are about *policy*, not about parsing JSON: a call has a
 timeout, a transient failure is retried a bounded number of times, and an auth
 or validation failure is not retried at all. None of that can be read off the
-code — it lives in how the SDK was configured — so these tests count the HTTP
+code, it lives in how the SDK was configured, so these tests count the HTTP
 attempts a call actually makes.
 
 A mock transport rather than a mocked SDK: patching `responses.parse` would
@@ -107,7 +107,7 @@ def test_a_rejected_request_is_not_retried() -> None:
 
 def test_an_answer_that_does_not_match_the_schema_never_reaches_the_caller() -> None:
     """The promise the whole module exists to make. A constrained decode is a
-    strong hint, not a guarantee, so what comes back is validated — and an
+    strong hint, not a guarantee, so what comes back is validated, and an
     answer missing a required field raises rather than arriving half-built."""
     client, _ = _client(lambda _: _answer({"nothing_expected": True}))
 
@@ -120,7 +120,7 @@ def test_an_answer_that_is_not_json_never_reaches_the_caller() -> None:
 
     And the message does not repeat it. Pydantic quotes the offending value by
     default, which here is model output generated from a CV on its way into a
-    worker log — so the client replaces that message rather than re-raising.
+    worker log, so the client replaces that message rather than re-raising.
     """
     client, _ = _client(lambda _: _answer_text("Priya Sharma looks like a strong fit!"))
 
@@ -175,7 +175,7 @@ def _client(
 
     The SDK is configured exactly as `create_llm_client()` configures it, since
     the configuration is what is under test. Retries sleep, so the backoff is
-    turned off here — what these tests count is the number of attempts, and
+    turned off here, what these tests count is the number of attempts, and
     waiting seconds for it would prove nothing extra.
     """
     calls = 0
@@ -289,7 +289,7 @@ def test_the_real_client_refuses_to_be_built_half_configured(
 
 
 def test_a_fully_configured_environment_gets_the_real_client() -> None:
-    """Building it opens no connection and calls nothing — the first
+    """Building it opens no connection and calls nothing, the first
     completion does, like the database engine and the object store."""
     client = create_llm_client(
         _settings(
@@ -315,7 +315,7 @@ def _settings(**overrides: object) -> Settings:
 
 
 def test_every_call_logs_what_it_cost() -> None:
-    """Tokens, how long it took, and the money — the three numbers a per-resume
+    """Tokens, how long it took, and the money, the three numbers a per-resume
     price (D10) has to be set from."""
     client, _ = _client(lambda _: _answer({"must_have": ["Python"]}), priced=True)
 
@@ -330,7 +330,7 @@ def test_every_call_logs_what_it_cost() -> None:
 
 def test_the_spend_on_the_dashboard_is_the_cost_in_the_log() -> None:
     """The Grafana spend card sums this counter, so it has to be the same
-    number the log line reports — and nothing at all for an unpriced model,
+    number the log line reports, and nothing at all for an unpriced model,
     where zero would read as free."""
 
     def spent() -> float:
@@ -347,7 +347,7 @@ def test_the_spend_on_the_dashboard_is_the_cost_in_the_log() -> None:
 
 def test_the_cost_line_carries_nothing_from_the_prompt_or_the_answer() -> None:
     """The prompt holds a CV and the answer describes one. This line is numbers
-    and the two identifiers already stored on the screening row — nothing that
+    and the two identifiers already stored on the screening row, nothing that
     would put a candidate into a log aggregator."""
     client, _ = _client(lambda _: _answer({"must_have": ["Kubernetes at Acme"]}), priced=True)
 
@@ -384,7 +384,7 @@ def test_a_response_without_usage_costs_a_log_field_not_the_screening() -> None:
 
 def test_an_unusable_answer_is_asked_again_before_it_is_given_up_on() -> None:
     """Models are inconsistent rather than incapable, so the second ask usually
-    lands. This is the retry the criterion asks for — it is here rather than in
+    lands. This is the retry the criterion asks for, it is here rather than in
     the queue because re-running the whole task would re-read the CV and pay
     for the extraction again."""
     answers = [_answer_text("I'd be happy to help!"), _answer({"must_have": ["Python"]})]
@@ -423,7 +423,7 @@ def test_a_call_that_never_reached_the_model_is_not_flagged_for_review() -> None
 
 def test_both_asks_are_paid_for_and_both_are_logged() -> None:
     """The reason usage is read before the answer is parsed. An unusable answer
-    is asked again, so these calls cost double — and that is exactly the spend
+    is asked again, so these calls cost double, and that is exactly the spend
     that would be invisible if the line were written only on success."""
     answers = [_answer_text("not json"), _answer({"must_have": ["Python"]})]
     client, _ = _client(lambda _: answers.pop(0), priced=True)
@@ -444,7 +444,7 @@ def _usage_lines(client: OpenAiLlmClient, *, prompt: str = "ask") -> list[dict[s
     """Drive one completion and return the `llm.call` lines it wrote.
 
     Through the real JSON formatter rather than `caplog`, because what matters
-    is what lands in the log — a field that the formatter drops, or one holding
+    is what lands in the log, a field that the formatter drops, or one holding
     something unserialisable, would pass an assertion on the record object and
     fail in production.
     """
@@ -460,7 +460,7 @@ def _usage_lines(client: OpenAiLlmClient, *, prompt: str = "ask") -> list[dict[s
 def test_the_cv_is_not_left_stored_at_the_provider() -> None:
     """**`store` defaults to true on the Responses API.** Omitting it keeps the
     request and the answer at OpenAI for at least thirty days, retrievable
-    through their API and visible in their dashboard — and the request is a
+    through their API and visible in their dashboard, and the request is a
     stranger's CV in full.
 
     Asserted on the body that actually goes over the wire, not on the argument

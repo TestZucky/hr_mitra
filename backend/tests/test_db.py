@@ -43,7 +43,7 @@ def request_using(session: RecordingSession) -> Request:
 
 
 async def run_request(session: RecordingSession, *, fails: bool) -> None:
-    """Drive the dependency the way FastAPI does — as an async context manager."""
+    """Drive the dependency the way FastAPI does, as an async context manager."""
     async with asynccontextmanager(db_session)(request_using(session)):
         if fails:
             raise RuntimeError("the route handler failed")
@@ -119,7 +119,7 @@ def test_a_missing_database_url_stops_the_boot(
 ) -> None:
     monkeypatch.delenv("DATABASE_URL")
     # Settings also reads `.env` from the working directory, so run somewhere
-    # that has none — otherwise this passes or fails depending on whether the
+    # that has none, otherwise this passes or fails depending on whether the
     # developer happens to have one.
     monkeypatch.chdir(tmp_path)
 

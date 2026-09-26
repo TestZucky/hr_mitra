@@ -26,7 +26,7 @@ def _incoming_trace_id(scope: Scope) -> str | None:
 class RequestLoggingMiddleware:
     """Gives every request a trace ID, writes one access-log line, and counts it.
 
-    Only the method, route template, status and duration are logged — never the
+    Only the method, route template, status and duration are logged, never the
     query string, headers or bodies, which is where secrets and personal data live.
 
     **The metric is taken from the same clock as the line** (T28.1), rather than

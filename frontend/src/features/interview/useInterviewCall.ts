@@ -10,7 +10,7 @@ import {
 } from './callRules';
 
 /**
- * The call itself (D21), between this browser and OpenAI's realtime model —
+ * The call itself (D21), between this browser and OpenAI's realtime model,
  * nothing of ours is in the audio path.
  *
  * - **WebRTC** carries the voices both ways; a data channel carries the
@@ -19,15 +19,15 @@ import {
  * - **The page decides every reply** (`InterviewFlow`): the model does not
  *   answer on its own. When the candidate finishes a turn, one request goes
  *   out with the exact next line, and what the model said is read back to
- *   move the interview on — so there are no double replies and no waiting on
+ *   move the interview on, so there are no double replies and no waiting on
  *   a tool round trip.
  * - **Two recordings**: the whole call, for the HR to listen to, and the
  *   candidate's voice alone, which the server transcribes and scores.
  * - **Five minutes at most**, counted here; at zero Maya says goodbye.
  *
- * A call ends one of three ways: **completed** — the goodbye after the last
- * question, or time up — and the recording is sent; **paused** — not a good
- * time, leaving, or a dropped line — and nothing is sent, the link still
+ * A call ends one of three ways: **completed**, the goodbye after the last
+ * question, or time up, and the recording is sent; **paused**, not a good
+ * time, leaving, or a dropped line, and nothing is sent, the link still
  * works; or **failed** to send.
  */
 
@@ -302,7 +302,7 @@ export function useInterviewCall(started: StartedInterview, send: Send): CallApi
               void end(held.leaving);
               break;
             }
-            // A candidate who says nothing is checked in on, gently — twice at
+            // A candidate who says nothing is checked in on, gently, twice at
             // most in a row.
             window.clearTimeout(held.quiet);
             if (held.nudges < MAX_NUDGES) {
@@ -327,7 +327,7 @@ export function useInterviewCall(started: StartedInterview, send: Send): CallApi
             update({ speaking: null });
             break;
           case 'input_audio_buffer.committed':
-            // The candidate has finished a turn: Maya replies — once.
+            // The candidate has finished a turn: Maya replies, once.
             if (held.replying) held.waitingTurn = true;
             else nextTurn();
             break;

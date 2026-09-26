@@ -91,7 +91,7 @@ MAX_PAGE_SIZE = 100
 
 
 class HrUserRow(_Camel):
-    """One HR in the owner's table. Their address and their counts — not their
+    """One HR in the owner's table. Their address and their counts, not their
     name, their company, or anything of their candidates'."""
 
     id: UUID
@@ -174,7 +174,7 @@ class QueueNowResponse(_Camel):
 
 class TaskRunRow(_Camel):
     """One task. Its ids, its owner's address, its timings, the *type* of an
-    error and the reason a CV's HR was shown — nothing read out of a CV."""
+    error and the reason a CV's HR was shown, nothing read out of a CV."""
 
     id: int
     task: str

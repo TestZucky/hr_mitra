@@ -1,7 +1,7 @@
 """`POST /auth/resend-verification`, and the flag that makes it findable.
 
 **Two callers, one answer.** A signed-in HR sends no body and the address comes
-from their session — there is nobody to enumerate there. Somebody whose
+from their session, there is nobody to enumerate there. Somebody whose
 sign-in was refused for an unconfirmed address (T06.4c) has no session yet and
 sends the address they just typed, which is the path with an enumeration leak
 to not have: an unknown address, a known one and an already-confirmed one all
@@ -83,7 +83,7 @@ def test_an_unverified_caller_gets_a_new_code_without_a_session() -> None:
 
 def test_an_unknown_address_answers_exactly_as_a_known_one_does() -> None:
     """The enumeration leak this path must not have. Saying "no such account"
-    here would tell anybody who has one — and for a hiring product that is
+    here would tell anybody who has one, and for a hiring product that is
     telling them who is hiring."""
 
     async def check() -> None:
@@ -190,7 +190,7 @@ def test_it_cannot_be_used_to_send_somebody_a_message_every_few_seconds() -> Non
 
 def test_a_caller_with_no_session_is_limited_on_themselves() -> None:
     """Counting per address would make "is this one limited yet?" a way to ask
-    whether it has an account — which is the leak the 202 exists to close."""
+    whether it has an account, which is the leak the 202 exists to close."""
 
     async def check() -> None:
         async with committing_api() as (client, db):
@@ -281,7 +281,7 @@ def test_me_says_whether_the_address_is_confirmed() -> None:
 
 
 def test_nothing_is_sent_twice_for_one_request() -> None:
-    """One request, one email — the count is what the allowance is spent on."""
+    """One request, one email, the count is what the allowance is spent on."""
 
     async def check() -> None:
         async with committing_api() as (client, db):
@@ -325,7 +325,7 @@ def test_a_failed_send_is_said_out_loud_here() -> None:
     reason.** There is no account to lose and nothing else this request was
     for, so a 202 would be telling somebody a code is on its way when none is.
     The request rolls back with it, which takes the "resent" trail entry that
-    never happened — the only honest record of a code that was not sent.
+    never happened, the only honest record of a code that was not sent.
     """
 
     async def check() -> None:

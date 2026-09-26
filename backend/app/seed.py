@@ -1,7 +1,7 @@
 """Dev seed data: `python -m app.seed`, or `make seed` from the repo root.
 
 Idempotent, so it can be run against a database that already has some of this
-in it. Two HRs rather than one on purpose — ownership isolation (D10, T05) is
+in it. Two HRs rather than one on purpose, ownership isolation (D10, T05) is
 the kind of thing you want to be able to see by hand, and you cannot see it
 with a single tenant.
 
@@ -54,7 +54,7 @@ class DemoHr(NamedTuple):
 # `make dev-reset` rebuilds from nothing, and prod holds no demo account.
 #
 # It satisfies `PASSWORD_RULES`, which this script bypasses by hashing
-# directly — a dev password the product would refuse at signup is a developer
+# directly, a dev password the product would refuse at signup is a developer
 # quietly working with a different set of rules than their users.
 DEMO_PASSWORD = "Demo-Password-Not-Secret-1"  # noqa: S105
 
@@ -148,7 +148,7 @@ async def seed(session: AsyncSession) -> Created:
                 password_hash=hash_password(DEMO_PASSWORD),
             )
             # And signing in is refused until the address is confirmed
-            # (T06.4c), which no demo account can do — there is no inbox behind
+            # (T06.4c), which no demo account can do, there is no inbox behind
             # `@northwind.test`. Confirmed here, so `make seed` still produces
             # accounts somebody can actually use.
             hr_user.email_verified_at = datetime.now(UTC)
@@ -157,7 +157,7 @@ async def seed(session: AsyncSession) -> Created:
 
         # A command has no request to take a caller from, so it says whose data
         # it is writing. Owned rows are reached the same way here as in an
-        # endpoint — there is no second, unscoped path for a script to use.
+        # endpoint, there is no second, unscoped path for a script to use.
         scope = Scope(session, hr_user.id)
         for job in demo.jobs:
             if await jobs.get_by_title(scope, job.title) is None:

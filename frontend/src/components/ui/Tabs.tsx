@@ -6,7 +6,7 @@ import { cn } from '@/lib/cn';
  *
  * Not `FilterTabs`: that narrows one list, and these swap which section of the
  * page is showing, so they look like navigation rather than like a control.
- * The panel is the caller's — render the one for `value` under this.
+ * The panel is the caller's, render the one for `value` under this.
  */
 export function Tabs<T extends string>({
   tabs,

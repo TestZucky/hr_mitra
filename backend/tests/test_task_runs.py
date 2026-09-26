@@ -1,7 +1,7 @@
 """The queue's history, written as it works (T42.1, D20).
 
 What is worth protecting: a task is recorded when it is sent, and its row
-follows it through every attempt to how it ended — a retry is RETRYING and not
+follows it through every attempt to how it ended, a retry is RETRYING and not
 yet finished, the last failure is FAILED for good. A task nobody recorded
 sending still appears once it runs. **Recording never stops a task**: a write
 that fails is counted and the task goes on. And the history is trimmed after

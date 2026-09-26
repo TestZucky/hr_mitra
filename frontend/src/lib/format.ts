@@ -10,9 +10,9 @@ export function getInitials(name: string): string {
     .toUpperCase();
 }
 
-/** 847 -> "14m 7s"; null -> "—" */
+/** 847 -> "14m 7s"; null -> "-" */
 export function formatDuration(seconds: number | null): string {
-  if (seconds === null) return '—';
+  if (seconds === null) return '-';
   return `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
 }
 
@@ -31,16 +31,16 @@ export function formatDateTime(iso: string): string {
 }
 
 /**
- * `("18.00", "24.00")` -> `"₹18–24"`, and `"—"` when the band is unknown.
+ * `("18.00", "24.00")` -> `"₹18–24"`, and `"-"` when the band is unknown.
  *
  * The API sends `numeric` as a decimal string, so the trailing zeros are
- * dropped for display rather than the number being parsed — a band is written
+ * dropped for display rather than the number being parsed, a band is written
  * in whole lakhs, and `Number("18.00")` is a round trip through a float for no
  * reason. Either end can be absent: the columns were added to `jobs` after rows
  * already existed, so an older opening genuinely has no answer.
  */
 export function formatSalaryRange(min: string | null, max: string | null): string {
-  if (min === null || max === null) return '—';
+  if (min === null || max === null) return '-';
   return `₹${trimDecimals(min)}–${trimDecimals(max)}`;
 }
 

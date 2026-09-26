@@ -63,7 +63,7 @@ def test_every_rule_a_password_fails_is_reported_at_once(password: str, unmet: l
 
 def test_the_rules_are_written_for_the_person_who_has_to_satisfy_them() -> None:
     """They are shipped to the signup form as-is, so the labels are UI copy and
-    not identifiers — which is why the form does not write its own."""
+    not identifiers, which is why the form does not write its own."""
     assert [rule.label for rule in PASSWORD_RULES] == [
         f"At least {MIN_PASSWORD_LENGTH} characters",
         "A lowercase letter (a-z)",

@@ -117,7 +117,7 @@ async def an_upload(
 async def run_the_steps(db: Any, scope: Scope, store: Any, llm: Any, app_id: Any) -> None:
     """Exactly what `screen_application_task` does, minus the sessions.
 
-    The task's own job is opening one session per step and committing — which
+    The task's own job is opening one session per step and committing, which
     the rolled-back harness cannot show and which `test_task_reliability.py`
     covers for the queue. What matters here is the order and the hand-off.
     """
@@ -180,7 +180,7 @@ def test_a_cv_that_meets_the_opening_comes_out_a_pass() -> None:
             assert [item["label"] for item in screening.missing_requirements] == ["AWS"]
             assert screening.reason
             # D17, stored with the decision: three required items matched (6)
-            # and the preferred AWS not shown (0 of 1) — 6 of 7.
+            # and the preferred AWS not shown (0 of 1), 6 of 7.
             assert screening.match_percent == 86
 
     asyncio.run(check())
@@ -214,8 +214,8 @@ def test_a_candidate_short_of_the_minimum_is_rejected_on_the_arithmetic() -> Non
 
 def test_what_the_rules_could_not_settle_is_taken_from_the_model() -> None:
     """The seam between the two layers, in place: AWS is not in the parsed
-    skills, so the rules leave it unknown, and the model's answer about it —
-    from the same call that read the candidate — lands on the row with the
+    skills, so the rules leave it unknown, and the model's answer about it,
+    from the same call that read the candidate, lands on the row with the
     quote it was matched on."""
     store = InMemoryObjectStore()
     llm = FakeLlmClient()
@@ -246,7 +246,7 @@ def test_what_the_rules_could_not_settle_is_taken_from_the_model() -> None:
 
 def test_the_model_cannot_overrule_what_the_rules_settled() -> None:
     """The model is asked about every requirement, because the rules run on
-    facts the same call returns — but **what arithmetic settled stays
+    facts the same call returns, but **what arithmetic settled stays
     settled**. Python is a parsed skill, so it is matched on the CV's own words
     whatever the model says about it."""
     store = InMemoryObjectStore()
@@ -272,7 +272,7 @@ def test_the_model_cannot_overrule_what_the_rules_settled() -> None:
 
 def test_an_unreadable_cv_never_reaches_the_model_or_the_policy() -> None:
     """`extract_cv_text` already sent it to a person (T15.2). The second step
-    runs and does nothing — which is what makes the task safe to write as two
+    runs and does nothing, which is what makes the task safe to write as two
     steps in a row."""
     store = InMemoryObjectStore()
     llm = FakeLlmClient()
@@ -298,7 +298,7 @@ def test_an_unreadable_cv_never_reaches_the_model_or_the_policy() -> None:
 
             await run_the_steps(db, mine, store, llm, application.id)
 
-            # One screening, the REVIEW that T15.2 wrote — not a second one.
+            # One screening, the REVIEW that T15.2 wrote, not a second one.
             screening = (await db.scalars(select(CvScreening))).one()
             assert screening.decision == ScreeningDecision.REVIEW
             assert "could not read" in screening.reason
@@ -330,7 +330,7 @@ def test_an_opening_with_no_requirements_reviews_rather_than_passes() -> None:
 
 def test_running_the_steps_again_does_not_screen_a_second_time() -> None:
     """A Redis stream redelivers a message whose worker died, so the task runs
-    twice. The claim is the row's own status (T11.2a) — a SCREENED application
+    twice. The claim is the row's own status (T11.2a), a SCREENED application
     is not claimable, and a second run must not pay for a second model call or
     write a decision nobody asked for."""
     store = InMemoryObjectStore()

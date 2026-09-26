@@ -9,14 +9,14 @@ import { filesFromDrop } from '../filesFromDrop';
 import { useCvUpload, type CvState, type PickedCv } from '../useCvUpload';
 
 /**
- * Bulk CV upload — the main action of the product.
+ * Bulk CV upload, the main action of the product.
  *
  * **It is a picker, and one file is as normal as a hundred.** What was here
  * before read as a settings row with a button on the right: a line of text, a
  * "Choose CVs" button, and a drop target you could only find out about by
  * reading the sentence. The thing an HR does most often in this product should
  * be the largest thing on the screen and should look like somewhere to put
- * files — so it is a drop zone with the button inside it, and it says what it
+ * files, so it is a drop zone with the button inside it, and it says what it
  * takes rather than making you try.
  *
  * The HR drops a folder on the opening and walks away, so the rest of the
@@ -25,21 +25,21 @@ import { useCvUpload, type CvState, type PickedCv } from '../useCvUpload';
  * re-pick the other ninety-nine to fix it: every file gets a row, and a row
  * that was refused says why, in words the server wrote for a person to read.
  *
- * **A rejected file is removed, not retried.** The server judged it — not a
- * PDF, a duplicate, too large — so sending it again is the same answer. A file
+ * **A rejected file is removed, not retried.** The server judged it, not a
+ * PDF, a duplicate, too large, so sending it again is the same answer. A file
  * the request never came back about is different, and the upload button sends
  * exactly those: what has not landed, never the whole batch again.
  *
  * **A folder really is a folder.** The copy has promised one since this panel
- * was built, and dropping one put a single row on screen called "Resumes" —
+ * was built, and dropping one put a single row on screen called "Resumes",
  * `dataTransfer.files` holds the folder, never what is inside it. `filesFromDrop`
  * walks in.
  *
  * **There is no folder button.** A folder picker (`webkitdirectory`) makes
  * Chrome ask "Upload N files to this site? Only do this if you trust the
  * site", which no page can turn off and which reads as a warning about this
- * one. Dragging a folder asks nothing, and so does the file picker — where
- * select-all takes every CV in a folder — so the card offers those two and
+ * one. Dragging a folder asks nothing, and so does the file picker, where
+ * select-all takes every CV in a folder, so the card offers those two and
  * says how.
  */
 
@@ -50,7 +50,7 @@ const SELECT_ALL =
 const STATE_LABEL: Record<CvState, string> = {
   waiting: 'Ready to send',
   uploading: 'Uploading…',
-  added: 'Added — queued for screening',
+  added: 'Added, queued for screening',
   rejected: 'Not added',
   failed: 'Not sent',
 };
@@ -73,8 +73,8 @@ interface CvUploadCardProps {
   /** Called once a batch has landed, so the list below shows the new rows as
    * the card says they were added rather than on its next poll. */
   onUploaded?: () => void;
-  /** Why nothing can be uploaded yet. The card is shown as it will be — dimmed,
-   * its buttons disabled and drops ignored — and says this on hover, rather
+  /** Why nothing can be uploaded yet. The card is shown as it will be, dimmed,
+   * its buttons disabled and drops ignored, and says this on hover, rather
    * than being replaced by a different card that has to be learned twice. */
   unavailable?: string;
   /** Rendered inside the card, above the drop zone. Nothing uses it today; it
@@ -138,7 +138,7 @@ export function CvUploadCard({
         aria-disabled={unavailable ? true : undefined}
         onDragOver={(event: DragEvent) => {
           // Without this the browser opens the file instead of letting the page
-          // have it, and no drop event is ever fired — which is also why an
+          // have it, and no drop event is ever fired, which is also why an
           // unavailable card still takes the event, and then does nothing.
           event.preventDefault();
           if (!unavailable) setDragging(true);
@@ -185,7 +185,7 @@ export function CvUploadCard({
           disabled={unavailable !== undefined}
           onChange={(event) => {
             add([...(event.target.files ?? [])]);
-            // Cleared so picking the same file again still fires a change — the
+            // Cleared so picking the same file again still fires a change, the
             // usual way a re-pick after a removal silently does nothing.
             event.target.value = '';
           }}
@@ -285,7 +285,7 @@ export function CvUploadCard({
                 and the candidate list is under it on only one of them. */}
             <p className="text-[12px] text-ink-muted" role="status">
               {addedCount > 0
-                ? `${addedCount} of ${files.length} added — screening has started.`
+                ? `${addedCount} of ${files.length} added. Screening has started.`
                 : `${files.length} ${files.length === 1 ? 'file' : 'files'} chosen.`}
             </p>
             <div className="flex items-center gap-1.5">
@@ -321,7 +321,7 @@ function FileRow({ cv, onRemove, busy }: { cv: PickedCv; onRemove: () => void; b
           {cv.problem ?? STATE_LABEL[cv.state]}
         </p>
       </div>
-      {/* Removing an added row would only hide it — the CV is already being
+      {/* Removing an added row would only hide it, the CV is already being
           screened, and the list below is where it lives now. */}
       {cv.state !== 'added' && (
         <button

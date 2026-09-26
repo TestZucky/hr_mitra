@@ -6,7 +6,7 @@ account is guessed at from everywhere. This counts against the **account**.
 
 The counter lives in Redis, because a count of recent mistakes is not a record.
 The lock itself is a column, because a lock that a restart forgets is not a
-lock — that is the split `docs/database-schema.md` calls for.
+lock, that is the split `docs/database-schema.md` calls for.
 """
 
 import logging
@@ -58,7 +58,7 @@ async def record_failure(
     **Does nothing while the account is already locked.** Otherwise an attacker
     who kept guessing would keep pushing the lock out, and a fifteen-minute
     inconvenience would become a way to keep a real HR out of their account
-    indefinitely — the denial of service that account lockout is famous for.
+    indefinitely, the denial of service that account lockout is famous for.
     """
     if is_locked(locked_until):
         return
@@ -95,7 +95,7 @@ async def _lock(
 ) -> None:
     """Write the lock in a session of its own, and commit it.
 
-    The request this happens in is about to raise — the password was wrong —
+    The request this happens in is about to raise, the password was wrong,
     and the request's own session will be rolled back. A lock recorded there
     would be rolled back with it, which is to say never recorded at all.
     """

@@ -1,9 +1,9 @@
-"""`GET` and `PUT /jobs/{job_id}/requirements` — what an opening asks for (T13.2).
+"""`GET` and `PUT /jobs/{job_id}/requirements`, what an opening asks for (T13.2).
 
 The requirements are what T17 rejects candidates against, so the parts worth
 protecting are that only their owner can read or write them, that a correction
 is held to the same shape a model's answer is, and that correcting them is in
-the trail — a decision about a person has to be traceable to whoever set the
+the trail, a decision about a person has to be traceable to whoever set the
 rule behind it.
 """
 
@@ -149,7 +149,7 @@ def test_an_empty_list_is_an_answer_and_not_an_absence() -> None:
 
 def test_a_correction_is_in_the_trail() -> None:
     """A rejection is traced back to the rule behind it, and the rule is traced
-    back to whoever wrote it. Reading them is not recorded — that is the HR
+    back to whoever wrote it. Reading them is not recorded, that is the HR
     looking at their own dashboard."""
 
     async def check() -> None:
@@ -268,7 +268,7 @@ def test_a_closed_job_keeps_the_requirements_it_was_closed_with() -> None:
 )
 def test_a_list_that_cannot_be_screened_against_is_refused(body: dict[str, Any], why: str) -> None:
     """These go into the rules T17 rejects people with, so the boundary is the
-    place to refuse them — not the column, which would answer with a 500."""
+    place to refuse them, not the column, which would answer with a 500."""
 
     async def check() -> None:
         async with committing_api() as (client, db):

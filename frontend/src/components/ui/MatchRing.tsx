@@ -4,8 +4,8 @@ import { cn } from '@/lib/cn';
  * A candidate's match %, as a ring filled that far round (T39.3, D17).
  *
  * **The number is always written in it**, so the fill is a reading aid and
- * never the only way to tell 58 from 62. With no % — a CV nothing has
- * screened, or one screened before T39 — it shows an empty ring and a dash,
+ * never the only way to tell 58 from 62. With no %, a CV nothing has
+ * screened, or one screened before T39, it shows an empty ring and a dash,
  * rather than a 0 that would read as a result.
  */
 
@@ -70,7 +70,7 @@ export function MatchRing({ percent, size = 'sm', className }: MatchRingProps) {
           percent === null ? 'text-ink-faint' : 'text-ink',
         )}
       >
-        {percent === null ? '—' : `${percent}%`}
+        {percent === null ? '-' : `${percent}%`}
       </span>
     </span>
   );

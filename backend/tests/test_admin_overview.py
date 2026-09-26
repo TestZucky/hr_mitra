@@ -1,4 +1,4 @@
-"""`GET /admin/overview` — the whole product in numbers (T41.2).
+"""`GET /admin/overview`, the whole product in numbers (T41.2).
 
 What is worth protecting is that the numbers are **right across HRs**: every
 HR's rows are counted, the 7- and 30-day windows cut where they say, a CV
@@ -149,7 +149,7 @@ def test_the_whole_product_is_counted() -> None:
 
 
 def test_an_empty_product_is_all_zeros() -> None:
-    """Every key present when nothing exists — a dashboard's first day, and the
+    """Every key present when nothing exists, a dashboard's first day, and the
     one a missing key would break."""
 
     async def check() -> None:

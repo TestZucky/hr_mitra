@@ -2,12 +2,12 @@
 
 Pure functions over two pieces of plain data: the requirements an opening asks
 for (`jobs.requirements`, T13) and what was read off the CV
-(`applications.cv_parsed_data`, T16.1). No database, no model, no clock — so
+(`applications.cv_parsed_data`, T16.1). No database, no model, no clock, so
 every answer here is reproducible from its inputs, which is the whole reason
 this layer exists in front of the other two.
 
 **Three answers, and the third is the important one.** `MET`, `NOT_MET` and
-`UNKNOWN` — never a guess. A rule that cannot settle something says so and
+`UNKNOWN`, never a guess. A rule that cannot settle something says so and
 hands it on: T17.2 asks the model about wording and equivalents, and T17.3
 turns what is left into a decision. A layer that collapsed "I cannot tell" into
 "not met" would reject people for having written their CV differently.
@@ -29,7 +29,7 @@ the requirement names. That question goes to the model.
 
 Matching is strict on purpose. A near miss becomes `UNKNOWN` and costs one
 model call; a loose match becomes a `MET` nobody checked. So "Java" does not
-match "JavaScript", and "REST API" does not match "REST APIs" — the second is
+match "JavaScript", and "REST API" does not match "REST APIs", the second is
 T17.2's to resolve, and it has the CV in front of it.
 """
 
@@ -52,7 +52,7 @@ _NOT_WORD = re.compile(r"[^0-9a-z]+")
 class Verdict(StrEnum):
     """What a rule concluded about one requirement.
 
-    `UNKNOWN` is not a failure to run — it is the honest answer when the CV
+    `UNKNOWN` is not a failure to run, it is the honest answer when the CV
     does not settle the question, and it is what sends an item to the model
     (T17.2) rather than to the HR as a shortfall.
     """
@@ -83,7 +83,7 @@ def check_all(requirements: list[dict[str, Any]], parsed: dict[str, Any] | None)
     """Run every rule that applies, in the order the opening lists them.
 
     A CV nothing could be parsed out of answers `UNKNOWN` to everything rather
-    than `NOT_MET` to everything — the difference between a candidate nobody
+    than `NOT_MET` to everything, the difference between a candidate nobody
     could read and a candidate who does not qualify.
     """
     data = parsed or {}
@@ -103,7 +103,7 @@ def _check(requirement: dict[str, Any], parsed: dict[str, Any]) -> Checked:
 
 
 def _check_experience(requirement: dict[str, Any], parsed: dict[str, Any]) -> Checked:
-    """The one rule that may say NOT_MET — and it can only ever say that.
+    """The one rule that may say NOT_MET, and it can only ever say that.
 
     **The total is an upper bound, not a measurement of the right thing**
     (T18a.3). `total_experience` is one undifferentiated figure (T16.1) and a
@@ -116,11 +116,11 @@ def _check_experience(requirement: dict[str, Any], parsed: dict[str, Any]) -> Ch
       is the one honest rejection this product makes and it is untouched.
     - At or above the minimum is **`UNKNOWN`, not `MET`**. Having worked long
       enough overall says nothing about having worked long enough at *this*,
-      and the model reads the requirement's own wording against the CV (T17.2)
-      — which is the only place that judgement can be made.
+      and the model reads the requirement's own wording against the CV (T17.2),
+      which is the only place that judgement can be made.
 
     **A missing figure is `UNKNOWN`, never a zero.** The CV may not have said,
-    or T16.1 may have dropped an answer it judged impossible — a graduation
+    or T16.1 may have dropped an answer it judged impossible, a graduation
     year read as a start date. Both mean "cannot tell", and reading either as
     "no experience" would reject a candidate for how their CV was typeset.
 
@@ -145,7 +145,7 @@ def _check_location(requirement: dict[str, Any], parsed: dict[str, Any]) -> Chec
     """MET when the CV plainly says the right place, `UNKNOWN` otherwise.
 
     **Never `NOT_MET`.** A CV saying Bengaluru against an opening in Pune is
-    not a candidate who fails — it is a candidate who may be relocating, may
+    not a candidate who fails, it is a candidate who may be relocating, may
     work remotely, or may have written down where they were born. The model
     reads the rest of the CV (T17.2) and the HR reads the answer; a rule that
     rejected here would be the single easiest way for this product to throw
@@ -169,7 +169,7 @@ def _check_claimed(requirement: dict[str, Any], parsed: dict[str, Any]) -> Check
     running one, and that is exactly the question T17.2 was added to answer. A
     rule here can only confirm.
 
-    `current_role` counts as well as `skills` — "Senior Python Developer" names
+    `current_role` counts as well as `skills`, "Senior Python Developer" names
     a skill as surely as a list of them does.
     """
     for claim in _claims(parsed):
@@ -208,7 +208,7 @@ def _matches(requirement: dict[str, Any], claim: str) -> bool:
     """Does `claim` name what this requirement asks for, or one of its alternatives?
 
     Whole words after normalising, so "FastAPI" matches "FastAPI, Flask" and
-    **"Java" does not match "JavaScript"** — the substring version of this
+    **"Java" does not match "JavaScript"**, the substring version of this
     check is a bug with a name, and it would report a Java requirement as met
     by every frontend CV in the batch.
     """

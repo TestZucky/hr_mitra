@@ -6,13 +6,13 @@ what the process does with its time: the API answers requests, the worker
 takes tasks off the queue in `app/core/queue.py`.
 
 A task is registered here rather than declared in its feature, so that a
-feature never has to import the broker to define its work — and so that what a
+feature never has to import the broker to define its work, and so that what a
 task needs to run (a session factory, the object store, the model client) is
 built by the process that runs it rather than by whichever process imported the
 module.
 
 Two tasks now: reading a job's requirements out of its description (T13.1), and
-taking one uploaded CV all the way to a decision (T17.3) — text, then
+taking one uploaded CV all the way to a decision (T17.3), text, then
 candidate, then screening. **The second is the one
 `POST /jobs/{id}/applications` has been enqueuing since T14.1**, and registering
 it here is what finally makes an uploaded CV move.
@@ -65,13 +65,13 @@ def build_broker() -> AsyncBroker:
     A factory rather than a module-level broker, so that importing this module
     reads no configuration: settings are loaded here, where an invalid
     environment stops the process with a readable message instead of an import
-    error — the same bargain `create_app` makes for the API.
+    error, the same bargain `create_app` makes for the API.
     """
     try:
         settings = load_settings()
         # Built here, not on the first CV: an API key that is missing or a
         # model that was never named should stop this process at startup, where
-        # somebody is watching a deploy — not hours later, inside a task.
+        # somebody is watching a deploy, not hours later, inside a task.
         llm = create_llm_client(settings)
     except ConfigurationError as exc:
         raise SystemExit(str(exc)) from None
@@ -87,7 +87,7 @@ def build_broker() -> AsyncBroker:
     broker = create_broker(redis_url)
 
     # The worker's own pool, separate from the API's: two processes, two sets
-    # of connections, and Cloud SQL counts them together — which is why both
+    # of connections, and Cloud SQL counts them together, which is why both
     # are small. Building it opens nothing; the first task to run does.
     engine = create_database_engine(str(settings.database_url))
     session_factory = create_session_factory(engine)
@@ -114,7 +114,7 @@ def build_broker() -> AsyncBroker:
         # The source is where a delayed retry is filed; `app/scheduler.py` is
         # the process that reads it back and puts the task on the queue when
         # the wait is up. **A worker running without that process retries
-        # nothing** — the schedules pile up in Redis unread.
+        # nothing**, the schedules pile up in Redis unread.
         retry_middleware(create_schedule_source(redis_url)),
         FailApplicationMiddleware(session_factory),
     )
@@ -144,7 +144,7 @@ def build_broker() -> AsyncBroker:
     )
     # **The first task nothing enqueues.** The other two are put on the queue by
     # a request; this one is put there by `app/scheduler.py` on a timer, which
-    # is why it takes no arguments — there is no caller and no row it is about.
+    # is why it takes no arguments, there is no caller and no row it is about.
     broker.register_task(
         purge_task(session_factory, store, settings.retention_days), task_name=PURGE_TASK
     )

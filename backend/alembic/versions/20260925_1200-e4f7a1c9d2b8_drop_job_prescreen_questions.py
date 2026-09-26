@@ -6,8 +6,8 @@ release that shipped it stopped mapping this column, so nothing running reads
 or writes it.
 
 **What is lost:** the per-opening questions written before the move. Nothing
-shows them any more — the candidate page writes its own, per candidate, when
-the HR asks — so there is nothing to export first.
+shows them any more, the candidate page writes its own, per candidate, when
+the HR asks, so there is nothing to export first.
 
 **Safe for a rolling deploy** only because the previous release already does
 not map the column; a release that still did would fail on it. Dropping a
@@ -39,7 +39,7 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    """Puts the column back, empty. The questions it held are not restored —
+    """Puts the column back, empty. The questions it held are not restored,
     nothing reads them, and per-candidate questions replaced them."""
     op.execute("SET LOCAL lock_timeout = '5s'")
     op.add_column(

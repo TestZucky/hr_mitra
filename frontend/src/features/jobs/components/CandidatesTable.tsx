@@ -14,7 +14,7 @@ import type { ApplicationSummary, CandidateSummary, HrVerdict } from '@/types';
  *
  * **Every column is something the API actually sends.** The design came with
  * experience, location, notice period and a score; none of those is on
- * `GET /jobs/{id}/applications`, and two of them are not anywhere yet —
+ * `GET /jobs/{id}/applications`, and two of them are not anywhere yet,
  * experience and location are read out of the CV by T16, and the headline score
  * is the thing T14.5 removes on purpose. A column filled with an em dash for
  * every row is a promise the product does not keep.
@@ -30,7 +30,7 @@ import type { ApplicationSummary, CandidateSummary, HrVerdict } from '@/types';
  *
  * **The verdict is the % against the opening's bar** (D23), and carries its
  * reason: which side of the bar, and what the CV left open. A REJECT shows no
- * % at all — it may be a hard rule that failed at 62%, and a ring there would
+ * % at all, it may be a hard rule that failed at 62%, and a ring there would
  * only invite the question the reason already answers.
  */
 
@@ -51,7 +51,7 @@ const PROGRESS: Record<string, string> = {
 
 type CandidatesTableProps = {
   /** Whether the list has been narrowed. An empty list means two different
-   * things — nothing sent yet, or nothing matching — and only one of them is
+   * things, nothing sent yet, or nothing matching, and only one of them is
    * solved by uploading a CV. */
   isFiltered?: boolean;
 } & (
@@ -133,11 +133,11 @@ export function CandidatesTable(props: CandidatesTableProps) {
 /** Not "none": these are read out of the CV and a blank one is a CV nobody has
  * read yet, which is a different thing from a candidate with no phone. */
 function Unknown() {
-  return <span className="text-ink-subtle">—</span>;
+  return <span className="text-ink-subtle">-</span>;
 }
 
-/** Whether the candidate has moved on from the AI analysis (D23) — by
- * passing, or by a person — which is what the row shows once they have. */
+/** Whether the candidate has moved on from the AI analysis (D23), by
+ * passing, or by a person, which is what the row shows once they have. */
 function movedOn(
   application: ApplicationSummary,
 ): application is ApplicationSummary & { status: HrVerdict } {
@@ -185,10 +185,10 @@ function Screening({ application }: { application: ApplicationSummary }) {
     >
       {processing && <Loader size={13} strokeWidth={2} className="animate-spin" />}
       <span>{PROGRESS[application.status] ?? application.status}</span>
-      {/* The reason the worker gave, which is written for the HR to act on —
+      {/* The reason the worker gave, which is written for the HR to act on,
           "the PDF has no text in it", not a stack trace. */}
       {application.failureReason !== null && (
-        <span className="text-[12px] text-ink-muted">— {application.failureReason}</span>
+        <span className="text-[12px] text-ink-muted">({application.failureReason})</span>
       )}
     </span>
   );

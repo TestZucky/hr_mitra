@@ -3,7 +3,7 @@
 taskiq's answer to a task that has exhausted its retries is a line in the log,
 which is no answer at all for an HR watching a CV that never finishes. T11's
 rule is that a job which keeps failing ends in a visible failed state, never
-silently dropped — so this middleware turns the last failure into
+silently dropped, so this middleware turns the last failure into
 `status = FAILED` and a reason on the row the HR is looking at.
 
 The task carries the two labels the middleware needs, which `screening.py`
@@ -12,7 +12,7 @@ writes and this module reads back.
 **The task is built with its collaborators rather than reaching for them**, the
 same shape `jobs/tasks.py` has: there is no request here to hang a session, an
 object store or a model client off, and a module-level one would be built at
-import time by whatever imported this — including the API, which never runs it.
+import time by whatever imported this, including the API, which never runs it.
 `app/worker.py` calls the factory below once, with the things that process owns.
 """
 
@@ -38,7 +38,7 @@ logger = logging.getLogger(__name__)
 EXHAUSTED_REASON = "We could not read this CV after several attempts. Try uploading it again."
 
 
-# What happens once a CV has been screened, in its own transaction — sending a
+# What happens once a CV has been screened, in its own transaction, sending a
 # passing candidate their interview link (D21). Handed in by the worker rather
 # than imported, because the feature that does it imports this one.
 AfterScreening = Callable[[AsyncSession, Scope, UUID], Awaitable[object]]
@@ -53,14 +53,14 @@ def screen_application_task(
     """Build the task that takes one uploaded CV all the way to a decision.
 
     Two steps, in order: read the text out of the file (T15.2), then read the
-    candidate and decide them against the opening in one model call —
+    candidate and decide them against the opening in one model call,
     placing a CV uploaded without an opening in the one it fits best on the
     way (T16.1, T35.1, T17.3). **This is the task `POST /jobs/{id}/applications`
     has been enqueuing since T14.1.**
 
     **Each step commits.** Not one transaction: the claim has to be visible.
     `PROCESSING` is what tells the HR's screen a CV is being worked on, and
-    what a dead worker leaves behind for another to pick up (T11.2a) — neither
+    what a dead worker leaves behind for another to pick up (T11.2a), neither
     happens if it is only ever committed at the very end.
 
     The arguments arrive as strings: they travel through Redis as JSON, so a
@@ -84,7 +84,7 @@ def screen_application_task(
             await session.commit()
 
         # After the screening has committed, so a link is only ever sent about
-        # a decision that stands — and in a transaction of its own, so an email
+        # a decision that stands, and in a transaction of its own, so an email
         # that fails cannot take the screening with it.
         if after_screening is not None:
             async with session_factory() as session:
@@ -114,8 +114,8 @@ class FailApplicationMiddleware(TaskiqMiddleware):
     ) -> None:
         """Called for every failed attempt, so most of the time this does nothing.
 
-        The arithmetic matches `SmartRetryMiddleware`'s exactly — it counts the
-        attempt that just failed and compares against the same label — because
+        The arithmetic matches `SmartRetryMiddleware`'s exactly, it counts the
+        attempt that just failed and compares against the same label, because
         the two must agree on which failure was the last one. Read from the
         message rather than shared with that middleware, so the order they are
         registered in cannot change the answer.

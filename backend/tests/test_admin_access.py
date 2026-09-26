@@ -1,7 +1,7 @@
 """Who may read `/admin`, and what reading it leaves behind (T41.1, D19).
 
 The owner is an address on `OWNER_EMAILS`, not a kind of account. Everybody
-else — signed in or not — must get exactly what an unknown path gets, so that
+else, signed in or not, must get exactly what an unknown path gets, so that
 `/admin` cannot even be confirmed to exist. `require_owner` guards nothing yet
 (T41.2 adds the first endpoint), so these mount a probe behind it.
 """
@@ -73,7 +73,7 @@ def test_an_owner_is_let_in_and_the_read_is_recorded() -> None:
     ("owners", "email"),
     [
         (frozenset({OWNER}), HR),
-        # Empty is nobody — never everybody.
+        # Empty is nobody, never everybody.
         (frozenset(), OWNER),
         (frozenset({OWNER}), None),
     ],
@@ -104,7 +104,7 @@ def test_anybody_else_gets_what_an_unknown_path_gets(
 def test_auth_me_says_whether_the_caller_is_an_owner(
     owners: frozenset[str], expected: bool
 ) -> None:
-    """What the app decides whether to show the link from — only a hint, as
+    """What the app decides whether to show the link from, only a hint, as
     `/admin` checks for itself."""
 
     async def check() -> None:

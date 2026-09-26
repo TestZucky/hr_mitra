@@ -19,7 +19,7 @@ from app.features.interviews import service
 def invite_task(
     session_factory: async_sessionmaker[AsyncSession], mailer: Mailer, settings: Settings
 ) -> Callable[[str, str], Awaitable[None]]:
-    """Send the link to a candidate the HR — or a lowered bar — just moved into
+    """Send the link to a candidate the HR, or a lowered bar, just moved into
     the telephonic round. Does nothing for one already sent a link."""
 
     async def invite(application_id: str, hr_user_id: str) -> None:

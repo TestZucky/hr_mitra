@@ -12,7 +12,7 @@ export default defineConfig({
       // `npm run dev` serves the app but not the API, and since D11 the app
       // calls `/api` on its own origin. This is the dev server standing in for
       // the nginx in the built image, so the path the browser uses is the same
-      // one in both — and a cookie set here is set on this origin, which is
+      // one in both, and a cookie set here is set on this origin, which is
       // what makes signing in work without CORS.
       '/api': {
         target: 'http://localhost:8000',

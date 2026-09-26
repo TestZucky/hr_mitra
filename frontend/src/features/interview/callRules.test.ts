@@ -50,7 +50,7 @@ describe('InterviewFlow', () => {
     expect(budget?.instructions).toContain('10 LPA');
     through(flow, 'The budget for this role goes up to 10 LPA. Would you be open to that?');
 
-    // They agree: a thank-you, which says no closing and asks nothing — so the
+    // They agree: a thank-you, which says no closing and asks nothing, so the
     // closing follows straight away, on its own.
     expect(flow.candidateSpoke()?.instructions).toContain('negotiate once');
     flow.replyStarted(0);
@@ -150,10 +150,10 @@ describe('InterviewFlow, like a real conversation', () => {
     expect(flow.current?.number).toBe(1);
   });
 
-  it('never moves on past an off-topic question — it asks the same question again', () => {
+  it('never moves on past an off-topic question, it asks the same question again', () => {
     const flow = atFirstQuestion();
 
-    // "What is 2 + 2?" — declined, and the role question asked again.
+    // "What is 2 + 2?", declined, and the role question asked again.
     const turn = flow.candidateSpoke();
     expect(turn?.instructions).toContain('do not answer it');
     through(flow, `I can only talk about this interview. ${SCRIPT.questions[0]}`, 7000);
@@ -178,7 +178,7 @@ describe('InterviewFlow, like a real conversation', () => {
 
     const budget = flow.candidateSpoke();
     expect(budget?.instructions).not.toContain(SCRIPT.closing);
-    // Within the budget: "Thank you, noted." — and then the closing, alone.
+    // Within the budget: "Thank you, noted.", and then the closing, alone.
     flow.replyStarted(0);
     const closing = flow.replySaid('Thank you, noted.');
     expect(closing?.instructions).toContain(SCRIPT.closing);
@@ -194,7 +194,7 @@ describe('InterviewFlow, like a real conversation', () => {
     flow.replyStarted(5000);
     expect(flow.replySaid('Of course, take your time.')).toBeNull();
 
-    // "Okay, I'm back." — not an answer: the question comes again, and the
+    // "Okay, I'm back.", not an answer: the question comes again, and the
     // interview stays on it.
     expect(flow.candidateSpoke()?.instructions).toContain(
       `welcome them back in a few words, and ask again: "${SCRIPT.questions[0]}"`,

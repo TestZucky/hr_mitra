@@ -13,7 +13,7 @@ from app.core.config import Settings
 
 # What a proxy in front of this service puts the real client's address in. One
 # header, not the `X-Forwarded-For` list: nginx **overwrites** this one on every
-# request it forwards, so a value a caller sent cannot survive the hop — where
+# request it forwards, so a value a caller sent cannot survive the hop, where
 # `X-Forwarded-For` is appended to, and untangling which entry is trustworthy
 # is a guess about a chain nobody here can see.
 FORWARDED_FOR = "x-real-ip"
@@ -28,12 +28,12 @@ def client_ip(request: Request) -> str:
 
     **The peer address unless a trusted proxy is in front.** `X-Real-IP` is
     whatever the client typed when it arrives straight from the internet, and a
-    rate-limit key the caller chooses is no limit at all — so it is read only
+    rate-limit key the caller chooses is no limit at all, so it is read only
     when the peer is an address `TRUSTED_PROXY_CIDRS` names, which is the one
     thing a caller cannot spoof.
 
-    Unset — the default, and every environment until one puts a proxy in front
-    — means no header is ever believed, which is what this did before D11.
+    Unset, the default, and every environment until one puts a proxy in front,
+    means no header is ever believed, which is what this did before D11.
     """
     peer = request.client.host if request.client else UNKNOWN
     settings: Settings | None = getattr(request.app.state, "settings", None)

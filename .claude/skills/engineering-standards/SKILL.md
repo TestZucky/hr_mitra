@@ -1,6 +1,6 @@
 ---
 name: engineering-standards
-description: The team's standards for writing production-grade application code — scope discipline (smallest change, no speculative work), backend layering (routes → resource → service → repository → model, one folder per feature), exception/error handling, logging and observability, configuration and secrets, security, API design, pragmatic testing, database changes, containerization and deployment readiness. Consult this whenever writing, changing or reviewing backend, frontend, infrastructure or database code that is meant to ship — adding an endpoint, a service, a migration, a Dockerfile, a background job, error handling or logging — and whenever the user asks for "production ready", "production grade", "best practices", "do it properly", hardening, or asks how something should be done. The implement-task, fix-bug, review-mr and review-db-change skills build on it.
+description: The team's standards for writing production-grade application code, scope discipline (smallest change, no speculative work), backend layering (routes → resource → service → repository → model, one folder per feature), exception/error handling, logging and observability, configuration and secrets, security, API design, pragmatic testing, database changes, containerization and deployment readiness. Consult this whenever writing, changing or reviewing backend, frontend, infrastructure or database code that is meant to ship, adding an endpoint, a service, a migration, a Dockerfile, a background job, error handling or logging, and whenever the user asks for "production ready", "production grade", "best practices", "do it properly", hardening, or asks how something should be done. The implement-task, fix-bug, review-mr and review-db-change skills build on it.
 ---
 
 # Engineering standards
@@ -77,8 +77,8 @@ environment; health endpoints; graceful shutdown.
 
 ### Put backend code in the same place every time
 
-Every backend change follows one path — routes → resource → service →
-repository → model — and every feature owns all five of its files in its own
+Every backend change follows one path, routes → resource → service →
+repository → model, and every feature owns all five of its files in its own
 folder. The ORM stops at the repository; HTTP stops at the resource.
 → [`references/backend-layering.md`](references/backend-layering.md)
 
@@ -93,13 +93,23 @@ on every list, idempotency for retried writes, backward-compatible evolution.
 Any diagram in a Markdown doc or README is a fenced `mermaid` block, never
 ASCII art. GitHub renders it, and it stays editable as text.
 
+### Never write an em dash
+
+No `—` anywhere we write: UI copy, error and email text, prompts we add,
+comments, docstrings, logs, docs, commit messages and PR descriptions. Use a
+comma, a colon, a full stop or parentheses instead. An empty value in the UI
+is `-`, not `—`. The product owner asked for this on 2026-09-27; check with
+`git grep -n "—"` before shipping. Two exceptions: a versioned prompt file
+already in use (`<name>.vN.md`) is never edited in place, and test data that
+quotes a real document keeps its text.
+
 ## Which reference to read
 
-Read only what the change touches — they are independent.
+Read only what the change touches, they are independent.
 
 | The change involves…                                            | Read                                                                        |
 | --------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| any new or moved backend file — where the code goes             | [`backend-layering.md`](references/backend-layering.md)                     |
+| any new or moved backend file, where the code goes             | [`backend-layering.md`](references/backend-layering.md)                     |
 | try/catch, error types, API error responses, retries, timeouts  | [`error-handling.md`](references/error-handling.md)                         |
 | log statements, request IDs, metrics, tracing, health endpoints | [`logging-observability.md`](references/logging-observability.md)           |
 | migrations, schema, indexes, queries, transactions, backfills   | [`database-changes.md`](references/database-changes.md)                     |
@@ -126,4 +136,5 @@ A change is ready to merge when:
 - New configuration is documented where the project documents config (for
   example `.env.example`) and has a safe default or fails fast at startup.
 - Any diagram in the docs is Mermaid.
+- No em dash (`—`) was added anywhere.
 - The diff contains only this change.

@@ -1,6 +1,6 @@
 """What the `cv_screenings` table itself refuses, and what it keeps.
 
-There is no engine in front of it yet — T17 writes the decisions — so these are
+There is no engine in front of it yet, T17 writes the decisions, so these are
 the rules the database holds for every writer. The append-only one has no
 constraint enforcing it, the same way `audit_logs` has none: what these tests
 show is that inserting twice is a history rather than an overwrite, which is
@@ -76,7 +76,7 @@ def test_a_retry_keeps_the_previous_decision_rather_than_replacing_it() -> None:
 
 def test_two_screenings_written_together_share_a_created_at() -> None:
     """`now()` is the *transaction's* start time, so "the latest `created_at`
-    wins" only orders screenings that were written in separate transactions —
+    wins" only orders screenings that were written in separate transactions,
     which is what the product does, a screening per task and a retry per
     request. This is here so the limit is a known one rather than a surprise
     for whoever writes the read in T19."""
@@ -95,7 +95,7 @@ def test_two_screenings_written_together_share_a_created_at() -> None:
 
 def test_a_screening_of_an_application_that_is_not_there_is_refused() -> None:
     """A decision about nothing is not a row worth keeping, however it was
-    asked for — a stale task on the queue, or a retry of a deleted candidate."""
+    asked for, a stale task on the queue, or a retry of a deleted candidate."""
 
     async def check() -> None:
         async with two_hrs() as (mine, _):

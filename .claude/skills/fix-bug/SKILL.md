@@ -7,16 +7,16 @@ argument-hint: "[bug description, error message, ticket ID or link]"
 # Fix a bug
 
 A bug fix is done when the root cause is understood, the fix addresses that
-cause, and something would fail if the bug came back. Patching the symptom —
+cause, and something would fail if the bug came back. Patching the symptom,
 a null check where the value should never have been null, a retry around a
-race condition, a `try/catch` that hides the error — leaves the defect in place
+race condition, a `try/catch` that hides the error, leaves the defect in place
 and makes the next occurrence harder to find.
 
 ## 1. Pin down the symptom
 
 Establish, from the report, logs or the user: what happened, what was expected,
 where (environment, version, endpoint, input), and since when. Read the full
-error and stack trace before forming a theory — the first application frame
+error and stack trace before forming a theory, the first application frame
 and the *innermost* cause usually matter more than the top line.
 
 ## 2. Reproduce it
@@ -46,14 +46,14 @@ Was data already corrupted that needs a repair script? Did it leak anything?
 ## 4. Apply the smallest fix at the right layer
 
 - Fix the cause where it lives, not at every place the symptom shows up.
-- Keep the diff tight. No refactors, renames or cleanups riding along — they
+- Keep the diff tight. No refactors, renames or cleanups riding along, they
   hide the fix in review and make a revert riskier. Note them for follow-up.
 - Do not "fix" by swallowing the error, widening a type, loosening a
   validation, or adding a blanket retry, unless that genuinely is the correct
   behaviour and you can say why.
 - If the right fix is large or risky and the bug is hurting users now, propose
   a minimal mitigation first and the proper fix as a second change.
-- Data repair, if needed, is a separate reviewed script/migration — see
+- Data repair, if needed, is a separate reviewed script/migration, see
   [`../engineering-standards/references/database-changes.md`](../engineering-standards/references/database-changes.md).
 
 ## 5. Add one regression test
@@ -68,19 +68,19 @@ glitch with no test harness) and say so.
 
 ## 6. Verify
 
-Run the reproduction again — it must now pass. Run the surrounding test suite,
+Run the reproduction again, it must now pass. Run the surrounding test suite,
 lint and typecheck to confirm nothing else moved. For failures that only showed
 up in a deployed environment, state how to confirm the fix after deploy (log
 line to look for, metric that should recover).
 
-## 7. Ship — commit, push, open the merge request
+## 7. Ship, commit, push, open the merge request
 
 Same rules as the `implement-task` skill: the fix lives on its own branch off
 the default branch (`fix-<short-slug>`, created before the first edit), and
 once it is verified you commit only this fix's files, push the branch and open
-a pull/merge request with the report below as its description — without
+a pull/merge request with the report below as its description, without
 waiting to be asked. Keep the fix focused: a sprawling fix is usually a sign
-the cause was patched in too many places, or that a refactor is riding along —
+the cause was patched in too many places, or that a refactor is riding along,
 split it. Never force-push, never
 push to the default branch, and **do not merge**. If the cause is unconfirmed
 or the fix could not be verified, open it as a draft and say so at the top. If
@@ -89,10 +89,10 @@ task, commit it there instead of opening a second request.
 
 ## 8. Report
 
-- **Symptom** — what was going wrong.
-- **Root cause** — the actual defect, and why it was possible.
-- **Fix** — what changed and why at that layer.
-- **Verification** — reproduction before/after, tests run.
-- **Follow-ups** — similar code at risk, data to repair, missing alert or log
+- **Symptom**, what was going wrong.
+- **Root cause**, the actual defect, and why it was possible.
+- **Fix**, what changed and why at that layer.
+- **Verification**, reproduction before/after, tests run.
+- **Follow-ups**, similar code at risk, data to repair, missing alert or log
   that would have caught this sooner.
-- **Shipped** — the branch name and the merge request link.
+- **Shipped**, the branch name and the merge request link.

@@ -18,7 +18,7 @@ from app.main import create_app
 
 
 class NoRows:
-    """What `scalars()` returns here — the rows are not what these tests are about."""
+    """What `scalars()` returns here, the rows are not what these tests are about."""
 
     def first(self) -> None:
         return None
@@ -102,7 +102,7 @@ def test_the_caller_is_the_hr_the_request_is_acting_as() -> None:
 
 def test_a_route_that_asks_for_a_scope_is_refused_when_there_is_no_caller() -> None:
     """The wiring, in a real app: a handler that wants owned data gets a 401
-    instead of running as nobody. It never opens a session either — the caller
+    instead of running as nobody. It never opens a session either, the caller
     is resolved first, so an unauthenticated request costs no connection.
     """
     app = create_app(Settings())

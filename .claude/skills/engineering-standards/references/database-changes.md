@@ -13,7 +13,7 @@ Contents: [Why this gets extra care](#why-this-gets-extra-care) ·
 Application code can be rolled back in seconds. A dropped column, a bad
 backfill or a table locked for ten minutes cannot. During any deploy, the old
 and the new application version run **at the same time against the same
-schema** — so every schema change must work with both.
+schema**, so every schema change must work with both.
 
 Details below use PostgreSQL behaviour; MySQL notes are called out. Check the
 project's actual database and version before relying on version-specific
@@ -23,24 +23,24 @@ behaviour.
 
 Any change that is not purely additive is split across releases:
 
-1. **Expand** — add the new column/table/index alongside the old. Old code
+1. **Expand**, add the new column/table/index alongside the old. Old code
    keeps working.
-2. **Migrate** — move over in steps, each its own release:
+2. **Migrate**, move over in steps, each its own release:
    - Deploy code that **writes both** old and new, still reading the old.
    - Once that rollout is complete (no instance writes only the old), backfill
      existing rows in batches. Backfilling earlier misses rows written by old
      instances.
-   - Deploy code that **reads the new** — and keeps writing both, because
+   - Deploy code that **reads the new**, and keeps writing both, because
      instances from the previous release are still reading the old during this
      rollout.
    - Deploy code that stops writing the old.
-3. **Contract** — once no running code touches the old structure, remove it in
+3. **Contract**, once no running code touches the old structure, remove it in
    a later release (export it first if the data has value).
 
 Renaming a column, changing a type, splitting a table and moving data all
 follow this pattern. "Rename in one migration" breaks every old instance still
 running during the deploy. Before doing any of it, ask whether the change is
-worth four releases — often a rename is not.
+worth four releases, often a rename is not.
 
 ## Migration rules
 
@@ -52,7 +52,7 @@ worth four releases — often a rename is not.
   log; fix mistakes with a new migration.
 - **Separate schema changes from data changes.** DDL should be fast; backfills
   are slow. Mixing them holds locks for the duration of the data work.
-- **Set a lock timeout before DDL on busy tables** — in PostgreSQL
+- **Set a lock timeout before DDL on busy tables**, in PostgreSQL
   `SET LOCAL lock_timeout = '5s';` at the top of the migration's transaction (a
   few seconds is typical), with the migration retried on failure. An
   `ALTER TABLE` waiting for a lock queues *every* later query on that table
@@ -63,7 +63,7 @@ worth four releases — often a rename is not.
   `UPDATE` in the same transaction blocks the table for the slow part too.
   Keep each transactional migration to fast statements only.
 - **One logical change per migration**, named for what it does.
-- Generated migrations (ORM autogenerate) must be read line by line — they
+- Generated migrations (ORM autogenerate) must be read line by line, they
   happily emit drops, renames-as-drop-and-add, and blocking index builds.
 - Test against **production-like data volume**. Instant on 1,000 rows can mean
   minutes of lock on 100 million.
@@ -72,11 +72,11 @@ worth four releases — often a rename is not.
 
 | Operation                                       | Why it is risky                                                                                 | Safe alternative                                                                                                                                                                                                  |
 | ----------------------------------------------- | ----------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `CREATE INDEX` on a live table                  | Blocks writes for the whole build                                                               | `CREATE INDEX CONCURRENTLY` — cannot run inside a transaction; on failure it leaves an `INVALID` index that must be dropped or rebuilt                                                                            |
-| Add column with a **volatile** default          | Rewrites the whole table under `ACCESS EXCLUSIVE`                                               | Add nullable without default → backfill in batches → set default. A **constant** default is metadata-only since PostgreSQL 11, so "never add a default" is outdated advice — `ADD COLUMN … NOT NULL DEFAULT 'x'` is fast and also safe for old app instances, because the default fills the column they do not know about |
+| `CREATE INDEX` on a live table                  | Blocks writes for the whole build                                                               | `CREATE INDEX CONCURRENTLY`, cannot run inside a transaction; on failure it leaves an `INVALID` index that must be dropped or rebuilt                                                                            |
+| Add column with a **volatile** default          | Rewrites the whole table under `ACCESS EXCLUSIVE`                                               | Add nullable without default → backfill in batches → set default. A **constant** default is metadata-only since PostgreSQL 11, so "never add a default" is outdated advice, `ADD COLUMN … NOT NULL DEFAULT 'x'` is fast and also safe for old app instances, because the default fills the column they do not know about |
 | Add a `NOT NULL` column **without** a default   | Inserts from the still-running old app version fail                                             | Give it a constant default, or add it nullable and tighten later                                                                                                                                                  |
 | `SET NOT NULL` on an existing column            | Full-table scan under `ACCESS EXCLUSIVE`                                                        | `ADD CONSTRAINT … CHECK (col IS NOT NULL) NOT VALID` → `VALIDATE CONSTRAINT` (non-blocking) → `SET NOT NULL` (PG 12+ skips the scan when the validated check exists) → drop the check last                        |
-| Add foreign key                                 | Scans all rows while holding `SHARE ROW EXCLUSIVE` on **both** tables (blocks writes, not reads); fails on any orphan row | Check for orphans first. `ADD CONSTRAINT … NOT VALID` (instant), then `VALIDATE CONSTRAINT` in a separate transaction — it takes only `SHARE UPDATE EXCLUSIVE`, which does not block reads or writes. Index the referencing column first |
+| Add foreign key                                 | Scans all rows while holding `SHARE ROW EXCLUSIVE` on **both** tables (blocks writes, not reads); fails on any orphan row | Check for orphans first. `ADD CONSTRAINT … NOT VALID` (instant), then `VALIDATE CONSTRAINT` in a separate transaction, it takes only `SHARE UPDATE EXCLUSIVE`, which does not block reads or writes. Index the referencing column first |
 | Add unique constraint                           | Builds a blocking unique index                                                                  | `CREATE UNIQUE INDEX CONCURRENTLY`, then `ADD CONSTRAINT … UNIQUE USING INDEX`                                                                                                                                    |
 | Change a column's type                          | Rewrites table and indexes under `ACCESS EXCLUSIVE`                                             | Expand/contract: new column → dual-write → backfill → switch reads → drop old                                                                                                                                     |
 | Rename column or table                          | Old app instances fail immediately; a code rollback is broken too                               | Question whether the rename is needed. If it is: expand/contract (new column, dual-write, backfill, switch reads, drop old)                                                                                        |
@@ -88,7 +88,7 @@ worth four releases — often a rename is not.
 
 - Run outside the schema migration's transaction, in **batches** with a pause
   between them, watching replication lag.
-- **Idempotent and resumable** — it will be interrupted. Track progress by key
+- **Idempotent and resumable**, it will be interrupted. Track progress by key
   range; never assume a single clean run.
 - Dry-run first and report the affected row count; compare with expectation
   before running for real.
@@ -111,18 +111,18 @@ worth four releases — often a rename is not.
   internal IDs where enumeration matters.
 - **Index every foreign key** and every column set used to filter, join or
   sort in a new query. Unindexed foreign keys make parent deletes/updates scan
-  the child table. Do not add indexes speculatively — each one slows writes.
+  the child table. Do not add indexes speculatively, each one slows writes.
 - **Uniqueness under concurrency** is enforced with a unique index, not a
   "check then insert" in code.
 - **Soft delete** (`deleted_at`) breaks unique constraints and forces every
   query to remember a filter. If you need it, use partial unique indexes
-  (`WHERE deleted_at IS NULL`) and a default scope — or prefer an archive
+  (`WHERE deleted_at IS NULL`) and a default scope, or prefer an archive
   table.
 - `created_at`/`updated_at` on every table; consider who-changed-what audit
   columns for sensitive entities.
 - **Personal data**: flag every new column holding personal or sensitive data
   (in this product: candidate contact details, CVs, call transcripts, salary).
-  Decide up front on access control, encryption, retention and deletion —
+  Decide up front on access control, encryption, retention and deletion,
   retrofitting is far harder.
 - Multi-tenant data carries a tenant key on every table and in every index and
   query.
@@ -135,12 +135,12 @@ worth four releases — often a rename is not.
 - **N+1**: a query inside a loop over query results. Eager-load or batch.
 - Run `EXPLAIN (ANALYZE)` on new non-trivial queries against realistic data;
   watch for sequential scans on large tables.
-- **Parameterized queries only** — never build SQL by string concatenation.
+- **Parameterized queries only**, never build SQL by string concatenation.
 - **Transactions**: group writes that must succeed together; keep them short;
   never hold one across a network call. Know the isolation level and handle
   serialization/deadlock retries. Use row locks (`SELECT … FOR UPDATE`) or
   optimistic versioning where concurrent updates can lose writes.
-- Set statement timeouts and size the connection pool deliberately — more
+- Set statement timeouts and size the connection pool deliberately, more
   connections is not more throughput.
 
 ## Rollback

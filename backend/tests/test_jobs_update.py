@@ -1,4 +1,4 @@
-"""`PATCH /jobs/{job_id}` — editing an opening and moving it through its life.
+"""`PATCH /jobs/{job_id}`, editing an opening and moving it through its life.
 
 The part worth protecting is the lifecycle. A job that can go backwards is a
 job whose applications belong to no particular round.
@@ -108,7 +108,7 @@ def test_publishing_is_its_own_event_in_the_trail() -> None:
 
 def test_a_paused_opening_can_be_resumed_or_closed() -> None:
     """Pausing is not closing (T36): a paused round is the same round, so it
-    goes back and forth with OPEN — and can still be ended."""
+    goes back and forth with OPEN, and can still be ended."""
 
     async def check() -> None:
         async with committing_api() as (client, db):
@@ -259,7 +259,7 @@ def test_lowering_only_the_maximum_cannot_invert_the_band() -> None:
 
 
 def test_the_strictness_bar_starts_at_sixty_and_can_be_set_and_changed() -> None:
-    """T39.2. Asked for on the form — and 60 when it is not — then changed on
+    """T39.2. Asked for on the form, and 60 when it is not, then changed on
     the opening like any other detail."""
 
     async def check() -> None:
@@ -281,7 +281,7 @@ def test_the_strictness_bar_starts_at_sixty_and_can_be_set_and_changed() -> None
 
 @pytest.mark.parametrize("bar", [None, -1, 101])
 def test_a_bar_must_be_a_number_from_nought_to_a_hundred(bar: int | None) -> None:
-    """Every opening has one, so null is a 422 naming the field — not the
+    """Every opening has one, so null is a 422 naming the field, not the
     500 the NOT NULL behind it would otherwise produce."""
 
     async def check() -> None:

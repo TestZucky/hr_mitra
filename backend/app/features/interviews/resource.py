@@ -1,7 +1,7 @@
-"""The interview's HTTP contract (D21) — the HR's view and the candidate's.
+"""The interview's HTTP contract (D21), the HR's view and the candidate's.
 
 Built by hand from the row, like every response here, so a column added later
-does not publish itself — which matters most on this table: the token's hash,
+does not publish itself, which matters most on this table: the token's hash,
 the candidate-only recording and the HR's identity are on the row and in none
 of these.
 """
@@ -39,7 +39,7 @@ class InterviewResponse(BaseModel):
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
 
     id: UUID
-    # INVITED, COMPLETED, CANCELLED, or EXPIRED — worked out from the date.
+    # INVITED, COMPLETED, CANCELLED, or EXPIRED, worked out from the date.
     status: str
     # Whether the HR's own step out of the telephonic round waits on this.
     awaiting_result: bool

@@ -76,7 +76,7 @@ def test_a_failed_sign_in_is_recorded_even_though_the_request_is_rolled_back() -
 
 
 def test_a_failure_against_an_unknown_address_is_recorded_with_no_actor() -> None:
-    """`hr_user_id` is null because there is nobody it could name — and the
+    """`hr_user_id` is null because there is nobody it could name, and the
     address itself is deliberately not stored."""
 
     async def check() -> None:

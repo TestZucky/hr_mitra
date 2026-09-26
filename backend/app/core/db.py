@@ -82,7 +82,7 @@ class Base(DeclarativeBase):
     # `datetime` would otherwise map to `timestamp without time zone` and lose
     # the offset; `text` rather than `varchar`, because a length limit belongs
     # in a column only when it is a real business rule. A column still names its
-    # own type when it needs a different one — CITEXT, INET, JSONB.
+    # own type when it needs a different one, CITEXT, INET, JSONB.
     type_annotation_map: ClassVar = {
         datetime: DateTime(timezone=True),
         str: Text(),
@@ -105,7 +105,7 @@ def uuid7() -> UUID:
     values through it, which is what makes a UUID key expensive.
 
     Hand-written because `uuid.uuid7` is Python 3.14 and this runs on 3.13.
-    Within one millisecond the order is random, not sequential — the RFC's
+    Within one millisecond the order is random, not sequential, the RFC's
     optional monotonic counter buys nothing here, where ordering matters for
     index locality and never for correctness.
     """
@@ -128,13 +128,13 @@ def allowed_values(name: str, values: type[StrEnum]) -> CheckConstraint:
 
     Here rather than in one feature's model because every table that has a
     status writes the same constraint, and a feature reaches another feature
-    only through its service — never into its model.
+    only through its service, never into its model.
     """
     return CheckConstraint(column(name).in_([value.value for value in values]), name=f"{name}_set")
 
 
 class Owned:
-    """`hr_user_id` — the owner of the row, and the whole permission model (D10).
+    """`hr_user_id`, the owner of the row, and the whole permission model (D10).
 
     Declared here rather than on each table so that every owned table spells it
     the same way, and so `Scope` in `app/core/ownership.py` can filter a model
@@ -157,7 +157,7 @@ class TimestampMixin:
 
     `now()` is the transaction's start time, so every row written by one request
     carries the same timestamp, and a clock-skewed instance cannot date a row in
-    the future. `onupdate` is applied by SQLAlchemy on any UPDATE it emits — a
+    the future. `onupdate` is applied by SQLAlchemy on any UPDATE it emits, a
     hand-written UPDATE has to set the column itself.
     """
 
@@ -166,7 +166,7 @@ class TimestampMixin:
 
 
 def create_database_engine(database_url: str) -> AsyncEngine:
-    """Build the connection pool. Cheap and synchronous — it connects on first use."""
+    """Build the connection pool. Cheap and synchronous, it connects on first use."""
     return create_async_engine(
         database_url,
         pool_size=POOL_SIZE,
@@ -202,7 +202,7 @@ async def db_session(request: Request) -> AsyncIterator[AsyncSession]:
     """One session per request, committed or rolled back in this one place.
 
     Route handlers and services never commit. The request either succeeds and
-    all of its writes land together, or it fails and none of them do — so a
+    all of its writes land together, or it fails and none of them do, so a
     half-applied request is not a state the database can end up in.
 
     Depend on it with `session: Annotated[AsyncSession, Depends(db_session)]`.
@@ -222,13 +222,13 @@ async def db_session(request: Request) -> AsyncIterator[AsyncSession]:
 
 
 def after_commit(request: Request) -> BackgroundTasks:
-    """Work to run once this request's session has committed — never before it,
+    """Work to run once this request's session has committed, never before it,
     and never if it rolled back.
 
     **Not the response's background tasks.** FastAPI runs those *before* a
     dependency's code after `yield`, so they run before `db_session` commits:
     a message published from one reached a worker that could not yet see the
-    row it was about, found nothing to do, and was acknowledged — leaving CVs
+    row it was about, found nothing to do, and was acknowledged, leaving CVs
     at UPLOADED and jobs at PENDING for good. Work handed here runs after the
     commit, which is the only moment a separate process can see what the
     request wrote.
@@ -243,7 +243,7 @@ async def session_factory(request: Request) -> async_sessionmaker[AsyncSession]:
     """The factory itself, for the few writes that must outlive a failed request.
 
     `db_session` above rolls back when the request raises, which is right for
-    everything a request was trying to do — and wrong for the record *that it
+    everything a request was trying to do, and wrong for the record *that it
     failed*. A lockout is set while refusing a login, so writing it through the
     request's own session would undo it along with the refusal.
 
@@ -257,7 +257,7 @@ async def session_factory(request: Request) -> async_sessionmaker[AsyncSession]:
 def database_readiness_check(engine: AsyncEngine) -> ReadinessCheck:
     """A check for `/health/ready`: can this instance reach the database at all?
 
-    Deliberately not part of `/health/live` — a database blip must not restart
+    Deliberately not part of `/health/live`, a database blip must not restart
     every instance at once.
     """
 

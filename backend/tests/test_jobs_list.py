@@ -1,4 +1,4 @@
-"""`GET /jobs` — the paginated, filtered, searchable list.
+"""`GET /jobs`, the paginated, filtered, searchable list.
 
 A list endpoint is where a missing owner filter becomes another customer's
 data on somebody's screen, and where an unbounded query becomes a timeout the
@@ -176,7 +176,7 @@ def test_a_search_term_is_not_a_pattern() -> None:
 
             literal = (await client.get("/jobs?search=%25")).json()["items"]
 
-            # It matches the title that really contains a percent sign — and
+            # It matches the title that really contains a percent sign, and
             # only that one. As a wildcard it would have matched both.
             assert [job["title"] for job in literal] == ["Engineer, 100% remote"]
 
