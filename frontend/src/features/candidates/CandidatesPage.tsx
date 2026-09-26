@@ -1,4 +1,4 @@
-import { Search, TriangleAlert, Users } from 'lucide-react';
+import { Search, TriangleAlert, Users, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { Button } from '@/components/ui/Button';
@@ -9,11 +9,12 @@ import { PageHeader } from '@/components/ui/PageHeader';
 import { fetchJobs } from '@/features/jobs/api';
 import { CandidatesTable } from '@/features/jobs/components/CandidatesTable';
 import {
+  APPLICATION_STATUS_FILTERS,
   NARROWING_BY_FILTER,
   SCREENING_STATUS_FILTERS,
   type ScreeningFilter,
 } from '@/features/jobs/constants';
-import type { JobBrief } from '@/types';
+import type { ApplicationStatus, JobBrief } from '@/types';
 import { NO_OPENING } from './api';
 import { useCandidates } from './useCandidates';
 
@@ -40,6 +41,13 @@ export function CandidatesPage() {
     'All') as ScreeningFilter;
   const search = params.get('search') ?? '';
   const opening = params.get('opening') ?? '';
+  // Only ever arrives in a link — the overview's "in the telephonic round" —
+  // so it has a chip to clear rather than a control of its own.
+  const stage = params.get('status') ?? '';
+  const stageLabel =
+    stage !== '' && stage in APPLICATION_STATUS_FILTERS
+      ? APPLICATION_STATUS_FILTERS[stage as ApplicationStatus]
+      : null;
 
   const set = (key: string, value: string) => {
     const next = new URLSearchParams(params);
@@ -53,9 +61,11 @@ export function CandidatesPage() {
   const { candidates, status, error, hasMore, isLoadingMore, loadMore, retry } = useCandidates({
     opening: opening || undefined,
     decision: NARROWING_BY_FILTER[decision],
+    status: stageLabel ? (stage as ApplicationStatus) : undefined,
     search: search.trim() || undefined,
   });
-  const isFiltered = decision !== 'All' || search.trim() !== '' || opening !== '';
+  const isFiltered =
+    decision !== 'All' || search.trim() !== '' || opening !== '' || stageLabel !== null;
 
   return (
     <div className="p-4 sm:p-6 lg:p-10">
@@ -95,6 +105,16 @@ export function CandidatesPage() {
             ))}
             <option value={NO_OPENING}>Didn&apos;t match any opening</option>
           </Select>
+          {stageLabel && (
+            <button
+              type="button"
+              onClick={() => set('status', '')}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-primary-line bg-primary-tint px-3 py-1 text-[12px] font-medium text-primary hover:bg-primary-soft touch:min-h-11"
+            >
+              {stageLabel}
+              <X size={12} strokeWidth={2.25} aria-label="Clear stage" />
+            </button>
+          )}
         </div>
         <FilterTabs
           label="Filter candidates by screening decision"

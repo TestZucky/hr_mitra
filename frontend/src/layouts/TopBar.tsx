@@ -8,19 +8,14 @@ import { useAuth } from '@/features/auth/useAuth';
 import { cn } from '@/lib/cn';
 import { getInitials } from '@/lib/format';
 import { paths } from '@/routes/paths';
+import { MAIN_NAV } from './nav';
 
 /**
- * The shell's one piece of chrome: whose account this is, and the way home.
+ * Whose account this is, at the top right of every signed-in page.
  *
- * **No sidebar, and a nav of two.** A 232px column holding two links and a
- * name is an eighth of a laptop screen spent on navigation that never changes,
- * so the links sit in this bar instead. They were taken out once, when
- * **Candidates** had nowhere of its own to go and linked to the jobs list; it
- * came back with a page of every candidate across every opening (T37), which
- * is a question no opening's page can answer.
- *
- * The brand mark is also the way back to the jobs list, and the account lives
- * at the right-hand end, which is where every product with this shape puts it.
+ * **On a desktop that is all it holds**: the brand and the three places are in
+ * the sidebar. Below `lg` the sidebar is gone and this bar carries them
+ * instead — the brand as the way home, and the nav beside it.
  */
 export function TopBar() {
   const { user, logout } = useAuth();
@@ -44,22 +39,22 @@ export function TopBar() {
   };
 
   return (
-    <header className="sticky top-0 z-20 border-b border-line/70 bg-surface-sunken">
-      <div className="flex h-14 items-center gap-2 px-4 sm:px-6 lg:px-10">
+    <header className="sticky top-0 z-20 border-b border-line/70 bg-surface-sunken lg:border-transparent lg:bg-canvas/90 lg:backdrop-blur">
+      <div className="flex h-14 items-center gap-2 px-4 sm:px-6 lg:h-16 lg:px-10">
         {/* Not a link to the landing page: inside the product, home is the
-            jobs list, and a brand mark that signs you out of context is a trap
+            overview, and a brand mark that signs you out of context is a trap
             somebody only falls into once. */}
-        <Link to={paths.jobs} aria-label="HR Mitra, go to jobs" className="shrink-0">
+        <Link
+          to={paths.overview}
+          aria-label="HR Mitra, go to overview"
+          className="shrink-0 lg:hidden"
+        >
           <BrandMark nameClassName="max-sm:hidden" />
         </Link>
 
-        {/* Back now that Candidates is a destination of its own (T37): every
-            candidate across every opening, which no opening's page can show. */}
-        <nav aria-label="Main" className="ml-2 flex items-center gap-0.5 sm:ml-4">
-          {[
-            { to: paths.jobs, label: 'Jobs' },
-            { to: paths.candidates, label: 'Candidates' },
-          ].map(({ to, label }) => (
+        {/* The sidebar's links, for the widths that have no sidebar. */}
+        <nav aria-label="Main" className="ml-1 flex min-w-0 items-center gap-0.5 sm:ml-4 lg:hidden">
+          {MAIN_NAV.map(({ to, label }) => (
             <NavLink
               key={to}
               to={to}
@@ -104,7 +99,11 @@ export function TopBar() {
                 >
                   {user.name}
                 </span>
-                <ChevronDown size={14} strokeWidth={1.75} className="shrink-0 text-ink-subtle" />
+                <ChevronDown
+                  size={14}
+                  strokeWidth={1.75}
+                  className="shrink-0 text-ink-subtle max-sm:hidden"
+                />
               </button>
             )}
           >

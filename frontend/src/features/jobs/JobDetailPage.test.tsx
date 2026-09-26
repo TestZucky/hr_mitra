@@ -147,10 +147,14 @@ describe('JobDetailPage', () => {
 
     // One row on screen, four hundred on the opening — which is the whole
     // reason these are counted by the API now.
-    const total = (await screen.findByText('412')).closest('div')?.parentElement;
-    expect(within(total as HTMLElement).getByText('Total')).toBeVisible();
-    expect(screen.getByText('120')).toBeVisible();
-    expect(screen.getByText('12')).toBeVisible();
+    const total = (await screen.findByText('Total applicants')).closest('div');
+    expect(within(total as HTMLElement).getByText('412')).toBeVisible();
+    const passed = screen.getByText('Passed', { selector: 'dt' }).closest('div');
+    expect(within(passed as HTMLElement).getByText('120')).toBeVisible();
+    // Screened is everything with a decision: 412 less the 12 still waiting.
+    const funnel = screen.getByRole('list', { name: 'Screening funnel' });
+    expect(within(funnel).getByText('400')).toBeVisible();
+    expect(screen.getByText(/waiting for the AI analysis/)).toHaveTextContent('12');
   });
 
   it('reads its filters out of the address, so a refresh keeps them', async () => {
@@ -384,10 +388,14 @@ describe('JobDetailPage', () => {
     ).toBeDisabled();
   });
 
-  it('asks for an open opening’s requirements once, not once per closed dialog', async () => {
+  it('asks for an open opening’s requirements once, when its details are opened', async () => {
     renderPage();
 
     await screen.findByRole('button', { name: 'REVIEW' });
+    // The candidates are the tab a page opens on; the requirements wait for theirs.
+    expect(fetchRequirements).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole('tab', { name: 'Job details' }));
     expect(fetchRequirements).toHaveBeenCalledTimes(1);
   });
 

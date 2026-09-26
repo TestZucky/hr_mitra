@@ -1,35 +1,29 @@
-import { ChevronRight, MapPin, Plus, Search, TriangleAlert } from 'lucide-react';
+import { Plus, Search, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router';
-import { Badge } from '@/components/ui/Badge';
+import { Link } from 'react-router';
 import { Button } from '@/components/ui/Button';
 import { buttonStyles } from '@/components/ui/buttonStyles';
+import { Card } from '@/components/ui/Card';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Input } from '@/components/ui/FormControls';
 import { PageHeader } from '@/components/ui/PageHeader';
-import { Table, TableCell, TableMessageRow, TableRow } from '@/components/ui/Table';
 import { paths } from '@/routes/paths';
 import { FirstRun } from './components/FirstRun';
+import { JobCard } from './components/JobCard';
 import { UploadPanel } from './components/UploadPanel';
 import { useJobList } from './useJobList';
+import { useJobsStats } from './useJobsStats';
 import { useUploadTargets } from './useUploadTargets';
 
-// No "Candidates" column: nothing counts them until applications exist (T14.2),
-// and a column reading 0 against every opening is worse than no column.
-//
-// **No salary either, now that the list shares the screen with the upload
-// panel.** It is on the opening itself, and it is the one column nobody scans a
-// list of their own openings for — they know what they are paying.
-const HEADERS = ['Job title', 'Department', 'Location', 'Status', ''];
-
 export function JobsPage() {
-  const navigate = useNavigate();
   const [search, setSearch] = useState('');
 
   // Searching and filtering are the server's, so the page never holds a
   // half-filtered list — and so "load more" pages through the same question
   // the rows on screen answered.
   const { jobs, status, error, hasMore, isLoadingMore, loadMore, retry } = useJobList(search);
+  // Each card's counts and bars. Drafts are skipped: they take no CVs.
+  const stats = useJobsStats(jobs.filter((job) => job.status !== 'DRAFT').map((job) => job.id));
   // The upload's own list, not this page's: a search that narrows what is on
   // screen must not narrow where a CV can be sent.
   const targets = useUploadTargets();
@@ -47,7 +41,7 @@ export function JobsPage() {
       {!isFirstRun && (
         <PageHeader
           title="Jobs"
-          subtitle="Every opening you have created"
+          subtitle="Manage your openings and track how screening is going"
           action={
             <Link to={paths.createJob} className={buttonStyles()}>
               <Plus size={15} strokeWidth={2} /> Create opening
@@ -87,73 +81,51 @@ export function JobsPage() {
               />
             </div>
 
-            <Table headers={HEADERS}>
-              {status === 'loading' && (
-                <TableMessageRow colSpan={HEADERS.length}>
-                  <div className="p-14 text-center text-[14px] text-ink-muted">
-                    Loading openings…
-                  </div>
-                </TableMessageRow>
-              )}
+            {status === 'loading' && (
+              <Card className="p-14 text-center text-[14px] text-ink-muted">Loading openings…</Card>
+            )}
 
-              {status === 'error' && (
-                <TableMessageRow colSpan={HEADERS.length}>
-                  <EmptyState
-                    icon={TriangleAlert}
-                    title="Could not load your openings"
-                    subtitle={error?.message ?? ''}
-                    action={
-                      <div className="text-center">
-                        <Button variant="ghost" onClick={retry}>
-                          Try again
-                        </Button>
-                        {/* The one thing support will ask for, and the only
-                            place a person can read it. */}
-                        {error?.traceId && (
-                          <div className="mt-3 text-[11px] text-ink-faint">
-                            Reference: <span className="font-mono">{error.traceId}</span>
-                          </div>
-                        )}
-                      </div>
-                    }
-                  />
-                </TableMessageRow>
-              )}
+            {status === 'error' && (
+              <Card>
+                <EmptyState
+                  icon={TriangleAlert}
+                  title="Could not load your openings"
+                  subtitle={error?.message ?? ''}
+                  action={
+                    <div className="text-center">
+                      <Button variant="ghost" onClick={retry}>
+                        Try again
+                      </Button>
+                      {/* The one thing support will ask for, and the only
+                          place a person can read it. */}
+                      {error?.traceId && (
+                        <div className="mt-3 text-[11px] text-ink-faint">
+                          Reference: <span className="font-mono">{error.traceId}</span>
+                        </div>
+                      )}
+                    </div>
+                  }
+                />
+              </Card>
+            )}
 
-              {status === 'ready' && jobs.length === 0 && (
-                <TableMessageRow colSpan={HEADERS.length}>
-                  <EmptyState
-                    icon={Search}
-                    title="No openings match"
-                    subtitle="Try a different search, or clear it to see all of them."
-                  />
-                </TableMessageRow>
-              )}
+            {status === 'ready' && jobs.length === 0 && (
+              <Card>
+                <EmptyState
+                  icon={Search}
+                  title="No openings match"
+                  subtitle="Try a different search, or clear it to see all of them."
+                />
+              </Card>
+            )}
 
+            <ul className="flex flex-col gap-3">
               {jobs.map((job) => (
-                <TableRow key={job.id} onActivate={() => navigate(paths.jobDetail(job.id))}>
-                  <TableCell className="font-medium max-md:pr-8">{job.title}</TableCell>
-                  <TableCell label="Department" className="text-ink-muted">
-                    {job.department ?? '—'}
-                  </TableCell>
-                  <TableCell label="Location" className="text-ink-muted">
-                    {job.location ? (
-                      <span className="flex items-center gap-1.5">
-                        <MapPin size={13} strokeWidth={1.75} aria-hidden /> {job.location}
-                      </span>
-                    ) : (
-                      '—'
-                    )}
-                  </TableCell>
-                  <TableCell label="Status">
-                    <Badge status={job.status} />
-                  </TableCell>
-                  <TableCell className="text-ink-subtle max-md:absolute max-md:top-4 max-md:right-4">
-                    <ChevronRight size={16} strokeWidth={1.75} className="ml-auto" />
-                  </TableCell>
-                </TableRow>
+                <li key={job.id}>
+                  <JobCard job={job} stats={stats[job.id]} layout="row" />
+                </li>
               ))}
-            </Table>
+            </ul>
 
             {hasMore && (
               <div className="mt-5 flex justify-center">

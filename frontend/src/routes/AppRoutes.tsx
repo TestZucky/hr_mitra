@@ -11,6 +11,7 @@ import { CreateJobPage } from '@/features/jobs/CreateJobPage';
 import { JobDetailPage } from '@/features/jobs/JobDetailPage';
 import { JobsPage } from '@/features/jobs/JobsPage';
 import { LandingPage } from '@/features/marketing/LandingPage';
+import { OverviewPage } from '@/features/overview/OverviewPage';
 import { ProfilePage } from '@/features/profile/ProfilePage';
 import { AppLayout } from '@/layouts/AppLayout';
 import { paths } from './paths';
@@ -26,6 +27,7 @@ export function AppRoutes() {
 
       <Route element={<RequireAuth />}>
         <Route element={<AppLayout />}>
+          <Route path={paths.overview} element={<OverviewPage />} />
           <Route path={paths.jobs} element={<JobsPage />} />
           {/* Before the `:jobId` route in the file, though the router ranks a
               static segment above a dynamic one whatever the order. */}
@@ -39,7 +41,7 @@ export function AppRoutes() {
         </Route>
       </Route>
 
-      <Route path="*" element={<Navigate to={paths.jobs} replace />} />
+      <Route path="*" element={<Navigate to={paths.overview} replace />} />
     </Routes>
   );
 }

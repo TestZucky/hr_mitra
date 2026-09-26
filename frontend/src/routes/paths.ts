@@ -3,6 +3,8 @@ export const paths = {
   landing: '/',
   login: '/login',
   signup: '/signup',
+  /** Home once signed in: what needs the HR, and how each opening is doing. */
+  overview: '/overview',
   jobs: '/jobs',
   /** The openings put away. Its own address rather than a filter on the list,
    * because archiving is not a status — a draft, an open and a closed opening

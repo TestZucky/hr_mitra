@@ -44,12 +44,16 @@ function renderTopBar(user: User = A_USER) {
 }
 
 describe('TopBar', () => {
-  it('links to the jobs and to every candidate', () => {
+  it('links to the overview, the jobs and every candidate', () => {
     // Candidates has a page of its own now (T37) — every candidate across every
     // opening — so the link it once lost for having nowhere to go is back.
     renderTopBar();
 
     const nav = screen.getByRole('navigation', { name: 'Main' });
+    expect(within(nav).getByRole('link', { name: 'Overview' })).toHaveAttribute(
+      'href',
+      '/overview',
+    );
     expect(within(nav).getByRole('link', { name: 'Jobs' })).toHaveAttribute('href', '/jobs');
     expect(within(nav).getByRole('link', { name: 'Candidates' })).toHaveAttribute(
       'href',
@@ -69,12 +73,13 @@ describe('TopBar', () => {
     expect(screen.getByRole('menuitem', { name: 'Admin' })).toBeInTheDocument();
   });
 
-  it('keeps the brand mark as the way back to the openings', () => {
-    // With the nav gone this is the only way home, so it is the one link in
-    // this row that has to keep working.
+  it('keeps the brand mark as the way home, to the overview', () => {
     renderTopBar();
 
-    expect(screen.getByRole('link', { name: /go to jobs/i })).toHaveAttribute('href', '/jobs');
+    expect(screen.getByRole('link', { name: /go to overview/i })).toHaveAttribute(
+      'href',
+      '/overview',
+    );
   });
 
   it('reaches the profile through the account, and calls it what it is', async () => {

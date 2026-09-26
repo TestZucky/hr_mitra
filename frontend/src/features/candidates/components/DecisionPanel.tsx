@@ -1,4 +1,4 @@
-import { Check, Loader, Phone, X, type LucideIcon } from 'lucide-react';
+import { Loader } from 'lucide-react';
 import { useState } from 'react';
 import { buttonStyles } from '@/components/ui/buttonStyles';
 import { Card } from '@/components/ui/Card';
@@ -6,6 +6,7 @@ import { cn } from '@/lib/cn';
 import { ApiError, ErrorCode } from '@/lib/api';
 import type { ApplicationDetail, HrVerdict } from '@/types';
 import { decide } from '../api';
+import { nextSteps } from '../nextSteps';
 
 /**
  * The next step for a candidate, and only where there is one to take (D23).
@@ -33,43 +34,6 @@ import { decide } from '../api';
  * **`bare` drops the card and the heading**: it sits in the candidate's own
  * name area, under the badge that says where they are.
  */
-
-interface Choice {
-  verdict: HrVerdict;
-  label: string;
-  icon: LucideIcon;
-  /** Moving somebody on is what this page is for, so it leads. */
-  variant: 'primary' | 'ghost';
-}
-
-const REJECT: Choice = { verdict: 'REJECTED', label: 'Reject', icon: X, variant: 'ghost' };
-
-/** What can be pressed for this candidate, as they stand now. */
-function nextSteps(application: ApplicationDetail): Choice[] {
-  if (application.status === 'SCREENED' && application.screening?.decision === 'REVIEW') {
-    return [
-      {
-        verdict: 'TELEPHONIC_ROUND',
-        label: 'Move to telephonic round',
-        icon: Phone,
-        variant: 'primary',
-      },
-      REJECT,
-    ];
-  }
-  if (application.status === 'TELEPHONIC_ROUND') {
-    return [
-      {
-        verdict: 'SHORTLISTED',
-        label: 'Move to physical interview',
-        icon: Check,
-        variant: 'primary',
-      },
-      REJECT,
-    ];
-  }
-  return [];
-}
 
 interface DecisionPanelProps {
   application: ApplicationDetail;
