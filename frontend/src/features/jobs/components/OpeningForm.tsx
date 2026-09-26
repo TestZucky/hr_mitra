@@ -379,10 +379,13 @@ export function OpeningForm({
           flat={flat}
           className={flat ? 'mt-7' : 'mt-5'}
           title="Job description"
+          // The quality of everything downstream — the requirements, every
+          // CV's match and the interview's questions — rests on this, so the
+          // form says so where the JD is given.
           note={
             documentOnly
-              ? 'The document this role is written in. It is what the requirements are read out of.'
-              : 'Attach the document or paste the text — either one. This is what the requirements are read out of.'
+              ? 'The document this role is written in. The more complete and detailed it is, the better your screening and interview results.'
+              : 'Attach the document or paste the text — either one. The more complete and detailed your JD, the better your screening and interview results.'
           }
         >
           <JdInput
