@@ -180,7 +180,10 @@ export function JobDetailPage() {
 
   return (
     <div className="p-4 sm:p-6 lg:p-10">
-      <header className="mb-6 flex items-start gap-3">
+      {/* On a phone the actions take a row of their own under the title,
+          lined up with it rather than with the back button — beside it they
+          squeezed a job title into a column one word wide. */}
+      <header className="mb-6 flex flex-wrap items-start gap-3">
         <BackButton to={paths.jobs} label="Back to jobs" className="mt-0.5" />
         <div className="min-w-0 flex-1">
           <div className="mb-1 flex flex-wrap items-center gap-x-2.5 gap-y-1">
@@ -200,7 +203,7 @@ export function JobDetailPage() {
           </div>
         </div>
         {!archived && (
-          <div className="flex shrink-0 flex-wrap items-start justify-end gap-2">
+          <div className="flex shrink-0 flex-wrap items-start justify-end gap-2 max-sm:w-full max-sm:justify-start max-sm:pl-12">
             <StatusActions jobId={job.id} status={job.status} onChanged={retry} />
             <ArchiveButton jobId={job.id} candidateCount={stats?.total ?? null} />
           </div>
@@ -410,7 +413,7 @@ function ArchiveButton({
         <Archive size={14} strokeWidth={1.75} aria-hidden /> Archive
       </Button>
       {failed && (
-        <p role="alert" className="mt-2 text-right text-[12px] text-reject">
+        <p role="alert" className="mt-2 text-[12px] text-reject sm:text-right">
           {failed}
         </p>
       )}
@@ -504,7 +507,7 @@ function StatusActions({
         </Button>
       </div>
       {failed && (
-        <p role="alert" className="mt-2 text-right text-[12px] text-reject">
+        <p role="alert" className="mt-2 text-[12px] text-reject sm:text-right">
           {failed}
         </p>
       )}
