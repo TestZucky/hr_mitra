@@ -26,6 +26,7 @@ function application(overrides: Partial<ApplicationSummary> = {}): ApplicationSu
     candidateEmail: null,
     candidatePhoneNumber: null,
     decision: null,
+    reason: null,
     matchPercent: null,
     ...overrides,
   };
@@ -126,6 +127,71 @@ describe('CandidatesTable', () => {
     expect(screen.getByRole('img', { name: '86% match' })).toBeInTheDocument();
     // Not 0%: a CV nothing has screened has no score, which is not a bad one.
     expect(screen.getByRole('img', { name: 'No match score' })).toBeInTheDocument();
+  });
+
+  it('explains each verdict, so a % beside it never reads as a contradiction', () => {
+    renderTable(
+      <CandidatesTable
+        bar={50}
+        applications={[
+          application({
+            id: 'a',
+            candidateName: 'Riya Fernandes',
+            status: 'SCREENED',
+            decision: 'REJECT',
+            reason: 'The CV shows 0.67 years of experience. This opening asks for a minimum of 2.',
+            matchPercent: 62,
+          }),
+          application({
+            id: 'b',
+            candidateName: 'Sanket Patil',
+            status: 'SCREENED',
+            decision: 'REVIEW',
+            reason: 'A person should decide this one: the CV does not show Mumbai.',
+            matchPercent: 47,
+          }),
+          application({
+            id: 'c',
+            candidateName: 'Ishita Mehta',
+            status: 'SCREENED',
+            decision: 'PASS',
+            reason: 'Every requirement this opening treats as necessary is met.',
+            matchPercent: 95,
+          }),
+        ]}
+      />,
+    );
+
+    // A rejection is a hard rule that failed, whatever the %, so it shows no
+    // % — only the rule.
+    const rejected = row('Riya Fernandes');
+    expect(within(rejected).queryByRole('img')).not.toBeInTheDocument();
+    expect(within(rejected).getByText(/0\.67 years of experience/)).toBeVisible();
+
+    // Under the bar is a filter, not a verdict: still REVIEW, and marked.
+    const review = row('Sanket Patil');
+    expect(within(review).getByRole('img', { name: '47% match' })).toBeInTheDocument();
+    expect(within(review).getByText('Below your 50% bar')).toBeVisible();
+    expect(within(review).getByText(/does not show Mumbai/)).toBeVisible();
+
+    expect(within(row('Ishita Mehta')).queryByText(/Below your/)).not.toBeInTheDocument();
+  });
+
+  it('keeps the % of a CV the engine rejected once the HR has shortlisted it', () => {
+    renderTable(
+      <CandidatesTable
+        applications={[
+          application({
+            candidateName: 'Priya Sharma',
+            status: 'SHORTLISTED',
+            decision: 'REJECT',
+            matchPercent: 62,
+          }),
+        ]}
+      />,
+    );
+
+    expect(screen.getByRole('img', { name: '62% match' })).toBeInTheDocument();
   });
 
   it('shows only the HR’s own verdict once there is one', () => {

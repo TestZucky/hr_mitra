@@ -163,6 +163,10 @@ class ApplicationSummary(BaseModel):
     # evidence behind it is not here: a list shows the verdict, and what matched
     # or was missing is the detail page's (T19) and T14.5's.
     decision: str | None
+    # The sentence behind that verdict, so the list explains itself: a REJECT at
+    # 62% or a REVIEW under the bar reads as a bug without it. One sentence,
+    # which is what keeps it on a list polled every few seconds.
+    reason: str | None
     # That screening's match % (T39.1, D17), or null when there is no
     # screening or it predates T39.
     match_percent: int | None
@@ -178,6 +182,7 @@ class ApplicationSummary(BaseModel):
             candidate_email=application.candidate_email,
             candidate_phone_number=application.candidate_phone_number,
             decision=screening.decision if screening else None,
+            reason=screening.reason if screening else None,
             match_percent=screening.match_percent if screening else None,
         )
 

@@ -86,6 +86,8 @@ export interface ApplicationSummary {
   candidatePhoneNumber: string | null;
   /** The latest screening's verdict, or null when nothing has screened it yet. */
   decision: ScreeningDecision | null;
+  /** The sentence behind that verdict, or null with it. */
+  reason: string | null;
   /** That screening's match %, 0–100 (D17), or null when there is none or it
    * predates T39. */
   matchPercent: number | null;
