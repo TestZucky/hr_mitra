@@ -21,46 +21,42 @@ Code: `backend/app/features/interviews/`, `backend/app/core/voice.py`,
 
 ## The pieces
 
+**During the call**, our server only hands out a short-lived key. The
+audio goes straight between the browser and OpenAI.
+
 ```mermaid
 flowchart LR
-    subgraph Candidate["Candidate's browser"]
-        Page["Interview page<br/>/interview/:token"]
-        Flow["InterviewFlow<br/>(decides every turn)"]
-        Rec["Two recorders<br/>whole call + microphone"]
-    end
+    Page["Candidate's browser<br/>interview page"]
+    API["HR Mitra API"]
+    RT["OpenAI<br/>realtime voice model"]
 
-    subgraph Ours["HR Mitra"]
-        API["API<br/>interviews routes"]
-        DB[("PostgreSQL<br/>interviews, applications")]
-        Store[("Object storage<br/>recordings")]
-        Queue[["Redis queue"]]
-        Worker["Worker<br/>invite + score tasks"]
-        Mail["Email (Resend)"]
-    end
+    Page -->|start| API
+    API -->|mint a 2-minute key| RT
+    API -->|key and questions| Page
+    Page <-->|live audio over WebRTC| RT
+```
 
-    subgraph OpenAI
-        RT["Realtime model<br/>gpt-realtime-2.1-mini"]
-        STT["Transcription<br/>whisper-1"]
-        LLM["Text model<br/>marks the answers"]
-    end
+**Before and after the call**, everything runs on our side: the invite goes
+out from a queued task, and the recording is scored on the worker.
 
-    HR["HR"] -->|moves candidate / resends link| API
-    Worker -->|invite email with link| Mail
-    Mail --> Page
-    Page -->|1. look up, 2. start| API
-    API -->|mint client secret| RT
-    Page <-->|WebRTC audio + data channel| RT
-    Flow --- Page
-    Rec --- Page
-    Page -->|3. upload recordings| API
+```mermaid
+flowchart LR
+    Page["Candidate's browser"]
+    API["API"]
+    Store[("Object storage")]
+    Queue[["Redis queue"]]
+    Worker["Worker"]
+    OpenAI["OpenAI<br/>transcription + text model"]
+    DB[("PostgreSQL")]
+    Mail["Email"]
+
+    Page -->|upload recordings| API
     API --> Store
-    API --> DB
-    API --> Queue
+    API -->|score task| Queue
     Queue --> Worker
-    Worker -->|microphone track| STT
-    Worker -->|transcript per question| LLM
-    Worker -->|result, move| DB
-    Worker -->|result email| Mail
+    Worker -->|transcribe, mark answers| OpenAI
+    Worker -->|result, move candidate| DB
+    Worker -->|invite link, result to HR| Mail
 ```
 
 ## One interview, start to finish
@@ -84,7 +80,7 @@ sequenceDiagram
     API->>OAI: mint client secret (2 min to connect), our instructions and tools
     API-->>C: secret, frozen questions, greeting, opening, closing
     C->>OAI: WebRTC offer with the secret
-    OAI-->>C: answer; audio flows both ways
+    OAI-->>C: answer, then audio flows both ways
     loop every turn, 5 minutes at most
         C->>OAI: response.create with the exact next line
         OAI-->>C: speech, then its transcript
@@ -96,7 +92,7 @@ sequenceDiagram
     W->>OAI: transcribe the microphone track
     W->>OAI: one call: mark each answer 0 to 10, with quotes
     W->>W: code decides PASS / UNSURE / FAIL
-    W->>API: PASS: SHORTLISTED, FAIL: REJECTED, UNSURE: stays
+    W->>W: PASS to physical interview, FAIL rejected, UNSURE stays
     W-->>HR: result email, every time
 ```
 
@@ -162,8 +158,8 @@ stateDiagram-v2
     [*] --> Connecting: candidate presses Start
     Connecting --> Live: audio connected, recording started
     Connecting --> Paused: microphone or connection failed
-    Live --> Paused: "not a good time" (end_interview)
-    Live --> Paused: candidate leaves, or the line drops
+    Live --> Paused: not a good time
+    Live --> Paused: left, or line dropped
     Live --> Closing: last question done, or 5 minutes up
     Closing --> Sending: goodbye said
     Sending --> Done: recordings saved (link used up)
