@@ -14,8 +14,8 @@ showed. The HR sets a **bar** for each job (60% unless they change it), and
 
 | Answer | When | What the HR does |
 | --- | --- | --- |
-| **PASS** | % at or above the bar | Call them |
-| **REVIEW** | % up to 5 points under the bar (the grey area) | Move them on, or reject them |
+| **PASS** | % at or above the bar | Nothing: they move on to the telephonic round by themselves |
+| **REVIEW** | % up to 5 points under the bar (the grey area) | **Move to telephonic round**, or **Reject** |
 | **REJECT** | % further under, **or a hard rule failed** (not enough years) at any % | Nothing: they're out |
 
 Underneath, the engine still reaches its own PASS / REVIEW / REJECT (the
@@ -52,7 +52,7 @@ flowchart TD
     rules -->|"settled: MET / NOT_MET"| policy
     answers -->|"used only where the rules said UNKNOWN"| policy
     policy["Decision<br/>code, no LLM"] --> out["PASS / REVIEW / REJECT<br/>+ match % + quotes"]
-    out --> hr(["HR shortlists or rejects"])
+    out --> hr(["PASS → telephonic round<br/>REVIEW → HR decides"])
     hr -.->|"button, on demand"| llmC{{"LLM: prescreen_questions<br/>questions for this candidate"}}
 
     classDef llm fill:#fde68a,stroke:#b45309,color:#000
@@ -282,8 +282,16 @@ the bar to 80% and Meena drops into the grey area for the HR to decide.
   name and the % ring at the top right. Below them: what was met and not met
   (each item's quote opens from a down arrow), and **pre-screening questions**
   for a first call, written when the HR asks for them.
-- **The HR always has the final say.** They mark candidates **Shortlisted** or
-  **Rejected** themselves, whatever the screening said.
+- **Where a candidate has got to** (the Stage filter): *Waiting for AI
+  analysis* → *AI analysis in progress* → *AI analysis done* (or *Could not be
+  read*, with **Retry AI analysis**) → *Telephonic round* → *Moved to physical
+  interview*, the last step, or *Rejected*. A PASS moves into the telephonic
+  round by itself — when it is screened, or when the HR lowers the bar so it
+  passes; raising the bar moves nobody back. A REVIEW moves there, or is
+  rejected, when the HR says. From the telephonic round the HR moves them to
+  the physical interview or rejects them. A REJECT has nothing to press: the
+  API refuses (`AI_REJECTED`), as it refuses any step out of order
+  (`NOT_A_NEXT_STEP`).
 - If a screening failed or looks wrong (say the HR edited the requirements),
   they can **retry** it. The old decision is kept in the history.
 

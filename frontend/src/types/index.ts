@@ -42,22 +42,28 @@ export interface JobRequirements {
  * How far one uploaded CV has got (T10.1).
  *
  * `UPLOADED` the moment the file is stored, `PROCESSING` while the worker has
- * it, then `SCREENED` with a decision or `FAILED` with a reason.
- * `SHORTLISTED` and `REJECTED` are the HR's own verdict afterwards, which is a
- * different thing from what the engine decided.
+ * it, then `SCREENED` with a decision or `FAILED` with a reason. After that
+ * the candidate's own line (D22): `TELEPHONIC_ROUND` (a PASS goes there by
+ * itself, a REVIEW when the HR says), then `SHORTLISTED` — the physical
+ * interview, the last step — or `REJECTED`.
  */
 export type ApplicationStatus =
-  'UPLOADED' | 'PROCESSING' | 'SCREENED' | 'FAILED' | 'SHORTLISTED' | 'REJECTED';
+  | 'UPLOADED'
+  | 'PROCESSING'
+  | 'SCREENED'
+  | 'FAILED'
+  | 'TELEPHONIC_ROUND'
+  | 'SHORTLISTED'
+  | 'REJECTED';
 
 /**
  * The HR's own verdict on a candidate (T19.2).
  *
  * Derived from `ApplicationStatus` rather than written out again, because it
- * is a narrower thing than that and not a different one: these two are the
- * only statuses a person may set, and the other four are the pipeline's to
- * write.
+ * is a narrower thing than that and not a different one: these are the only
+ * statuses a person may set, and the rest are the pipeline's to write.
  */
-export type HrVerdict = Extract<ApplicationStatus, 'SHORTLISTED' | 'REJECTED'>;
+export type HrVerdict = Extract<ApplicationStatus, 'TELEPHONIC_ROUND' | 'SHORTLISTED' | 'REJECTED'>;
 
 /** What the screening engine concluded. Three and not two: the honest answer to
  * a thin CV is neither yes nor no (T17). */

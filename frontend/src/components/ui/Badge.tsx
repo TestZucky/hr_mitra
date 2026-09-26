@@ -35,6 +35,7 @@ const STATUS_TONE: Record<BadgeStatus, keyof typeof TONES> = {
   // The HR's verdict, which is not the engine's — `PASS` and `SHORTLISTED`
   // share a tone because they mean the same thing to whoever is reading, and
   // differ in who decided it.
+  TELEPHONIC_ROUND: 'positive',
   SHORTLISTED: 'positive',
   REJECTED: 'negative',
 };
@@ -53,7 +54,9 @@ const STATUS_LABEL: Partial<Record<BadgeStatus, string>> = {
   HOLD: 'Recruitment paused',
   CLOSED: 'Recruiting closed',
   ARCHIVED: 'Archived',
-  SHORTLISTED: 'Shortlisted',
+  TELEPHONIC_ROUND: 'Telephonic round',
+  // The last step the product takes a candidate to (D22).
+  SHORTLISTED: 'Physical interview',
   REJECTED: 'Rejected',
 };
 

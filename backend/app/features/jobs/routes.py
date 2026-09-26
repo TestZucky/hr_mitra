@@ -14,6 +14,7 @@ from app.core.ownership import CallerScope
 from app.core.queue import Queue
 from app.core.redis import redis_client
 from app.core.storage import Store
+from app.features.applications import service as applications
 from app.features.jobs import service
 from app.features.jobs.model import JobStatus
 from app.features.jobs.resource import (
@@ -209,8 +210,16 @@ async def update_job(
     Fields left out are unchanged; an explicit `null` clears an optional one.
     `status` moves the job — forwards only, and 409 when it cannot go where it
     was asked to.
+
+    **A lower bar moves people** (D22): whoever passes now goes on to the
+    telephonic round, as if they had passed when they were screened. Here
+    rather than in the jobs service because it is the applications feature's
+    rule, and that feature already reads this one — not the other way round.
     """
-    job = await service.update(db, scope, queue, client_ip(request), job_id, body.changes())
+    changes = body.changes()
+    job = await service.update(db, scope, queue, client_ip(request), job_id, changes)
+    if "min_match_percent" in changes:
+        await applications.advance_passing(db, scope, job.id)
     return JobResponse.of(job)
 
 

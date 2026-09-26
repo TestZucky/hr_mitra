@@ -104,7 +104,8 @@ def test_a_cv_goes_to_the_opening_it_fits_best_and_is_screened_there() -> None:
             await run_the_steps(db, mine, store, a_reader(), application.id)
 
             assert application.job_id == backend.id
-            assert application.status == ApplicationStatus.SCREENED
+            # A PASS against the winner moves on by itself (D22).
+            assert application.status == ApplicationStatus.TELEPHONIC_ROUND
             # Screened against the winner, exactly as an upload there would be.
             screening = (await db.scalars(select(CvScreening))).one()
             assert screening.decision == ScreeningDecision.PASS

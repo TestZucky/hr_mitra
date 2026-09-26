@@ -7,7 +7,7 @@ import { MatchRing } from '@/components/ui/MatchRing';
 import { Table, TableCell, TableMessageRow, TableRow } from '@/components/ui/Table';
 import { cn } from '@/lib/cn';
 import { paths } from '@/routes/paths';
-import type { ApplicationSummary, CandidateSummary } from '@/types';
+import type { ApplicationSummary, CandidateSummary, HrVerdict } from '@/types';
 
 /**
  * The CVs sent to an opening, as the API has them.
@@ -43,12 +43,10 @@ const HEADERS_WITH_OPENING = ['Candidate', 'Opening', 'Email', 'Phone', 'Match',
 /** What a row says when nothing has decided anything about it yet. The status
  * is the API's, the words are the HR's. */
 const PROGRESS: Record<string, string> = {
-  UPLOADED: 'Waiting to be screened',
-  PROCESSING: 'Screening…',
-  SCREENED: 'Screened',
+  UPLOADED: 'Waiting for AI analysis',
+  PROCESSING: 'AI analysis in progress…',
+  SCREENED: 'AI analysis done',
   FAILED: 'Could not be read',
-  SHORTLISTED: 'Shortlisted',
-  REJECTED: 'Rejected',
 };
 
 type CandidatesTableProps = {
@@ -138,29 +136,34 @@ function Unknown() {
   return <span className="text-ink-subtle">—</span>;
 }
 
-/** Whether a person has decided, which is what the row shows once they have. */
-function decidedByHr(
+/** Whether the candidate has moved on from the AI analysis (D22) — by
+ * passing, or by a person — which is what the row shows once they have. */
+function movedOn(
   application: ApplicationSummary,
-): application is ApplicationSummary & { status: 'SHORTLISTED' | 'REJECTED' } {
-  return application.status === 'SHORTLISTED' || application.status === 'REJECTED';
+): application is ApplicationSummary & { status: HrVerdict } {
+  return (
+    application.status === 'TELEPHONIC_ROUND' ||
+    application.status === 'SHORTLISTED' ||
+    application.status === 'REJECTED'
+  );
 }
 
 function Match({ application }: { application: ApplicationSummary }) {
-  if (application.decision === 'REJECT' && !decidedByHr(application)) return <Unknown />;
+  if (application.decision === 'REJECT' && !movedOn(application)) return <Unknown />;
   return <MatchRing percent={application.matchPercent} />;
 }
 
 function Screening({ application }: { application: ApplicationSummary }) {
-  // **The HR's verdict replaces the engine's** (T19.4). Once a person has
-  // decided, that is what the row is about, and the engine's advice beside it
-  // read as a second, competing status.
-  if (decidedByHr(application)) {
-    return <Badge status={application.status} />;
-  }
-  if (application.decision !== null) {
+  // **Where the candidate has got to replaces the engine's verdict** (T19.4,
+  // D22). Once they have moved on that is what the row is about, and the
+  // verdict beside it read as a second, competing status; the reason under it
+  // still says why the AI analysis came out as it did.
+  if (application.decision !== null || movedOn(application)) {
     return (
       <div className="flex max-w-[320px] flex-col items-start gap-1">
-        <Badge status={application.decision} />
+        <Badge
+          status={movedOn(application) ? application.status : (application.decision ?? 'Pending')}
+        />
         {/* Clamped so a long REVIEW does not stretch the row; the whole
             sentence is on hover and on the candidate's page. */}
         {application.reason !== null && (

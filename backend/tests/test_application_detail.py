@@ -482,23 +482,79 @@ class TestTheDecision:
 
         asyncio.run(check())
 
-    def test_moving_a_candidate_to_interview_shortlists_them(self) -> None:
+    def test_a_candidate_goes_to_the_telephonic_round_then_the_physical_interview(
+        self,
+    ) -> None:
+        """D22: the two steps a person takes a candidate through, in order."""
+
         async def check() -> None:
             async with committing_api() as (client, db):
                 await _sign_in(client, db)
                 application_id = await _an_application(client, db)
                 seen = (await _detail(client, application_id)).json()
 
-                response = await self.decide(
-                    client, application_id, "SHORTLISTED", seen["updatedAt"]
+                phoned = await self.decide(
+                    client, application_id, "TELEPHONIC_ROUND", seen["updatedAt"]
                 )
+                assert phoned.status_code == HTTPStatus.OK
+                assert phoned.json()["status"] == ApplicationStatus.TELEPHONIC_ROUND
 
-                assert response.status_code == HTTPStatus.OK
-                assert response.json()["status"] == ApplicationStatus.SHORTLISTED
+                met = await self.decide(
+                    client, application_id, "SHORTLISTED", phoned.json()["updatedAt"]
+                )
+                assert met.status_code == HTTPStatus.OK
                 db.expire_all()
                 row = await db.get(Application, application_id)
                 assert row is not None
                 assert row.status == ApplicationStatus.SHORTLISTED
+
+        asyncio.run(check())
+
+    def test_the_physical_interview_is_not_a_step_from_the_ai_analysis(self) -> None:
+        """Nobody skips the telephonic round, and nothing moves on from the
+        last step or from a rejection."""
+
+        async def check() -> None:
+            async with committing_api() as (client, db):
+                await _sign_in(client, db)
+                application_id = await _an_application(client, db)
+                seen = (await _detail(client, application_id)).json()
+
+                skipped = await self.decide(
+                    client, application_id, "SHORTLISTED", seen["updatedAt"]
+                )
+                assert skipped.status_code == HTTPStatus.CONFLICT
+                assert skipped.json()["code"] == "NOT_A_NEXT_STEP"
+
+                rejected = await self.decide(client, application_id, "REJECTED", seen["updatedAt"])
+                again = await self.decide(
+                    client, application_id, "TELEPHONIC_ROUND", rejected.json()["updatedAt"]
+                )
+                assert again.status_code == HTTPStatus.CONFLICT
+                assert again.json()["code"] == "NOT_A_NEXT_STEP"
+
+        asyncio.run(check())
+
+    def test_a_candidate_the_ai_rejected_has_nothing_to_decide(self) -> None:
+        """A REJECT is out (D22): no telephonic round, and no second rejection
+        to record."""
+
+        async def check() -> None:
+            async with committing_api() as (client, db):
+                hr_user_id = await _sign_in(client, db)
+                application_id = await _an_application(client, db)
+                db.add(
+                    screening(
+                        hr_user_id, application_id, ScreeningDecision.REJECT, at=datetime.now(UTC)
+                    )
+                )
+                await db.commit()
+                seen = (await _detail(client, application_id)).json()
+
+                for verdict in ("TELEPHONIC_ROUND", "REJECTED"):
+                    response = await self.decide(client, application_id, verdict, seen["updatedAt"])
+                    assert response.status_code == HTTPStatus.CONFLICT
+                    assert response.json()["code"] == "AI_REJECTED"
 
         asyncio.run(check())
 
@@ -539,7 +595,9 @@ class TestTheDecision:
                 second_tab = (await _detail(client, application_id)).json()
                 assert first_tab["updatedAt"] == second_tab["updatedAt"]
 
-                await self.decide(client, application_id, "SHORTLISTED", first_tab["updatedAt"])
+                await self.decide(
+                    client, application_id, "TELEPHONIC_ROUND", first_tab["updatedAt"]
+                )
                 response = await self.decide(
                     client, application_id, "REJECTED", second_tab["updatedAt"]
                 )
@@ -550,7 +608,7 @@ class TestTheDecision:
                 db.expire_all()
                 row = await db.get(Application, application_id)
                 assert row is not None
-                assert row.status == ApplicationStatus.SHORTLISTED
+                assert row.status == ApplicationStatus.TELEPHONIC_ROUND
 
         asyncio.run(check())
 
@@ -565,7 +623,7 @@ class TestTheDecision:
                 seen = (await _detail(client, application_id)).json()
 
                 after = (
-                    await self.decide(client, application_id, "SHORTLISTED", seen["updatedAt"])
+                    await self.decide(client, application_id, "TELEPHONIC_ROUND", seen["updatedAt"])
                 ).json()
                 changed_mind = await self.decide(
                     client, application_id, "REJECTED", after["updatedAt"]
@@ -637,17 +695,17 @@ class TestTheDecision:
                 application_id = await _an_application(client, db)
                 db.add(
                     screening(
-                        hr_user_id, application_id, ScreeningDecision.PASS, at=datetime.now(UTC)
+                        hr_user_id, application_id, ScreeningDecision.REVIEW, at=datetime.now(UTC)
                     )
                 )
                 await db.commit()
                 seen = (await _detail(client, application_id)).json()
 
                 after = (
-                    await self.decide(client, application_id, "SHORTLISTED", seen["updatedAt"])
+                    await self.decide(client, application_id, "TELEPHONIC_ROUND", seen["updatedAt"])
                 ).json()
 
-                assert after["screening"]["decision"] == ScreeningDecision.PASS
+                assert after["screening"]["decision"] == ScreeningDecision.REVIEW
                 assert after["job"]["title"] == "Senior Backend Engineer"
 
         asyncio.run(check())

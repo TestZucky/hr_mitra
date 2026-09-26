@@ -39,11 +39,12 @@ export const NARROWING_BY_FILTER = {
  */
 export const APPLICATION_STATUS_FILTERS = {
   '': 'All stages',
-  UPLOADED: 'Waiting to be screened',
-  PROCESSING: 'Being screened',
-  SCREENED: 'Screened',
+  UPLOADED: 'Waiting for AI analysis',
+  PROCESSING: 'AI analysis in progress',
+  SCREENED: 'AI analysis done',
   FAILED: 'Could not be read',
-  SHORTLISTED: 'Shortlisted',
+  TELEPHONIC_ROUND: 'Telephonic round',
+  SHORTLISTED: 'Moved to physical interview',
   REJECTED: 'Rejected',
 } as const satisfies Record<ApplicationStatus | '', string>;
 

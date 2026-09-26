@@ -14,15 +14,19 @@ class ApplicationStatus(StrEnum):
 
     `UPLOADED` the moment the file is stored, `PROCESSING` while the worker has
     it, then `SCREENED` with a decision or `FAILED` with a `failure_reason`.
-    `SHORTLISTED` and `REJECTED` are the HR's own verdict afterwards, which is
-    why they are here and not on the screening: a screening records what the
-    model decided, and these record what the person decided.
+
+    After that the candidate's own line (D22): a PASS moves on to
+    `TELEPHONIC_ROUND` by itself, a REVIEW when the HR says so; from there the
+    HR moves them to the physical interview (`SHORTLISTED`, the last step) or
+    `REJECTED`. Here and not on the screening because a screening records what
+    the model decided, and these record where the person has got to.
     """
 
     UPLOADED = "UPLOADED"
     PROCESSING = "PROCESSING"
     SCREENED = "SCREENED"
     FAILED = "FAILED"
+    TELEPHONIC_ROUND = "TELEPHONIC_ROUND"
     SHORTLISTED = "SHORTLISTED"
     REJECTED = "REJECTED"
 

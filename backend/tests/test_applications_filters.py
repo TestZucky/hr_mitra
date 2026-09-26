@@ -495,6 +495,33 @@ def test_moving_the_bar_re_labels_the_cv_and_writes_nothing() -> None:
     asyncio.run(check())
 
 
+def test_lowering_the_bar_moves_whoever_passes_now_and_raising_it_moves_nobody_back() -> None:
+    """A PASS goes on to the telephonic round (D22), whether it passed when it
+    was screened or because the HR lowered the bar later. Raising the bar does
+    not pull anybody out of a round they were put in."""
+
+    async def check() -> None:
+        async with committing_api() as (client, db):
+            hr_user_id = await _sign_in(client, db)
+            job_id = await _a_job(client)
+            uploaded = await _upload(client, job_id, ["priya.pdf"])
+            await _screen(
+                db, hr_user_id, uploaded["priya.pdf"], ScreeningDecision.PASS, match_percent=57
+            )
+            await _parsed(db, uploaded["priya.pdf"], status=ApplicationStatus.SCREENED)
+
+            async def status() -> str:
+                return str((await _list(client, job_id)).json()["items"][0]["status"])
+
+            assert await status() == ApplicationStatus.SCREENED  # 57 on a 60 bar: REVIEW
+            await client.patch(f"/jobs/{job_id}", json={"minMatchPercent": 55})
+            assert await status() == ApplicationStatus.TELEPHONIC_ROUND
+            await client.patch(f"/jobs/{job_id}", json={"minMatchPercent": 90})
+            assert await status() == ApplicationStatus.TELEPHONIC_ROUND
+
+    asyncio.run(check())
+
+
 def test_every_cv_is_held_to_its_own_opening_s_bar() -> None:
     """Across openings (T37), each row stands against its own opening's bar —
     never another's. The same 60% passes a lenient opening and not a strict
