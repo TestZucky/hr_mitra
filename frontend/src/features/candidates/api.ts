@@ -3,6 +3,7 @@ import type {
   ApplicationDetail,
   ApplicationSort,
   ApplicationStatus,
+  ApplicationSummary,
   CandidateSummary,
   HrVerdict,
   ScreeningNarrowing,
@@ -88,6 +89,22 @@ export function decide(
 export function writePrescreenQuestions(applicationId: string): Promise<ApplicationDetail> {
   return request<ApplicationDetail>(
     `/applications/${encodeURIComponent(applicationId)}/prescreen-questions`,
+    { method: 'POST' },
+  );
+}
+
+/**
+ * Put a CV back through the AI analysis from the start — for one that could not
+ * be read, where the cause may have been passing (the model not answering).
+ * Answers with the row as it now stands, back in the queue.
+ *
+ * Rejects with `ApiError`: **409** while it is already being analysed or once
+ * the HR has decided; **403** until the HR's address is confirmed; **429** past
+ * the hourly limit.
+ */
+export function retryScreening(applicationId: string): Promise<ApplicationSummary> {
+  return request<ApplicationSummary>(
+    `/applications/${encodeURIComponent(applicationId)}/screening/retry`,
     { method: 'POST' },
   );
 }

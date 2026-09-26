@@ -17,12 +17,13 @@ import { CandidateDetailPage } from './CandidateDetailPage';
  * leave the HR wondering what they clicked.
  */
 
-const { fetchApplication, fetchCvDownload, decide } = vi.hoisted(() => ({
+const { fetchApplication, fetchCvDownload, decide, retryScreening } = vi.hoisted(() => ({
+  retryScreening: vi.fn(),
   fetchApplication: vi.fn(),
   fetchCvDownload: vi.fn(),
   decide: vi.fn(),
 }));
-vi.mock('./api', () => ({ fetchApplication, fetchCvDownload, decide }));
+vi.mock('./api', () => ({ fetchApplication, fetchCvDownload, decide, retryScreening }));
 
 function run(overrides: Partial<ScreeningRun> = {}): ScreeningRun {
   return {
@@ -176,6 +177,24 @@ describe('CandidateDetailPage', () => {
     // offers it is at the top, not under three panels about a CV nothing
     // could read.
     expect(screen.getByRole('button', { name: /^Download / })).toBeVisible();
+  });
+
+  it('offers to run the AI analysis again on a CV that could not be read', async () => {
+    fetchApplication
+      .mockResolvedValueOnce(
+        detail({ status: 'FAILED', failureReason: 'The model did not answer.', screening: null }),
+      )
+      .mockResolvedValue(detail({ status: 'UPLOADED', failureReason: null, screening: null }));
+    retryScreening.mockResolvedValue({});
+
+    renderPage();
+    await userEvent.click(await screen.findByRole('button', { name: 'Retry AI analysis' }));
+
+    expect(retryScreening).toHaveBeenCalledWith(detail().id);
+    // Back in the queue, which the page shows by asking again rather than
+    // guessing at what the retry changed.
+    expect(await screen.findByText('Screening in progress')).toBeVisible();
+    expect(screen.queryByText('This CV could not be read')).not.toBeInTheDocument();
   });
 
   it('keeps every screening the CV has had, and says what produced each', async () => {
