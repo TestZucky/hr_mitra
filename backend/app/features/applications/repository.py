@@ -17,7 +17,6 @@ from sqlalchemy import (
     Date,
     Select,
     column,
-    exists,
     func,
     or_,
     select,
@@ -182,25 +181,15 @@ def last_decided(decided: Select[tuple[UUID]]) -> ColumnExpressionArgument[bool]
     return Application.id.in_(decided)
 
 
-def meeting_bar(
-    scored: Select[tuple[UUID, int]], bars: Select[tuple[UUID, int]]
-) -> ColumnExpressionArgument[bool]:
-    """Applications whose standing % reaches their own opening's bar (T39.2).
-
-    Both halves are built by the features that own them — the % by
-    `cv_screenings`, the bar by `jobs` — and put together here, against each
-    row's own `job_id`, so an opening's bar only ever applies to its own CVs.
-    A CV with no opening has no bar, so it never meets one.
+def bar_of_each(scope: Scope | None, bars: Select[tuple[UUID, int]]) -> Select[tuple[UUID, int]]:
+    """Each application in an opening, with that opening's bar (D22), as a
+    subquery. `bars` is each opening's, from `jobs`; an application in no
+    opening has no row, which `cv_screenings` reads as "no bar". `scope` None
+    is every HR's, for the owner's counts.
     """
-    score = scored.subquery()
     bar = bars.subquery()
-    return exists(
-        select(1).where(
-            score.c.application_id == Application.id,
-            bar.c.id == Application.job_id,
-            score.c.match_percent >= bar.c.min_match_percent,
-        )
-    )
+    each = select(Application.id, bar.c.min_match_percent).join(bar, bar.c.id == Application.job_id)
+    return each if scope is None else each.where(Application.hr_user_id == scope.hr_user_id)
 
 
 def not_in(screened: Select[tuple[UUID]]) -> ColumnExpressionArgument[bool]:

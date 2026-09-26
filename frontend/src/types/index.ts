@@ -121,8 +121,6 @@ export interface ApplicationStats {
   rejected: number;
   /** Every CV without a decision: waiting, being read, or unreadable. */
   pending: number;
-  /** At or above the opening's strictness bar, never a REJECT (T39.2). */
-  meetsBar: number;
 }
 
 /**

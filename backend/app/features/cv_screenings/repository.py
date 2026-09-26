@@ -9,11 +9,13 @@ from collections.abc import Sequence
 from typing import Any, cast
 from uuid import UUID
 
-from sqlalchemy import CursorResult, Select, func, select, update
+from sqlalchemy import CursorResult, Select, case, func, literal, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.sql.elements import ColumnElement
 
 from app.core.ownership import Scope
 from app.features.cv_screenings.model import CvScreening, ScreeningDecision
+from app.features.cv_screenings.policy import REVIEW_BAND
 
 # What `reason` says once the candidate it was written about has been
 # forgotten. A sentence rather than an empty string: the column is not
@@ -37,59 +39,58 @@ async def newest_for(scope: Scope, application_ids: Sequence[UUID]) -> Sequence[
     )
 
 
-def last_decided(scope: Scope, decision: ScreeningDecision) -> Select[tuple[UUID]]:
-    """The applications whose **latest** screening says this, as a subquery.
+def _latest(scope: Scope | None) -> Any:
+    """Each application's latest screening — its decision and its % — as a
+    subquery. `scope` None is every HR's, for the owner's counts.
 
-    For filtering a list of applications by what the engine decided (T20.1).
-    The decision lives here rather than on `applications`, and the one that
-    counts is the newest row — so a candidate re-screened after the
-    requirements were corrected is filtered by the verdict that stands, not by
-    one it used to have.
-
-    **A subquery, never a query**: it is handed to the applications repository
-    to nest inside a statement `Scope` has built, so the rows it returns can
-    only ever narrow the caller's own.
-
-    **Its owner filter is still load-bearing, not decoration.** `application_id`
-    is a foreign key to `applications.id` and nothing stops a screening row
-    from carrying one HR's id beside another's `hr_user_id` — the pair is only
-    ever written consistently because `Scope` stamps it. Without the filter,
-    one such row would decide what somebody else's list shows, since
-    `DISTINCT ON` takes whichever is newest. There is a test that writes
-    exactly that row. It is also what lets PostgreSQL start from the
-    `hr_user_id` index rather than reading every screening in the table.
-
-    `DISTINCT ON` rather than a correlated "no later row exists": it is the
-    same shape `newest_per` uses and the same index (T10.2) answers it.
+    **The owner filter is load-bearing, not decoration.** `application_id` is
+    a foreign key to `applications.id` and nothing stops a screening row from
+    carrying one HR's id beside another's `hr_user_id` — the pair is only ever
+    written consistently because `Scope` stamps it. Without the filter, one
+    such row would decide what somebody else's list shows, since `DISTINCT ON`
+    takes whichever is newest; there is a test that writes exactly that row.
+    It is also what lets PostgreSQL start from the `hr_user_id` index.
     """
-    latest = (
-        select(CvScreening.application_id, CvScreening.decision)
-        .where(CvScreening.hr_user_id == scope.hr_user_id)
-        .distinct(CvScreening.application_id)
+    latest = select(CvScreening.application_id, CvScreening.decision, CvScreening.match_percent)
+    if scope is not None:
+        latest = latest.where(CvScreening.hr_user_id == scope.hr_user_id)
+    return (
+        latest.distinct(CvScreening.application_id)
         .order_by(CvScreening.application_id, CvScreening.created_at.desc())
         .subquery()
     )
-    return select(latest.c.application_id).where(latest.c.decision == decision)
 
 
-def last_scored(scope: Scope) -> Select[tuple[UUID, int]]:
-    """Each application's latest screening and its match %, as a subquery —
-    **leaving out a latest screening that is a REJECT**, and one with no %.
-
-    What the strictness bar (T39.2, D17) is compared with. A REJECT is left out
-    here rather than at the comparison because it is this module's rule: a
-    rejection stands whatever its %, so no bar can be met by one. Same shape
-    and owner filter as `last_decided`, for the same reasons.
-    """
-    latest = (
-        select(CvScreening.application_id, CvScreening.decision, CvScreening.match_percent)
-        .where(CvScreening.hr_user_id == scope.hr_user_id)
-        .distinct(CvScreening.application_id)
-        .order_by(CvScreening.application_id, CvScreening.created_at.desc())
-        .subquery()
+def _standing(latest: Any, bar: Any) -> ColumnElement[str]:
+    """`policy.against_bar`, in SQL — the same rule, for the lists that filter
+    and count by it. A test runs both over every case and compares them."""
+    decision, percent = latest.c.decision, latest.c.match_percent
+    return case(
+        (decision == ScreeningDecision.REJECT, literal(ScreeningDecision.REJECT.value)),
+        (or_(percent.is_(None), bar.is_(None)), decision),
+        (percent >= bar, literal(ScreeningDecision.PASS.value)),
+        (percent >= bar - REVIEW_BAND, literal(ScreeningDecision.REVIEW.value)),
+        else_=literal(ScreeningDecision.REJECT.value),
     )
-    return select(latest.c.application_id, latest.c.match_percent).where(
-        latest.c.decision != ScreeningDecision.REJECT, latest.c.match_percent.is_not(None)
+
+
+def standing_as(
+    scope: Scope, bars: Select[tuple[UUID, int]], decision: ScreeningDecision
+) -> Select[tuple[UUID]]:
+    """The applications whose latest screening **stands** at this decision
+    against their opening's bar (D22), as a subquery.
+
+    `bars` is each application's bar, from `applications`; one with no row
+    there is in no opening, and its screening's own decision stands. **A
+    subquery, never a query**: it is nested inside a statement `Scope` has
+    built, so it can only ever narrow the caller's own rows.
+    """
+    latest = _latest(scope)
+    bar = bars.subquery()
+    return (
+        select(latest.c.application_id)
+        .outerjoin(bar, bar.c.id == latest.c.application_id)
+        .where(_standing(latest, bar.c.min_match_percent) == decision)
     )
 
 
@@ -196,18 +197,22 @@ async def forget_candidate_in(db: AsyncSession, application_ids: Sequence[UUID])
     return scrubbed.rowcount
 
 
-async def standing_decision_counts(db: AsyncSession) -> list[tuple[str, int]]:
-    """How many CVs stand at each decision — the **latest** screening of each,
-    since an earlier one was superseded by the retry that followed it.
+async def standing_decision_counts(
+    db: AsyncSession, bars: Select[tuple[UUID, int]]
+) -> list[tuple[str, int]]:
+    """How many CVs stand at each decision against their bar (D22) — the
+    **latest** screening of each, since an earlier one was superseded by the
+    retry that followed it.
 
     **Deliberately not scoped**, for the owner dashboard (T41): a number per
-    decision, and nothing that belongs to anybody. `DISTINCT ON` over the
-    `(application_id, created_at)` index, as `Scope.newest_per` does.
+    decision, and nothing that belongs to anybody. `bars` is every
+    application's bar, unscoped likewise.
     """
+    latest = _latest(None)
+    bar = bars.subquery()
     standing = (
-        select(CvScreening.decision)
-        .distinct(CvScreening.application_id)
-        .order_by(CvScreening.application_id, CvScreening.created_at.desc())
+        select(_standing(latest, bar.c.min_match_percent).label("decision"))
+        .outerjoin(bar, bar.c.id == latest.c.application_id)
         .subquery()
     )
     rows = await db.execute(select(standing.c.decision, func.count()).group_by(standing.c.decision))

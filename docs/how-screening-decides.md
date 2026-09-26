@@ -8,16 +8,21 @@ clearly don't fit.
 
 Every CV gets one of three answers:
 
-| Answer | Meaning | What the HR does |
-| --- | --- | --- |
-| **PASS** | Every *required* item is shown in the CV, with a quote to prove it | Call them |
-| **REVIEW** | Something required isn't clear from the CV | Spend a minute reading it |
-| **REJECT** | A hard number rules them out (not enough years) | Nothing, unless they disagree |
+Every CV gets a **match %**: how much of the job's requirements the CV
+showed. The HR sets a **bar** for each job (60% unless they change it), and
+**the bar decides what the list says** (D22, 2026-09-26):
 
-Beside the answer, every CV gets a **match %**: how much of the job's
-requirements the CV showed. The HR sets a **bar** for each job (60% unless
-they change it), and can filter the list to candidates who meet it. The % and
-the bar never change the answer; they only help sort the pile.
+| Answer | When | What the HR does |
+| --- | --- | --- |
+| **PASS** | % at or above the bar | Call them |
+| **REVIEW** | % up to 5 points under the bar (the grey area) | Move them on, or reject them |
+| **REJECT** | % further under, **or a hard rule failed** (not enough years) at any % | Nothing: they're out |
+
+Underneath, the engine still reaches its own PASS / REVIEW / REJECT (the
+sections below), and that is what is stored. Only a REJECT from a failed hard
+rule carries through whatever the %; everything else is the % against the
+bar, worked out when the list is read, so moving the bar re-labels everyone at
+once and screens nobody again.
 
 Three ideas run through all of it:
 
@@ -226,13 +231,14 @@ with no requirements gets no %. It's plain arithmetic over the same lists the
 HR sees, so they can check it; no model is involved, and it's worked out
 **after** the decision, so it can't change it.
 
-**The strictness bar.** When the HR creates a job they're asked "How closely
-should candidates match?" (60% to start), with a nudge to be honest: a very
-high bar leaves good people just below it. They can change it any time on the
-job's page. It's only a filter: **a candidate meets the bar when their % is at
-or above it and they aren't a REJECT**. A REJECT never meets it, whatever its
-%, so the filter can't contradict a decision. Changing the bar screens nobody
-again and costs nothing.
+**The bar.** When the HR creates a job they're asked "How closely should
+candidates match?" (60% to start), with a nudge to be honest: a very high bar
+leaves good people just below it. They can change it any time on the job's
+page. **It decides the answer the HR sees** (D22): at or above it is PASS, up
+to 5 points under it REVIEW, further under REJECT — except that a REJECT from
+a failed hard rule stands at any %. It's applied when the list is read (in
+`policy.against_bar`, and the same rule in SQL for the tabs and counts), so
+changing the bar screens nobody again and costs nothing.
 
 ## An example with three CVs
 
@@ -254,20 +260,21 @@ Job: **Backend Developer, Pune**.
 | PostgreSQL | Rule UNKNOWN → LLM **MATCHED** ("Postgres") | Rule **MET** | Rule UNKNOWN → LLM **UNCERTAIN** |
 | Pune | Rule **MET** | Rule **MET** | Rule **MET** |
 | Kubernetes (pref.) | LLM UNCERTAIN | LLM MISSING | LLM MISSING |
-| **Result** | **PASS** | **REJECT** | **REVIEW** |
+| **Engine's answer** | PASS | REJECT (hard rule) | REVIEW |
 | **Match %** | 94% (8½ of 9) | 67% (6 of 9) | 78% (7 of 9) |
-| **Meets a 60% bar?** | Yes | **No**: a REJECT never does | Yes |
+| **Against a 60% bar** | **PASS** | **REJECT**: the rule stands at any % | **PASS** |
+| **Against an 80% bar** | **PASS** | **REJECT** | **REVIEW** (within 5 points) |
 
-So the HR calls Asha, spends a minute on Meena's CV (maybe she did use
-PostgreSQL and just didn't name it), and skips Ravi. Ravi's 67% is a real
-figure (he has most of the skills), but the years rule him out, and the bar
-filter respects that.
+On a 60% bar Asha and Meena both go through and Ravi is out: his 67% is a
+real figure (he has most of the skills), but the years rule him out. Raise
+the bar to 80% and Meena drops into the grey area for the HR to decide.
 
 ## How the HR works through the pile
 
-- The candidate list can be **filtered by decision**, so the HR opens the
-  PASSes first, then the REVIEWs — and by **"Meets your bar"**, which leaves
-  only candidates at or above the job's bar (never a REJECT).
+- The candidate list can be **filtered by decision** — PASS, REVIEW, REJECT
+  as they stand against the bar — so the HR works through the REVIEWs, the
+  only ones that need them. The bar sits beside the tabs ("Pass bar 60%")
+  with a way to change it.
 - Each row shows the candidate's **match %** as a small ring. It's a guide,
   not a ranking: it's arithmetic over the job's own requirements, and it never
   counts which company someone worked at (D16, D17).

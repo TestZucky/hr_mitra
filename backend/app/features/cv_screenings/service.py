@@ -14,6 +14,7 @@ inventing a second path to the same table.
 
 import logging
 from collections.abc import Sequence
+from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
 
@@ -31,26 +32,44 @@ logger = logging.getLogger(__name__)
 SCREENING_RECORDED = "screening.recorded"
 
 
-def decided(scope: Scope, decision: ScreeningDecision) -> Select[tuple[UUID]]:
-    """Which applications the engine last decided this about (T20.1).
+@dataclass(frozen=True, slots=True)
+class Standing:
+    """A screening as it stands against its opening's bar (D22): the row as
+    the engine wrote it, and the verdict and sentence a person is shown. The
+    row is never changed — the bar moves, so this is worked out each time."""
 
-    A subquery for `applications` to filter its own list with, rather than a
-    list of ids read out and passed back in: the ids are only ever wanted
-    *inside* another query, and reading a few thousand of them into Python to
-    put them straight back into an `IN` is a page whose cost grows with how
-    much an HR has uploaded.
+    screening: CvScreening
+    decision: ScreeningDecision
+    reason: str
 
-    The rule it carries is this module's: **the latest screening wins**, so a
-    candidate re-screened after the requirements were corrected is filtered by
-    the verdict that stands rather than one it used to have.
+
+def stand(screening: CvScreening, bar: int | None) -> Standing:
+    """This screening against this bar, or against none for a CV in no opening."""
+    return Standing(
+        screening=screening,
+        decision=policy.against_bar(screening.decision, screening.match_percent, bar),
+        reason=policy.reason_against_bar(
+            decision=screening.decision,
+            reason=screening.reason,
+            match_percent=screening.match_percent,
+            bar=bar,
+            missing=screening.missing_requirements,
+            uncertain=screening.uncertain_requirements,
+        ),
+    )
+
+
+def standing_as(
+    scope: Scope, bars: Select[tuple[UUID, int]], decision: ScreeningDecision
+) -> Select[tuple[UUID]]:
+    """Which applications **stand** at this decision against their bar (D22),
+    as a subquery for `applications` to filter and count its own list with.
+
+    `bars` is each application's bar, which `applications` knows and this
+    module does not. The rules it carries are this module's: **the latest
+    screening wins**, and the bar decides except where a hard rule failed.
     """
-    return repository.last_decided(scope, decision)
-
-
-def scored(scope: Scope) -> Select[tuple[UUID, int]]:
-    """Each application's standing match % — the latest screening's, and never
-    a REJECT's (D17) — for the strictness bar to be compared with (T39.2)."""
-    return repository.last_scored(scope)
+    return repository.standing_as(scope, bars, decision)
 
 
 def screened(scope: Scope) -> Select[tuple[UUID]]:
@@ -232,8 +251,11 @@ async def history_of(scope: Scope, application_id: UUID) -> Sequence[CvScreening
     return await repository.all_for(scope, application_id)
 
 
-async def standing_decisions(db: AsyncSession) -> dict[ScreeningDecision, int]:
-    """Every decision, with the number of CVs it stands for across every HR —
-    zero included. For the owner (T41), never an HR."""
-    found = dict(await repository.standing_decision_counts(db))
+async def standing_decisions(
+    db: AsyncSession, bars: Select[tuple[UUID, int]]
+) -> dict[ScreeningDecision, int]:
+    """Every decision, with the number of CVs standing at it across every HR —
+    zero included. For the owner (T41), never an HR. `bars` is every
+    application's bar, from `applications`."""
+    found = dict(await repository.standing_decision_counts(db, bars))
     return {decision: found.get(decision, 0) for decision in ScreeningDecision}

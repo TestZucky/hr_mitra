@@ -262,8 +262,6 @@ export interface ApplicationQuery {
   status?: ApplicationStatus;
   search?: string;
   sort?: ApplicationSort;
-  /** Only candidates at or above the opening's bar, never a REJECT (T39.2). */
-  meetsBar?: boolean;
 }
 
 /**
@@ -290,7 +288,6 @@ export function fetchApplications(
   // request as no term, and the API validates what it is given.
   if (options.search) params.set('search', options.search);
   if (options.sort) params.set('sort', options.sort);
-  if (options.meetsBar) params.set('meetsBar', 'true');
 
   const queryString = params.toString();
   return request<ApplicationPage>(

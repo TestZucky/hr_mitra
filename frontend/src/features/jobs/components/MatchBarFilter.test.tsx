@@ -6,11 +6,10 @@ import type { Job } from '@/types';
 import { MatchBarFilter } from './MatchBarFilter';
 
 /**
- * The strictness bar beside an opening's list (T39.3).
+ * The pass bar beside an opening's list (T39.3, D22).
  *
- * Worth protecting: the toggle only ever narrows the list, and moving the bar
- * saves it and hands the saved opening back — nothing here screens anybody
- * again, and the count shown is the opening's rather than the page's.
+ * Worth protecting: it says where PASS starts, and moving the bar saves it
+ * and hands the saved opening back — nothing here screens anybody again.
  */
 
 const { changeMatchBar } = vi.hoisted(() => ({ changeMatchBar: vi.fn() }));
@@ -23,9 +22,6 @@ afterEach(() => changeMatchBar.mockReset());
 function renderFilter(overrides: Partial<Parameters<typeof MatchBarFilter>[0]> = {}) {
   const props = {
     job: JOB,
-    meetingCount: 7,
-    active: false,
-    onToggle: vi.fn(),
     onChanged: vi.fn(),
     editable: true,
     ...overrides,
@@ -35,15 +31,13 @@ function renderFilter(overrides: Partial<Parameters<typeof MatchBarFilter>[0]> =
 }
 
 describe('MatchBarFilter', () => {
-  it('says the bar and how many meet it, and toggles the filter', async () => {
-    const { onToggle } = renderFilter();
+  it('says where PASS starts, and is not a filter to toggle', () => {
+    renderFilter();
 
-    const toggle = screen.getByRole('button', { name: /meets your 60% bar \(7\)/i });
-    expect(toggle).toHaveAttribute('aria-pressed', 'false');
-
-    await userEvent.click(toggle);
-
-    expect(onToggle).toHaveBeenCalledWith(true);
+    expect(screen.getByText('Pass bar 60%')).toBeVisible();
+    // The PASS tab is what "meets the bar" was: a second way to ask the same
+    // thing would be two answers to keep in step.
+    expect(screen.queryByRole('button', { name: /meets your/i })).not.toBeInTheDocument();
   });
 
   it('saves a moved bar and hands back the saved opening', async () => {

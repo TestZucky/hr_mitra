@@ -3,64 +3,44 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { Dialog } from '@/components/ui/Dialog';
 import { ApiError } from '@/lib/api';
-import { cn } from '@/lib/cn';
 import type { Job } from '@/types';
 import { changeMatchBar } from '../api';
 import { MatchBarField } from './MatchBarField';
 
+/** How far under the bar is still a person's to decide (D22) — the backend's
+ * `REVIEW_BAND`, which decides; this only says so. */
+export const REVIEW_BAND = 5;
+
 /**
- * The opening's strictness bar, beside the list it filters (T39.3).
+ * The opening's pass bar, beside the tabs it decides (D22), and the way to
+ * move it.
  *
- * **A toggle and a way to move the bar, nothing more.** Turning it on narrows
- * the list to candidates at or above the bar — never a REJECT (D17); moving
- * the bar changes which those are and screens nobody again, which is why it is
- * a small dialog and not a warning.
- *
- * The count is the opening's, from the stats, so it does not shrink as other
- * filters narrow the list beside it.
+ * **Not a filter any more**: at or above the bar is PASS, up to five points
+ * under it REVIEW, further under REJECT — so the PASS tab is what "meets the
+ * bar" used to be. Moving it re-labels candidates at once and screens nobody
+ * again, which is why it is a small dialog and not a warning.
  */
 
 interface MatchBarFilterProps {
   job: Job;
-  /** `null` until the stats arrive: no number rather than a made-up 0. */
-  meetingCount: number | null;
-  active: boolean;
-  onToggle: (active: boolean) => void;
   /** Called with the saved opening once the bar has moved. */
   onChanged: (job: Job) => void;
   /** Closed and archived openings keep their bar as it was. */
   editable: boolean;
 }
 
-export function MatchBarFilter({
-  job,
-  meetingCount,
-  active,
-  onToggle,
-  onChanged,
-  editable,
-}: MatchBarFilterProps) {
+export function MatchBarFilter({ job, onChanged, editable }: MatchBarFilterProps) {
   const [editing, setEditing] = useState(false);
 
   return (
     <div className="flex flex-wrap items-center gap-1.5">
-      <button
-        type="button"
-        aria-pressed={active}
-        onClick={() => onToggle(!active)}
-        className={cn(
-          'inline-flex cursor-pointer items-center gap-1.5 rounded-control border px-2.5 py-1 text-[12px] font-medium tabular-nums transition-colors',
-          active
-            ? 'border-primary-line bg-primary-tint text-primary'
-            : 'border-line bg-surface text-ink-muted hover:border-line-strong hover:text-ink',
-        )}
+      <span
+        title={`PASS at ${job.minMatchPercent}% or more · REVIEW from ${Math.max(job.minMatchPercent - REVIEW_BAND, 0)}% · REJECT below that`}
+        className="inline-flex items-center gap-1.5 rounded-control border border-line bg-surface px-2.5 py-1 text-[12px] font-medium text-ink-muted tabular-nums"
       >
         <Target size={13} strokeWidth={2} aria-hidden />
-        {/* One run of text, so the count is part of the same sentence: a
-            separate element lost the space before it, and the button was read
-            out as "bar(7)". */}
-        {`Meets your ${job.minMatchPercent}% bar${meetingCount === null ? '' : ` (${meetingCount})`}`}
-      </button>
+        Pass bar {job.minMatchPercent}%
+      </span>
       {editable && (
         <Button variant="quiet" size="sm" onClick={() => setEditing(true)}>
           <Pencil size={12} strokeWidth={2} aria-hidden /> Change bar
@@ -118,7 +98,8 @@ function ChangeBarDialog({
           How closely should candidates match?
         </h2>
         <p className="mt-0.5 text-[13px] text-ink-muted">
-          Only changes which candidates count as meeting the bar. Nobody is screened again.
+          At or above it they pass; up to {REVIEW_BAND} points under, you decide; further under,
+          they are rejected. Every candidate is re-labelled at once — nobody is screened again.
         </p>
       </div>
       <div className="p-6">

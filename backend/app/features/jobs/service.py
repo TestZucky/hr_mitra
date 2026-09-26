@@ -177,6 +177,11 @@ def bars(scope: Scope) -> Select[tuple[UUID, int]]:
     return repository.bars(scope)
 
 
+def every_bar() -> Select[tuple[UUID, int]]:
+    """Every opening's bar across every HR, for the owner's counts (T41)."""
+    return repository.every_bar()
+
+
 async def get(scope: Scope, job_id: UUID) -> Job:
     """One of the caller's jobs.
 

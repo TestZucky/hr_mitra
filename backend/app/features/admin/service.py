@@ -72,7 +72,9 @@ async def overview(db: AsyncSession) -> Overview:
         signups=await hr_users.signups(db),
         openings=await jobs.openings(db),
         uploads=await applications.uploads(db, SERIES_DAYS),
-        decisions=await cv_screenings.standing_decisions(db),
+        decisions=await cv_screenings.standing_decisions(
+            db, applications.bar_of_every_application()
+        ),
     )
 
 
