@@ -29,6 +29,8 @@ from app.core.metrics import (
     record_llm_call,
     record_request,
     route_label,
+    start_llm_series,
+    start_task_series,
 )
 from app.core.queue import MetricsMiddleware
 from app.main import create_app
@@ -231,3 +233,40 @@ def test_a_backlog_reports_every_state_even_the_empty_ones() -> None:
     # Reported as zero rather than left behind at three.
     assert _value("screening_backlog", state="UPLOADED") == 0.0
     assert _value("screening_backlog_oldest_seconds", state="UPLOADED") == 0.0
+
+
+def test_a_task_series_exists_at_zero_before_the_first_task_runs() -> None:
+    """Without it the first CV screened after a restart is scraped already at 1,
+    `increase()` sees no change, and the dashboard's "CVs screened" card never
+    counts it."""
+    start_task_series(("a_task_that_has_not_run",))
+
+    for outcome in ("succeeded", "failed"):
+        assert (
+            REGISTRY.get_sample_value(
+                "worker_tasks_total", {"task": "a_task_that_has_not_run", "outcome": outcome}
+            )
+            == 0.0
+        )
+
+
+def test_spend_starts_at_zero_only_for_a_priced_model() -> None:
+    """A priced model's spend is $0 until it is called, so its first call
+    counts. An unpriced one has no spend series at all — "Prices not set",
+    never a $0 that reads as free."""
+    start_llm_series("gpt-priced-not-called", priced=True)
+    start_llm_series("gpt-unpriced-not-called", priced=False)
+
+    assert (
+        REGISTRY.get_sample_value("llm_cost_usd_total", {"model": "gpt-priced-not-called"}) == 0.0
+    )
+    assert (
+        REGISTRY.get_sample_value("llm_cost_usd_total", {"model": "gpt-unpriced-not-called"})
+        is None
+    )
+    assert (
+        REGISTRY.get_sample_value(
+            "llm_calls_total", {"model": "gpt-unpriced-not-called", "outcome": "answered"}
+        )
+        == 0.0
+    )

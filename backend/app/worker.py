@@ -27,7 +27,7 @@ from app.core.db import create_database_engine, create_session_factory
 from app.core.error_reporting import init_error_reporting
 from app.core.llm import create_llm_client
 from app.core.logs import configure_logging
-from app.core.metrics import serve_worker_metrics
+from app.core.metrics import serve_worker_metrics, start_task_series
 from app.core.queue import (
     MetricsMiddleware,
     TraceMiddleware,
@@ -124,6 +124,8 @@ def build_broker() -> AsyncBroker:
     broker.register_task(
         purge_task(session_factory, store, settings.retention_days), task_name=PURGE_TASK
     )
+    # At zero before any task runs, so the first one after a restart counts.
+    start_task_series((EXTRACTION_TASK, SCREENING_TASK, PURGE_TASK))
 
     # The same line the API writes, for the same reason: it is the fastest way
     # to catch a deploy that took the wrong configuration.
