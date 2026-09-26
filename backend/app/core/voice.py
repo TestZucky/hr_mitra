@@ -132,10 +132,16 @@ class OpenAiVoiceClient:
                         "noise_reduction": {"type": "near_field"},
                         # Understands a pause mid-thought as a pause, not the
                         # end of the answer — and lets the candidate interrupt.
+                        # "high": on "medium" a short answer ("Yes, now is
+                        # fine") left it unsure and it waited out ~4.7 s,
+                        # measured; the reply itself takes under a second. **It never replies
+                        # by itself**: the candidate's page asks for every
+                        # reply, with the exact next line, so there is one
+                        # reply per turn and no tool round trip before it.
                         "turn_detection": {
                             "type": "semantic_vad",
-                            "eagerness": "low",
-                            "create_response": True,
+                            "eagerness": "high",
+                            "create_response": False,
                             "interrupt_response": True,
                         },
                     },

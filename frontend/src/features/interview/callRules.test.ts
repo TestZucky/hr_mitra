@@ -1,38 +1,124 @@
 import { describe, expect, it } from 'vitest';
-import { QuestionCursor, clock, recordingType } from './callRules';
+import { InterviewFlow, clock, recordingType, sounds } from './callRules';
 
-describe('QuestionCursor', () => {
-  it('hands out the questions in order, once each, and marks when each was put', () => {
-    const cursor = new QuestionCursor(['First?', 'Second?']);
+/**
+ * The conversation the page drives (D21). Worth protecting: one reply per
+ * candidate turn with the exact next line; only a line that was really said
+ * moves the interview on; the budget and the closing each get their turn; and
+ * a reply the candidate talked over is asked for again.
+ */
 
-    expect(cursor.next(1200.4)).toEqual({ question: 'First?', number: 1, of: 2 });
-    expect(cursor.next(9000)).toEqual({ question: 'Second?', number: 2, of: 2 });
-    // The interviewer asking for more gets told to close, not a question twice.
-    expect(cursor.next(12000)).toMatchObject({ done: true });
-    expect(cursor.marks).toEqual([1200, 9000]);
-    expect(cursor.count).toBe(2);
+const SCRIPT = {
+  greeting: "Hi Rahul, I'm Maya, an AI assistant. How are you today?",
+  opening: 'This call is recorded for the hiring team. Is this a good time to talk?',
+  questions: ['Could you tell me about your current role?', 'What is your salary expectation?'],
+  closing: "That's all my questions. Do you have any questions for the team?",
+  notes: { '1': 'The budget for this role goes up to 10 LPA. If above, say so once and stop.' },
+};
+
+function through(flow: InterviewFlow, reply: string, at = 0): void {
+  flow.replyStarted(at);
+  flow.replySaid(reply);
+}
+
+describe('InterviewFlow', () => {
+  it('greets, discloses, asks each question once, raises the budget, and closes', () => {
+    const flow = new InterviewFlow(SCRIPT);
+
+    expect(flow.start().instructions).toContain(SCRIPT.greeting);
+    through(flow, SCRIPT.greeting);
+
+    const opening = flow.candidateSpoke();
+    expect(opening?.instructions).toContain(SCRIPT.opening);
+    through(flow, `Glad to hear it. ${SCRIPT.opening}`);
+
+    // Only the reply after "good time?" may end the call.
+    const first = flow.candidateSpoke();
+    expect(first?.mayEnd).toBe(true);
+    expect(first?.instructions).toContain(SCRIPT.questions[0]);
+    through(flow, `Great. Can you tell me about your current role?`, 4200);
+    expect(flow.current).toEqual({ number: 1, of: 2, text: SCRIPT.questions[0] });
+
+    const second = flow.candidateSpoke();
+    expect(second?.mayEnd).toBe(false);
+    through(flow, `Thank you. ${SCRIPT.questions[1]}`, 9000);
+
+    // Salary answered: the budget note, in its own reply.
+    const budget = flow.candidateSpoke();
+    expect(budget?.instructions).toContain('10 LPA');
+    through(flow, 'The budget for this role goes up to 10 LPA. Would you be open to that?');
+
+    const closing = flow.candidateSpoke();
+    expect(closing?.instructions).toContain(SCRIPT.closing);
+    through(flow, SCRIPT.closing);
+
+    const goodbye = flow.candidateSpoke();
+    expect(goodbye?.instructions).toContain('thank them by name');
+    through(flow, 'Thank you, Rahul, have a good day.');
+    expect(flow.finished).toBe(true);
+    expect(flow.marks).toEqual([4200, 9000]);
+  });
+
+  it('stays on a question the model repeated or followed up instead of moving on', () => {
+    const flow = new InterviewFlow(SCRIPT);
+    through(flow, SCRIPT.greeting);
+    flow.candidateSpoke();
+    through(flow, SCRIPT.opening);
+    flow.candidateSpoke();
+    through(flow, SCRIPT.questions[0], 3000);
+
+    flow.candidateSpoke();
+    // Not the next question: a follow-up. The interview has not moved on.
+    through(flow, 'Could you say a little more about the tools you use?', 8000);
+    expect(flow.current?.number).toBe(1);
+    expect(flow.asked).toBe(1);
+
+    // The candidate answers the follow-up, and the next question is asked again.
+    expect(flow.candidateSpoke()?.instructions).toContain(SCRIPT.questions[1]);
+  });
+
+  it('carries straight on when a reply said neither its line nor a question', () => {
+    const flow = new InterviewFlow(SCRIPT);
+    through(flow, SCRIPT.greeting);
+    flow.candidateSpoke();
+    through(flow, SCRIPT.opening);
+    flow.candidateSpoke();
+
+    flow.replyStarted(3000);
+    const stalled = flow.replySaid('Okay, thanks.');
+
+    expect(stalled?.instructions).toContain(SCRIPT.questions[0]);
+    // And that follow-on reply, said properly, lands the question.
+    through(flow, SCRIPT.questions[0], 4500);
+    expect(flow.marks).toEqual([4500]);
+  });
+
+  it('asks again for a line the candidate talked over', () => {
+    const flow = new InterviewFlow(SCRIPT);
+    through(flow, SCRIPT.greeting);
+    flow.candidateSpoke();
+    flow.replyInterrupted();
+
+    // The disclosure was never heard, so it comes round again.
+    expect(flow.candidateSpoke()?.instructions).toContain(SCRIPT.opening);
+  });
+
+  it('checks in after a silence with the last thing asked', () => {
+    const flow = new InterviewFlow(SCRIPT);
+    through(flow, SCRIPT.greeting);
+    flow.candidateSpoke();
+    through(flow, SCRIPT.opening);
+
+    expect(flow.checkIn().instructions).toContain(SCRIPT.opening);
   });
 });
 
-describe('QuestionCursor with its script', () => {
-  it('opens with the disclosure, hands the budget over with salary, and closes', () => {
-    const cursor = new QuestionCursor(['Role?', 'Salary?'], {
-      opening: 'This call is recorded. Is this a good time?',
-      closing: 'Any questions for the team?',
-      notes: { '1': 'The budget goes up to 10 LPA.' },
-    });
-
-    // The opening is not a question: no number, and no mark in the recording.
-    expect(cursor.next(500)).toMatchObject({ say: 'This call is recorded. Is this a good time?' });
-    expect(cursor.marks).toEqual([]);
-    expect(cursor.next(4000)).toEqual({ question: 'Role?', number: 1, of: 2 });
-    expect(cursor.next(9000)).toEqual({ question: 'Salary?', number: 2, of: 2 });
-    // Once salary is answered, the budget is its own turn, before the close.
-    expect(cursor.next(13000)).toEqual({ respond: 'The budget goes up to 10 LPA.' });
-    expect(cursor.finished).toBe(false);
-    expect(cursor.next(15000)).toMatchObject({ done: true, say: 'Any questions for the team?' });
-    expect(cursor.finished).toBe(true);
-    expect(cursor.marks).toEqual([4000, 9000]);
+describe('sounds', () => {
+  it('hears a line said in slightly different words, and not a different line', () => {
+    expect(sounds('Great. Can you tell me about your current role?', SCRIPT.questions[0])).toBe(
+      true,
+    );
+    expect(sounds('What tools do you use?', SCRIPT.questions[0])).toBe(false);
   });
 });
 

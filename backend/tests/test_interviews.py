@@ -94,9 +94,9 @@ def test_the_brief_introduces_maya_as_an_ai_and_leaves_the_moments_to_code() -> 
         first_name="Rahul", job_title="Content Writer", company="Tijori Cloud", max_minutes=5
     )
 
-    assert "Maya" in brief and "AI assistant" in brief and "Rahul" in brief
+    assert "Maya" in brief and "AI interviewer" in brief and "Rahul" in brief
     assert "Tijori Cloud" in brief
-    assert '"respond"' in brief
+    assert "exactly" in brief
 
 
 def test_an_expectation_above_the_budget_is_met_once_and_respectfully() -> None:
@@ -106,7 +106,7 @@ def test_an_expectation_above_the_budget_is_met_once_and_respectfully() -> None:
 
     assert note is not None
     assert "goes up to 10 LPA" in note
-    assert "never argue" in note
+    assert "once" in note and "and stop" in note
     assert script.salary_note(None, None) is None
     assert "recorded" in script.opening(5) and "good time" in script.opening(5)
     assert script.CLOSING.endswith("Do you have any questions for the team?")
@@ -285,10 +285,8 @@ def test_the_link_opens_the_page_and_starts_a_session_we_configured() -> None:
             assert "goes up to 10 LPA" in body["notes"][salary_at]
             # The instructions and the tools are ours, not the page's.
             assert "Content Writer" in voice.opened[0]["instructions"]
-            assert {tool["name"] for tool in voice.opened[0]["tools"]} == {
-                script.NEXT_QUESTION,
-                script.END_INTERVIEW,
-            }
+            # One tool: ending on "not a good time". The page decides the rest.
+            assert [tool["name"] for tool in voice.opened[0]["tools"]] == [script.END_INTERVIEW]
 
     asyncio.run(check())
 
