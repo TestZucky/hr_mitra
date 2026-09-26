@@ -106,12 +106,13 @@ def test_an_expectation_above_the_budget_is_met_once_and_respectfully() -> None:
 
     assert note is not None
     assert "goes up to 10 LPA" in note
-    assert "stop" in note
+    assert "only the expected one" in note and "Thank you, noted." in note
     haggle = script.negotiation(10)
     assert haggle is not None and "negotiate once" in haggle and "10 LPA" in haggle
     assert script.negotiation(None) is None
     assert script.salary_note(None, None) is None
-    assert "recorded" in script.opening(5) and "good time" in script.opening(5)
+    opening = script.opening(job_title="Content Writer", max_minutes=5)
+    assert "AI assistant" in opening and "recorded" in opening and "good time" in opening
     assert script.CLOSING.endswith("Do you have any questions for the team?")
 
 
@@ -282,7 +283,8 @@ def test_the_link_opens_the_page_and_starts_a_session_we_configured() -> None:
             assert body["maxSeconds"] == 300
             # The disclosure and the budget travel with the session, for the
             # page to hand over at their moment.
-            assert body["greeting"].startswith("Hi Priya, I'm Maya, an AI assistant")
+            assert body["greeting"].startswith("Hi Priya, this is Maya")
+            assert "AI assistant" in body["opening"]
             assert "recorded" in body["opening"]
             salary_at = str(len(body["questions"]) - 1)
             assert "goes up to 10 LPA" in body["notes"][salary_at]

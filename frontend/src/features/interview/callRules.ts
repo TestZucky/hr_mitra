@@ -45,8 +45,10 @@ export interface Turn {
 
 // Every reply's own instructions replace the session's, so each carries the
 // few words of character it needs.
+// Measured live: the model spoke a preamble aloud before its answer ("Let me
+// just think about the role and where there might be flexibility.").
 const VOICE =
-  'You are Maya, a warm, friendly AI interviewer on a short voice call. Talk like a real person: natural, relaxed and brief. English only.';
+  'You are Maya, a warm, friendly AI interviewer on a short voice call. Talk like a real person: natural, relaxed and brief. English only. Never praise the candidate or their answers. Never say what you are about to do or that you are thinking; just say it.';
 
 // Measured live: asked "what is 2+2?" mid-interview, the model answered "4"
 // and moved on. Anything outside the interview is declined, and the same
@@ -57,11 +59,19 @@ const OFF_TOPIC =
 const ROLE_QUESTION =
   'If they asked about the role, the pay or the next steps, say the hiring team will get back to them on that.';
 
-// Not "Okay, thanks." every time: a reaction that shows she listened.
-// And no verdicts in passing: "a great fit" or "a big jump" tells a candidate
-// something the hiring team has not decided (measured live, both said).
+// Not "Okay, thanks." every time: a reaction that shows she listened — but a
+// few words, not a speech. Measured live: "Got it. Thanks for sharing that.
+// Let me respond to what you said. Thanks for the honest take. That's a solid
+// reason…" — rambling, praise, and her own instructions read out. And no
+// verdicts in passing: "a great fit" or "a big jump" tells a candidate
+// something the hiring team has not decided.
 const REACT =
-  'React naturally in one short sentence that shows you listened (you may mention something they said). Do not judge or praise: never say they are a good fit, strong or experienced, and never call a salary high, low or a big jump.';
+  'React in a few words, ten at most, like a person who listened, and vary it: not the same words as your last reaction. Never praise or judge an answer, never promise anything, and never talk about what you are doing or about these instructions.';
+
+// "Sorry, can you give me a minute?" — she waits, and asks nothing.
+const HOLD =
+  'If they asked you to wait or hold on, say only "Of course, take your time." and stop.';
+const HOLDING = /take your time|no rush|whenever you'?re ready/i;
 
 type Step =
   | { kind: 'greeting' }
@@ -80,12 +90,21 @@ interface Target {
   /** Whether a transcript said it. */
   landed: (transcript: string) => boolean;
   /** Where the conversation is instead, when the reply asked something else
-   * that the candidate is now answering (the budget, then the counter). */
+   * that the candidate is now answering (a follow-up). */
   asked?: Step;
+  /** Where to go instead when the reply said neither its line nor a question
+   * (the budget was within range, or they agreed to it): the closing. */
+  otherwise?: Step;
   startedAt: number | null;
 }
 
 const saying = (line: string) => (transcript: string) => sounds(transcript, line);
+const asks = (transcript: string) => transcript.includes('?');
+// The budget raised, not the salary question asked again after an off-topic one.
+const asksAboutBudget = (transcript: string) =>
+  asks(transcript) && /budget|range/i.test(transcript);
+const discloses = (transcript: string) =>
+  /record/i.test(transcript) && /\bA\.?I\b/.test(transcript);
 
 export class InterviewFlow {
   /** Where the conversation is: the last line the candidate has heard. */
@@ -96,6 +115,9 @@ export class InterviewFlow {
   private before: { step: Step; lastAsked: string } | null = null;
   /** The last thing asked of the candidate, for a check-in after a silence. */
   private lastAsked = '';
+  /** They asked Maya to wait: the next reply welcomes them back, and asks
+   * the last thing again unless they answered it on their way back. */
+  private holding = false;
   readonly marks: number[] = [];
 
   constructor(private readonly script: CallScript) {}
@@ -112,15 +134,29 @@ export class InterviewFlow {
   /** The candidate has finished speaking. What to say next, or null when
    * there is nothing more to say. */
   candidateSpoke(): Turn | null {
+    const turn = this.next();
+    if (!turn || !this.holding) return turn;
+    this.holding = false;
+    // "Okay, I'm back." is not an answer: the last thing is asked again, a
+    // question of its own that leaves the conversation where it was.
+    const again = this.lastAsked ? `, and ask again: "${this.lastAsked}"` : '';
+    const back = `The candidate had asked you to wait. If they are only saying they are back, welcome them back in a few words${again} Then stop. Otherwise:`;
+    return { ...turn, instructions: turn.instructions.replace(VOICE, `${VOICE} ${back}`) };
+  }
+
+  private next(): Turn | null {
     const { questions, notes, closing, opening, negotiation } = this.script;
     const step = this.step;
     switch (step.kind) {
       case 'greeting':
         // The disclosure in her own words, after answering them like a person
-        // would — it must be said, so it is checked for, not scripted.
-        this.aim({ kind: 'opening' }, opening, (transcript) => /record/i.test(transcript));
+        // would — it must be said, so it is checked for, not scripted: both
+        // that she is an AI and that the call is recorded. The greeting says
+        // "AI" too, but a candidate who says hello over it never hears that
+        // (measured live).
+        this.aim({ kind: 'opening' }, opening, discloses);
         return {
-          instructions: `${VOICE} Respond naturally to what they said; if they asked how you are, answer briefly. Then, in your own words, cover this: "${opening}"`,
+          instructions: `${VOICE} First answer what they said, like a person would, in a few words: if they said how they are, respond to that ("Glad to hear it."); if they asked how you are, say you are good. Then say, keeping every part of it: "${opening}"`,
           mayEnd: false,
         };
       case 'opening':
@@ -128,9 +164,14 @@ export class InterviewFlow {
       case 'question': {
         const note = notes[String(step.index)];
         if (note) {
-          this.aim({ kind: 'closing' }, closing, saying(closing), { kind: 'budget' });
+          // The budget, in a turn of its own. Measured live: handed the budget
+          // and the closing together, the model said both in one breath, and
+          // the candidate's counter ("I need 70 LPA") was taken as their
+          // question for the team. A reply asking about the budget lands on
+          // 'budget'; "Thank you, noted." goes on to the closing.
+          this.aim({ kind: 'budget' }, closing, asksAboutBudget, undefined, { kind: 'closing' });
           return {
-            instructions: `${VOICE} ${note} If their expectation is within the budget, ${REACT} Then say: "${closing}" ${OFF_TOPIC}`,
+            instructions: `${VOICE} ${OFF_TOPIC} ${HOLD} Otherwise: ${note} Do not say anything else.`,
             mayEnd: false,
           };
         }
@@ -141,9 +182,11 @@ export class InterviewFlow {
       }
       case 'budget':
         if (negotiation) {
-          this.aim({ kind: 'closing' }, closing, saying(closing), { kind: 'haggle' });
+          // A counter asks a question and lands on 'haggle'; a thank-you for
+          // agreeing goes on to the closing.
+          this.aim({ kind: 'haggle' }, closing, asks, undefined, { kind: 'closing' });
           return {
-            instructions: `${VOICE} ${negotiation} If you thanked them because they agreed, then say: "${closing}"`,
+            instructions: `${VOICE} ${negotiation} Do not say anything else.`,
             mayEnd: false,
           };
         }
@@ -153,7 +196,7 @@ export class InterviewFlow {
       case 'closing':
         this.aim({ kind: 'goodbye' }, '', () => true);
         return {
-          instructions: `${VOICE} If they asked about the role, the pay or the next steps, say the hiring team will get back to them on it; if they asked anything unrelated, say kindly you can only help with this interview. Then thank them by name and wish them a good day, in one or two short sentences. Ask nothing else.`,
+          instructions: `${VOICE} If they asked about the role, the pay or the next steps, say the hiring team will get back to them on it. If they said something more about salary, say you have noted it for the team. Only if they asked something clearly unrelated to the job, say kindly you can only help with this interview. If they had no questions, do not mention questions. Then thank them by name and wish them a good day, in one or two short sentences. Ask nothing else.`,
           mayEnd: false,
         };
       default:
@@ -179,10 +222,18 @@ export class InterviewFlow {
     const target = this.target;
     if (!target) return null;
     this.target = null;
+    if (HOLDING.test(transcript) && !target.landed(transcript)) {
+      // Asked to wait: nothing moves until they are back.
+      this.holding = true;
+      return null;
+    }
     if (target.landed(transcript)) {
       this.before = { step: this.step, lastAsked: this.lastAsked };
       this.step = target.step;
-      if (target.line) this.lastAsked = target.line;
+      // A reply that landed by asking its own question (the budget, the
+      // counter) is what the candidate was asked; otherwise it is the line.
+      if (target.otherwise) this.lastAsked = lastQuestion(transcript);
+      else if (target.line) this.lastAsked = target.line;
       if (target.step.kind === 'question') {
         this.marks[target.step.index] = Math.max(0, Math.round(target.startedAt ?? 0));
       }
@@ -192,10 +243,11 @@ export class InterviewFlow {
       // A question of its own: the budget, the counter, a follow-up, or the
       // last question again after an off-topic one. The candidate answers it.
       if (target.asked) this.step = target.asked;
-      this.lastAsked = transcript;
+      this.lastAsked = lastQuestion(transcript);
       return null;
     }
-    this.aim(target.step, target.line, target.landed, target.asked);
+    if (target.otherwise) this.aim(target.otherwise, target.line, saying(target.line));
+    else this.aim(target.step, target.line, target.landed, target.asked);
     return { instructions: `${VOICE} Now say: "${target.line}" Nothing else.`, mayEnd: false };
   }
 
@@ -220,6 +272,12 @@ export class InterviewFlow {
 
   /** A check-in after a silence: can they hear, and the last line again. */
   checkIn(): Turn {
+    if (this.holding) {
+      return {
+        instructions: `${VOICE} The candidate asked you to wait. In one short sentence, ask gently whether they are ready to continue. Nothing else.`,
+        mayEnd: false,
+      };
+    }
     const again = this.lastAsked ? `, then ask again, briefly: "${this.lastAsked}"` : '';
     return {
       instructions: `${VOICE} The candidate has been quiet. In one short sentence, check they can hear you${again}.`,
@@ -262,15 +320,16 @@ export class InterviewFlow {
     line: string,
     landed: (transcript: string) => boolean,
     asked?: Step,
+    otherwise?: Step,
   ): void {
     this.before = null;
-    this.target = { step, line, landed, asked, startedAt: null };
+    this.target = { step, line, landed, asked, otherwise, startedAt: null };
   }
 
   private firstQuestion(question: string): Turn {
     this.aim({ kind: 'question', index: 0 }, question, saying(question));
     return {
-      instructions: `${VOICE} If they said now is not a good time, tell them warmly they can open the same link again later, then call end_interview with reason "not_a_good_time". If they asked you anything unrelated to this interview, say kindly you can only talk about the interview, and ask again if now is a good time. Otherwise say something brief and natural, and ask: "${question}"`,
+      instructions: `${VOICE} ${HOLD} If they said now is not a good time, tell them warmly they can open the same link again later, then call end_interview with reason "not_a_good_time". If they asked you anything unrelated to this interview, say kindly you can only talk about the interview, and ask again if now is a good time. Otherwise say something brief and natural, and ask: "${question}"`,
       mayEnd: true,
     };
   }
@@ -279,7 +338,7 @@ export class InterviewFlow {
     const question = this.script.questions[index];
     this.aim({ kind: 'question', index }, question, saying(question));
     return {
-      instructions: `${VOICE} Your last question was: "${previous}". Now look at their reply. ${OFF_TOPIC} If they asked you to repeat it, repeat it more simply. If their answer was unclear, ask one short follow-up about it. In those cases stop there. ${ROLE_QUESTION} Otherwise: ${REACT} Then ask: "${question}"`,
+      instructions: `${VOICE} Your last question was: "${previous}". Now look at their reply. ${OFF_TOPIC} If they asked you to repeat it, repeat it more simply. If their answer was unclear, ask one short follow-up about it. In those cases stop there. ${HOLD} ${ROLE_QUESTION} Otherwise: ${REACT} Then ask: "${question}"`,
       mayEnd: false,
     };
   }
@@ -288,7 +347,7 @@ export class InterviewFlow {
     const { closing } = this.script;
     this.aim({ kind: 'closing' }, closing, saying(closing));
     return {
-      instructions: `${VOICE} Your last question was: "${previous}". ${OFF_TOPIC} If they asked you to repeat it, repeat it more simply and stop. Otherwise: ${REACT} Then say: "${closing}"`,
+      instructions: `${VOICE} Your last question was: "${previous}". ${OFF_TOPIC} If they asked you to repeat it, repeat it more simply and stop. ${HOLD} Otherwise: ${REACT} Then say: "${closing}"`,
       mayEnd: false,
     };
   }
@@ -317,6 +376,13 @@ export function sounds(transcript: string, line: string): boolean {
   const wanted = words(line);
   if (wanted.length === 0) return true;
   return wanted.filter((word) => heard.has(word)).length / wanted.length >= 0.6;
+}
+
+/** The question at the end of a reply, without what came before it — for
+ * asking it again after a silence. */
+function lastQuestion(transcript: string): string {
+  const sentences = transcript.match(/[^.!?]+[.!?]+/g) ?? [transcript];
+  return (sentences.filter((sentence) => sentence.includes('?')).pop() ?? transcript).trim();
 }
 
 /** "4:05" — minutes and seconds, as a countdown reads. */
