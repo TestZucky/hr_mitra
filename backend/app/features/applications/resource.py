@@ -158,7 +158,7 @@ class ApplicationSummary(BaseModel):
     candidate_email: str | None
     candidate_phone_number: str | None
 
-    # The latest screening's verdict against the opening's bar (D22) — PASS,
+    # The latest screening's verdict against the opening's bar (D23) — PASS,
     # REJECT or REVIEW — or null when nothing has screened this CV yet. The
     # evidence behind it is not here: a list shows the verdict, and what matched
     # or was missing is the detail page's (T19) and T14.5's.
@@ -253,7 +253,7 @@ class ScreeningResponse(BaseModel):
 
     **The % is arithmetic, not a judgement** (D17): worked out from the lists
     beside it, by weights anyone can check. **The decision is the % against
-    the opening's bar** (D22) — at or above it PASS, a few points under it
+    the opening's bar** (D23) — at or above it PASS, a few points under it
     REVIEW, further under REJECT — except where a hard rule failed, which is
     REJECT at any %. It is worked out as the page is read, so it follows the
     bar, and `reason` is the sentence for the decision shown.

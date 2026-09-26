@@ -8,7 +8,7 @@ import type { ApplicationDetail, HrVerdict } from '@/types';
 import { decide } from '../api';
 
 /**
- * The next step for a candidate, and only where there is one to take (D22).
+ * The next step for a candidate, and only where there is one to take (D23).
  *
  * | Where they are | What is offered |
  * | --- | --- |

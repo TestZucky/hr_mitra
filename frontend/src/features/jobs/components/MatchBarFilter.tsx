@@ -7,12 +7,12 @@ import type { Job } from '@/types';
 import { changeMatchBar } from '../api';
 import { MatchBarField } from './MatchBarField';
 
-/** How far under the bar is still a person's to decide (D22) — the backend's
+/** How far under the bar is still a person's to decide (D23) — the backend's
  * `REVIEW_BAND`, which decides; this only says so. */
 export const REVIEW_BAND = 5;
 
 /**
- * The opening's pass bar, beside the tabs it decides (D22), and the way to
+ * The opening's pass bar, beside the tabs it decides (D23), and the way to
  * move it.
  *
  * **Not a filter any more**: at or above the bar is PASS, up to five points

@@ -10,7 +10,7 @@ Every CV gets one of three answers:
 
 Every CV gets a **match %**: how much of the job's requirements the CV
 showed. The HR sets a **bar** for each job (60% unless they change it), and
-**the bar decides what the list says** (D22, 2026-09-26):
+**the bar decides what the list says** (D23, 2026-09-26):
 
 | Answer | When | What the HR does |
 | --- | --- | --- |
@@ -234,7 +234,7 @@ HR sees, so they can check it; no model is involved, and it's worked out
 **The bar.** When the HR creates a job they're asked "How closely should
 candidates match?" (60% to start), with a nudge to be honest: a very high bar
 leaves good people just below it. They can change it any time on the job's
-page. **It decides the answer the HR sees** (D22): at or above it is PASS, up
+page. **It decides the answer the HR sees** (D23): at or above it is PASS, up
 to 5 points under it REVIEW, further under REJECT — except that a REJECT from
 a failed hard rule stands at any %. It's applied when the list is read (in
 `policy.against_bar`, and the same rule in SQL for the tabs and counts), so

@@ -337,7 +337,7 @@ class TestTheTddWorkedExamples:
         assert "4 years experience" in decided.reason
 
 
-# --- Against the HR's bar (D22) -------------------------------------------------
+# --- Against the HR's bar (D23) -------------------------------------------------
 
 
 @pytest.mark.parametrize(

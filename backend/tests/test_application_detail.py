@@ -485,7 +485,7 @@ class TestTheDecision:
     def test_a_candidate_goes_to_the_telephonic_round_then_the_physical_interview(
         self,
     ) -> None:
-        """D22: the two steps a person takes a candidate through, in order."""
+        """D23: the two steps a person takes a candidate through, in order."""
 
         async def check() -> None:
             async with committing_api() as (client, db):
@@ -536,7 +536,7 @@ class TestTheDecision:
         asyncio.run(check())
 
     def test_a_candidate_the_ai_rejected_has_nothing_to_decide(self) -> None:
-        """A REJECT is out (D22): no telephonic round, and no second rejection
+        """A REJECT is out (D23): no telephonic round, and no second rejection
         to record."""
 
         async def check() -> None:

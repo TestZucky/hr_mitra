@@ -62,7 +62,7 @@ export function CandidateProfileCard({
   // The file names the row until a model has read it — the same handle the
   // list uses, and usually the candidate's name anyway.
   const name = application.candidateName ?? application.cvFileName;
-  // Narrowed to where a candidate moves on to (D22), so the badge cannot be
+  // Narrowed to where a candidate moves on to (D23), so the badge cannot be
   // handed a pipeline state that means nothing to an HR (T19.2).
   const verdict =
     application.status === 'TELEPHONIC_ROUND' ||

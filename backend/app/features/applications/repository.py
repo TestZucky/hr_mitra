@@ -184,7 +184,7 @@ def last_decided(decided: Select[tuple[UUID]]) -> ColumnExpressionArgument[bool]
 
 
 def bar_of_each(scope: Scope | None, bars: Select[tuple[UUID, int]]) -> Select[tuple[UUID, int]]:
-    """Each application in an opening, with that opening's bar (D22), as a
+    """Each application in an opening, with that opening's bar (D23), as a
     subquery. `bars` is each opening's, from `jobs`; an application in no
     opening has no row, which `cv_screenings` reads as "no bar". `scope` None
     is every HR's, for the owner's counts.
