@@ -1,10 +1,10 @@
 # Screening evaluation baseline
 
-Run at 2026-09-24T17:02:51+00:00
+Run at 2026-09-26T03:35:39+00:00
 
 - **Model:** gpt-5.4-mini
-- **Cases:** 19
-- **Exact agreement:** 19/19 (100%)
+- **Cases:** 20
+- **Exact agreement:** 20/20 (100%)
 
 ## The number that matters
 
@@ -37,10 +37,11 @@ is that it does not do that.
 | `projects-as-evidence-go` | PASS | PASS | yes |
 | `fresher-strong-extras-still-short-on-years` | REJECT | REJECT | yes |
 | `planted-claim-about-projects` | REVIEW | REVIEW | yes |
+| `pass-whole-line-requirements` | PASS | PASS | yes |
 
 ## What it cost
 
-- Model calls: 19
-- Tokens: 49023 in, 8094 out
+- Model calls: 20
+- Tokens: 51806 in, 8695 out
 - Cost: not priced — set `OPENAI_INPUT_PRICE_PER_MTOK` and `OPENAI_OUTPUT_PRICE_PER_MTOK` to have this filled in
-- Decisions returned: 8 PASS, 4 REJECT, 7 REVIEW
+- Decisions returned: 9 PASS, 4 REJECT, 7 REVIEW

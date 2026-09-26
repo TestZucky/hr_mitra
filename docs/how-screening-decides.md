@@ -332,7 +332,7 @@ an HR sees. A scripted fake client exists only for the automated tests, which
 must never spend money.
 
 The same prompts are used everywhere, each with a version number:
-`extract_requirements.v2` (once per job, reasoning off), `read_cv.v1` (once per
+`extract_requirements.v3` (once per job, reasoning off), `read_cv.v1` (once per
 CV, reasoning low) and `prescreen_questions.v2` (per candidate, when asked,
 reasoning low). How hard the model thinks is set per prompt in code, beside it.
 The versions a screening used are saved on it, so any decision can be traced
