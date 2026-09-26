@@ -472,6 +472,7 @@ class OpenAiLlmClient:
         usage = body.get("usage") if isinstance(body, dict) else None
         input_tokens = usage.get("input_tokens") if isinstance(usage, dict) else None
         output_tokens = usage.get("output_tokens") if isinstance(usage, dict) else None
+        cost_usd = self._cost_usd(input_tokens, output_tokens)
 
         logger.info(
             "model call",
@@ -482,7 +483,7 @@ class OpenAiLlmClient:
                 "input_tokens": input_tokens,
                 "output_tokens": output_tokens,
                 "duration_ms": round(seconds * 1000),
-                "cost_usd": self._cost_usd(input_tokens, output_tokens),
+                "cost_usd": cost_usd,
             },
         )
         # Counted from the same numbers as the line above, so the log and the
@@ -496,6 +497,7 @@ class OpenAiLlmClient:
             seconds,
             input_tokens if isinstance(input_tokens, int) else None,
             output_tokens if isinstance(output_tokens, int) else None,
+            cost_usd,
         )
 
     def _cost_usd(self, input_tokens: object, output_tokens: object) -> float | None:

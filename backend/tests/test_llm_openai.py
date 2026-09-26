@@ -20,6 +20,7 @@ from typing import Any
 import httpx2
 import pytest
 from openai import AsyncOpenAI
+from prometheus_client import REGISTRY
 from pydantic import BaseModel, SecretStr
 
 from app.core.config import AppEnv, ConfigurationError, Settings
@@ -325,6 +326,23 @@ def test_every_call_logs_what_it_cost() -> None:
     assert line["cost_usd"] == EXPECTED_COST_USD
     assert line["duration_ms"] >= 0
     assert line["prompt_version"] == "v1"
+
+
+def test_the_spend_on_the_dashboard_is_the_cost_in_the_log() -> None:
+    """The Grafana spend card sums this counter, so it has to be the same
+    number the log line reports — and nothing at all for an unpriced model,
+    where zero would read as free."""
+
+    def spent() -> float:
+        return REGISTRY.get_sample_value("llm_cost_usd_total", {"model": MODEL}) or 0.0
+
+    before = spent()
+    _usage_line(_client(lambda _: _answer({"must_have": ["Python"]}), priced=True)[0])
+    assert spent() == pytest.approx(before + EXPECTED_COST_USD)
+
+    before = spent()
+    _usage_line(_client(lambda _: _answer({"must_have": ["Python"]}))[0])
+    assert spent() == before
 
 
 def test_the_cost_line_carries_nothing_from_the_prompt_or_the_answer() -> None:

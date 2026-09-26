@@ -134,3 +134,19 @@ def test_owner_emails_is_a_casefolded_list(
     monkeypatch.setenv("OWNER_EMAILS", value)
 
     assert Settings().owner_emails == expected
+
+
+def test_a_blank_model_price_is_unset_rather_than_a_crash(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Compose forwards the prices as `${…:-}`, so an `.env` that sets none hands
+    the containers an empty string. That has to mean "not priced" — a service
+    that refuses to start over it would take screening down with it."""
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("OPENAI_INPUT_PRICE_PER_MTOK", "")
+    monkeypatch.setenv("OPENAI_OUTPUT_PRICE_PER_MTOK", "0.8")
+
+    settings = Settings(app_env=AppEnv.DEV)
+
+    assert settings.openai_input_price_per_mtok is None
+    assert settings.openai_output_price_per_mtok == 0.8

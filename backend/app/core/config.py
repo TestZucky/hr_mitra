@@ -280,6 +280,14 @@ class Settings(BaseSettings):
                 raise ValueError(f"{cidr!r} is not a network: {exc}") from None
         return cidrs
 
+    @field_validator("openai_input_price_per_mtok", "openai_output_price_per_mtok", mode="before")
+    @classmethod
+    def _blank_price_is_unset(cls, value: object) -> object:
+        """Blank is unset, as it is for every other optional setting here: compose
+        forwards these as `${…:-}`, so an `.env` without a price hands over an
+        empty string, which would otherwise stop the service from starting."""
+        return None if isinstance(value, str) and not value.strip() else value
+
     @field_validator("owner_emails", mode="before")
     @classmethod
     def _split_owners(cls, value: object) -> object:
