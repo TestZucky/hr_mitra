@@ -42,7 +42,7 @@ from openai import APIStatusError, AsyncOpenAI, OpenAIError, omit
 from pydantic import BaseModel, ValidationError
 
 from app.core.config import ConfigurationError, Settings
-from app.core.metrics import record_llm_call
+from app.core.metrics import record_llm_call, start_llm_series
 
 # Names and versions are filename parts, so anything that is not a plain
 # identifier is refused rather than joined onto a path.
@@ -331,6 +331,9 @@ class OpenAiLlmClient:
         self._model = model
         self._input_price_per_mtok = input_price_per_mtok
         self._output_price_per_mtok = output_price_per_mtok
+        start_llm_series(
+            model, priced=input_price_per_mtok is not None and output_price_per_mtok is not None
+        )
 
     async def complete[T: BaseModel](
         self,

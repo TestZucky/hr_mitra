@@ -146,6 +146,39 @@ def record_request(method: str, route_path: str | None, status: int, seconds: fl
     http_request_duration.labels(method=method, route=route).observe(seconds)
 
 
+# How a queued task and a model call can end: the label values `record_task`
+# and `record_llm_call` are given, and the series `start_*_series` create.
+TASK_OUTCOMES = ("succeeded", "failed")
+LLM_OUTCOMES = ("answered", "refused", "unreachable")
+
+
+def start_task_series(tasks: tuple[str, ...]) -> None:
+    """Every task's series, at zero, before any task has run.
+
+    **A counter series only exists from its first increment**, so Prometheus
+    first sees it already at 1 and `increase()` counts nothing for it: the first
+    CV screened after every restart went missing from the dashboard's cards.
+    Created here, the series is scraped at 0 first and every task counts.
+    """
+    for task in tasks:
+        for outcome in TASK_OUTCOMES:
+            worker_tasks.labels(task=task, outcome=outcome)
+        worker_task_duration.labels(task=task)
+
+
+def start_llm_series(model: str, *, priced: bool) -> None:
+    """This model's call, token and cost series, at zero — for the reason
+    `start_task_series` gives. Cost only when priced: a spend of $0 for a model
+    nobody priced would read as free rather than as unknown."""
+    for outcome in LLM_OUTCOMES:
+        llm_calls.labels(model=model, outcome=outcome)
+    llm_call_duration.labels(model=model)
+    for direction in ("input", "output"):
+        llm_tokens.labels(model=model, direction=direction)
+    if priced:
+        llm_cost.labels(model=model)
+
+
 def record_task(task: str, outcome: str, seconds: float) -> None:
     """One queued task that finished, either way. **Failures are counted, not
     dropped** — a task that always fails is invisible in a success-only
