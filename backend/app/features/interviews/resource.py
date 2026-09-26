@@ -14,7 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel
 
 from app.features.interviews.model import Interview
-from app.features.interviews.service import PublicInterview, Started, state_of
+from app.features.interviews.service import PublicInterview, Started, awaiting_result, state_of
 
 
 class InterviewAnswer(BaseModel):
@@ -41,6 +41,8 @@ class InterviewResponse(BaseModel):
     id: UUID
     # INVITED, COMPLETED, CANCELLED, or EXPIRED — worked out from the date.
     status: str
+    # Whether the HR's own step out of the telephonic round waits on this.
+    awaiting_result: bool
     created_at: datetime
     email_sent_at: datetime | None
     expires_at: datetime
@@ -58,6 +60,7 @@ class InterviewResponse(BaseModel):
         return cls(
             id=interview.id,
             status=state_of(interview),
+            awaiting_result=awaiting_result(interview),
             created_at=interview.created_at,
             email_sent_at=interview.email_sent_at,
             expires_at=interview.expires_at,

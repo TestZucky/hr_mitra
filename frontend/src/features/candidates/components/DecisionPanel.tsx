@@ -76,6 +76,9 @@ interface DecisionPanelProps {
   className?: string;
   /** Just the buttons: no card, no heading. */
   bare?: boolean;
+  /** The AI interview has no result yet: the step out of the telephonic round
+   * waits for it (the API refuses it too, `INTERVIEW_PENDING`). */
+  awaitingInterview?: boolean;
   /** The application as it stands after a decision — the server sends the whole
    * thing back, so nothing here has to guess what changed. */
   onDecided: (application: ApplicationDetail) => void;
@@ -90,6 +93,7 @@ export function DecisionPanel({
   onStale,
   className,
   bare = false,
+  awaitingInterview = false,
 }: DecisionPanelProps) {
   // Which verdict is in flight, so only the button that was pressed spins.
   const [deciding, setDeciding] = useState<HrVerdict | null>(null);
@@ -153,6 +157,14 @@ export function DecisionPanel({
   );
 
   if (choices.length === 0) return null;
+  // In the telephonic round, the step out waits for the AI interview's result.
+  if (application.status === 'TELEPHONIC_ROUND' && awaitingInterview) {
+    return (
+      <p className={cn('text-[12px] text-ink-muted', bare && 'text-right', className)}>
+        Waiting for the AI interview result
+      </p>
+    );
+  }
   if (bare) return <div className={className}>{buttons}</div>;
 
   return (

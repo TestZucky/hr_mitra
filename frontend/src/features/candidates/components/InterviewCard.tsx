@@ -6,7 +6,7 @@ import { ApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import type { Interview, InterviewAnswer, InterviewResult } from '@/types';
 import { interviewRecordingUrl, resendInterview } from '../api';
-import { useInterview } from '../useInterview';
+import type { InterviewState } from '../useInterview';
 
 /**
  * The telephonic round on the candidate page (D21): where the link is, and
@@ -32,8 +32,16 @@ const DATE = new Intl.DateTimeFormat(undefined, {
   year: 'numeric',
 });
 
-export function InterviewCard({ applicationId }: { applicationId: string }) {
-  const { interview, status, error, refresh, apply } = useInterview(applicationId);
+/** `state` is the page's, shared with the decision buttons — which wait for
+ * the result this card shows. */
+export function InterviewCard({
+  applicationId,
+  state,
+}: {
+  applicationId: string;
+  state: InterviewState;
+}) {
+  const { interview, status, error, refresh, apply } = state;
 
   return (
     <Card className="mb-4 p-4 sm:p-6">

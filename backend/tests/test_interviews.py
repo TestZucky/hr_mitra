@@ -471,3 +471,37 @@ def test_a_quote_from_another_answer_is_kept() -> None:
     )
 
     assert assessment.stored(marked, heard)[1]["quote"] == "notice is thirty days"
+
+
+def test_the_hr_decides_out_of_the_round_only_once_the_interview_has_a_result() -> None:
+    """While the link is live, moving the candidate on or rejecting them waits;
+    once the interview is scored as needing a decision, it is the HR's."""
+
+    async def check() -> None:
+        store = InMemoryObjectStore()
+        async with committing_api(object_store=store) as (client, db):
+            hr_user_id, application_id = await _in_telephonic_round(client, db)
+            await _invite(db, hr_user_id, application_id, Inbox())
+
+            async def decide(verdict: str) -> Any:
+                seen = (await client.get(f"/applications/{application_id}")).json()
+                return await client.put(
+                    f"/applications/{application_id}/decision",
+                    json={"decision": verdict, "expectedUpdatedAt": seen["updatedAt"]},
+                )
+
+            waiting = await decide("SHORTLISTED")
+            assert waiting.status_code == HTTPStatus.CONFLICT
+            assert waiting.json()["code"] == "INTERVIEW_PENDING"
+            read = (await client.get(f"/applications/{application_id}/interview")).json()
+            assert read["awaitingResult"] is True
+
+            db.expire_all()
+            interview = (await db.scalars(select(Interview))).one()
+            interview.status = InterviewStatus.COMPLETED
+            interview.result = InterviewResult.UNSURE
+            await db.commit()
+
+            assert (await decide("SHORTLISTED")).status_code == HTTPStatus.OK
+
+    asyncio.run(check())

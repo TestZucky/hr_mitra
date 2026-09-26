@@ -19,6 +19,7 @@ import { PrescreenQuestionsCard } from './components/PrescreenQuestionsCard';
 import { ScreeningHistoryCard } from './components/ScreeningHistoryCard';
 import { ScreeningSummaryCard } from './components/ScreeningSummaryCard';
 import { useApplication, type ApplicationState } from './useApplication';
+import { useInterview } from './useInterview';
 
 /**
  * One candidate, on what the API knows about them.
@@ -36,6 +37,9 @@ export function CandidateDetailPage() {
   const { applicationId = '' } = useParams();
   const state = useApplication(applicationId);
   const { application } = state;
+  // Read here rather than by the interview section alone: the decision
+  // buttons wait on its result (D21), and the two must agree.
+  const interview = useInterview(applicationId);
 
   // Only when there is nothing to show. A refresh — after a decision conflict,
   // or from the note above — keeps the candidate on screen and updates
@@ -156,6 +160,9 @@ export function CandidateDetailPage() {
               application={application}
               onDecided={state.apply}
               onStale={state.refresh}
+              awaitingInterview={
+                interview.status !== 'ready' || !!interview.interview?.awaitingResult
+              }
               bare
             />
           )
@@ -173,7 +180,7 @@ export function CandidateDetailPage() {
           <ScreeningSummaryCard screening={application.screening} />
           {/* The telephonic round (D21), once the candidate is in it or past it. */}
           {['TELEPHONIC_ROUND', 'SHORTLISTED', 'REJECTED'].includes(application.status) && (
-            <InterviewCard applicationId={application.id} />
+            <InterviewCard applicationId={application.id} state={interview} />
           )}
           {/* After the findings: what to ask on the first call. Only once the
               screening has finished — the questions lean on what it left open —

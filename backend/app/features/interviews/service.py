@@ -230,6 +230,30 @@ async def latest_for(scope: Scope, application_id: UUID) -> Interview | None:
     return await repository.latest_for(scope, application_id)
 
 
+_AWAITING_RESULT = (
+    "The AI interview for this candidate has not finished yet. Decide once its result is in, "
+    "or when the link has expired."
+)
+
+
+def awaiting_result(interview: Interview | None) -> bool:
+    """Whether the candidate's AI interview is still to come or to be scored:
+    a live link nobody has completed, or a call that is not scored yet. An
+    expired or replaced link, or no interview at all, is not waiting."""
+    if interview is None:
+        return False
+    if state_of(interview) == InterviewStatus.INVITED:
+        return True
+    return interview.status == InterviewStatus.COMPLETED and interview.result is None
+
+
+async def refuse_while_awaiting(scope: Scope, application_id: UUID) -> None:
+    """The HR's own step out of the telephonic round waits for the interview's
+    result (2026-09-26): 409 `INTERVIEW_PENDING` until then."""
+    if awaiting_result(await repository.latest_for(scope, application_id)):
+        raise ConflictError(_AWAITING_RESULT, code="INTERVIEW_PENDING")
+
+
 async def recording_of(
     db: AsyncSession, scope: Scope, store: ObjectStore, ip: str, application_id: UUID
 ) -> tuple[bytes, str]:

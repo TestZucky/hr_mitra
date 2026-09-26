@@ -411,6 +411,9 @@ export interface InterviewAnswer {
 export interface Interview {
   id: string;
   status: InterviewStatus;
+  /** Whether the HR's own step out of the telephonic round waits on this:
+   * a live link nobody has completed, or a call not scored yet. */
+  awaitingResult: boolean;
   createdAt: string;
   /** Null when the email did not go; the page offers a resend. */
   emailSentAt: string | null;

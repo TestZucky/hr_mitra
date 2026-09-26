@@ -86,6 +86,20 @@ describe('DecisionPanel', () => {
     await vi.waitFor(() => expect(onDecided).toHaveBeenCalledWith(decided));
   });
 
+  it('waits for the AI interview result before offering the step out of the round', () => {
+    render(
+      <DecisionPanel
+        application={application({ status: 'TELEPHONIC_ROUND', screening: run('PASS') })}
+        onDecided={vi.fn()}
+        onStale={vi.fn()}
+        awaitingInterview
+      />,
+    );
+
+    expect(screen.getByText('Waiting for the AI interview result')).toBeVisible();
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+  });
+
   it('offers the physical interview only from the telephonic round', () => {
     renderPanel({ status: 'TELEPHONIC_ROUND', screening: run('PASS') });
 
