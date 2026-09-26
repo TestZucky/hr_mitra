@@ -46,6 +46,10 @@ from app.features.auth.service import (
     VERIFIED,
 )
 from app.features.hr_users.model import HrUser
+from app.features.interviews.service import COMPLETED as INTERVIEW_COMPLETED
+from app.features.interviews.service import RECORDING_PLAYED as INTERVIEW_RECORDING_PLAYED
+from app.features.interviews.service import RESENT as INTERVIEW_RESENT
+from app.features.interviews.service import STARTED as INTERVIEW_STARTED
 from app.features.jobs.service import (
     JD_DOWNLOADED,
     JD_UPLOADED,
@@ -63,6 +67,7 @@ from app.main import create_app
 from tests.database import PHRASE, committing_api, prepare_test_database, register_hr
 
 EMAIL = "asha@northwind.test"
+
 
 A_JOB: dict[str, Any] = {
     "title": "Senior Backend Engineer",
@@ -96,6 +101,11 @@ AUDITED: dict[tuple[str, str], str] = {
     ("PUT", "/applications/{application_id}/decision"): SHORTLISTED,
     ("POST", "/applications/{application_id}/prescreen-questions"): QUESTIONS_WRITTEN,
     ("POST", "/candidates/erasure"): CANDIDATE_ERASED,
+    # The interview (D21): the HR sending a new link, and the candidate's own
+    # two steps — recorded against the HR who owns the interview.
+    ("POST", "/applications/{application_id}/interview"): INTERVIEW_RESENT,
+    ("POST", "/interviews/{token}/start"): INTERVIEW_STARTED,
+    ("POST", "/interviews/{token}/recording"): INTERVIEW_COMPLETED,
 }
 
 # Nothing yet. An entry here needs a reason a reviewer would accept — "it
@@ -108,6 +118,8 @@ EXEMPT: dict[tuple[str, str], str] = {}
 AUDITED_READS = {
     ("GET", "/jobs/{job_id}/jd"): JD_DOWNLOADED,
     ("GET", "/applications/{application_id}/cv"): CV_DOWNLOADED,
+    # Somebody's voice (D21).
+    ("GET", "/applications/{application_id}/interview/recording"): INTERVIEW_RECORDING_PLAYED,
 }
 
 

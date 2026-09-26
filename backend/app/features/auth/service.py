@@ -22,9 +22,9 @@ from app.core.errors import (
     UnauthenticatedError,
     UnprocessableError,
 )
+from app.core.mailer import Mailer, MailerError
 from app.features.audit_logs import service as audit_logs
 from app.features.auth import lockout, rate_limit, sign_in_code, verification_code
-from app.features.auth.mailer import Mailer, MailerError
 from app.features.hr_users import service as hr_users
 from app.features.hr_users.passwords import hash_password, verify_password
 from app.features.sessions import service as sessions

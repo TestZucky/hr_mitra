@@ -31,6 +31,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.storage import ObjectStore
 from app.features.applications import repository as applications
 from app.features.cv_screenings import repository as cv_screenings
+from app.features.interviews import service as interviews
 from app.features.sessions import repository as sessions
 from app.features.task_runs import service as task_runs
 
@@ -100,6 +101,8 @@ async def _forget_candidates(db: AsyncSession, store: ObjectStore, cutoff: datet
     # change — but doing it first keeps the whole sweep in one direction: every
     # step leaves less of the candidate than the last.
     await cv_screenings.forget_candidate_in(db, [application.id for application in due])
+    # Their interviews too (D21): the recording of their voice, and what they said.
+    await interviews.forget_for(db, store, [application.id for application in due])
 
     for application in due:
         # Narrowed for the type checker; `due_for_purge` selects on it being set.

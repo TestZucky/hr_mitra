@@ -38,10 +38,11 @@ from alembic import command
 from app.core.config import AppEnv, Settings
 from app.core.db import Base
 from app.core.llm import LlmClient
+from app.core.mailer import Mailer
 from app.core.ownership import Scope
 from app.core.redis import create_redis_client
 from app.core.storage import InMemoryObjectStore, ObjectStore
-from app.features.auth.mailer import Mailer
+from app.core.voice import VoiceClient
 from app.features.hr_users import repository as hr_users
 from app.features.hr_users.passwords import hash_password
 from app.main import create_app
@@ -204,12 +205,40 @@ class Inbox:
     def __init__(self) -> None:
         self.verification_codes: list[str] = []
         self.sign_in_codes: list[str] = []
+        # The interview's two (D21): the links sent to candidates, and the
+        # results sent to HRs, as (to, result).
+        self.interview_links: list[str] = []
+        self.interview_results: list[tuple[str, str]] = []
 
     async def send_verification_code(self, *, email: str, code: str, minutes: int) -> None:
         self.verification_codes.append(code)
 
     async def send_sign_in_code(self, *, email: str, code: str, minutes: int) -> None:
         self.sign_in_codes.append(code)
+
+    async def send_interview_invite(
+        self,
+        *,
+        email: str,
+        candidate_name: str,
+        job_title: str,
+        company: str,
+        link: str,
+        expires_on: str,
+    ) -> None:
+        self.interview_links.append(link)
+
+    async def send_interview_result(
+        self,
+        *,
+        email: str,
+        candidate_name: str,
+        job_title: str,
+        result: str,
+        summary: str,
+        link: str,
+    ) -> None:
+        self.interview_results.append((email, result))
 
 
 async def sign_in(client: AsyncClient, inbox: Inbox, email: str) -> None:
@@ -319,6 +348,7 @@ async def committing_api(
     object_store: ObjectStore | None = None,
     mailer: Mailer | None = None,
     llm: LlmClient | None = None,
+    voice: VoiceClient | None = None,
 ) -> AsyncIterator[tuple[AsyncClient, AsyncSession]]:
     """`api()`, but the writes are real, and the tables are emptied afterwards.
 
@@ -359,6 +389,8 @@ async def committing_api(
             app.state.mailer = mailer
         if llm is not None:
             app.state.llm = llm
+        if voice is not None:
+            app.state.voice = voice
 
         async with (
             AsyncClient(transport=ASGITransport(app=app), base_url="https://testserver") as client,

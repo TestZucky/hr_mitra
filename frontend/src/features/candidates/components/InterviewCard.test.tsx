@@ -1,0 +1,95 @@
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Interview } from '@/types';
+import { InterviewCard } from './InterviewCard';
+
+/**
+ * The telephonic round on the candidate page (D21): where the link is, a way
+ * to send a new one, and once scored, the result with every answer.
+ */
+
+const { fetchInterview, resendInterview } = vi.hoisted(() => ({
+  fetchInterview: vi.fn(),
+  resendInterview: vi.fn(),
+}));
+vi.mock('../api', () => ({
+  fetchInterview,
+  resendInterview,
+  interviewRecordingUrl: (id: string) => `/applications/${id}/interview/recording`,
+}));
+
+function interview(overrides: Partial<Interview> = {}): Interview {
+  return {
+    id: 'int-1',
+    status: 'INVITED',
+    createdAt: '2026-09-26T10:00:00Z',
+    emailSentAt: '2026-09-26T10:00:00Z',
+    expiresAt: '2026-10-06T10:00:00Z',
+    attempts: 0,
+    completedAt: null,
+    hasRecording: false,
+    questions: ['What do you do?'],
+    answers: null,
+    summary: null,
+    result: null,
+    ...overrides,
+  };
+}
+
+beforeEach(() => {
+  fetchInterview.mockReset();
+  resendInterview.mockReset();
+});
+
+describe('InterviewCard', () => {
+  it('says the link went out, and sends a new one when asked', async () => {
+    fetchInterview.mockResolvedValue(interview({ attempts: 1 }));
+    resendInterview.mockResolvedValue(interview({ emailSentAt: '2026-09-27T10:00:00Z' }));
+    render(<InterviewCard applicationId="app-1" />);
+
+    expect(await screen.findByText(/Link emailed/)).toBeVisible();
+    expect(screen.getByText(/Started 1 time/)).toBeVisible();
+
+    await userEvent.click(screen.getByRole('button', { name: /resend link/i }));
+    expect(resendInterview).toHaveBeenCalledWith('app-1');
+  });
+
+  it('shows the result, the summary, and every answer with its mark', async () => {
+    fetchInterview.mockResolvedValue(
+      interview({
+        status: 'COMPLETED',
+        completedAt: '2026-09-27T10:00:00Z',
+        hasRecording: true,
+        result: 'PASS',
+        summary: 'Three years of B2B writing; thirty days notice.',
+        answers: [
+          {
+            question: 'What do you do?',
+            answer: 'I write buyer guides for finance teams.',
+            startMs: 3000,
+            endMs: 8000,
+            answered: true,
+            score: 8,
+            reason: 'Specific and relevant.',
+            quote: 'buyer guides',
+          },
+        ],
+      }),
+    );
+    render(<InterviewCard applicationId="app-1" />);
+
+    expect(await screen.findByText('Passed — moved to physical interview')).toBeVisible();
+    expect(screen.getByText(/thirty days notice/)).toBeVisible();
+    expect(screen.getByText('I write buyer guides for finance teams.')).toBeVisible();
+    expect(screen.getByText('8/10')).toBeVisible();
+    expect(screen.getByRole('button', { name: /play answer/i })).toBeVisible();
+  });
+
+  it('says nothing has been sent yet', async () => {
+    fetchInterview.mockResolvedValue(null);
+    render(<InterviewCard applicationId="app-1" />);
+
+    expect(await screen.findByText(/No interview link has been sent/)).toBeVisible();
+  });
+});

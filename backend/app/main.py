@@ -17,6 +17,7 @@ from app.core.health import add_readiness_check
 from app.core.health import router as health_router
 from app.core.llm import LlmClient, create_llm_client
 from app.core.logs import configure_logging
+from app.core.mailer import Mailer, create_mailer
 from app.core.metrics_routes import router as metrics_router
 from app.core.openapi import describe_problems_correctly
 from app.core.queue import create_broker
@@ -25,14 +26,16 @@ from app.core.request_limits import RequestSizeLimitMiddleware
 from app.core.request_logging import RequestLoggingMiddleware
 from app.core.security_headers import SecurityHeadersMiddleware
 from app.core.storage import ObjectStore, create_object_store
+from app.core.voice import VoiceClient, create_voice_client
 from app.features.admin.routes import router as admin_router
 from app.features.applications.monitoring import watching
 from app.features.applications.routes import application_router, candidate_router
 from app.features.applications.routes import router as applications_router
 from app.features.audit_logs.routes import router as audit_router
-from app.features.auth.mailer import Mailer, create_mailer
 from app.features.auth.routes import identify_caller
 from app.features.auth.routes import router as auth_router
+from app.features.interviews.routes import public_router as public_interview_router
+from app.features.interviews.routes import router as interview_router
 from app.features.jobs.routes import router as jobs_router
 from app.features.task_runs.middleware import TaskRunMiddleware
 
@@ -143,6 +146,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     llm: LlmClient = create_llm_client(settings)
     app.state.llm = llm
 
+    # The candidate's interview (D21): minting a session a browser can open,
+    # and nothing else — the call itself never passes through here.
+    voice: VoiceClient = create_voice_client(settings)
+    app.state.voice = voice
+
     # The published schema must describe the errors this API actually sends,
     # not FastAPI's defaults — see `app/core/openapi.py`.
     app.openapi = describe_problems_correctly(app)  # type: ignore[method-assign]
@@ -163,6 +171,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # Reads across every HR (T41), behind `require_owner` on the router itself.
     # `identify_caller` first, like the rest: without a caller it is a 404.
     app.include_router(admin_router, dependencies=[Depends(identify_caller)])
+    # The HR's side of the interview, and the candidate's — whose link is their
+    # only credential, so those endpoints ask for no caller at all.
+    app.include_router(interview_router, dependencies=[Depends(identify_caller)])
+    app.include_router(public_interview_router)
     register_error_handlers(app)
     # The middleware added last runs first, so this reads inside-out: the size
     # limit is nearest the app, wrapped by the error handling, wrapped by

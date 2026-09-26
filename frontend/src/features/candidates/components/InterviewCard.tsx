@@ -1,0 +1,231 @@
+import { Loader, Mail, Play, RefreshCw } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { Button } from '@/components/ui/Button';
+import { Card } from '@/components/ui/Card';
+import { ApiError } from '@/lib/api';
+import { cn } from '@/lib/cn';
+import type { Interview, InterviewAnswer, InterviewResult } from '@/types';
+import { interviewRecordingUrl, resendInterview } from '../api';
+import { useInterview } from '../useInterview';
+
+/**
+ * The telephonic round on the candidate page (D21): where the link is, and
+ * once the call is scored, what came of it — the recording, each question
+ * with what the candidate said and how it was marked, and the summary.
+ *
+ * **What was said is our transcription of the candidate's own voice**, never
+ * text their browser sent; a mark's quote is always words from the answer.
+ */
+
+const RESULT: Record<InterviewResult, { label: string; tone: string }> = {
+  PASS: {
+    label: 'Passed — moved to physical interview',
+    tone: 'border-pass-line bg-pass-tint text-pass',
+  },
+  UNSURE: { label: 'Needs your decision', tone: 'border-review-line bg-review-tint text-review' },
+  FAIL: { label: 'Did not pass — rejected', tone: 'border-reject-line bg-reject-tint text-reject' },
+};
+
+const DATE = new Intl.DateTimeFormat(undefined, {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+});
+
+export function InterviewCard({ applicationId }: { applicationId: string }) {
+  const { interview, status, error, refresh, apply } = useInterview(applicationId);
+
+  return (
+    <Card className="mb-4 p-4 sm:p-6">
+      <div className="mb-3 flex items-center gap-2">
+        <h2 className="text-[14px] font-semibold text-ink">Telephonic round</h2>
+        <span className="text-[12px] text-ink-subtle">AI voice interview</span>
+      </div>
+      {status === 'loading' && <p className="text-[13px] text-ink-muted">Loading…</p>}
+      {status === 'error' && (
+        <p className="text-[13px] text-reject">
+          {error?.message ?? 'Could not load the interview.'}{' '}
+          <button type="button" className="underline" onClick={refresh}>
+            Try again
+          </button>
+        </p>
+      )}
+      {status === 'ready' && interview === null && (
+        <p className="text-[13px] text-ink-muted">
+          No interview link has been sent. One goes out when the candidate reaches the telephonic
+          round.
+        </p>
+      )}
+      {status === 'ready' && interview !== null && (
+        <InterviewBody
+          applicationId={applicationId}
+          interview={interview}
+          onResent={apply}
+          onRefresh={refresh}
+        />
+      )}
+    </Card>
+  );
+}
+
+function InterviewBody({
+  applicationId,
+  interview,
+  onResent,
+  onRefresh,
+}: {
+  applicationId: string;
+  interview: Interview;
+  onResent: (interview: Interview) => void;
+  onRefresh: () => void;
+}) {
+  if (interview.status === 'COMPLETED' && interview.result === null) {
+    return (
+      <p className="flex items-center gap-2 text-[13px] text-ink-muted">
+        <Loader size={14} className="animate-spin" /> Completed
+        {interview.completedAt ? ` on ${DATE.format(new Date(interview.completedAt))}` : ''} — being
+        scored.{' '}
+        <button type="button" className="underline" onClick={onRefresh}>
+          Refresh
+        </button>
+      </p>
+    );
+  }
+  if (interview.status === 'COMPLETED') {
+    return <Scored applicationId={applicationId} interview={interview} />;
+  }
+
+  const expired = interview.status === 'EXPIRED' || interview.status === 'CANCELLED';
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <p className="text-[13px] leading-[1.6] text-ink-muted">
+        {expired
+          ? 'The link expired before the candidate completed the interview.'
+          : interview.emailSentAt
+            ? `Link emailed ${DATE.format(new Date(interview.emailSentAt))}, valid until ${DATE.format(new Date(interview.expiresAt))}.`
+            : 'The interview email could not be sent.'}
+        {!expired &&
+          interview.attempts > 0 &&
+          ` Started ${interview.attempts} time(s), not finished yet.`}
+      </p>
+      <ResendButton applicationId={applicationId} onResent={onResent} fresh={expired} />
+    </div>
+  );
+}
+
+function ResendButton({
+  applicationId,
+  onResent,
+  fresh,
+}: {
+  applicationId: string;
+  onResent: (interview: Interview) => void;
+  fresh: boolean;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <div className="flex flex-col items-end gap-1">
+      <Button
+        variant="ghost"
+        size="sm"
+        disabled={busy}
+        onClick={() => {
+          setBusy(true);
+          setError(null);
+          resendInterview(applicationId)
+            .then(onResent)
+            .catch((cause: unknown) =>
+              setError(cause instanceof ApiError ? cause.message : 'Something went wrong.'),
+            )
+            .finally(() => setBusy(false));
+        }}
+      >
+        {fresh ? <Mail size={13} /> : <RefreshCw size={13} />}
+        {fresh ? 'Send a new link' : 'Resend link'}
+      </Button>
+      {error && (
+        <p role="alert" className="text-[12px] text-reject">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function Scored({ applicationId, interview }: { applicationId: string; interview: Interview }) {
+  const audio = useRef<HTMLAudioElement>(null);
+  const result = interview.result ? RESULT[interview.result] : null;
+
+  /** Just this answer: from where it starts, stopping where it ends. */
+  const play = (answer: InterviewAnswer) => {
+    const player = audio.current;
+    if (!player || answer.startMs === null) return;
+    player.currentTime = answer.startMs / 1000;
+    const until = answer.endMs === null ? null : answer.endMs / 1000;
+    const stop = () => {
+      if (until !== null && player.currentTime >= until) {
+        player.pause();
+        player.removeEventListener('timeupdate', stop);
+      }
+    };
+    player.addEventListener('timeupdate', stop);
+    void player.play();
+  };
+
+  return (
+    <div>
+      <div className="flex flex-wrap items-center gap-2">
+        {result && (
+          <span
+            className={cn('rounded-full border px-2.5 py-0.5 text-[12px] font-medium', result.tone)}
+          >
+            {result.label}
+          </span>
+        )}
+        {interview.completedAt && (
+          <span className="text-[12px] text-ink-subtle">
+            {DATE.format(new Date(interview.completedAt))}
+          </span>
+        )}
+      </div>
+      {interview.summary && (
+        <p className="mt-3 text-[13.5px] leading-[1.6] text-ink">{interview.summary}</p>
+      )}
+      {interview.hasRecording && (
+        <audio
+          ref={audio}
+          controls
+          preload="none"
+          src={interviewRecordingUrl(applicationId)}
+          className="mt-4 w-full"
+        >
+          <track kind="captions" />
+        </audio>
+      )}
+      <ol className="mt-4 divide-y divide-line-soft border-t border-line-soft">
+        {(interview.answers ?? []).map((answer, index) => (
+          <li key={index} className="py-3">
+            <div className="flex items-start justify-between gap-3">
+              <p className="text-[13px] font-medium text-ink">
+                {index + 1}. {answer.question}
+              </p>
+              <span className="shrink-0 text-[12px] font-medium text-ink-muted tabular-nums">
+                {answer.answered ? `${answer.score}/10` : 'Not answered'}
+              </span>
+            </div>
+            <p className="mt-1 text-[13px] leading-[1.6] text-ink-muted">
+              {answer.answer || <span className="text-ink-subtle">Nothing was said.</span>}
+            </p>
+            <p className="mt-1 text-[12px] text-ink-subtle">{answer.reason}</p>
+            {interview.hasRecording && answer.startMs !== null && (
+              <Button variant="quiet" size="sm" className="mt-1" onClick={() => play(answer)}>
+                <Play size={12} /> Play answer
+              </Button>
+            )}
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}

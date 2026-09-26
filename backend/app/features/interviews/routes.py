@@ -1,0 +1,138 @@
+import json
+from typing import Annotated
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, File, Form, Request, Response, UploadFile, status
+from redis.asyncio import Redis
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.config import Settings, app_settings
+from app.core.db import db_session
+from app.core.errors import UnprocessableError
+from app.core.http import client_ip
+from app.core.mailer import MailerDep
+from app.core.openapi import problems
+from app.core.ownership import CallerScope
+from app.core.queue import Queue
+from app.core.redis import redis_client
+from app.core.storage import Store
+from app.core.voice import Voice
+from app.features.interviews import names, service
+from app.features.interviews.resource import (
+    InterviewResponse,
+    PublicInterviewResponse,
+    StartRequest,
+    StartResponse,
+)
+
+Session = Annotated[AsyncSession, Depends(db_session)]
+RedisClient = Annotated[Redis, Depends(redis_client)]
+AppSettings = Annotated[Settings, Depends(app_settings)]
+
+# The HR's: one candidate's interview, on the candidate page.
+router = APIRouter(prefix="/applications/{application_id}/interview", tags=["interviews"])
+# The candidate's: the link's page. No account and no session — the token in
+# the path is the only credential, and it opens one interview.
+public_router = APIRouter(prefix="/interviews", tags=["interviews"])
+
+
+@router.get("", responses=problems(401, 404, 422))
+async def get_interview(scope: CallerScope, application_id: UUID) -> InterviewResponse | None:
+    """The candidate's newest interview, or null when none has been sent."""
+    interview = await service.latest_for(scope, application_id)
+    return InterviewResponse.of(interview) if interview else None
+
+
+@router.post("", status_code=status.HTTP_201_CREATED, responses=problems(401, 404, 409, 422))
+async def resend_interview(
+    db: Session,
+    scope: CallerScope,
+    mailer: MailerDep,
+    settings: AppSettings,
+    request: Request,
+    application_id: UUID,
+) -> InterviewResponse:
+    """Send the candidate a new link; the old one stops working. For an email
+    that never arrived, or a link that ran out. 409 for a candidate who is not
+    in the telephonic round, or has no email address."""
+    interview = await service.resend(
+        db, scope, mailer, settings, client_ip(request), application_id
+    )
+    return InterviewResponse.of(interview)
+
+
+@router.get("/recording", responses=problems(401, 404, 422))
+async def get_recording(
+    db: Session, scope: CallerScope, store: Store, request: Request, application_id: UUID
+) -> Response:
+    """The call's recording, streamed through the API rather than handed out as
+    a bucket URL: the page plays it from its own origin, and every play is
+    audit-logged. Under a megabyte for five minutes."""
+    audio, content_type = await service.recording_of(
+        db, scope, store, client_ip(request), application_id
+    )
+    return Response(content=audio, media_type=content_type, headers={"Cache-Control": "no-store"})
+
+
+@public_router.get("/{token}", responses=problems(404, 422, 429))
+async def get_public_interview(
+    db: Session, client: RedisClient, settings: AppSettings, request: Request, token: str
+) -> PublicInterviewResponse:
+    """What the link's page shows: who the interview is for and with, and
+    whether the link still works (INVITED) or why it does not."""
+    view = await service.public_view(db, client, settings, client_ip(request), token)
+    return PublicInterviewResponse.of(view)
+
+
+@public_router.post("/{token}/start", responses=problems(404, 409, 422, 429, 503))
+async def start_interview(
+    db: Session,
+    client: RedisClient,
+    voice: Voice,
+    settings: AppSettings,
+    request: Request,
+    token: str,
+    body: StartRequest,
+) -> StartResponse:
+    """Consent, and a session for one attempt. Every attempt starts from the
+    first question; the link is used up only by a completed interview."""
+    if not body.consent:
+        raise UnprocessableError("The interview needs your consent to start.")
+    started = await service.start(db, client, voice, settings, client_ip(request), token)
+    return StartResponse.of(started)
+
+
+@public_router.post(
+    "/{token}/recording", status_code=status.HTTP_202_ACCEPTED, responses=problems(404, 409, 422)
+)
+async def finish_interview(
+    db: Session,
+    store: Store,
+    queue: Queue,
+    token: str,
+    call: Annotated[UploadFile, File(description="The whole call, both voices")],
+    microphone: Annotated[UploadFile, File(description="The candidate's voice alone")],
+    question_marks: Annotated[str, Form(description="JSON: ms into the call each question began")],
+) -> Response:
+    """The completed call. 202: it is kept now and scored on the worker, and
+    the HR is emailed when that is done."""
+    try:
+        marks = [int(value) for value in json.loads(question_marks)]
+    except (ValueError, TypeError):
+        raise UnprocessableError("The question timings are not a list of numbers.") from None
+
+    interview = await service.finish(
+        db,
+        store,
+        token,
+        call=service.Upload(await call.read(), call.content_type or ""),
+        microphone=service.Upload(await microphone.read(), microphone.content_type or ""),
+        question_marks=marks,
+    )
+    queue.enqueue(
+        names.SCORE_TASK,
+        labels={names.INTERVIEW_LABEL: str(interview.id)},
+        interview_id=str(interview.id),
+        hr_user_id=str(interview.hr_user_id),
+    )
+    return Response(status_code=status.HTTP_202_ACCEPTED)

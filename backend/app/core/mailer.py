@@ -1,5 +1,6 @@
-"""Sending the two codes — confirming an address, and an owner's second step at
-sign-in — and, in dev, deliberately sending neither.
+"""Every email the product sends — the two codes (confirming an address, and
+an owner's second step at sign-in), a candidate's interview link, and the HR's
+interview result — and, in dev, deliberately sending none of them.
 
 Two implementations behind one `Protocol`, chosen by `EMAIL_PROVIDER` at
 startup: `LoggingMailer` writes the code to the log and delivers nothing, which
@@ -8,14 +9,16 @@ is right for a laptop where a message reaching a real inbox would be a bug, and
 on the first, because an instance that cannot send is one where nobody can
 finish signing up.
 
-In `auth` because it is the only feature that sends anything. It moves to
-`app/core/` when a second one does.
+In `app/core/` since interviews became the second feature to send anything;
+it was `auth`'s until then.
 """
 
 import logging
-from typing import Protocol
+from html import escape
+from typing import Annotated, Protocol
 
 import httpx2
+from fastapi import Depends, Request
 
 from app.core.config import ConfigurationError, Settings
 from app.core.metrics import record_email
@@ -84,6 +87,65 @@ CODE_HTML_BODY = """<!doctype html>
 """
 
 
+INVITE_SUBJECT = "Your interview for {job_title} at {company}"
+# A link this time, because the link is the whole point — and one only: the
+# interview. Written as what it is (an AI, spoken, recorded, five minutes) so
+# nobody opens it expecting a person.
+INVITE_TEXT_BODY = """Hello {candidate_name},
+
+Thank you for applying for {job_title} at {company}. The next step is a short
+spoken interview with an AI assistant, in your browser: about five questions,
+five minutes at most. It is recorded so the hiring team can listen to it.
+
+Start it here when you are ready, somewhere quiet, with a microphone:
+{link}
+
+The link works until you finish the interview, or until {expires_on}. If it is
+not a good moment once you have started, you can stop and open it again later.
+"""
+
+INVITE_HTML_BODY = """<!doctype html>
+<html>
+  <body style="margin: 0; padding: 24px; font-family: system-ui, sans-serif; color: #18181b;">
+    <p style="margin: 0 0 16px;">Hello {candidate_name},</p>
+    <p style="margin: 0 0 16px;">Thank you for applying for <strong>{job_title}</strong> at
+      {company}. The next step is a short spoken interview with an AI assistant, in your
+      browser: about five questions, five minutes at most. It is recorded so the hiring team
+      can listen to it.</p>
+    <p style="margin: 0 0 24px;"><a href="{link}" style="display: inline-block; padding: 10px
+      18px; border-radius: 8px; background: #166534; color: #fff; text-decoration: none;">Start
+      the interview</a></p>
+    <p style="margin: 0; color: #52525b;">Start it somewhere quiet, with a microphone. The link
+      works until you finish the interview, or until {expires_on}. If it is not a good moment
+      once you have started, you can stop and open it again later.</p>
+  </body>
+</html>
+"""
+
+RESULT_SUBJECT = "Interview result: {candidate_name} for {job_title}"
+RESULT_TEXT_BODY = """{candidate_name} has finished the AI interview for {job_title}.
+
+Result: {result}
+
+{summary}
+
+The recording, every answer and the reasons are on the candidate's page:
+{link}
+"""
+
+RESULT_HTML_BODY = """<!doctype html>
+<html>
+  <body style="margin: 0; padding: 24px; font-family: system-ui, sans-serif; color: #18181b;">
+    <p style="margin: 0 0 16px;"><strong>{candidate_name}</strong> has finished the AI interview
+      for {job_title}.</p>
+    <p style="margin: 0 0 16px;">Result: <strong>{result}</strong></p>
+    <p style="margin: 0 0 16px; color: #3f3f46;">{summary}</p>
+    <p style="margin: 0;"><a href="{link}">The recording, every answer and the reasons</a></p>
+  </body>
+</html>
+"""
+
+
 class MailerError(Exception):
     """A verification email that did not get sent.
 
@@ -101,6 +163,28 @@ class Mailer(Protocol):
     async def send_verification_code(self, *, email: str, code: str, minutes: int) -> None: ...
 
     async def send_sign_in_code(self, *, email: str, code: str, minutes: int) -> None: ...
+
+    async def send_interview_invite(
+        self,
+        *,
+        email: str,
+        candidate_name: str,
+        job_title: str,
+        company: str,
+        link: str,
+        expires_on: str,
+    ) -> None: ...
+
+    async def send_interview_result(
+        self,
+        *,
+        email: str,
+        candidate_name: str,
+        job_title: str,
+        result: str,
+        summary: str,
+        link: str,
+    ) -> None: ...
 
 
 class LoggingMailer:
@@ -123,6 +207,36 @@ class LoggingMailer:
         logger.info(
             "sign-in code not sent",
             extra={"event": "auth.sign_in_code", "code": code},
+        )
+
+    async def send_interview_invite(
+        self,
+        *,
+        email: str,
+        candidate_name: str,
+        job_title: str,
+        company: str,
+        link: str,
+        expires_on: str,
+    ) -> None:
+        """**Dev only.** The link, where a developer can open it — it is the
+        candidate's only credential, which is why this is never on a path that
+        reaches prod."""
+        logger.info("interview invite not sent", extra={"event": "interviews.invite", "link": link})
+
+    async def send_interview_result(
+        self,
+        *,
+        email: str,
+        candidate_name: str,
+        job_title: str,
+        result: str,
+        summary: str,
+        link: str,
+    ) -> None:
+        logger.info(
+            "interview result not sent",
+            extra={"event": "interviews.result", "result": result, "link": link},
         )
 
 
@@ -157,6 +271,58 @@ class ResendMailer:
             CODE_HTML_BODY.format(code=code, minutes=minutes),
         )
 
+    async def send_interview_invite(
+        self,
+        *,
+        email: str,
+        candidate_name: str,
+        job_title: str,
+        company: str,
+        link: str,
+        expires_on: str,
+    ) -> None:
+        # Escaped for the HTML body: a name or a title is whatever a CV or an
+        # HR typed, and markup in it must reach the reader as text.
+        plain = {
+            "candidate_name": candidate_name,
+            "job_title": job_title,
+            "company": company,
+            "link": link,
+            "expires_on": expires_on,
+        }
+        await self._send(
+            "interview_invite",
+            email,
+            INVITE_SUBJECT.format(job_title=job_title, company=company),
+            INVITE_TEXT_BODY.format(**plain),
+            INVITE_HTML_BODY.format(**{key: escape(value) for key, value in plain.items()}),
+        )
+
+    async def send_interview_result(
+        self,
+        *,
+        email: str,
+        candidate_name: str,
+        job_title: str,
+        result: str,
+        summary: str,
+        link: str,
+    ) -> None:
+        plain = {
+            "candidate_name": candidate_name,
+            "job_title": job_title,
+            "result": result,
+            "summary": summary,
+            "link": link,
+        }
+        await self._send(
+            "interview_result",
+            email,
+            RESULT_SUBJECT.format(candidate_name=candidate_name, job_title=job_title),
+            RESULT_TEXT_BODY.format(**plain),
+            RESULT_HTML_BODY.format(**{key: escape(value) for key, value in plain.items()}),
+        )
+
     async def _send(self, kind: str, email: str, subject: str, text: str, html: str) -> None:
         """Send it, or raise `MailerError` saying why not.
 
@@ -167,7 +333,9 @@ class ResendMailer:
         not take it.
         """
         body = {"from": self._sender, "to": [email], "subject": subject, "text": text, "html": html}
-        event = f"auth.{kind}_email_failed"
+        # Under the feature that sent it, so a log search for either finds its own.
+        feature = "interviews" if kind.startswith("interview") else "auth"
+        event = f"{feature}.{kind}_email_failed"
         try:
             response = await self._client.post(RESEND_ENDPOINT, json=body)
             response.raise_for_status()
@@ -232,3 +400,12 @@ def create_mailer(settings: Settings) -> Mailer:
         ),
         sender=settings.email_from,
     )
+
+
+async def mailer_of(request: Request) -> Mailer:
+    """The instance's mailer, chosen at startup in `app/main.py`."""
+    mailer: Mailer = request.app.state.mailer
+    return mailer
+
+
+MailerDep = Annotated[Mailer, Depends(mailer_of)]

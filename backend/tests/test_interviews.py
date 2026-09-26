@@ -1,0 +1,431 @@
+"""The candidate's spoken interview (D21), from the link to the result.
+
+What is worth protecting: **the link** (sent once, hashed, used up only by a
+completed call, replaced by a resend); **the call's setup** (our questions and
+our instructions, minted server-side); **the score** (made from the candidate's
+own recording, never from text the browser sends, and decided by code); and
+**what it does to the candidate** (a clear pass to the physical interview, a
+clear fail rejected, anything else left for the HR — emailed every time).
+"""
+
+import asyncio
+import json
+from datetime import UTC, datetime, timedelta
+from http import HTTPStatus
+from typing import Any
+from uuid import UUID
+
+import pytest
+from httpx import AsyncClient
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.config import Settings
+from app.core.documents import PDF_TYPE
+from app.core.llm import FakeLlmClient
+from app.core.ownership import Scope
+from app.core.storage import InMemoryObjectStore
+from app.core.voice import FakeVoiceClient, Segment
+from app.features.applications.model import Application, ApplicationStatus
+from app.features.hr_users.model import HrUser
+from app.features.interviews import assessment, script, service
+from app.features.interviews.assessment import Assessment, MarkedAnswer
+from app.features.interviews.model import Interview, InterviewResult, InterviewStatus
+from tests.database import (
+    PHRASE,
+    TEST_DATABASE_URL,
+    TEST_REDIS_URL,
+    Inbox,
+    committing_api,
+    post_open_job,
+    prepare_test_database,
+    register_hr,
+)
+
+EMAIL = "asha@northwind.test"
+A_JOB: dict[str, Any] = {
+    "title": "Content Writer",
+    "description": "Long-form writing for a B2B audience.",
+    "department": "Marketing",
+    "location": "Mumbai",
+    "salaryMinLpa": "6.00",
+    "salaryMaxLpa": "10.00",
+}
+WEBM = "audio/webm"
+
+
+def _settings() -> Settings:
+    return Settings(database_url=TEST_DATABASE_URL, redis_url=TEST_REDIS_URL)
+
+
+# --- The rules, without a database -------------------------------------------
+
+
+def test_the_questions_are_ours_and_capped() -> None:
+    """How they work now, why this role, what their CV left open (two at most),
+    then the practical ones — never more than six."""
+    asked = script.questions_for(
+        job_title="Content Writer",
+        job_location="Mumbai",
+        prescreen_questions=["Q one?", "Q two?", "Q three?"],
+    )
+
+    assert len(asked) == script.MAX_QUESTIONS
+    assert "Content Writer" in asked[1]
+    assert asked[2:4] == ["Q one?", "Q two?"]
+    assert "Mumbai" in asked[-1]
+
+
+def _marks(*scores: int | None) -> Assessment:
+    """`None` is a question the candidate did not answer."""
+    return Assessment(
+        answers=[
+            MarkedAnswer(
+                number=number,
+                answered=score is not None,
+                score=score or 0,
+                reason="because",
+                quote=None,
+            )
+            for number, score in enumerate(scores, start=1)
+        ],
+        summary="A summary.",
+    )
+
+
+@pytest.mark.parametrize(
+    ("scores", "expected"),
+    [
+        ((8, 7, 9, 7), InterviewResult.PASS),
+        # Every answer good but one question left unanswered: not a clear pass.
+        ((9, 9, 9, None), InterviewResult.UNSURE),
+        ((6, 5, 6, 5), InterviewResult.UNSURE),
+        ((3, 4, 3, 2), InterviewResult.FAIL),
+        # Half the questions unanswered is a fail, whatever the rest scored.
+        ((9, None, None, None), InterviewResult.FAIL),
+    ],
+)
+def test_code_decides_from_the_marks(
+    scores: tuple[int | None, ...], expected: InterviewResult
+) -> None:
+    assert assessment.result_of(_marks(*scores), len(scores)) == expected
+
+
+def test_speech_goes_under_the_question_asked_before_it() -> None:
+    """The greeting before the first question is nobody's answer."""
+    heard = assessment.split_by_question(
+        [(0.5, 1.5, "Yes I'm ready."), (4.0, 9.0, "I write guides."), (21.0, 25.0, "Thirty days.")],
+        [3000, 20000],
+        ["What do you do?", "Notice period?"],
+    )
+
+    assert [item.answer for item in heard] == ["I write guides.", "Thirty days."]
+    assert (heard[0].start_ms, heard[0].end_ms) == (4000, 9000)
+
+
+def test_a_quote_the_candidate_never_said_is_dropped() -> None:
+    """A reason must rest on words that are in the answer."""
+    heard = [assessment.Heard("Q?", "I have run a newsletter for two years.", 0, 1000)]
+    marked = Assessment(
+        answers=[
+            MarkedAnswer(
+                number=1, answered=True, score=8, reason="r", quote="I won an award for it"
+            )
+        ],
+        summary="s",
+    )
+
+    assert assessment.stored(marked, heard)[0]["quote"] is None
+
+
+# --- The whole thing, against the database ------------------------------------
+
+
+@pytest.fixture(scope="module", autouse=True)
+def database() -> None:
+    prepare_test_database()
+
+
+async def _in_telephonic_round(client: AsyncClient, db: AsyncSession) -> tuple[UUID, UUID]:
+    """A signed-in HR with one candidate in the telephonic round."""
+    hr_user_id = await register_hr(db, EMAIL, PHRASE)
+    hr_user = await db.get(HrUser, hr_user_id)
+    assert hr_user is not None
+    hr_user.email_verified_at = datetime.now(UTC)
+    hr_user.company_name = "Tijori Cloud"
+    await db.commit()
+    signed_in = await client.post("/auth/login", json={"email": EMAIL, "password": PHRASE})
+    assert signed_in.status_code == HTTPStatus.NO_CONTENT
+
+    job_id = (await post_open_job(client, A_JOB)).json()["id"]
+    uploaded = await client.post(
+        f"/jobs/{job_id}/applications",
+        files=[("files", ("priya.pdf", b"%PDF-1.7 a CV\n%%EOF", PDF_TYPE))],
+    )
+    application_id = UUID(uploaded.json()["accepted"][0]["applicationId"])
+    db.expire_all()
+    application = await db.get(Application, application_id)
+    assert application is not None
+    application.candidate_name = "Priya Sharma"
+    application.candidate_email = "priya@example.test"
+    application.status = ApplicationStatus.TELEPHONIC_ROUND
+    application.prescreen_questions = [{"category": "SKILL", "text": "Tell me about SEO."}]
+    await db.commit()
+    return hr_user_id, application_id
+
+
+def _token(inbox: Inbox) -> str:
+    return inbox.interview_links[-1].rsplit("/", 1)[-1]
+
+
+async def _invite(db: AsyncSession, hr_user_id: UUID, application_id: UUID, inbox: Inbox) -> None:
+    await service.invite_if_due(db, Scope(db, hr_user_id), inbox, _settings(), application_id)
+    await db.commit()
+
+
+def _recording(marks: list[int]) -> dict[str, Any]:
+    return {
+        "files": [
+            ("call", ("call.webm", b"both voices", WEBM)),
+            ("microphone", ("microphone.webm", b"the candidate", WEBM)),
+        ],
+        "data": {"question_marks": json.dumps(marks)},
+    }
+
+
+def test_a_candidate_in_the_round_is_sent_one_link_stored_only_as_a_hash() -> None:
+    async def check() -> None:
+        async with committing_api() as (client, db):
+            hr_user_id, application_id = await _in_telephonic_round(client, db)
+            inbox = Inbox()
+
+            await _invite(db, hr_user_id, application_id, inbox)
+            # Asked twice — the worker after a screening, and a redelivery —
+            # sends once.
+            await _invite(db, hr_user_id, application_id, inbox)
+
+            assert len(inbox.interview_links) == 1
+            assert "/interview/" in inbox.interview_links[0]
+            interview = (await db.scalars(select(Interview))).one()
+            assert _token(inbox) not in interview.token_hash
+            assert interview.email_sent_at is not None
+            assert interview.expires_at > datetime.now(UTC) + timedelta(days=9)
+            assert "Tell me about SEO." in interview.questions
+
+    asyncio.run(check())
+
+
+def test_the_link_opens_the_page_and_starts_a_session_we_configured() -> None:
+    async def check() -> None:
+        voice = FakeVoiceClient()
+        async with committing_api(voice=voice) as (client, db):
+            hr_user_id, application_id = await _in_telephonic_round(client, db)
+            inbox = Inbox()
+            await _invite(db, hr_user_id, application_id, inbox)
+            token = _token(inbox)
+
+            page = (await client.get(f"/interviews/{token}")).json()
+            assert page["state"] == InterviewStatus.INVITED
+            assert (page["firstName"], page["jobTitle"], page["company"]) == (
+                "Priya",
+                "Content Writer",
+                "Tijori Cloud",
+            )
+            assert (await client.get("/interviews/not-a-real-token")).status_code == 404
+
+            refused = await client.post(f"/interviews/{token}/start", json={"consent": False})
+            assert refused.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
+
+            started = await client.post(f"/interviews/{token}/start", json={"consent": True})
+            assert started.status_code == HTTPStatus.OK
+            body = started.json()
+            assert body["clientSecret"].startswith("ek_")
+            assert body["maxSeconds"] == 300
+            # The instructions and the tools are ours, not the page's.
+            assert "Content Writer" in voice.opened[0]["instructions"]
+            assert {tool["name"] for tool in voice.opened[0]["tools"]} == {
+                script.NEXT_QUESTION,
+                script.END_INTERVIEW,
+            }
+
+    asyncio.run(check())
+
+
+def test_the_link_is_used_up_only_by_a_completed_call() -> None:
+    """Starting twice is fine — a bad moment, a dropped line. Sending the
+    recording completes it, and after that the link says so."""
+
+    async def check() -> None:
+        async with committing_api(voice=FakeVoiceClient()) as (client, db):
+            hr_user_id, application_id = await _in_telephonic_round(client, db)
+            inbox = Inbox()
+            await _invite(db, hr_user_id, application_id, inbox)
+            token = _token(inbox)
+
+            early = await client.post(f"/interviews/{token}/recording", **_recording([0]))
+            assert early.status_code == HTTPStatus.CONFLICT
+
+            for _ in range(2):
+                started = await client.post(f"/interviews/{token}/start", json={"consent": True})
+                assert started.status_code == HTTPStatus.OK
+
+            sent = await client.post(f"/interviews/{token}/recording", **_recording([1000, 5000]))
+            assert sent.status_code == HTTPStatus.ACCEPTED
+
+            again = await client.post(f"/interviews/{token}/start", json={"consent": True})
+            assert again.status_code == HTTPStatus.CONFLICT
+            assert again.json()["code"] == "INTERVIEW_COMPLETED"
+            db.expire_all()
+            interview = (await db.scalars(select(Interview))).one()
+            assert (interview.status, interview.attempts) == (InterviewStatus.COMPLETED, 2)
+
+    asyncio.run(check())
+
+
+def test_a_resend_replaces_the_link() -> None:
+    async def check() -> None:
+        inbox = Inbox()
+        async with committing_api(mailer=inbox) as (client, db):
+            hr_user_id, application_id = await _in_telephonic_round(client, db)
+            await _invite(db, hr_user_id, application_id, inbox)
+            old = _token(inbox)
+
+            resent = await client.post(f"/applications/{application_id}/interview")
+            assert resent.status_code == HTTPStatus.CREATED
+
+            gone = await client.post(f"/interviews/{old}/start", json={"consent": True})
+            assert gone.json()["code"] == "INTERVIEW_REPLACED"
+            assert (await client.get(f"/interviews/{_token(inbox)}")).json()["state"] == "INVITED"
+
+    asyncio.run(check())
+
+
+async def _completed(
+    client: AsyncClient, db: AsyncSession, store: InMemoryObjectStore
+) -> tuple[UUID, UUID, UUID]:
+    """A candidate who has done the interview, answering questions 1 and 2."""
+    hr_user_id, application_id = await _in_telephonic_round(client, db)
+    inbox = Inbox()
+    await _invite(db, hr_user_id, application_id, inbox)
+    token = _token(inbox)
+    await client.post(f"/interviews/{token}/start", json={"consent": True})
+    sent = await client.post(f"/interviews/{token}/recording", **_recording([2000, 10000]))
+    assert sent.status_code == HTTPStatus.ACCEPTED
+    db.expire_all()
+    interview = (await db.scalars(select(Interview))).one()
+    return hr_user_id, application_id, interview.id
+
+
+async def _score(
+    db: AsyncSession,
+    store: InMemoryObjectStore,
+    hr_user_id: UUID,
+    interview_id: UUID,
+    marks: Assessment,
+    inbox: Inbox,
+) -> None:
+    voice = FakeVoiceClient()
+    voice.segments = [
+        Segment(3.0, 8.0, "I write buyer guides for finance teams."),
+        Segment(11.0, 14.0, "I like the fintech audience."),
+    ]
+    llm = FakeLlmClient()
+    llm.script(marks)
+    await service.score(
+        db, Scope(db, hr_user_id), store, voice, llm, inbox, _settings(), interview_id
+    )
+    await db.commit()
+
+
+@pytest.mark.parametrize(
+    ("scores", "result", "status"),
+    [
+        ((8,) * 6, InterviewResult.PASS, ApplicationStatus.SHORTLISTED),
+        ((2,) * 6, InterviewResult.FAIL, ApplicationStatus.REJECTED),
+        ((6,) * 6, InterviewResult.UNSURE, ApplicationStatus.TELEPHONIC_ROUND),
+    ],
+)
+def test_the_score_moves_the_candidate_and_tells_the_hr(
+    scores: tuple[int, ...], result: InterviewResult, status: ApplicationStatus
+) -> None:
+    async def check() -> None:
+        store = InMemoryObjectStore()
+        async with committing_api(object_store=store) as (client, db):
+            hr_user_id, application_id, interview_id = await _completed(client, db, store)
+            inbox = Inbox()
+
+            await _score(db, store, hr_user_id, interview_id, _marks(*scores), inbox)
+
+            db.expire_all()
+            interview = await db.get(Interview, interview_id)
+            application = await db.get(Application, application_id)
+            assert interview is not None and application is not None
+            assert interview.result == result
+            assert application.status == status
+            # Placed under the questions from our own transcription.
+            assert interview.answers is not None
+            assert interview.answers[0]["answer"] == "I write buyer guides for finance teams."
+            # The candidate-only track is gone once transcribed; the call stays.
+            assert interview.microphone_uri is None
+            assert interview.recording_uri in store.objects
+            assert inbox.interview_results == [(EMAIL, inbox.interview_results[0][1])]
+
+    asyncio.run(check())
+
+
+def test_the_hr_reads_the_interview_and_plays_the_recording() -> None:
+    async def check() -> None:
+        store = InMemoryObjectStore()
+        async with committing_api(object_store=store) as (client, db):
+            hr_user_id, application_id, interview_id = await _completed(client, db, store)
+            await _score(db, store, hr_user_id, interview_id, _marks(*(8,) * 6), Inbox())
+
+            read = (await client.get(f"/applications/{application_id}/interview")).json()
+            assert read["result"] == "PASS"
+            assert read["hasRecording"] is True
+            assert read["answers"][1]["answer"] == "I like the fintech audience."
+
+            played = await client.get(f"/applications/{application_id}/interview/recording")
+            assert played.status_code == HTTPStatus.OK
+            assert played.content == b"both voices"
+
+    asyncio.run(check())
+
+
+def test_erasing_a_candidate_deletes_their_recording() -> None:
+    async def check() -> None:
+        store = InMemoryObjectStore()
+        async with committing_api(object_store=store) as (client, db):
+            _, _, interview_id = await _completed(client, db, store)
+            db.expire_all()
+            interview = await db.get(Interview, interview_id)
+            assert interview is not None
+            recording = interview.recording_uri
+
+            erased = await client.post("/candidates/erasure", json={"email": "priya@example.test"})
+
+            assert erased.status_code == HTTPStatus.OK
+            assert recording not in store.objects
+            db.expire_all()
+            assert (await db.scalars(select(Interview))).first() is None
+
+    asyncio.run(check())
+
+
+def test_a_quote_from_another_answer_is_kept() -> None:
+    """Notice periods get mentioned mid-way through describing a job; the quote
+    backing the notice-period mark can come from there."""
+    heard = [
+        assessment.Heard("What do you do?", "I write guides. My notice is thirty days.", 0, 1),
+        assessment.Heard("Notice period?", "", None, None),
+    ]
+    marked = Assessment(
+        answers=[
+            MarkedAnswer(
+                number=2, answered=True, score=8, reason="r", quote="notice is thirty days"
+            )
+        ],
+        summary="s",
+    )
+
+    assert assessment.stored(marked, heard)[1]["quote"] == "notice is thirty days"
