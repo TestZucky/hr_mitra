@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { SEARCH_DEBOUNCE_MS } from '@/features/jobs/useApplications';
 import { useDebounced, type ListStatus } from '@/features/jobs/useJobList';
 import { ApiError } from '@/lib/api';
+import { usePageTrail } from '@/lib/usePageTrail';
 import type { CandidateSummary } from '@/types';
 import { fetchCandidates, type CandidateQuery } from './api';
 
@@ -15,13 +16,20 @@ import { fetchCandidates, type CandidateQuery } from './api';
  * cursor of the old one are never carried over, because under the new filter
  * they are results that do not match it.
  */
+/** Small enough to scan, since nothing here needs a whole upload on one page
+ * the way an opening's watched list does. */
+export const CANDIDATES_PAGE_SIZE = 25;
+
 export interface CandidateList {
   candidates: CandidateSummary[];
   status: ListStatus;
   error: ApiError | null;
-  hasMore: boolean;
-  isLoadingMore: boolean;
-  loadMore: () => void;
+  /** Zero-based page on screen. */
+  page: number;
+  hasPrevious: boolean;
+  hasNext: boolean;
+  previous: () => void;
+  next: () => void;
   retry: () => void;
 }
 
@@ -46,17 +54,26 @@ export function useCandidates({
 }: CandidateQuery): CandidateList {
   const [attempt, setAttempt] = useState(0);
   const [answer, setAnswer] = useState<Answer | null>(null);
-  const [isLoadingMore, setIsLoadingMore] = useState(false);
   // A typed word is one request, not one per keystroke.
   const debouncedSearch = useDebounced(search ?? '', SEARCH_DEBOUNCE_MS);
+  // Previous / Next, starting over whenever a filter changes (see `usePageTrail`).
+  const trail = usePageTrail(JSON.stringify([opening, decision, status, debouncedSearch, sort]));
   // Spelled out field by field so the question only changes when a filter
   // does, not whenever the caller builds a new object.
   const question = useMemo<Question>(
     () => ({
-      query: { opening, decision, status, search: debouncedSearch || undefined, sort },
+      query: {
+        opening,
+        decision,
+        status,
+        search: debouncedSearch || undefined,
+        sort,
+        limit: CANDIDATES_PAGE_SIZE,
+        cursor: trail.cursor ?? undefined,
+      },
       attempt,
     }),
-    [opening, decision, status, debouncedSearch, sort, attempt],
+    [opening, decision, status, debouncedSearch, sort, trail.cursor, attempt],
   );
 
   useEffect(() => {
@@ -77,31 +94,9 @@ export function useCandidates({
   const isCurrent = answer !== null && answer.question === question;
   const listStatus: ListStatus = !isCurrent ? 'loading' : answer.error ? 'error' : 'ready';
 
-  const loadMore = useCallback(() => {
-    if (!isCurrent || answer.cursor === null || isLoadingMore) return;
-    setIsLoadingMore(true);
-
-    fetchCandidates({ ...question.query, cursor: answer.cursor })
-      .then((page) => {
-        setAnswer((previous) =>
-          previous?.question !== question
-            ? previous
-            : {
-                ...previous,
-                candidates: [...previous.candidates, ...page.items],
-                cursor: page.nextCursor,
-              },
-        );
-      })
-      .catch((cause: unknown) => {
-        // The rows already on screen stay; failing to fetch page two is no
-        // reason to take page one away.
-        setAnswer((previous) =>
-          previous?.question !== question ? previous : { ...previous, error: asApiError(cause) },
-        );
-      })
-      .finally(() => setIsLoadingMore(false));
-  }, [isCurrent, answer, isLoadingMore, question]);
+  const next = useCallback(() => {
+    if (isCurrent && answer.cursor !== null) trail.next(answer.cursor);
+  }, [isCurrent, answer, trail]);
 
   const retry = useCallback(() => setAttempt((previous) => previous + 1), []);
 
@@ -109,9 +104,11 @@ export function useCandidates({
     candidates: isCurrent ? answer.candidates : [],
     status: listStatus,
     error: isCurrent ? answer.error : null,
-    hasMore: isCurrent && answer.cursor !== null,
-    isLoadingMore,
-    loadMore,
+    page: trail.index,
+    hasPrevious: trail.index > 0,
+    hasNext: isCurrent && answer.cursor !== null,
+    previous: trail.previous,
+    next,
     retry,
   };
 }

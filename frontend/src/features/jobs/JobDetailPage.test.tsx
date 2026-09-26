@@ -157,6 +157,32 @@ describe('JobDetailPage', () => {
     expect(screen.getByText(/waiting for the AI analysis/)).toHaveTextContent('12');
   });
 
+  it('pages the list, with the opening’s total only while nothing narrows it', async () => {
+    fetchApplications.mockResolvedValue({ items: [application()], nextCursor: 'cursor-1' });
+    fetchApplicationStats.mockResolvedValue({
+      total: 412,
+      passed: 120,
+      review: 80,
+      rejected: 200,
+      pending: 12,
+    });
+
+    renderPage();
+
+    const pager = await screen.findByRole('navigation', { name: 'Candidate pages' });
+    expect(await within(pager).findByText('Showing 1–1 of 412')).toBeVisible();
+    expect(within(pager).getByRole('button', { name: /previous/i })).toBeDisabled();
+    expect(within(pager).getByRole('button', { name: /next/i })).toBeEnabled();
+
+    // Under a filter the opening's total would be the size of another list.
+    await userEvent.click(screen.getByRole('button', { name: 'PASS' }));
+    expect(
+      await within(await screen.findByRole('navigation', { name: 'Candidate pages' })).findByText(
+        'Showing 1–1',
+      ),
+    ).toBeVisible();
+  });
+
   it('reads its filters out of the address, so a refresh keeps them', async () => {
     fetchApplications.mockResolvedValue({ items: [application()], nextCursor: null });
     fetchApplicationStats.mockResolvedValue({

@@ -6,6 +6,7 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { FilterTabs } from '@/components/ui/FilterTabs';
 import { Input, Select } from '@/components/ui/FormControls';
 import { PageHeader } from '@/components/ui/PageHeader';
+import { Pager } from '@/components/ui/Pager';
 import { fetchJobs } from '@/features/jobs/api';
 import { CandidatesTable } from '@/features/jobs/components/CandidatesTable';
 import {
@@ -16,7 +17,7 @@ import {
 } from '@/features/jobs/constants';
 import type { ApplicationStatus, JobBrief } from '@/types';
 import { NO_OPENING } from './api';
-import { useCandidates } from './useCandidates';
+import { CANDIDATES_PAGE_SIZE, useCandidates } from './useCandidates';
 
 /**
  * Every candidate, across every opening (T37).
@@ -58,7 +59,7 @@ export function CandidatesPage() {
   };
 
   const openings = useOpeningOptions();
-  const { candidates, status, error, hasMore, isLoadingMore, loadMore, retry } = useCandidates({
+  const { candidates, status, error, retry, ...paging } = useCandidates({
     opening: opening || undefined,
     decision: NARROWING_BY_FILTER[decision],
     status: stageLabel ? (stage as ApplicationStatus) : undefined,
@@ -156,12 +157,17 @@ export function CandidatesPage() {
         <CandidatesTable applications={candidates} isFiltered={isFiltered} withOpening />
       )}
 
-      {hasMore && (
-        <div className="mt-5 flex justify-center">
-          <Button variant="ghost" onClick={loadMore} disabled={isLoadingMore}>
-            {isLoadingMore ? 'Loading…' : 'Load more candidates'}
-          </Button>
-        </div>
+      {status === 'ready' && (
+        <Pager
+          label="Candidate pages"
+          index={paging.page}
+          pageSize={CANDIDATES_PAGE_SIZE}
+          shown={candidates.length}
+          hasPrevious={paging.hasPrevious}
+          hasNext={paging.hasNext}
+          onPrevious={paging.previous}
+          onNext={paging.next}
+        />
       )}
     </div>
   );

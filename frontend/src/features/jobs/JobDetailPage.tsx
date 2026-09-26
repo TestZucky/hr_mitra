@@ -26,6 +26,7 @@ import { Dialog } from '@/components/ui/Dialog';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { FilterTabs } from '@/components/ui/FilterTabs';
 import { Select } from '@/components/ui/FormControls';
+import { Pager } from '@/components/ui/Pager';
 import { Tabs } from '@/components/ui/Tabs';
 import { ApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
@@ -47,7 +48,7 @@ import {
 } from './constants';
 import { useApplicationStats } from './useApplicationStats';
 import { useRequirements } from './useRequirements';
-import { useApplications, type ApplicationsState } from './useApplications';
+import { APPLICATIONS_PAGE_SIZE, useApplications, type ApplicationsState } from './useApplications';
 import { useJob } from './useJob';
 
 function MetaItem({ icon: Icon, children }: { icon: LucideIcon; children: ReactNode }) {
@@ -350,17 +351,19 @@ export function JobDetailPage() {
 
               <CandidatesTable applications={applications.applications} isFiltered={isFiltered} />
 
-              {applications.hasMore && (
-                <div className="mt-4 flex justify-center">
-                  <Button
-                    variant="ghost"
-                    onClick={applications.loadMore}
-                    disabled={applications.isLoadingMore}
-                  >
-                    {applications.isLoadingMore ? 'Loading…' : 'Load more candidates'}
-                  </Button>
-                </div>
-              )}
+              {/* The opening's total only while nothing narrows the list: under
+                  a filter it would be the size of a different list. */}
+              <Pager
+                label="Candidate pages"
+                index={applications.page}
+                pageSize={APPLICATIONS_PAGE_SIZE}
+                shown={applications.applications.length}
+                total={isFiltered ? null : stats?.total}
+                hasPrevious={applications.hasPrevious}
+                hasNext={applications.hasNext}
+                onPrevious={applications.previous}
+                onNext={applications.next}
+              />
             </>
           )}
         </>
@@ -688,10 +691,10 @@ function ArchivedBanner({ jobId, onRestored }: { jobId: string; onRestored: () =
 /**
  * What the list is doing, beside the filters.
  *
- * Four different things, and they are not the same sentence: CVs are being
- * watched, the watching gave up, a poll failed, or there are more rows than one
- * page holds. Silence would be wrong for all four — the first because a still
- * list looks finished, and the rest because the HR would be reading something
+ * Three different things, and they are not the same sentence: CVs are being
+ * watched, the watching gave up, or a poll failed — more rows than one page
+ * holds is the pager's to say. Silence would be wrong for all three — the
+ * first because a still list looks finished, and the rest because the HR would be reading something
  * out of date without knowing it.
  */
 function ListNote({
@@ -721,9 +724,6 @@ function ListNote({
         </Note>
       </div>
     );
-  }
-  if (applications.hasMore) {
-    return <Note>Showing the most recent CVs on this opening.</Note>;
   }
   return null;
 }

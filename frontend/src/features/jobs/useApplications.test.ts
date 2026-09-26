@@ -183,7 +183,8 @@ describe('useApplications', () => {
 
     const { result } = renderHook(() => useApplications('job-1'));
 
-    await waitFor(() => expect(result.current.hasMore).toBe(true));
+    await waitFor(() => expect(result.current.hasNext).toBe(true));
+    expect(result.current.hasPrevious).toBe(false);
   });
 });
 
@@ -248,46 +249,83 @@ describe('useApplications, narrowed by the server', () => {
     );
   });
 
-  it('adds a further page to the rows already on screen', async () => {
+  it('swaps one page for the next and back, rather than piling them up', async () => {
     answering([application({ id: 'app-1' })], 'cursor-1');
     const { result } = renderHook(() => useApplications('job-1'));
-    await waitFor(() => expect(result.current.hasMore).toBe(true));
+    await waitFor(() => expect(result.current.hasNext).toBe(true));
 
     answering([application({ id: 'app-2', cvFileName: 'rahul.pdf' })]);
-    await act(async () => {
-      result.current.loadMore();
-    });
+    act(() => result.current.next());
 
-    await waitFor(() => expect(result.current.applications).toHaveLength(2));
-    expect(result.current.hasMore).toBe(false);
-    // Paged with the cursor the server issued, under the same filters: a cursor
-    // belongs to the question it was issued for.
+    await waitFor(() => expect(result.current.applications[0]?.id).toBe('app-2'));
+    // One page on screen, whatever page it is.
+    expect(result.current.applications).toHaveLength(1);
+    expect(result.current.page).toBe(1);
+    expect(result.current.hasNext).toBe(false);
+    expect(result.current.hasPrevious).toBe(true);
+    // Paged with the cursor the server issued, under the same filters.
     expect(fetchApplications).toHaveBeenLastCalledWith(
       'job-1',
       expect.objectContaining({ cursor: 'cursor-1', limit: 100 }),
+      expect.any(AbortSignal),
+    );
+
+    answering([application({ id: 'app-1' })], 'cursor-1');
+    act(() => result.current.previous());
+    await waitFor(() => expect(result.current.applications[0]?.id).toBe('app-1'));
+    expect(result.current.page).toBe(0);
+    expect(fetchApplications).toHaveBeenLastCalledWith(
+      'job-1',
+      expect.not.objectContaining({ cursor: expect.anything() }),
+      expect.any(AbortSignal),
     );
   });
 
-  it('stops watching once a further page is held, rather than throwing it away', async () => {
+  it('starts at page one again when a filter changes', async () => {
+    answering([application()], 'cursor-1');
+    const { result, rerender } = renderHook(
+      ({ decision }: { decision: 'PASS' | 'REJECT' }) => useApplications('job-1', { decision }),
+      { initialProps: { decision: 'PASS' as 'PASS' | 'REJECT' } },
+    );
+    await waitFor(() => expect(result.current.hasNext).toBe(true));
+    act(() => result.current.next());
+    await waitFor(() => expect(result.current.page).toBe(1));
+
+    rerender({ decision: 'REJECT' });
+
+    // A cursor issued under one filter pages through the wrong list under another.
+    expect(result.current.page).toBe(0);
+    await waitFor(() => expect(result.current.status).toBe('ready'));
+    expect(fetchApplications).toHaveBeenLastCalledWith(
+      'job-1',
+      expect.not.objectContaining({ cursor: expect.anything() }),
+      expect.any(AbortSignal),
+    );
+  });
+
+  it('keeps watching the page on screen, from that page’s own cursor', async () => {
     vi.useFakeTimers();
-    // In flight, so the poll is running — and there is more than one page.
-    answering([application({ id: 'app-1', status: 'PROCESSING', decision: null })], 'cursor-1');
+    answering([application({ id: 'app-1' })], 'cursor-1');
     const { result } = renderHook(() => useApplications('job-1'));
     await act(async () => void (await vi.advanceTimersByTimeAsync(0)));
-    expect(result.current.watching).toBe(true);
 
-    answering([application({ id: 'app-2', cvFileName: 'rahul.pdf' })]);
+    // Page two still has a CV being screened.
+    answering([application({ id: 'app-2', status: 'PROCESSING', decision: null })]);
     await act(async () => {
-      result.current.loadMore();
+      result.current.next();
       await vi.advanceTimersByTimeAsync(0);
     });
-    expect(result.current.applications).toHaveLength(2);
+    expect(result.current.watching).toBe(true);
 
-    // The poll's next answer is the *first page only*. Applying it would take
-    // away what the HR just paged to.
+    answering([application({ id: 'app-2', status: 'SCREENED', decision: 'PASS' })]);
     await tick();
-    await tick();
-    expect(result.current.applications).toHaveLength(2);
-    expect(result.current.watching).toBe(false);
+
+    expect(result.current.applications[0].status).toBe('SCREENED');
+    expect(result.current.page).toBe(1);
+    expect(fetchApplications).toHaveBeenLastCalledWith(
+      'job-1',
+      expect.objectContaining({ cursor: 'cursor-1' }),
+      expect.any(AbortSignal),
+    );
   });
 });

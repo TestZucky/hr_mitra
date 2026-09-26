@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ApiError } from '@/lib/api';
+import { usePageTrail } from '@/lib/usePageTrail';
 import type { ApplicationSummary } from '@/types';
 import { fetchApplications, type ApplicationQuery } from './api';
 
@@ -17,9 +18,14 @@ import { fetchApplications, type ApplicationQuery } from './api';
  * already holds would be a filter that lies about everything past the first
  * page, and the counts above the list would disagree with it.
  *
- * **A cursor belongs to the filters it was issued under**, so changing one
- * starts again from no cursor and keeps nothing: old rows under a new filter
- * are results that do not match it.
+ * **Paged, not accumulated.** Previous / Next swap one page for another, so a
+ * list of thousands is never thousands of rows on screen. **A cursor belongs
+ * to the filters it was issued under**, so changing one starts again at page
+ * one and keeps nothing: old rows under a new filter are results that do not
+ * match it.
+ *
+ * **The poll watches whichever page is showing**, from that page's own cursor,
+ * so a CV still being screened moves on page three as it does on page one.
  */
 
 /** Long enough not to hammer the API, short enough that a batch being screened
@@ -36,9 +42,9 @@ const POLL_MS = 4000;
 const MAX_STILL_POLLS = 30;
 
 /** One page, the same as the most one upload may carry, so a screen that has
- * just sent a batch sees all of it at once — and anything past it is
- * `loadMore` rather than a silent ceiling. */
-const PAGE_SIZE = 100;
+ * just sent a batch sees all of it at once — and the poll, which watches the
+ * page on screen, watches the whole batch. */
+export const APPLICATIONS_PAGE_SIZE = 100;
 
 /** Long enough that a typed word is one request, short enough to feel immediate. */
 export const SEARCH_DEBOUNCE_MS = 300;
@@ -60,11 +66,13 @@ export interface ApplicationsState {
   error: ApiError | null;
   /** The opening is not the caller's, or never existed. */
   isMissing: boolean;
+  /** Zero-based page on screen. */
+  page: number;
+  hasPrevious: boolean;
   /** The server said there is another page. */
-  hasMore: boolean;
-  /** True while a *further* page is arriving, so the list stays on screen. */
-  isLoadingMore: boolean;
-  loadMore: () => void;
+  hasNext: boolean;
+  previous: () => void;
+  next: () => void;
   /** Something is still being screened, so the list is being watched. */
   watching: boolean;
   /** Watching stopped because nothing changed for a while — not because
@@ -85,6 +93,8 @@ export interface ApplicationsState {
 interface Question {
   jobId: string;
   filters: ApplicationQuery;
+  /** Where the page on screen starts; `null` for the first. */
+  cursor: string | null;
   /** Bumped by `refresh`, so the same question can be asked again. */
   attempt: number;
 }
@@ -92,22 +102,22 @@ interface Question {
 interface Answer {
   question: Question;
   applications: ApplicationSummary[];
-  cursor: string | null;
-  /** How many pages past the first are held. **Polling runs only at zero**:
-   * a list somebody has paged through is one they are reading, and refetching
-   * the first page under them would drop what they scrolled to. */
-  extraPages: number;
+  /** Where the page after this one starts; `null` on the last. */
+  nextCursor: string | null;
   error: ApiError | null;
 }
 
 export function useApplications(jobId: string, filters: ApplicationQuery = {}): ApplicationsState {
   const [attempt, setAttempt] = useState(0);
   const [answer, setAnswer] = useState<Answer | null>(null);
-  const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [gaveUp, setGaveUp] = useState(false);
 
   const { decision, status: applicationStatus, search, sort } = filters;
   const debouncedSearch = useDebounced(search ?? '', SEARCH_DEBOUNCE_MS);
+  // A refresh keeps the page; anything that changes the list starts it over.
+  const trail = usePageTrail(
+    JSON.stringify([jobId, decision, applicationStatus, debouncedSearch, sort]),
+  );
   // Rebuilt only when something in it actually changed, so a parent that
   // passes a fresh object on every render does not restart the poll.
   const question = useMemo<Question>(
@@ -119,19 +129,16 @@ export function useApplications(jobId: string, filters: ApplicationQuery = {}): 
         search: debouncedSearch || undefined,
         sort,
       },
+      cursor: trail.cursor,
       attempt,
     }),
-    [jobId, decision, applicationStatus, debouncedSearch, sort, attempt],
+    [jobId, decision, applicationStatus, debouncedSearch, sort, trail.cursor, attempt],
   );
 
   const refresh = useCallback(() => {
     setGaveUp(false);
     setAttempt((previous) => previous + 1);
   }, []);
-
-  // Read by the poll so that paging stops it, without paging having to reach
-  // into the loop or the loop having to restart when a page is added.
-  const extraPages = useRef(0);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -140,27 +147,22 @@ export function useApplications(jobId: string, filters: ApplicationQuery = {}): 
     // state, since writing it must not restart the loop that reads it.
     let lastSeen = '';
     let stillPolls = 0;
-    extraPages.current = 0;
 
     const ask = () => {
       fetchApplications(
         question.jobId,
-        { ...question.filters, limit: PAGE_SIZE },
+        {
+          ...question.filters,
+          limit: APPLICATIONS_PAGE_SIZE,
+          ...(question.cursor ? { cursor: question.cursor } : {}),
+        },
         controller.signal,
       )
         .then((page) => {
-          // **The moment a further page is held, the loop is over.** This
-          // answer is the first page only, so applying it would take away
-          // whatever the HR had just paged to. A list somebody is paging
-          // through is one they are reading, not one they are watching, and
-          // the note beside it offers a refresh.
-          if (extraPages.current > 0) return;
-
           setAnswer({
             question,
             applications: page.items,
-            cursor: page.nextCursor,
-            extraPages: 0,
+            nextCursor: page.nextCursor,
             error: null,
           });
 
@@ -185,8 +187,7 @@ export function useApplications(jobId: string, filters: ApplicationQuery = {}): 
           setAnswer((previous) => ({
             question,
             applications: previous?.applications ?? [],
-            cursor: previous?.cursor ?? null,
-            extraPages: previous?.extraPages ?? 0,
+            nextCursor: previous?.nextCursor ?? null,
             error: asApiError(cause),
           }));
         });
@@ -201,42 +202,9 @@ export function useApplications(jobId: string, filters: ApplicationQuery = {}): 
 
   const isCurrent = answer !== null && answer.question === question;
 
-  const loadMore = useCallback(() => {
-    if (!isCurrent || answer.cursor === null || isLoadingMore) return;
-    setIsLoadingMore(true);
-    // Before the request, not after it: the poll must not fire a refetch that
-    // would land on top of the page now being asked for.
-    extraPages.current += 1;
-
-    fetchApplications(question.jobId, {
-      ...question.filters,
-      limit: PAGE_SIZE,
-      cursor: answer.cursor,
-    })
-      .then((page) => {
-        setAnswer((previous) =>
-          // Only if the question has not moved on underneath this: a page that
-          // arrives after a filter changed belongs to a list nobody is looking
-          // at.
-          previous?.question !== question
-            ? previous
-            : {
-                ...previous,
-                applications: [...previous.applications, ...page.items],
-                cursor: page.nextCursor,
-                extraPages: previous.extraPages + 1,
-              },
-        );
-      })
-      .catch((cause: unknown) => {
-        // The rows already on screen stay. Failing to fetch page three is no
-        // reason to take pages one and two away.
-        setAnswer((previous) =>
-          previous?.question !== question ? previous : { ...previous, error: asApiError(cause) },
-        );
-      })
-      .finally(() => setIsLoadingMore(false));
-  }, [isCurrent, answer, isLoadingMore, question]);
+  const next = useCallback(() => {
+    if (isCurrent && answer.nextCursor !== null) trail.next(answer.nextCursor);
+  }, [isCurrent, answer, trail]);
 
   if (!isCurrent) {
     return {
@@ -244,9 +212,11 @@ export function useApplications(jobId: string, filters: ApplicationQuery = {}): 
       status: 'loading',
       error: null,
       isMissing: false,
-      hasMore: false,
-      isLoadingMore: false,
-      loadMore,
+      page: trail.index,
+      hasPrevious: trail.index > 0,
+      hasNext: false,
+      previous: trail.previous,
+      next,
       watching: false,
       gaveUp: false,
       refresh,
@@ -259,14 +229,12 @@ export function useApplications(jobId: string, filters: ApplicationQuery = {}): 
     status: answer.error ? 'error' : 'ready',
     error: answer.error,
     isMissing: answer.error?.status === 404,
-    hasMore: answer.cursor !== null,
-    isLoadingMore,
-    loadMore,
-    watching:
-      !gaveUp &&
-      answer.error === null &&
-      answer.extraPages === 0 &&
-      answer.applications.some(inFlight),
+    page: trail.index,
+    hasPrevious: trail.index > 0,
+    hasNext: answer.nextCursor !== null,
+    previous: trail.previous,
+    next,
+    watching: !gaveUp && answer.error === null && answer.applications.some(inFlight),
     gaveUp,
     refresh,
   };
