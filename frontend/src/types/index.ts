@@ -443,4 +443,13 @@ export interface StartedInterview {
   model: string;
   questions: string[];
   maxSeconds: number;
+  /** The first thing said, word for word. */
+  greeting: string;
+  /** Said before the first question: the recording disclosure, and whether
+   * now is a good time. Never scored. */
+  opening: string;
+  /** Said when the questions run out. */
+  closing: string;
+  /** What to do once a question is answered, by its position (as a string key). */
+  notes: Record<string, string>;
 }

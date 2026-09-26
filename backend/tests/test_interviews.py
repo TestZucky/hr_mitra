@@ -61,19 +61,55 @@ def _settings() -> Settings:
 # --- The rules, without a database -------------------------------------------
 
 
-def test_the_questions_are_ours_and_capped() -> None:
-    """How they work now, why this role, what their CV left open (two at most),
-    then the practical ones — never more than six."""
+def test_the_questions_follow_the_agreed_conversation() -> None:
+    """Their role, the company, two technical questions from the JD and CV, notice
+    period, location, and salary last."""
     asked = script.questions_for(
         job_title="Content Writer",
         job_location="Mumbai",
+        company="Tijori Cloud",
         prescreen_questions=["Q one?", "Q two?", "Q three?"],
     )
 
     assert len(asked) == script.MAX_QUESTIONS
-    assert "Content Writer" in asked[1]
+    assert "current role" in asked[0]
+    assert "Tijori Cloud" in asked[1]
     assert asked[2:4] == ["Q one?", "Q two?"]
-    assert "Mumbai" in asked[-1]
+    assert "notice period" in asked[4]
+    assert "Mumbai" in asked[5]
+    assert asked[-1] == script.SALARY_QUESTION
+
+
+def test_without_a_company_the_role_is_asked_about_instead() -> None:
+    asked = script.questions_for(
+        job_title="Content Writer", job_location=None, company=None, prescreen_questions=[]
+    )
+
+    assert "Content Writer" in asked[1]
+    assert asked[-1] == script.SALARY_QUESTION
+
+
+def test_the_brief_introduces_maya_as_an_ai_and_leaves_the_moments_to_code() -> None:
+    brief = script.instructions(
+        first_name="Rahul", job_title="Content Writer", company="Tijori Cloud", max_minutes=5
+    )
+
+    assert "Maya" in brief and "AI assistant" in brief and "Rahul" in brief
+    assert "Tijori Cloud" in brief
+    assert '"respond"' in brief
+
+
+def test_an_expectation_above_the_budget_is_met_once_and_respectfully() -> None:
+    """The top of the range, said once; never argued — handed over with the
+    salary question rather than trusted to the brief."""
+    note = script.salary_note(6, 10)
+
+    assert note is not None
+    assert "goes up to 10 LPA" in note
+    assert "never argue" in note
+    assert script.salary_note(None, None) is None
+    assert "recorded" in script.opening(5) and "good time" in script.opening(5)
+    assert script.CLOSING.endswith("Do you have any questions for the team?")
 
 
 def _marks(*scores: int | None) -> Assessment:
@@ -241,6 +277,12 @@ def test_the_link_opens_the_page_and_starts_a_session_we_configured() -> None:
             body = started.json()
             assert body["clientSecret"].startswith("ek_")
             assert body["maxSeconds"] == 300
+            # The disclosure and the budget travel with the session, for the
+            # page to hand over at their moment.
+            assert body["greeting"].startswith("Hi Priya, I'm Maya, an AI assistant")
+            assert "recorded" in body["opening"]
+            salary_at = str(len(body["questions"]) - 1)
+            assert "goes up to 10 LPA" in body["notes"][salary_at]
             # The instructions and the tools are ours, not the page's.
             assert "Content Writer" in voice.opened[0]["instructions"]
             assert {tool["name"] for tool in voice.opened[0]["tools"]} == {

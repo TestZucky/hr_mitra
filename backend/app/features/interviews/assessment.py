@@ -52,14 +52,20 @@ class Heard:
     end_ms: int | None
 
 
-def render(prompt_text: str, *, job_title: str, heard: list[Heard]) -> str:
+def render(
+    prompt_text: str, *, job_title: str, heard: list[Heard], salary_range: str = "not stated"
+) -> str:
     """The questions and answers, numbered, into the prompt. `str.replace`, as
     everywhere: the answers are what a person said and may contain braces."""
     written = "\n\n".join(
         f"Question {number}: {item.question}\nAnswer: {item.answer or '(no answer)'}"
         for number, item in enumerate(heard, start=1)
     )
-    return prompt_text.replace("{{job_title}}", job_title).replace("{{interview}}", written)
+    return (
+        prompt_text.replace("{{job_title}}", job_title)
+        .replace("{{salary_range}}", salary_range)
+        .replace("{{interview}}", written)
+    )
 
 
 def result_of(assessment: Assessment, asked: int) -> InterviewResult:

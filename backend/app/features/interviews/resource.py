@@ -130,6 +130,15 @@ class StartResponse(BaseModel):
     model: str
     questions: list[str]
     max_seconds: int
+    # The first thing said, word for word.
+    greeting: str
+    # Said before the first question: the recording disclosure, and whether
+    # now is a good time. Never scored.
+    opening: str
+    # Said when the questions run out.
+    closing: str
+    # What to do once a question is answered, by its position in `questions`.
+    notes: dict[int, str]
 
     @classmethod
     def of(cls, started: Started) -> "StartResponse":
@@ -138,4 +147,8 @@ class StartResponse(BaseModel):
             model=started.model,
             questions=started.questions,
             max_seconds=started.max_seconds,
+            greeting=started.greeting,
+            opening=started.opening,
+            closing=started.closing,
+            notes=started.notes,
         )

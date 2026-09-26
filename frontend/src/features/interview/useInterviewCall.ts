@@ -4,6 +4,12 @@ import {
   QuestionCursor,
   RECORDING_BITS_PER_SECOND,
   TIME_UP_INSTRUCTIONS,
+  GOODBYE,
+  greetingInstructions,
+  MAX_NUDGES,
+  NOT_FINISHED,
+  SILENCE_INSTRUCTIONS,
+  SILENCE_MS,
   WAIT_FOR_READY,
   recordingType,
 } from './callRules';
@@ -80,12 +86,20 @@ export function useInterviewCall(started: StartedInterview, send: Send): CallApi
     // Whether the candidate has said anything yet — the first question waits
     // for them to answer the greeting's "are you ready?".
     heard: boolean;
+    // The pending check-in after a silence, and how many in a row so far.
+    quiet: number | undefined;
+    nudges: number;
+    // Set once the call is to end: it hangs up when the goodbye has been heard.
+    leaving: 'completed' | 'paused' | null;
+    // Whether the goodbye itself has started playing — only its own end hangs up.
+    sayingGoodbye: boolean;
     finished: { call: Blob; microphone: Blob; questionMarks: number[] } | null;
   } | null>(null);
 
   const release = useCallback(() => {
     const held = call.current;
     if (!held) return;
+    window.clearTimeout(held.quiet);
     held.channel.close();
     held.pc.close();
     held.microphone.getTracks().forEach((track) => track.stop());
@@ -202,9 +216,17 @@ export function useInterviewCall(started: StartedInterview, send: Send): CallApi
         recorders,
         chunks,
         startedAt: 0,
-        cursor: new QuestionCursor(started.questions),
+        cursor: new QuestionCursor(started.questions, {
+          opening: started.opening,
+          closing: started.closing,
+          notes: started.notes,
+        }),
         ending: false,
         heard: false,
+        quiet: undefined,
+        nudges: 0,
+        leaving: null,
+        sayingGoodbye: false,
         finished: null,
       };
 
@@ -229,8 +251,11 @@ export function useInterviewCall(started: StartedInterview, send: Send): CallApi
         }
         held.startedAt = performance.now();
         update({ phase: 'live' });
-        // The interviewer speaks first: the greeting its instructions describe.
-        sendEvent({ type: 'response.create' });
+        // The interviewer speaks first, and says the greeting it was given.
+        sendEvent({
+          type: 'response.create',
+          response: { instructions: greetingInstructions(started.greeting), tool_choice: 'none' },
+        });
       };
 
       channel.onmessage = (message) => {
@@ -244,14 +269,36 @@ export function useInterviewCall(started: StartedInterview, send: Send): CallApi
         };
         switch (event.type) {
           case 'output_audio_buffer.started':
+            window.clearTimeout(held.quiet);
+            if (held.leaving) held.sayingGoodbye = true;
             update({ speaking: 'agent' });
             break;
           case 'output_audio_buffer.stopped':
+            update({ speaking: null });
+            if (held.leaving) {
+              if (held.sayingGoodbye) void end(held.leaving, 600);
+              break;
+            }
+            // A candidate who says nothing is checked in on, gently — twice at
+            // most in a row, and never while the call is ending.
+            window.clearTimeout(held.quiet);
+            if (held.nudges < MAX_NUDGES && !held.ending) {
+              held.quiet = window.setTimeout(() => {
+                held.nudges += 1;
+                sendEvent({
+                  type: 'response.create',
+                  response: { instructions: SILENCE_INSTRUCTIONS, tool_choice: 'none' },
+                });
+              }, SILENCE_MS);
+            }
+            break;
           case 'input_audio_buffer.speech_stopped':
             update({ speaking: null });
             break;
           case 'input_audio_buffer.speech_started':
             held.heard = true;
+            held.nudges = 0;
+            window.clearTimeout(held.quiet);
             update({ speaking: 'candidate' });
             break;
           case 'response.function_call_arguments.done': {
@@ -274,18 +321,51 @@ export function useInterviewCall(started: StartedInterview, send: Send): CallApi
                   question: { number: answer.number, of: answer.of, text: answer.question },
                 });
               }
+              // The words only: told "7 of 7", the model decided the interview
+              // was over and skipped the budget and the closing.
+              const spoken = 'question' in answer ? { question: answer.question } : answer;
               sendEvent({
                 type: 'conversation.item.create',
                 item: {
                   type: 'function_call_output',
                   call_id: event.call_id,
-                  output: JSON.stringify(answer),
+                  output: JSON.stringify(spoken),
                 },
               });
-              sendEvent({ type: 'response.create' });
+              // **Tools off for this reply**: what was just handed over is to be
+              // said, and then the candidate answers. Left on, the model was
+              // measured chaining the next tool without speaking — skipping the
+              // budget and the closing altogether.
+              sendEvent({ type: 'response.create', response: { tool_choice: 'none' } });
             } else if (event.name === 'end_interview') {
               const reason = (JSON.parse(event.arguments ?? '{}') as { reason?: string }).reason;
-              void end(reason === 'completed' ? 'completed' : 'paused', GOODBYE_MS);
+              if (reason === 'completed' && !held.cursor.finished) {
+                // Not finished until the closing has been handed over.
+                sendEvent({
+                  type: 'conversation.item.create',
+                  item: {
+                    type: 'function_call_output',
+                    call_id: event.call_id,
+                    output: JSON.stringify({ not_yet: NOT_FINISHED }),
+                  },
+                });
+                sendEvent({ type: 'response.create' });
+              } else {
+                // The goodbye is said, and heard, before the line closes — it
+                // was measured hanging up without one.
+                held.leaving = reason === 'completed' ? 'completed' : 'paused';
+                sendEvent({
+                  type: 'conversation.item.create',
+                  item: {
+                    type: 'function_call_output',
+                    call_id: event.call_id,
+                    output: JSON.stringify({ say: GOODBYE }),
+                  },
+                });
+                sendEvent({ type: 'response.create', response: { tool_choice: 'none' } });
+                const leaving = held.leaving;
+                window.setTimeout(() => void end(leaving), GOODBYE_MS * 3);
+              }
             }
             break;
           }

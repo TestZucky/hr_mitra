@@ -14,6 +14,28 @@ describe('QuestionCursor', () => {
   });
 });
 
+describe('QuestionCursor with its script', () => {
+  it('opens with the disclosure, hands the budget over with salary, and closes', () => {
+    const cursor = new QuestionCursor(['Role?', 'Salary?'], {
+      opening: 'This call is recorded. Is this a good time?',
+      closing: 'Any questions for the team?',
+      notes: { '1': 'The budget goes up to 10 LPA.' },
+    });
+
+    // The opening is not a question: no number, and no mark in the recording.
+    expect(cursor.next(500)).toMatchObject({ say: 'This call is recorded. Is this a good time?' });
+    expect(cursor.marks).toEqual([]);
+    expect(cursor.next(4000)).toEqual({ question: 'Role?', number: 1, of: 2 });
+    expect(cursor.next(9000)).toEqual({ question: 'Salary?', number: 2, of: 2 });
+    // Once salary is answered, the budget is its own turn, before the close.
+    expect(cursor.next(13000)).toEqual({ respond: 'The budget goes up to 10 LPA.' });
+    expect(cursor.finished).toBe(false);
+    expect(cursor.next(15000)).toMatchObject({ done: true, say: 'Any questions for the team?' });
+    expect(cursor.finished).toBe(true);
+    expect(cursor.marks).toEqual([4000, 9000]);
+  });
+});
+
 describe('clock', () => {
   it('counts down in minutes and seconds, and never below zero', () => {
     expect(clock(300)).toBe('5:00');

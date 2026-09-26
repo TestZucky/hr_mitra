@@ -188,6 +188,7 @@ async def _create_and_send(
             questions=script.questions_for(
                 job_title=subject.job_title,
                 job_location=subject.job_location,
+                company=subject.company,
                 prescreen_questions=subject.prescreen_questions,
             ),
         ),
@@ -268,10 +269,18 @@ class PublicInterview:
 
 @dataclass(frozen=True, slots=True)
 class Started:
+    """What the page needs for one attempt. The opening, the closing and the
+    notes are handed to the interviewer by the page at their moment, rather
+    than trusted to its brief (`script`)."""
+
     client_secret: str
     model: str
     questions: list[str]
     max_seconds: int
+    greeting: str
+    opening: str
+    closing: str
+    notes: dict[int, str]
 
 
 async def _limit(client: Redis, key: str, quota: int) -> None:
@@ -360,11 +369,27 @@ async def start(
         entity_id=interview.id,
     )
     await db.flush()
+    questions = list(interview.questions)
+    note = script.salary_note(subject.salary_min_lpa, subject.salary_max_lpa)
     return Started(
         client_secret=opened.client_secret,
         model=opened.model,
-        questions=list(interview.questions),
+        questions=questions,
         max_seconds=settings.interview_max_seconds,
+        greeting=script.greeting(
+            first_name=_first_name(subject.candidate_name),
+            job_title=subject.job_title,
+            company=subject.company,
+        ),
+        opening=script.opening(max(1, settings.interview_max_seconds // 60)),
+        closing=script.CLOSING,
+        # What to do once a question is answered, by its position — the
+        # budget, with the salary question.
+        notes={
+            index: note
+            for index, question in enumerate(questions)
+            if note and question == script.SALARY_QUESTION
+        },
     )
 
 
@@ -483,7 +508,12 @@ async def score(
     job_title = subject.job_title if subject else "the role"
     prompt = load_prompt(assessment.PROMPT_NAME, assessment.PROMPT_VERSION)
     completion = await llm.complete(
-        prompt=assessment.render(prompt.text, job_title=job_title, heard=heard),
+        prompt=assessment.render(
+            prompt.text,
+            job_title=job_title,
+            heard=heard,
+            salary_range=_range_words(subject),
+        ),
         prompt_version=prompt.version,
         expecting=assessment.Assessment,
         reasoning_effort="low",
@@ -516,6 +546,14 @@ async def score(
         },
     )
     await _tell_the_hr(db, scope, mailer, settings, interview, subject, result)
+
+
+def _range_words(subject: applications.InterviewSubject | None) -> str:
+    """The opening's salary range as the marking prompt reads it."""
+    if subject is None or subject.salary_max_lpa is None:
+        return "not stated"
+    low = f"{subject.salary_min_lpa:g} to " if subject.salary_min_lpa is not None else "up to "
+    return f"{low}{subject.salary_max_lpa:g} LPA"
 
 
 async def _tell_the_hr(
