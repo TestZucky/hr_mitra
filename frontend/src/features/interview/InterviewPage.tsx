@@ -1,4 +1,13 @@
-import { CircleCheck, Clock, Loader, Mic, PauseCircle, TriangleAlert } from 'lucide-react';
+import {
+  CircleCheck,
+  Clock,
+  Loader,
+  Mic,
+  MicOff,
+  PauseCircle,
+  PhoneOff,
+  TriangleAlert,
+} from 'lucide-react';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { useParams } from 'react-router';
 import { BrandMark } from '@/components/ui/BrandMark';
@@ -56,6 +65,8 @@ export function InterviewPage() {
         key={session.clientSecret}
         session={session}
         token={token}
+        firstName={view?.firstName ?? null}
+        jobTitle={view?.jobTitle ?? ''}
         onRestart={() => {
           setSession(null);
           start();
@@ -95,9 +106,16 @@ export function InterviewPage() {
   }
 
   return (
-    <div className="flex min-h-dvh flex-col items-center bg-canvas px-4 py-8 sm:py-14">
-      <BrandMark className="mb-8" />
-      <div className="w-full max-w-[520px]">{body}</div>
+    // In a call the page becomes the call — dark and wide, like a meeting —
+    // and goes back to the plain card for everything else.
+    <div
+      className={cn(
+        'flex min-h-dvh flex-col items-center px-4 py-8 sm:py-10',
+        session ? 'bg-[#131314]' : 'bg-canvas',
+      )}
+    >
+      {!session && <BrandMark className="mb-8" />}
+      <div className={cn('w-full', session ? 'max-w-[880px]' : 'max-w-[520px]')}>{body}</div>
     </div>
   );
 }
@@ -167,10 +185,14 @@ function Welcome({
 function LiveCall({
   session,
   token,
+  firstName,
+  jobTitle,
   onRestart,
 }: {
   session: StartedInterview;
   token: string;
+  firstName: string | null;
+  jobTitle: string;
   onRestart: () => void;
 }) {
   const send = useCallback(
@@ -178,7 +200,7 @@ function LiveCall({
       sendRecording(token, recording),
     [token],
   );
-  const { state, pause, resend } = useInterviewCall(session, send);
+  const { state, toggleMute, leave, resend } = useInterviewCall(session, send);
 
   if (state.phase === 'done') {
     return (
@@ -193,7 +215,7 @@ function LiveCall({
     return (
       <Message
         icon={PauseCircle}
-        title="Stopped for now"
+        title={state.error ? 'The call stopped' : 'You left the call'}
         detail={
           state.error ??
           'Nothing was saved. You can start again whenever you are ready, from this same link.'
@@ -217,58 +239,177 @@ function LiveCall({
   }
 
   const live = state.phase === 'live';
-  const low = state.secondsLeft <= 30;
   return (
-    <Card className="p-6 text-center sm:p-8">
-      <div
-        role="timer"
-        aria-label="Time left"
-        className={cn('text-[40px] font-semibold tabular-nums', low ? 'text-reject' : 'text-ink')}
-      >
-        {clock(state.secondsLeft)}
-      </div>
-      <div className="mt-1 text-[12px] text-ink-subtle">time left</div>
+    <CallStage
+      live={live}
+      secondsLeft={state.secondsLeft}
+      jobTitle={jobTitle}
+      speaking={state.speaking}
+      muted={state.muted}
+      you={firstName}
+      question={state.question}
+      onToggleMute={toggleMute}
+      onLeave={leave}
+    />
+  );
+}
 
-      <div
-        aria-live="polite"
-        className={cn(
-          'mx-auto mt-6 flex size-24 items-center justify-center rounded-full transition-colors',
-          state.speaking === 'agent'
-            ? 'bg-primary-soft text-primary'
-            : state.speaking === 'candidate'
-              ? 'bg-pass-tint text-pass'
-              : 'bg-surface-muted text-ink-subtle',
-        )}
-      >
-        {live ? (
-          <Mic size={32} strokeWidth={1.75} />
+/**
+ * The call, as a meeting screen: who is on it, who is speaking, that it is
+ * being recorded and how long is left, and the two things a person does on a
+ * call — mute, and leave. The question is shown as a caption, so a candidate
+ * who missed a word can still read it.
+ */
+function CallStage({
+  live,
+  secondsLeft,
+  jobTitle,
+  speaking,
+  muted,
+  you,
+  question,
+  onToggleMute,
+  onLeave,
+}: {
+  live: boolean;
+  secondsLeft: number;
+  jobTitle: string;
+  speaking: 'agent' | 'candidate' | null;
+  muted: boolean;
+  you: string | null;
+  question: { number: number; of: number; text: string } | null;
+  onToggleMute: () => void;
+  onLeave: () => void;
+}) {
+  const low = secondsLeft <= 30;
+  return (
+    <div className="overflow-hidden rounded-2xl bg-[#202124] text-white">
+      <div className="flex items-center justify-between gap-3 px-4 py-3 text-[13px]">
+        <span className="flex items-center gap-2 rounded-full bg-white/10 px-2.5 py-1 font-medium">
+          <span aria-hidden className="size-2 animate-pulse rounded-full bg-[#ea4335]" />
+          Recording
+        </span>
+        <span className="truncate text-white/70">{jobTitle} interview</span>
+        <span
+          role="timer"
+          aria-label="Time left"
+          className={cn('font-medium tabular-nums', low ? 'text-[#f28b82]' : 'text-white/90')}
+        >
+          {clock(secondsLeft)} left
+        </span>
+      </div>
+
+      <div className="grid gap-3 px-3 pt-1 sm:grid-cols-2">
+        <Tile
+          name="Maya"
+          label="AI interviewer"
+          initial="M"
+          speaking={speaking === 'agent'}
+          tone="bg-[#8ab4f8] text-[#174ea6]"
+        />
+        <Tile
+          name="You"
+          label={you ?? 'Candidate'}
+          initial={(you ?? 'Y').charAt(0).toUpperCase()}
+          speaking={speaking === 'candidate' && !muted}
+          muted={muted}
+          tone="bg-[#81c995] text-[#0d652d]"
+        />
+      </div>
+
+      <div aria-live="polite" className="min-h-[72px] px-4 pt-4 text-center">
+        {!live ? (
+          <p className="flex items-center justify-center gap-2 text-[14px] text-white/80">
+            <Loader size={14} className="animate-spin" /> Connecting…
+          </p>
+        ) : question ? (
+          <>
+            <div className="text-[11px] font-semibold tracking-[0.4px] text-white/50 uppercase">
+              Question {question.number} of {question.of}
+            </div>
+            <p className="mx-auto mt-1 max-w-[440px] text-[15px] leading-[1.5] text-white">
+              {question.text}
+            </p>
+          </>
         ) : (
-          <Loader size={28} className="animate-spin" />
+          <p className="text-[14px] text-white/70">
+            {speaking === 'agent' ? 'Maya is speaking…' : 'Speak whenever you are ready.'}
+          </p>
         )}
       </div>
-      <p className="mt-3 text-[13px] text-ink-muted">
-        {!live
-          ? 'Connecting…'
-          : state.speaking === 'agent'
-            ? 'The assistant is speaking…'
-            : state.speaking === 'candidate'
-              ? 'Listening…'
-              : 'Your turn — speak whenever you are ready.'}
+
+      <div className="flex items-center justify-center gap-4 px-4 pt-3 pb-5">
+        <button
+          type="button"
+          onClick={onToggleMute}
+          disabled={!live}
+          aria-pressed={muted}
+          aria-label={muted ? 'Unmute microphone' : 'Mute microphone'}
+          className={cn(
+            'flex size-12 items-center justify-center rounded-full transition-colors disabled:opacity-40',
+            muted ? 'bg-[#ea4335] hover:bg-[#d93025]' : 'bg-[#3c4043] hover:bg-[#4a4e51]',
+          )}
+        >
+          {muted ? <MicOff size={20} /> : <Mic size={20} />}
+        </button>
+        <button
+          type="button"
+          onClick={onLeave}
+          aria-label="Leave the call"
+          className="flex h-12 items-center gap-2 rounded-full bg-[#ea4335] px-6 font-medium transition-colors hover:bg-[#d93025]"
+        >
+          <PhoneOff size={20} />
+          <span className="text-[14px]">Leave</span>
+        </button>
+      </div>
+      <p className="pb-4 text-center text-[11px] text-white/50">
+        Leaving before the end keeps your link working — you can start again later.
       </p>
+    </div>
+  );
+}
 
-      {state.question && (
-        <div className="mt-6 rounded-control border border-line bg-surface-muted p-4 text-left">
-          <div className="text-[11px] font-semibold tracking-[0.4px] text-ink-subtle uppercase">
-            Question {state.question.number} of {state.question.of}
-          </div>
-          <p className="mt-1 text-[14px] leading-[1.6] text-ink">{state.question.text}</p>
-        </div>
+function Tile({
+  name,
+  label,
+  initial,
+  speaking,
+  muted = false,
+  tone,
+}: {
+  name: string;
+  label: string;
+  initial: string;
+  speaking: boolean;
+  muted?: boolean;
+  tone: string;
+}) {
+  return (
+    <div className="relative flex aspect-[4/3] items-center justify-center rounded-xl bg-[#3c4043] pb-8 sm:aspect-video">
+      <span
+        aria-hidden
+        className={cn(
+          'flex size-20 items-center justify-center rounded-full text-[32px] font-medium transition-shadow sm:size-28 sm:text-[40px]',
+          tone,
+          speaking && 'ring-4 ring-[#8ab4f8]/80 ring-offset-4 ring-offset-[#3c4043]',
+        )}
+      >
+        {initial}
+      </span>
+      <div className="absolute bottom-3 left-3 flex items-center gap-1.5 rounded-md bg-black/30 px-2 py-0.5 text-[13px]">
+        <span className="font-medium">{name}</span>
+        <span className="text-white/60">· {label}</span>
+      </div>
+      {muted && (
+        <span
+          aria-label="Muted"
+          className="absolute top-2 right-2 flex size-7 items-center justify-center rounded-full bg-black/40"
+        >
+          <MicOff size={14} />
+        </span>
       )}
-
-      <Button variant="ghost" className="mt-6" onClick={pause} disabled={!live}>
-        <PauseCircle size={14} /> Not a good time — stop for now
-      </Button>
-    </Card>
+      {speaking && <span className="sr-only">{name} is speaking</span>}
+    </div>
   );
 }
 

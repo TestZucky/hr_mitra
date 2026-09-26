@@ -98,7 +98,7 @@ describe('InterviewPage', () => {
     await userEvent.click(screen.getByRole('button', { name: /start interview/i }));
 
     // jsdom has no microphone, which is exactly a call that cannot connect.
-    expect(await screen.findByText('Stopped for now')).toBeVisible();
+    expect(await screen.findByText('The call stopped')).toBeVisible();
     expect(screen.getByText(/could not be connected/)).toBeVisible();
     expect(screen.getByRole('button', { name: 'Start again' })).toBeVisible();
     expect(sendRecording).not.toHaveBeenCalled();
