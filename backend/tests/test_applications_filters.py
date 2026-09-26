@@ -697,3 +697,41 @@ def test_the_lists_and_the_rows_apply_the_same_rule() -> None:
             ]
 
     asyncio.run(check())
+
+
+def test_a_review_the_hr_moves_on_reads_as_a_pass() -> None:
+    """Moving a grey-area candidate to the telephonic round is the HR passing
+    them — so the row, the tabs and the counts all say PASS, and keep saying it
+    whatever the bar does next."""
+
+    async def check() -> None:
+        async with committing_api() as (client, db):
+            hr_user_id = await _sign_in(client, db)
+            job_id = await _a_job(client)
+            uploaded = await _upload(client, job_id, ["priya.pdf"])
+            application_id = uploaded["priya.pdf"]
+            await _screen(db, hr_user_id, application_id, ScreeningDecision.PASS, match_percent=57)
+            await _parsed(db, application_id, status=ApplicationStatus.SCREENED)
+            assert await _names(client, job_id, "?decision=REVIEW") == ["priya.pdf"]
+
+            seen = (await client.get(f"/applications/{application_id}")).json()
+            moved = await client.put(
+                f"/applications/{application_id}/decision",
+                json={"decision": "TELEPHONIC_ROUND", "expectedUpdatedAt": seen["updatedAt"]},
+            )
+            assert moved.status_code == HTTPStatus.OK
+            assert moved.json()["screening"]["decision"] == ScreeningDecision.PASS
+
+            item = (await _list(client, job_id)).json()["items"][0]
+            assert item["decision"] == ScreeningDecision.PASS
+            assert item["reason"].startswith("Moved on past the AI analysis")
+            assert await _names(client, job_id, "?decision=PASS") == ["priya.pdf"]
+            assert await _names(client, job_id, "?decision=REVIEW") == []
+            stats = (await client.get(f"/jobs/{job_id}/applications/stats")).json()
+            assert (stats["passed"], stats["review"]) == (1, 0)
+
+            await client.patch(f"/jobs/{job_id}", json={"minMatchPercent": 95})
+            assert await _names(client, job_id, "?decision=PASS") == ["priya.pdf"]
+            assert await _names(client, job_id, "?decision=REJECT") == []
+
+    asyncio.run(check())

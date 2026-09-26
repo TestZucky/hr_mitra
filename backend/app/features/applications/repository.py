@@ -16,8 +16,10 @@ from sqlalchemy import (
     CursorResult,
     Date,
     Select,
+    and_,
     column,
     func,
+    not_,
     or_,
     select,
 )
@@ -190,6 +192,20 @@ def bar_of_each(scope: Scope | None, bars: Select[tuple[UUID, int]]) -> Select[t
     bar = bars.subquery()
     each = select(Application.id, bar.c.min_match_percent).join(bar, bar.c.id == Application.job_id)
     return each if scope is None else each.where(Application.hr_user_id == scope.hr_user_id)
+
+
+def or_in(
+    predicate: ColumnExpressionArgument[bool], statuses: Sequence[ApplicationStatus]
+) -> ColumnExpressionArgument[bool]:
+    """This, or an application at one of these statuses."""
+    return or_(predicate, Application.status.in_(statuses))
+
+
+def unless_in(
+    predicate: ColumnExpressionArgument[bool], statuses: Sequence[ApplicationStatus]
+) -> ColumnExpressionArgument[bool]:
+    """This, for an application at none of these statuses."""
+    return and_(predicate, not_(Application.status.in_(statuses)))
 
 
 def not_in(screened: Select[tuple[UUID]]) -> ColumnExpressionArgument[bool]:

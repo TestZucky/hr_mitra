@@ -288,7 +288,9 @@ the bar to 80% and Meena drops into the grey area for the HR to decide.
   interview*, the last step, or *Rejected*. A PASS moves into the telephonic
   round by itself — when it is screened, or when the HR lowers the bar so it
   passes; raising the bar moves nobody back. A REVIEW moves there, or is
-  rejected, when the HR says. From the telephonic round the HR moves them to
+  rejected, when the HR says — and **once moved on it reads as a PASS**, in the
+  row, the tabs and the counts, whatever the bar does later. From the
+  telephonic round the HR moves them to
   the physical interview or rejects them. A REJECT has nothing to press: the
   API refuses (`AI_REJECTED`), as it refuses any step out of order
   (`NOT_A_NEXT_STEP`).
