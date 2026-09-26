@@ -15,7 +15,7 @@ class ApplicationStatus(StrEnum):
     `UPLOADED` the moment the file is stored, `PROCESSING` while the worker has
     it, then `SCREENED` with a decision or `FAILED` with a `failure_reason`.
 
-    After that the candidate's own line (D22): a PASS moves on to
+    After that the candidate's own line (D23): a PASS moves on to
     `TELEPHONIC_ROUND` by itself, a REVIEW when the HR says so; from there the
     HR moves them to the physical interview (`SHORTLISTED`, the last step) or
     `REJECTED`. Here and not on the screening because a screening records what

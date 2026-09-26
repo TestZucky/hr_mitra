@@ -23,7 +23,7 @@ example a PASS with AWS missing.
 outcomes** (T39.1, D17), so it can be checked against the lists on the page and
 cannot move the decision stored here: nothing that decides reads it.
 
-**What the HR is shown is that decision against their bar** (D22,
+**What the HR is shown is that decision against their bar** (D23,
 `against_bar` at the bottom): the % decides PASS, REVIEW or REJECT, except that
 a REJECT from a failed rule stands. It is worked out when a list is read, never
 stored, so the bar can move without screening anybody again.
@@ -48,7 +48,7 @@ REQUIRED = "REQUIRED"
 # unsettled earns half: "cannot tell" is not "does not have", and scoring it
 # as nothing would make a thin CV read as a failing one — the mistake T17
 # exists to avoid, in a number instead of a verdict.
-# D22 (2026-09-26): **the HR's bar decides what the list says**, not only what
+# D23 (2026-09-26): **the HR's bar decides what the list says**, not only what
 # it shows. At or above it is PASS; up to this many points under it is REVIEW,
 # the grey area a person decides; further under is REJECT. The one thing the %
 # cannot overrule is a failed hard rule — a REJECT from arithmetic, like two
@@ -277,7 +277,7 @@ def _list(labels: list[str]) -> str:
 
 
 def against_bar(decision: str, match_percent: int | None, bar: int | None) -> ScreeningDecision:
-    """What a screening stands as against its opening's bar (D22).
+    """What a screening stands as against its opening's bar (D23).
 
     `decision` is what this module decided when the CV was screened; the bar is
     read now, so moving it re-labels every candidate at once and screens nobody

@@ -43,7 +43,7 @@ export interface JobRequirements {
  *
  * `UPLOADED` the moment the file is stored, `PROCESSING` while the worker has
  * it, then `SCREENED` with a decision or `FAILED` with a reason. After that
- * the candidate's own line (D22): `TELEPHONIC_ROUND` (a PASS goes there by
+ * the candidate's own line (D23): `TELEPHONIC_ROUND` (a PASS goes there by
  * itself, a REVIEW when the HR says), then `SHORTLISTED` — the physical
  * interview, the last step — or `REJECTED`.
  */

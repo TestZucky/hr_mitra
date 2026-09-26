@@ -6,7 +6,7 @@ import type { ApplicationDetail, ScreeningDecision, ScreeningRun } from '@/types
 import { DecisionPanel } from './DecisionPanel';
 
 /**
- * The next step for a candidate (D22), and the conflict check behind it.
+ * The next step for a candidate (D23), and the conflict check behind it.
  *
  * The thing worth protecting is what happens when **the copy on screen is out
  * of date** — another tab decided, or a screening landed while the page sat

@@ -1,6 +1,6 @@
 """applications.status may be TELEPHONIC_ROUND
 
-The step between the AI analysis and the physical interview (D22): a PASS
+The step between the AI analysis and the physical interview (D23): a PASS
 moves into it on its own, a REVIEW when the HR says so, and from it the HR
 moves a candidate on to the physical interview (SHORTLISTED) or rejects them.
 A status rather than a flag because it is a step in the same line — a
@@ -82,7 +82,7 @@ def downgrade() -> None:
     )
     if in_round:
         raise RuntimeError(
-            f"{in_round} candidates are in the telephonic round (D22). The previous schema "
+            f"{in_round} candidates are in the telephonic round (D23). The previous schema "
             "has no such status. Decide them first, or downgrade the code, not the schema."
         )
     op.execute("SET LOCAL lock_timeout = '5s'")

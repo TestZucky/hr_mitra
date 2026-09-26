@@ -396,7 +396,7 @@ def test_an_unknown_filter_value_is_refused_rather_than_ignored() -> None:
 def test_the_stats_count_the_opening_not_the_page() -> None:
     """The number this story exists for. They were counted in the browser from
     one page (T14.4), which held only while the free allowance was smaller than
-    a page. Counted as each CV stands against the bar (D22)."""
+    a page. Counted as each CV stands against the bar (D23)."""
 
     async def check() -> None:
         async with committing_api() as (client, db):
@@ -430,7 +430,7 @@ def test_the_stats_count_the_opening_not_the_page() -> None:
 
 
 def test_the_bar_decides_the_verdict_except_for_a_failed_rule() -> None:
-    """D22. At or above the bar is PASS, up to five points under it REVIEW,
+    """D23. At or above the bar is PASS, up to five points under it REVIEW,
     further under REJECT — and a REJECT from a failed hard rule stands at any
     %. (No % at all is `test_decision_policy`'s: five CVs is the free
     allowance a test HR has.)"""
@@ -496,7 +496,7 @@ def test_moving_the_bar_re_labels_the_cv_and_writes_nothing() -> None:
 
 
 def test_lowering_the_bar_moves_whoever_passes_now_and_raising_it_moves_nobody_back() -> None:
-    """A PASS goes on to the telephonic round (D22), whether it passed when it
+    """A PASS goes on to the telephonic round (D23), whether it passed when it
     was screened or because the HR lowered the bar later. Raising the bar does
     not pull anybody out of a round they were put in."""
 

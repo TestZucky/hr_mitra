@@ -49,7 +49,7 @@ CANDIDATE_ERASED = "application.candidate_erased"
 SHORTLISTED = "application.shortlisted"
 REJECTED_BY_HR = "application.rejected"
 MOVED_TO_TELEPHONIC_ROUND = "application.moved_to_telephonic_round"
-# A PASS moving itself on (D22): not a person's decision, so not in the audit
+# A PASS moving itself on (D23): not a person's decision, so not in the audit
 # trail — logged, so the move is still traceable to the screening behind it.
 ADVANCED_ON_PASS = "application.advanced_on_pass"  # noqa: S105 - an event name
 
@@ -162,7 +162,7 @@ class ApplicationDetail:
     # `None` for a CV that matched no opening (T35.1).
     job: Job | None
     # Newest first, so the one that stands is `[0]` — each against the
-    # opening's bar as it is now (D22).
+    # opening's bar as it is now (D23).
     screenings: Sequence[cv_screenings.Standing]
 
 
@@ -332,7 +332,7 @@ class Narrowing(StrEnum):
     PENDING = "PENDING"
 
 
-# Past the AI analysis, on the candidate's own line (D22). **A candidate here
+# Past the AI analysis, on the candidate's own line (D23). **A candidate here
 # reads as a PASS**, however they got here: a REVIEW the HR moved on is one the
 # HR passed, and a PASS whose bar was raised later has already been put
 # through. Rejected is not here: it says nothing about how the analysis went.
@@ -381,7 +381,7 @@ class Filters:
         if self.decision is Narrowing.PENDING:
             found.append(repository.not_in(cv_screenings.screened(scope)))
         elif self.decision is not None:
-            # As it stands against each row's own opening's bar (D22), which
+            # As it stands against each row's own opening's bar (D23), which
             # is why the bars go in: `cv_screenings` owns the rule, and this
             # feature knows which opening each CV is in.
             standing = repository.last_decided(
@@ -557,7 +557,7 @@ async def _page(
 
 
 def bar_of_every_application() -> Select[tuple[UUID, int]]:
-    """Every application's bar across every HR (D22), for the owner's counts
+    """Every application's bar across every HR (D23), for the owner's counts
     (T41) — unscoped, and naming nobody."""
     return repository.bar_of_each(None, jobs.every_bar())
 
@@ -566,7 +566,7 @@ async def standings_of(
     scope: Scope, applications: Sequence[Application]
 ) -> dict[UUID, cv_screenings.Standing]:
     """The screening that stands for each of these, against its own opening's
-    bar (D22) — keyed by application, and absent for one never screened. Two
+    bar (D23) — keyed by application, and absent for one never screened. Two
     queries whatever the page holds: the screenings, and the openings' bars."""
     screenings = await cv_screenings.latest_screenings_of(
         scope, [application.id for application in applications]
@@ -1450,7 +1450,7 @@ async def cv_download_url(
 def _advance_if_passing(
     scope: Scope, application: Application, standing: cv_screenings.Standing
 ) -> bool:
-    """A PASS goes straight on to the telephonic round (D22) — nobody needs to
+    """A PASS goes straight on to the telephonic round (D23) — nobody needs to
     decide what the bar already has. Only from SCREENED: a candidate a person
     has already moved is theirs, and the bar moving does not move them back."""
     if (
@@ -1473,7 +1473,7 @@ def _advance_if_passing(
 
 async def advance_passing(db: AsyncSession, scope: Scope, job_id: UUID) -> int:
     """Move on every candidate of this opening that passes now and has not
-    been moved yet — for when the HR lowers the bar (D22). Raising it moves
+    been moved yet — for when the HR lowers the bar (D23). Raising it moves
     nobody back: whoever is in the telephonic round was put there, by the bar
     then or by a person. Returns how many moved."""
     waiting = await repository.all_matching(
@@ -1516,7 +1516,7 @@ _DECISION_ACTIONS = {
     HrVerdict.REJECTED: REJECTED_BY_HR,
 }
 
-# Where each move may be made from (D22). The telephonic round and a rejection
+# Where each move may be made from (D23). The telephonic round and a rejection
 # after the AI analysis are only for a REVIEW — a PASS has moved on by itself
 # and a REJECT is out — which `decide` checks against the bar as it is now.
 _MOVES = {

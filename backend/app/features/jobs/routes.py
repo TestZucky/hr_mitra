@@ -211,7 +211,7 @@ async def update_job(
     `status` moves the job — forwards only, and 409 when it cannot go where it
     was asked to.
 
-    **A lower bar moves people** (D22): whoever passes now goes on to the
+    **A lower bar moves people** (D23): whoever passes now goes on to the
     telephonic round, as if they had passed when they were screened. Here
     rather than in the jobs service because it is the applications feature's
     rule, and that feature already reads this one — not the other way round.

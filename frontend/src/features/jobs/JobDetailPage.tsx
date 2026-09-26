@@ -110,7 +110,7 @@ export function JobDetailPage() {
     sort: filters.sort,
   });
   // Asked again when the rows change and when the bar moves: moving it
-  // re-labels candidates (D22) without changing a single row.
+  // re-labels candidates (D23) without changing a single row.
   const stats = useApplicationStats(jobId, `${applications.revision}:${job?.minMatchPercent}`);
 
   // Opened by the create flow's navigation, once: a reload or a link to this

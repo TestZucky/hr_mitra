@@ -28,7 +28,7 @@ import type { ApplicationSummary, CandidateSummary, HrVerdict } from '@/types';
  * where the reason for that is written out, and a row that refused to open
  * would be the one the HR most wants to look at.
  *
- * **The verdict is the % against the opening's bar** (D22), and carries its
+ * **The verdict is the % against the opening's bar** (D23), and carries its
  * reason: which side of the bar, and what the CV left open. A REJECT shows no
  * % at all — it may be a hard rule that failed at 62%, and a ring there would
  * only invite the question the reason already answers.
@@ -136,7 +136,7 @@ function Unknown() {
   return <span className="text-ink-subtle">—</span>;
 }
 
-/** Whether the candidate has moved on from the AI analysis (D22) — by
+/** Whether the candidate has moved on from the AI analysis (D23) — by
  * passing, or by a person — which is what the row shows once they have. */
 function movedOn(
   application: ApplicationSummary,
@@ -155,7 +155,7 @@ function Match({ application }: { application: ApplicationSummary }) {
 
 function Screening({ application }: { application: ApplicationSummary }) {
   // **Where the candidate has got to replaces the engine's verdict** (T19.4,
-  // D22). Once they have moved on that is what the row is about, and the
+  // D23). Once they have moved on that is what the row is about, and the
   // verdict beside it read as a second, competing status; the reason under it
   // still says why the AI analysis came out as it did.
   if (application.decision !== null || movedOn(application)) {

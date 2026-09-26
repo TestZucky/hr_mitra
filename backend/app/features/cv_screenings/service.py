@@ -34,7 +34,7 @@ SCREENING_RECORDED = "screening.recorded"
 
 @dataclass(frozen=True, slots=True)
 class Standing:
-    """A screening as it stands against its opening's bar (D22): the row as
+    """A screening as it stands against its opening's bar (D23): the row as
     the engine wrote it, and the verdict and sentence a person is shown. The
     row is never changed — the bar moves, so this is worked out each time."""
 
@@ -62,7 +62,7 @@ def stand(screening: CvScreening, bar: int | None) -> Standing:
 def standing_as(
     scope: Scope, bars: Select[tuple[UUID, int]], decision: ScreeningDecision
 ) -> Select[tuple[UUID]]:
-    """Which applications **stand** at this decision against their bar (D22),
+    """Which applications **stand** at this decision against their bar (D23),
     as a subquery for `applications` to filter and count its own list with.
 
     `bars` is each application's bar, which `applications` knows and this

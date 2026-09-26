@@ -78,7 +78,7 @@ def standing_as(
     scope: Scope, bars: Select[tuple[UUID, int]], decision: ScreeningDecision
 ) -> Select[tuple[UUID]]:
     """The applications whose latest screening **stands** at this decision
-    against their opening's bar (D22), as a subquery.
+    against their opening's bar (D23), as a subquery.
 
     `bars` is each application's bar, from `applications`; one with no row
     there is in no opening, and its screening's own decision stands. **A
@@ -200,7 +200,7 @@ async def forget_candidate_in(db: AsyncSession, application_ids: Sequence[UUID])
 async def standing_decision_counts(
     db: AsyncSession, bars: Select[tuple[UUID, int]]
 ) -> list[tuple[str, int]]:
-    """How many CVs stand at each decision against their bar (D22) — the
+    """How many CVs stand at each decision against their bar (D23) — the
     **latest** screening of each, since an earlier one was superseded by the
     retry that followed it.
 
