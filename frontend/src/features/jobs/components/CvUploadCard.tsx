@@ -1,11 +1,11 @@
-import { Check, CircleAlert, FileText, FolderOpen, Loader, Trash2, Upload, X } from 'lucide-react';
+import { Check, CircleAlert, FileText, Loader, Trash2, Upload, X } from 'lucide-react';
 import { useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { cn } from '@/lib/cn';
 import type { JobStatus } from '@/types';
 import { MAX_CV_FILES } from '../constants';
-import { cvsFromFolder, filesFromDrop } from '../filesFromDrop';
+import { filesFromDrop } from '../filesFromDrop';
 import { useCvUpload, type CvState, type PickedCv } from '../useCvUpload';
 
 /**
@@ -33,9 +33,19 @@ import { useCvUpload, type CvState, type PickedCv } from '../useCvUpload';
  * **A folder really is a folder.** The copy has promised one since this panel
  * was built, and dropping one put a single row on screen called "Resumes" —
  * `dataTransfer.files` holds the folder, never what is inside it. `filesFromDrop`
- * walks in, and the second button picks one the same way for anybody who drags
- * nothing.
+ * walks in.
+ *
+ * **There is no folder button.** A folder picker (`webkitdirectory`) makes
+ * Chrome ask "Upload N files to this site? Only do this if you trust the
+ * site", which no page can turn off and which reads as a warning about this
+ * one. Dragging a folder asks nothing, and so does the file picker — where
+ * select-all takes every CV in a folder — so the card offers those two and
+ * says how.
  */
+
+// Select-all in the file dialog, as the HR's own keyboard spells it.
+const SELECT_ALL =
+  typeof navigator !== 'undefined' && /Mac/.test(navigator.userAgent) ? '⌘A' : 'Ctrl+A';
 
 const STATE_LABEL: Record<CvState, string> = {
   waiting: 'Ready to send',
@@ -96,7 +106,6 @@ export function CvUploadCard({
   } = useCvUpload(jobId);
   const [dragging, setDragging] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const folderInputRef = useRef<HTMLInputElement | null>(null);
 
   // The API refuses CVs for each of these with a 409, so there is nothing to offer
   // here rather than a button that cannot work. Said in the words of whichever
@@ -181,25 +190,6 @@ export function CvUploadCard({
             event.target.value = '';
           }}
         />
-        <input
-          // `webkitdirectory` is prefixed, unstandardised and what every
-          // browser implements — and unknown to React's prop types, so it goes
-          // on as an attribute. It hands over the folder's whole contents,
-          // flat, which is why the CVs are filtered back out of it.
-          ref={(node) => {
-            folderInputRef.current = node;
-            node?.setAttribute('webkitdirectory', '');
-          }}
-          type="file"
-          multiple
-          className="sr-only"
-          aria-label="Choose a folder of CVs"
-          disabled={unavailable !== undefined}
-          onChange={(event) => {
-            add(cvsFromFolder([...(event.target.files ?? [])]));
-            event.target.value = '';
-          }}
-        />
 
         <span
           className={cn(
@@ -220,7 +210,8 @@ export function CvUploadCard({
         {/* One or a hundred: the old wording only ever described the bulk
             case, which made uploading a single CV feel like the wrong tool. */}
         <p className="mx-auto mt-1.5 max-w-[380px] text-[13px] leading-[1.6] text-ink-muted">
-          Drop one CV or a whole folder of them. PDF or Word, up to {MAX_CV_FILES} files at a time.
+          Drag in one CV or a whole folder of them. PDF or Word, up to {MAX_CV_FILES} files at a
+          time.
         </p>
         <div className="mt-5 flex flex-wrap justify-center gap-2.5">
           <Button
@@ -230,16 +221,6 @@ export function CvUploadCard({
             aria-describedby={unavailable ? 'cv-upload-unavailable' : undefined}
           >
             <FileText size={14} strokeWidth={2} /> Choose files
-          </Button>
-          {/* Beside it rather than instead of it: the file dialog cannot pick
-              a folder, and the folder dialog cannot pick three CVs out of one. */}
-          <Button
-            variant="ghost"
-            onClick={() => folderInputRef.current?.click()}
-            disabled={uploading || unavailable !== undefined}
-            aria-describedby={unavailable ? 'cv-upload-unavailable' : undefined}
-          >
-            <FolderOpen size={14} strokeWidth={2} /> Choose a folder
           </Button>
           {/* Only while there is something to send. A batch that has all landed
               leaves nothing pending, and a full-strength "Upload 0 CVs" that
@@ -265,6 +246,12 @@ export function CvUploadCard({
             </Button>
           )}
         </div>
+        {/* Not on a touchscreen, which has no select-all key and whose picker
+            selects many with a tap each. */}
+        <p className="mt-3 text-[12px] text-ink-subtle pointer-coarse:hidden">
+          Whole folder? Open it in Choose files and press{' '}
+          <span className="whitespace-nowrap">{SELECT_ALL}</span>.
+        </p>
       </div>
 
       {(batchProblem !== null || error !== null) && (

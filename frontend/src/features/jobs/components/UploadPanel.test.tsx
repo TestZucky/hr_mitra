@@ -89,7 +89,6 @@ describe('UploadPanel', () => {
     expect(screen.getByText('Add candidate CVs')).toBeVisible();
     const choose = screen.getByRole('button', { name: /choose files/i });
     expect(choose).toBeDisabled();
-    expect(screen.getByRole('button', { name: /choose a folder/i })).toBeDisabled();
     expect(choose).toHaveAccessibleDescription('Publish at least 1 job opening to add CVs');
 
     await userEvent.upload(screen.getByLabelText(/choose cvs/i), A_CV());
