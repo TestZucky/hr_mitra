@@ -1,21 +1,20 @@
-import { ChartColumn, UserCog, type LucideIcon } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import { Link, NavLink } from 'react-router';
 import { BrandMark } from '@/components/ui/BrandMark';
-import { useAuth } from '@/features/auth/useAuth';
 import { cn } from '@/lib/cn';
 import { paths } from '@/routes/paths';
 import { MAIN_NAV } from './nav';
 
 /**
- * The desktop shell's navigation: the three places at the top, the account's
- * own pages at the bottom.
+ * The desktop shell's navigation: the three places, and nothing else.
+ *
+ * **No Profile or Admin at the foot.** Both are in the account menu at the top
+ * right, and two ways to the same page were one more thing to scan past.
  *
  * **Only from `lg`.** Below it a 232px column is a third of the screen, so a
  * phone keeps the top bar, which carries the same links.
  */
 export function Sidebar() {
-  const { user } = useAuth();
-
   return (
     <aside className="sticky top-0 flex h-dvh w-[232px] shrink-0 flex-col border-r border-line/70 bg-surface-sunken max-lg:hidden">
       <div className="flex h-16 items-center px-5">
@@ -29,12 +28,6 @@ export function Sidebar() {
           <SidebarLink key={item.to} {...item} />
         ))}
       </nav>
-
-      <div className="mt-auto flex flex-col gap-0.5 border-t border-line/70 px-3 py-3">
-        {/* Only for an owner (D19) — anybody else would be sent back. */}
-        {user?.isOwner && <SidebarLink to={paths.admin} label="Admin" icon={ChartColumn} />}
-        <SidebarLink to={paths.profile} label="Profile" icon={UserCog} />
-      </div>
     </aside>
   );
 }

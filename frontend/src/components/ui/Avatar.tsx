@@ -11,6 +11,7 @@ const BACKGROUNDS = [
 
 const SIZES = {
   sm: 'size-7 text-[11px]',
+  md: 'size-9 text-[12px]',
   lg: 'size-12 text-[16px]',
 } as const;
 

@@ -109,7 +109,16 @@ describe('CandidateDetailPage', () => {
     expect(name).toBeVisible();
     // The verdict right after the name (T39.5), not heading a card below.
     expect(within(name.parentElement as HTMLElement).getByText('REVIEW')).toBeVisible();
-    expect(screen.getByText('priya@example.test · +919820000000')).toBeVisible();
+    // In the contact card, as links that email and dial.
+    const contact = screen.getByRole('heading', { name: 'Contact' }).parentElement as HTMLElement;
+    expect(within(contact).getByRole('link', { name: 'priya@example.test' })).toHaveAttribute(
+      'href',
+      'mailto:priya@example.test',
+    );
+    expect(within(contact).getByRole('link', { name: '+919820000000' })).toHaveAttribute(
+      'href',
+      'tel:+919820000000',
+    );
     expect(screen.getByText('Pune')).toBeVisible();
     // The model answers with the arithmetic it did — this is a figure a real
     // CV produced — and printing it whole would claim a precision nobody has.
@@ -162,7 +171,7 @@ describe('CandidateDetailPage', () => {
 
     // The file is the only handle the HR has until a model has read it.
     expect(await screen.findByRole('heading', { name: 'priya-sharma-cv.pdf' })).toBeVisible();
-    expect(screen.getByText('No contact details were found in the CV')).toBeVisible();
+    expect(screen.getByText('No contact details were found in the CV.')).toBeVisible();
     expect(screen.getByText('Screening in progress')).toBeVisible();
     expect(screen.getAllByText('Not stated').length).toBeGreaterThan(0);
     // Nothing to write questions from until the screening has finished —

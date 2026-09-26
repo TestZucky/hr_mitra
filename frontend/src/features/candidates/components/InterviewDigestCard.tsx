@@ -47,13 +47,21 @@ export function InterviewDigestCard({
           {RESULT[interview.result].label}
         </span>
         {interview.summary && (
-          <p className="mt-3 text-[13px] leading-[1.6] text-ink-body">{interview.summary}</p>
+          <div className="mt-3 rounded-control bg-surface-muted px-3 py-2.5">
+            <h3 className="text-[12px] font-semibold text-ink">Summary</h3>
+            <p className="mt-0.5 text-[12.5px] leading-[1.55] text-ink-body">{interview.summary}</p>
+          </div>
         )}
-        <ol className="mt-3 flex flex-col gap-2 border-t border-line-soft pt-3">
+        <ol className="mt-3 flex flex-col gap-2.5">
           {(interview.answers ?? []).map((answer, index) => (
             <li key={index} className="flex items-start gap-3 text-[12.5px]">
               <span className="w-6 shrink-0 font-medium text-ink-subtle">Q{index + 1}</span>
-              <span className="min-w-0 flex-1 text-ink-body">{answer.question}</span>
+              <span className="min-w-0 flex-1">
+                <span className="block font-medium text-ink">{answer.question}</span>
+                <span className="mt-0.5 line-clamp-2 block text-ink-muted">
+                  {answer.answered ? answer.answer : 'Not answered'}
+                </span>
+              </span>
               <span className="shrink-0 font-medium text-ink-muted tabular-nums">
                 {answer.answered ? `${answer.score}/10` : '—'}
               </span>
@@ -67,7 +75,7 @@ export function InterviewDigestCard({
     <Card className={cn('p-4 sm:p-5', className)}>
       <div className="mb-3 flex items-center gap-2">
         <Phone size={15} strokeWidth={1.75} aria-hidden className="text-primary" />
-        <h2 className="text-[14px] font-semibold text-ink">Telephonic round</h2>
+        <h2 className="text-[13.5px] font-semibold text-ink">Telephonic round</h2>
       </div>
       {body}
       <button

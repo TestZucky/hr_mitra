@@ -78,4 +78,15 @@ describe('OverviewPage', () => {
       expect.anything(),
     );
   });
+
+  it('says what last happened to each recent candidate, and where', async () => {
+    renderPage();
+
+    const feed = (await screen.findByRole('heading', { name: 'Recent activity' })).closest(
+      'section',
+    ) as HTMLElement;
+    const row = within(feed).getByRole('button', { name: /candidate 0/i });
+    expect(row).toHaveTextContent('CV screened · Needs your review');
+    expect(row).toHaveTextContent('Data Engineer');
+  });
 });

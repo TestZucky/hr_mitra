@@ -51,14 +51,14 @@ export function RecommendationCard({
 
   return (
     <Card className={cn('p-4 sm:p-5', className)}>
-      <h2 className="mb-3 text-[14px] font-semibold text-ink">AI recommendation</h2>
+      <h2 className="mb-3 text-[13.5px] font-semibold text-ink">AI recommendation</h2>
 
       {/* **No reason sentence** (T39.5): the two lists below are the reason,
           item by item, and a sentence restating them was a second copy. */}
-      <div className={cn('rounded-control border p-4', verdict.tone)}>
+      <div className={cn('rounded-control border px-3.5 py-3', verdict.tone)}>
         <div className="flex items-center justify-between gap-3">
-          <span className="flex items-center gap-2 text-[16px] font-semibold">
-            <Icon size={18} strokeWidth={2} aria-hidden /> {verdict.label}
+          <span className="flex items-center gap-2 text-[15px] font-semibold">
+            <Icon size={17} strokeWidth={2} aria-hidden /> {verdict.label}
           </span>
           {screening.matchPercent !== null && (
             <span className="text-[13px] font-medium tabular-nums">
@@ -68,20 +68,23 @@ export function RecommendationCard({
         </div>
       </div>
 
-      <div className="mt-5 grid gap-5 sm:grid-cols-2">
+      <div className="mt-4 grid gap-4 sm:grid-cols-2">
         <section>
-          <h3 className="mb-2 text-[12.5px] font-semibold text-ink">Key strengths</h3>
+          <h3 className="mb-2 text-[12px] font-semibold text-ink">Key strengths</h3>
           {screening.matchedRequirements.length === 0 ? (
             <p className="text-[12.5px] text-ink-subtle">None of the requirements were found.</p>
           ) : (
-            <ul className="flex flex-col gap-2">
+            <ul className="flex flex-col gap-1.5">
               {screening.matchedRequirements.slice(0, SHOWN).map((item) => (
-                <li key={item.label} className="flex items-start gap-2 text-[13px] text-ink-body">
+                <li
+                  key={item.label}
+                  className="flex items-start gap-2 text-[12.5px] leading-[1.45] text-ink-body"
+                >
                   <CircleCheck
-                    size={15}
-                    strokeWidth={2}
+                    size={14}
+                    strokeWidth={2.25}
                     aria-hidden
-                    className="mt-[2px] shrink-0 text-pass"
+                    className="mt-[1px] shrink-0 text-pass"
                   />
                   <span className="line-clamp-2">{item.label}</span>
                 </li>
@@ -90,26 +93,29 @@ export function RecommendationCard({
           )}
         </section>
         <section>
-          <h3 className="mb-2 text-[12.5px] font-semibold text-ink">Areas to verify</h3>
+          <h3 className="mb-2 text-[12px] font-semibold text-ink">Areas to verify</h3>
           {toVerify.length === 0 ? (
             <p className="text-[12.5px] text-ink-subtle">Everything asked for was found.</p>
           ) : (
-            <ul className="flex flex-col gap-2">
+            <ul className="flex flex-col gap-1.5">
               {toVerify.slice(0, SHOWN).map(({ item, missing }) => (
-                <li key={item.label} className="flex items-start gap-2 text-[13px] text-ink-body">
+                <li
+                  key={item.label}
+                  className="flex items-start gap-2 text-[12.5px] leading-[1.45] text-ink-body"
+                >
                   {missing ? (
                     <CircleX
-                      size={15}
-                      strokeWidth={2}
+                      size={14}
+                      strokeWidth={2.25}
                       aria-hidden
-                      className="mt-[2px] shrink-0 text-reject"
+                      className="mt-[1px] shrink-0 text-reject"
                     />
                   ) : (
                     <CircleHelp
-                      size={15}
-                      strokeWidth={2}
+                      size={14}
+                      strokeWidth={2.25}
                       aria-hidden
-                      className="mt-[2px] shrink-0 text-review"
+                      className="mt-[1px] shrink-0 text-review"
                     />
                   )}
                   <span className="line-clamp-2">

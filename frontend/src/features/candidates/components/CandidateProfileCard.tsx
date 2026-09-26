@@ -41,7 +41,8 @@ export function CandidateHeader({
   actions,
 }: {
   application: ApplicationDetail;
-  /** Right-hand end: the CV download. */
+  /** Right-hand end: the CV download and the way to get in touch — which is
+   * why the email and phone are not printed under the name as well. */
   actions?: ReactNode;
 }) {
   const { candidate } = application;
@@ -73,11 +74,6 @@ export function CandidateHeader({
           )}
         </div>
         {facts.length > 0 && <p className="text-[13px] text-ink-muted">{facts.join(' · ')}</p>}
-        <p className="mt-0.5 text-[12px] wrap-anywhere text-ink-subtle">
-          {[application.candidateEmail, application.candidatePhoneNumber]
-            .filter(Boolean)
-            .join(' · ') || 'No contact details were found in the CV'}
-        </p>
         {/* No opening for a CV sent from the jobs list that matched none
             (T35.1) — the screening says why. */}
         <p className="mt-1.5 text-[12px] text-ink-muted">
@@ -128,7 +124,7 @@ export function FromTheCvCard({
 
   return (
     <Card className={cn('p-4 sm:p-5', className)}>
-      <h2 className="mb-3 text-[14px] font-semibold text-ink">From the CV</h2>
+      <h2 className="mb-3 text-[13.5px] font-semibold text-ink">From the CV</h2>
       <dl className="grid grid-cols-2 gap-4">
         {details.map(([label, value]) => (
           <LabeledValue
