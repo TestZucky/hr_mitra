@@ -363,6 +363,10 @@ async def decide_about_candidate(
     Answers the application as it now stands, history included, so the page
     that made the decision does not need a second request to show it.
     """
+    # Out of the telephonic round only once the AI interview has a result
+    # (D21) — asked of that feature here, because it reads this one.
+    if body.decision in (HrVerdict.SHORTLISTED, HrVerdict.REJECTED):
+        await interviews.refuse_while_awaiting(scope, application_id)
     detail = await service.decide(
         db,
         scope,

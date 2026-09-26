@@ -2,7 +2,13 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Interview } from '@/types';
+import { useInterview } from '../useInterview';
 import { InterviewCard } from './InterviewCard';
+
+/** The page holds the state and hands it down; this is that, alone. */
+function Card({ applicationId }: { applicationId: string }) {
+  return <InterviewCard applicationId={applicationId} state={useInterview(applicationId)} />;
+}
 
 /**
  * The telephonic round on the candidate page (D21): where the link is, a way
@@ -23,6 +29,7 @@ function interview(overrides: Partial<Interview> = {}): Interview {
   return {
     id: 'int-1',
     status: 'INVITED',
+    awaitingResult: true,
     createdAt: '2026-09-26T10:00:00Z',
     emailSentAt: '2026-09-26T10:00:00Z',
     expiresAt: '2026-10-06T10:00:00Z',
@@ -46,7 +53,7 @@ describe('InterviewCard', () => {
   it('says the link went out, and sends a new one when asked', async () => {
     fetchInterview.mockResolvedValue(interview({ attempts: 1 }));
     resendInterview.mockResolvedValue(interview({ emailSentAt: '2026-09-27T10:00:00Z' }));
-    render(<InterviewCard applicationId="app-1" />);
+    render(<Card applicationId="app-1" />);
 
     expect(await screen.findByText(/Link emailed/)).toBeVisible();
     expect(screen.getByText(/Started 1 time/)).toBeVisible();
@@ -77,7 +84,7 @@ describe('InterviewCard', () => {
         ],
       }),
     );
-    render(<InterviewCard applicationId="app-1" />);
+    render(<Card applicationId="app-1" />);
 
     expect(await screen.findByText('Passed — moved to physical interview')).toBeVisible();
     expect(screen.getByText(/thirty days notice/)).toBeVisible();
@@ -88,7 +95,7 @@ describe('InterviewCard', () => {
 
   it('says nothing has been sent yet', async () => {
     fetchInterview.mockResolvedValue(null);
-    render(<InterviewCard applicationId="app-1" />);
+    render(<Card applicationId="app-1" />);
 
     expect(await screen.findByText(/No interview link has been sent/)).toBeVisible();
   });
