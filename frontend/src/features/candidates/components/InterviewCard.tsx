@@ -4,8 +4,9 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { ApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
-import type { Interview, InterviewAnswer, InterviewResult } from '@/types';
+import type { Interview, InterviewAnswer } from '@/types';
 import { interviewRecordingUrl, resendInterview } from '../api';
+import { RESULT } from '../interviewResult';
 import type { InterviewState } from '../useInterview';
 
 /**
@@ -16,15 +17,6 @@ import type { InterviewState } from '../useInterview';
  * **What was said is our transcription of the candidate's own voice**, never
  * text their browser sent; a mark's quote is always words from the answer.
  */
-
-const RESULT: Record<InterviewResult, { label: string; tone: string }> = {
-  PASS: {
-    label: 'Passed — moved to physical interview',
-    tone: 'border-pass-line bg-pass-tint text-pass',
-  },
-  UNSURE: { label: 'Needs your decision', tone: 'border-review-line bg-review-tint text-review' },
-  FAIL: { label: 'Did not pass — rejected', tone: 'border-reject-line bg-reject-tint text-reject' },
-};
 
 const DATE = new Intl.DateTimeFormat(undefined, {
   day: 'numeric',

@@ -45,7 +45,7 @@ export function SignupPage() {
   }, []);
 
   if (isAuthenticated) {
-    return <Navigate to={paths.jobs} replace />;
+    return <Navigate to={paths.overview} replace />;
   }
 
   const handleSubmit = async (event: FormEvent) => {

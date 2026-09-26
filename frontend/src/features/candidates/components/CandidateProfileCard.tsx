@@ -2,11 +2,11 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { Avatar } from '@/components/ui/Avatar';
 import { Badge } from '@/components/ui/Badge';
-import { MatchRing } from '@/components/ui/MatchRing';
 import { Card } from '@/components/ui/Card';
 import { LabeledValue } from '@/components/ui/LabeledValue';
-import { paths } from '@/routes/paths';
+import { MatchRing } from '@/components/ui/MatchRing';
 import { cn } from '@/lib/cn';
+import { paths } from '@/routes/paths';
 import type { ApplicationDetail } from '@/types';
 
 /**
@@ -25,121 +25,111 @@ function formatYears(years: number | null): string | null {
 }
 
 /**
- * Who this is, as far as anybody knows.
+ * Who this is, at the top of their page: the name, where they have got to,
+ * and the one line of facts an HR scans for first.
  *
  * **Everything under the name was read out of the CV by a model** (T16), so
- * every field can be absent and the card says so rather than printing an em
- * dash in a row of facts. The heading over them says where they came from:
- * this is what the file claims, not what the product has established, and the
- * screening card below is the only place a claim is shown with its evidence.
- *
- * **Notice period, CTC and current company are not here.** The design had
- * them; nothing parses them, and a field filled with "—" for every candidate
- * is a promise the product does not keep (T14.4 made the same cut on the list).
- *
- * **The decision is in here, not in a panel of its own.** Moving somebody on
- * is a thing you do *to this person*, and it read as another section of the
- * page when it had its own card and its own heading. It sits at the right-hand
- * end of the name, under the verdict badge, so what the decision currently is
- * and how to change it are one block in one place.
+ * each fact can be absent and is simply left out of the line rather than
+ * printed as an em dash. Notice period, CTC and current company are not here:
+ * nothing parses them.
  *
  * One badge, beside the name: the HR's own verdict once there is one, and the
- * engine's until then. Two badges would be two answers to one question, and
- * once a person has decided theirs is the answer.
+ * engine's until then. Two badges would be two answers to one question.
  */
-export function CandidateProfileCard({
+export function CandidateHeader({
   application,
-  className,
-  decision,
+  actions,
 }: {
   application: ApplicationDetail;
-  className?: string;
-  /** The two buttons, rendered under the match ring. A slot rather than a prop of
-   * its own, so this card never has to know what deciding involves. */
-  decision?: ReactNode;
+  /** Right-hand end: the CV download. */
+  actions?: ReactNode;
 }) {
   const { candidate } = application;
-  // The file names the row until a model has read it — the same handle the
-  // list uses, and usually the candidate's name anyway.
   const name = application.candidateName ?? application.cvFileName;
-  // Narrowed to where a candidate moves on to (D23), so the badge cannot be
-  // handed a pipeline state that means nothing to an HR (T19.2).
   const verdict =
     application.status === 'TELEPHONIC_ROUND' ||
     application.status === 'SHORTLISTED' ||
     application.status === 'REJECTED'
       ? application.status
       : null;
+  const facts = [
+    formatYears(candidate.totalExperienceYears),
+    candidate.location,
+    candidate.currentRole,
+  ].filter(Boolean);
 
+  return (
+    <header className="mb-6 flex flex-wrap items-start gap-4">
+      <Avatar name={name} size="lg" />
+      <div className="min-w-[14rem] flex-1">
+        <div className="mb-1 flex flex-wrap items-center gap-x-2.5 gap-y-1">
+          <h1 className="text-[22px] leading-[1.25] font-semibold tracking-[-0.5px] wrap-anywhere text-ink">
+            {name}
+          </h1>
+          {verdict !== null ? (
+            <Badge status={verdict} />
+          ) : (
+            application.screening !== null && <Badge status={application.screening.decision} />
+          )}
+        </div>
+        {facts.length > 0 && <p className="text-[13px] text-ink-muted">{facts.join(' · ')}</p>}
+        <p className="mt-0.5 text-[12px] wrap-anywhere text-ink-subtle">
+          {[application.candidateEmail, application.candidatePhoneNumber]
+            .filter(Boolean)
+            .join(' · ') || 'No contact details were found in the CV'}
+        </p>
+        {/* No opening for a CV sent from the jobs list that matched none
+            (T35.1) — the screening says why. */}
+        <p className="mt-1.5 text-[12px] text-ink-muted">
+          {application.job ? (
+            <>
+              Applying for{' '}
+              <Link
+                to={paths.jobDetail(application.job.id)}
+                className="underline underline-offset-2 hover:text-ink"
+              >
+                {application.job.title}
+              </Link>
+            </>
+          ) : (
+            "Didn't match any of your openings"
+          )}
+        </p>
+      </div>
+      <div className="flex shrink-0 items-center gap-3 max-sm:w-full max-sm:justify-between">
+        {/* Only once there is a screening: an empty ring on a CV still being
+            read would look like a result. */}
+        {application.screening !== null && (
+          <MatchRing percent={application.screening.matchPercent} size="lg" />
+        )}
+        {actions}
+      </div>
+    </header>
+  );
+}
+
+/**
+ * What the CV says about the candidate, as read out of it — a claim, not a
+ * finding. The screening is where a claim is shown with its evidence.
+ */
+export function FromTheCvCard({
+  application,
+  className,
+}: {
+  application: ApplicationDetail;
+  className?: string;
+}) {
+  const { candidate } = application;
   const details: [label: string, value: string | null][] = [
     ['Location', candidate.location],
     ['Experience', formatYears(candidate.totalExperienceYears)],
-    // The file's name is not one of these: it is what the HR called it, not
-    // something read out of the CV, and the resume card below names it anyway.
+    ['Current role', candidate.currentRole],
   ];
 
   return (
-    <Card className={cn('mb-4 p-4 sm:p-6', className)}>
-      <div className="mb-5 flex flex-wrap items-start gap-4">
-        <Avatar name={name} size="lg" />
-        <div className="min-w-[14rem] flex-1">
-          {/* The verdict right after the name (T39.5), where it used to head a
-              card of its own further down. */}
-          <div className="mb-1 flex flex-wrap items-center gap-x-2.5 gap-y-1">
-            <h1 className="text-[17px] font-semibold wrap-anywhere text-ink">{name}</h1>
-            {verdict !== null ? (
-              <Badge status={verdict} />
-            ) : (
-              application.screening !== null && <Badge status={application.screening.decision} />
-            )}
-          </div>
-          {candidate.currentRole !== null && (
-            <div className="text-[13px] text-ink-muted">{candidate.currentRole}</div>
-          )}
-          <div className="mt-[3px] text-[12px] wrap-anywhere text-ink-subtle">
-            {[application.candidateEmail, application.candidatePhoneNumber]
-              .filter(Boolean)
-              .join(' · ') || 'No contact details were found in the CV'}
-          </div>
-          {/* No opening for a CV sent from the jobs list that matched none
-              (T35.1) — the screening below says why. */}
-          <div className="mt-2 text-[12px] text-ink-muted">
-            {application.job ? (
-              <>
-                Applying for{' '}
-                <Link
-                  to={paths.jobDetail(application.job.id)}
-                  className="underline underline-offset-2 hover:text-ink"
-                >
-                  {application.job.title}
-                </Link>
-              </>
-            ) : (
-              "Didn't match any of your openings"
-            )}
-          </div>
-        </div>
-
-        {/* The match ring and the two buttons, stacked at the right-hand end
-            of the name. On a phone the whole block wraps under the name rather
-            than squeezing the contact details to nothing. */}
-        {/* On a phone the ring and the buttons share one row under the name,
-            rather than the ring taking a row of its own above them. */}
-        <div className="flex shrink-0 flex-col items-end gap-2.5 max-sm:w-full max-sm:flex-row max-sm:items-center max-sm:justify-between">
-          {/* The latest screening's match % (T39.3, D17), at the top right of
-              the person it is about. Only once there is a screening: an empty
-              ring on a CV still being read would look like a result. */}
-          {application.screening !== null && (
-            <MatchRing percent={application.screening.matchPercent} size="lg" />
-          )}
-          {decision}
-        </div>
-      </div>
-
-      <h2 className="mb-3 border-t border-line pt-4 text-[12px] font-medium text-ink-muted">
-        From the CV
-      </h2>
-      <dl className="grid grid-cols-2 gap-4 sm:grid-cols-3">
+    <Card className={cn('p-4 sm:p-5', className)}>
+      <h2 className="mb-3 text-[14px] font-semibold text-ink">From the CV</h2>
+      <dl className="grid grid-cols-2 gap-4">
         {details.map(([label, value]) => (
           <LabeledValue
             key={label}

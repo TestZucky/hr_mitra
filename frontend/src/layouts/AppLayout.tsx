@@ -1,28 +1,29 @@
 import { Outlet } from 'react-router';
+import { Sidebar } from './Sidebar';
 import { TopBar } from './TopBar';
 
 /**
- * Shell for signed-in pages: one top bar, and the routed page under it.
+ * Shell for signed-in pages: the sidebar on a desktop, the top bar above the
+ * page at every width, and the routed page under it.
  *
- * **The sidebar is gone, and so is the nav that replaced it.** Neither of its
- * two links was a destination: Jobs was the page you were already on, and
- * Candidates had nowhere of its own to go. What is left is the top bar and the
- * page, and the page has the whole width — which the candidate table, the
- * widest thing in the product, was short of.
+ * **The sidebar is back** now that there are three places to go — the
+ * overview, the jobs and the candidates — rather than two links, one of which
+ * was the page you were already on. Below `lg` it is the top bar that carries
+ * them, because a 232px column is a third of a phone.
  *
  * **No unverified banner.** Signing in is refused until the address is
- * confirmed (T06.4c), so every caller that reaches this layout has one — the
- * banner could not appear, and a banner that cannot appear is a state nobody
- * will remember to keep working. What it used to do now happens where it
- * belongs, on the sign-in screen, at the moment somebody is actually stuck.
+ * confirmed (T06.4c), so every caller that reaches this layout has one.
  */
 export function AppLayout() {
   return (
-    <div className="flex min-h-dvh flex-col bg-canvas">
-      <TopBar />
-      <main className="flex-1">
-        <Outlet />
-      </main>
+    <div className="flex min-h-dvh bg-canvas">
+      <Sidebar />
+      <div className="flex min-w-0 flex-1 flex-col">
+        <TopBar />
+        <main className="flex-1">
+          <Outlet />
+        </main>
+      </div>
     </div>
   );
 }

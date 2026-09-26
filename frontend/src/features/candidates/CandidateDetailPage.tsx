@@ -1,23 +1,27 @@
 import { FileWarning, Loader, RotateCw, SearchX, TriangleAlert } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
-import { Link, useParams } from 'react-router';
+import { Link, useParams, useSearchParams } from 'react-router';
 import { BackButton } from '@/components/ui/BackButton';
 import { Button } from '@/components/ui/Button';
 import { buttonStyles } from '@/components/ui/buttonStyles';
 import { Card } from '@/components/ui/Card';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { Tabs } from '@/components/ui/Tabs';
 import { ApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { paths } from '@/routes/paths';
 import type { ApplicationDetail } from '@/types';
 import { NO_OPENING, retryScreening } from './api';
-import { CandidateProfileCard } from './components/CandidateProfileCard';
+import { CandidateHeader, FromTheCvCard } from './components/CandidateProfileCard';
 import { DecisionPanel } from './components/DecisionPanel';
 import { DownloadCvButton } from './components/DownloadCvButton';
 import { InterviewCard } from './components/InterviewCard';
+import { InterviewDigestCard } from './components/InterviewDigestCard';
 import { PrescreenQuestionsCard } from './components/PrescreenQuestionsCard';
+import { RecommendationCard } from './components/RecommendationCard';
 import { ScreeningHistoryCard } from './components/ScreeningHistoryCard';
 import { ScreeningSummaryCard } from './components/ScreeningSummaryCard';
+import { nextSteps } from './nextSteps';
 import { useApplication, type ApplicationState } from './useApplication';
 import { useInterview } from './useInterview';
 
@@ -40,6 +44,7 @@ export function CandidateDetailPage() {
   // Read here rather than by the interview section alone: the decision
   // buttons wait on its result (D21), and the two must agree.
   const interview = useInterview(applicationId);
+  const [requestedTab, setTab] = useTabParam();
 
   // Only when there is nothing to show. A refresh — after a decision conflict,
   // or from the note above — keeps the candidate on screen and updates
@@ -105,9 +110,30 @@ export function CandidateDetailPage() {
     ? { to: paths.jobDetail(application.job.id), title: application.job.title }
     : { to: `${paths.candidates}?opening=${NO_OPENING}`, title: "Didn't match any opening" };
 
+  const failed = application.status === 'FAILED';
+  const hasInterview = ['TELEPHONIC_ROUND', 'SHORTLISTED', 'REJECTED'].includes(application.status);
+  // After the findings: what to ask on the first call. Only once the
+  // screening has finished — the questions lean on what it left open — and
+  // only for a CV that is in an opening.
+  const hasQuestions = application.job !== null && !inFlight(application);
+  const tabs: { value: CandidateTab; label: string }[] = [
+    { value: 'overview', label: 'Overview' },
+    ...(failed ? [] : [{ value: 'screening' as const, label: 'CV screening' }]),
+    ...(hasInterview ? [{ value: 'telephonic' as const, label: 'Telephonic round' }] : []),
+    ...(hasQuestions ? [{ value: 'questions' as const, label: 'Pre-screen questions' }] : []),
+    ...(application.history.length > 1 ? [{ value: 'history' as const, label: 'History' }] : []),
+  ];
+  // A tab in the address that this candidate does not have — a link from
+  // before they moved on — falls back to the overview rather than a blank.
+  const tab = tabs.some((each) => each.value === requestedTab) ? requestedTab : 'overview';
+  // The next step belongs at the foot of the page, and only while there is
+  // one to take: not before the AI analysis has finished, and not where
+  // nothing is offered (a PASS already moved on, a REJECT, the last step).
+  const deciding = !inFlight(application) && nextSteps(application).length > 0;
+
   return (
-    <div className="mx-auto max-w-[940px] p-4 sm:p-6 lg:p-10">
-      <div className="mb-6 flex items-center gap-2">
+    <div className="mx-auto max-w-[1180px] p-4 sm:p-6 lg:px-10 lg:pt-4 lg:pb-10">
+      <div className="mb-5 flex items-center gap-2">
         <BackButton to={home.to} label={`Back to ${home.title}`} />
         <nav
           aria-label="Breadcrumb"
@@ -135,68 +161,103 @@ export function CandidateDetailPage() {
             {name}
           </span>
         </nav>
-        {/* One button, at the top. The CV used to have a card of its own at the
-            bottom of the page, which was a heading, a file name and an icon
-            wrapped around the only thing on it anybody pressed — and it sat
-            below three panels of analysis of the very file it offered. */}
-        <DownloadCvButton
-          applicationId={application.id}
-          fileName={application.cvFileName}
-          className="ml-auto shrink-0"
-        />
       </div>
 
       <PageNote state={state} />
 
-      {/* The next step belongs to this person, so it is in their card rather
-          than in a panel under it — and only while there is one to take: not
-          before the AI analysis has finished, and not where the panel has
-          nothing to offer (a PASS already moved on, a REJECT, the last step). */}
-      <CandidateProfileCard
+      <CandidateHeader
         application={application}
-        decision={
-          inFlight(application) ? undefined : (
-            <DecisionPanel
-              application={application}
-              onDecided={state.apply}
-              onStale={state.refresh}
-              awaitingInterview={
-                interview.status !== 'ready' || !!interview.interview?.awaitingResult
-              }
-              bare
-            />
-          )
+        actions={
+          <DownloadCvButton applicationId={application.id} fileName={application.cvFileName} />
         }
       />
 
-      {application.status === 'FAILED' ? (
-        <UnreadableCvCard
-          applicationId={application.id}
-          reason={application.failureReason}
-          onRetried={state.refresh}
-        />
-      ) : (
-        <>
-          <ScreeningSummaryCard screening={application.screening} />
-          {/* The telephonic round (D21), once the candidate is in it or past it. */}
-          {['TELEPHONIC_ROUND', 'SHORTLISTED', 'REJECTED'].includes(application.status) && (
-            <InterviewCard applicationId={application.id} state={interview} />
-          )}
-          {/* After the findings: what to ask on the first call. Only once the
-              screening has finished — the questions lean on what it left open —
-              and only for a CV that is in an opening. */}
-          {application.job && !inFlight(application) && (
-            <PrescreenQuestionsCard
-              applicationId={application.id}
-              questions={application.prescreenQuestions}
-              onWritten={state.apply}
-            />
-          )}
-        </>
+      <Tabs
+        label="Candidate sections"
+        className="mb-5"
+        tabs={tabs}
+        value={tab}
+        onChange={(next) => setTab(next === 'overview' ? '' : next)}
+      />
+
+      {tab === 'overview' && (
+        <div className="grid items-start gap-4 lg:grid-cols-5">
+          <div className="flex min-w-0 flex-col gap-4 lg:col-span-3">
+            {failed ? (
+              <UnreadableCvCard
+                applicationId={application.id}
+                reason={application.failureReason}
+                onRetried={state.refresh}
+              />
+            ) : application.screening === null ? (
+              <ScreeningSummaryCard screening={null} />
+            ) : (
+              <RecommendationCard
+                screening={application.screening}
+                onSeeAll={() => setTab('screening')}
+              />
+            )}
+          </div>
+          <div className="flex min-w-0 flex-col gap-4 lg:col-span-2">
+            {hasInterview && (
+              <InterviewDigestCard state={interview} onOpen={() => setTab('telephonic')} />
+            )}
+            <FromTheCvCard application={application} />
+          </div>
+        </div>
       )}
-      <ScreeningHistoryCard runs={application.history} />
+      {tab === 'screening' && <ScreeningSummaryCard screening={application.screening} />}
+      {/* The telephonic round (D21), once the candidate is in it or past it. */}
+      {tab === 'telephonic' && <InterviewCard applicationId={application.id} state={interview} />}
+      {tab === 'questions' && (
+        <PrescreenQuestionsCard
+          applicationId={application.id}
+          questions={application.prescreenQuestions}
+          onWritten={state.apply}
+        />
+      )}
+      {tab === 'history' && <ScreeningHistoryCard runs={application.history} />}
+
+      {/* Your decision, pinned to the foot of the screen so it is in reach
+          from every tab — the AI analysis is advice, this is what counts. */}
+      {deciding && (
+        <div className="sticky bottom-0 z-10 -mx-4 mt-6 border-t border-line bg-canvas/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6 lg:-mx-10 lg:px-10">
+          <DecisionPanel
+            application={application}
+            onDecided={state.apply}
+            onStale={state.refresh}
+            awaitingInterview={
+              interview.status !== 'ready' || !!interview.interview?.awaitingResult
+            }
+            bare
+          />
+        </div>
+      )}
     </div>
   );
+}
+
+type CandidateTab = 'overview' | 'screening' | 'telephonic' | 'questions' | 'history';
+
+const CANDIDATE_TABS: readonly CandidateTab[] = [
+  'overview',
+  'screening',
+  'telephonic',
+  'questions',
+  'history',
+];
+
+/** Which tab is open, in the address so a reload or a shared link keeps it. */
+function useTabParam(): [CandidateTab, (tab: CandidateTab | '') => void] {
+  const [params, setParams] = useSearchParams();
+  const tab = CANDIDATE_TABS.find((each) => each === params.get('tab')) ?? 'overview';
+  const set = (next: CandidateTab | '') => {
+    const updated = new URLSearchParams(params);
+    if (next) updated.set('tab', next);
+    else updated.delete('tab');
+    setParams(updated, { replace: true });
+  };
+  return [tab, set];
 }
 
 /** The worker still has this CV, so there is no screening to write from yet. */

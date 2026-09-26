@@ -120,11 +120,15 @@ describe('CandidateDetailPage', () => {
         'Python is clearly evidenced; the CV does not say enough about Kubernetes.',
       ),
     ).not.toBeInTheDocument();
+    // The overview digests the findings; the tab has each with its evidence.
+    expect(screen.getByRole('heading', { name: 'Key strengths' })).toBeVisible();
+    await userEvent.click(screen.getByRole('tab', { name: 'CV screening' }));
     // The quote behind a match, which is what makes a tick checkable (T17.2),
     // one click away.
     await userEvent.click(screen.getByRole('button', { name: /Python/ }));
     expect(screen.getByText('Built services in Python for four years')).toBeVisible();
     // Questions for the first call, in place of "What to check".
+    await userEvent.click(screen.getByRole('tab', { name: 'Pre-screen questions' }));
     expect(
       await screen.findByText('Walk me through the last Python service you ran.'),
     ).toBeVisible();
@@ -226,7 +230,8 @@ describe('CandidateDetailPage', () => {
     renderPage();
 
     // An HR who remembers a REJECT and now sees a PASS can see why.
-    expect(await screen.findByText('Earlier screenings')).toBeVisible();
+    await userEvent.click(await screen.findByRole('tab', { name: 'History' }));
+    expect(screen.getByText('Earlier screenings')).toBeVisible();
     expect(screen.getByText('Short of the minimum experience.')).toBeVisible();
     expect(screen.getByText('gpt-5.4-mini · v1')).toBeVisible();
   });
@@ -237,7 +242,7 @@ describe('CandidateDetailPage', () => {
     renderPage();
 
     expect(await screen.findByRole('heading', { name: 'Priya Sharma' })).toBeVisible();
-    expect(screen.queryByText('Earlier screenings')).not.toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: 'History' })).not.toBeInTheDocument();
   });
 
   it('shows a decision the moment it is made, without asking again', async () => {

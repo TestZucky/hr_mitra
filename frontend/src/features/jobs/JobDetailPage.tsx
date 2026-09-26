@@ -26,6 +26,7 @@ import { Dialog } from '@/components/ui/Dialog';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { FilterTabs } from '@/components/ui/FilterTabs';
 import { Select } from '@/components/ui/FormControls';
+import { Tabs } from '@/components/ui/Tabs';
 import { ApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { formatSalaryRange } from '@/lib/format';
@@ -34,8 +35,8 @@ import type { ApplicationStats, ApplicationStatus, JobStatus } from '@/types';
 import { archiveJob, changeJobStatus, restoreJob } from './api';
 import { CandidatesTable } from './components/CandidatesTable';
 import { CvUploadCard } from './components/CvUploadCard';
-import { JobStats } from './components/JobStats';
 import { MatchBarFilter } from './components/MatchBarFilter';
+import { PipelineCard } from './components/PipelineCard';
 import { RequirementsCard } from './components/RequirementsCard';
 import {
   APPLICATION_SORTS,
@@ -81,6 +82,8 @@ function useFilterParams() {
   const decision = SCREENING_STATUS_FILTERS.find((option) => option === params.get('decision'));
   const status = params.get('status') ?? '';
   const sort = params.get('sort') === 'oldest' ? 'oldest' : 'newest';
+  // Which section is showing, so a reload or a shared link keeps it.
+  const tab: 'candidates' | 'details' = params.get('tab') === 'details' ? 'details' : 'candidates';
 
   const set = (key: string, value: string) => {
     const next = new URLSearchParams(params);
@@ -96,6 +99,7 @@ function useFilterParams() {
     decision: decision ?? ('All' as ScreeningFilter),
     status: status in APPLICATION_STATUS_FILTERS ? status : '',
     sort: sort as keyof typeof APPLICATION_SORTS,
+    tab,
     set,
   };
 }
@@ -227,27 +231,15 @@ export function JobDetailPage() {
         <DraftBody jobId={job.id} />
       ) : (
         <>
-          <JobStats stats={stats} />
-
-          {/* **Side by side, and requirements on the left.** They were stacked,
-          which put a full-width drop zone between the list a CV is judged
-          against and the candidates it produced — so checking the requirements
-          against a decision meant scrolling past the thing you had already
-          used. Two thirds and one third rather than half each: the drop zone
-          is the same size whatever width it is given, and the requirements are
-          the list that has to be read. Reading order still holds at every
-          width: on a phone they stack in the same order, requirements first
-          (T13.3). */}
-          <div className="mb-5 grid items-start gap-5 lg:grid-cols-3">
-            <RequirementsCard
-              jobId={job.id}
-              jobStatus={job.status}
-              archived={archived}
-              className="mb-0 min-w-0 lg:col-span-2"
-            />
-            {/* The upload tells the list when CVs have landed, rather than the list
-            finding out on its next poll — the rows should appear as the card
-            says they were added, not four seconds later. */}
+          {/* **The counts and the upload side by side.** The counts are what
+              a filter below is chosen from, and sending CVs is the thing an HR
+              does most on this page — both belong above the tabs, where they
+              are the same whichever tab is open. On a phone they stack. */}
+          <div className="mb-6 grid gap-5 max-lg:items-start lg:grid-cols-3">
+            <PipelineCard stats={stats} className="min-w-0 lg:col-span-2" />
+            {/* The upload tells the list when CVs have landed, rather than the
+                list finding out on its next poll — the rows should appear as
+                the card says they were added, not four seconds later. */}
             <CvUploadCard
               jobId={job.id}
               jobStatus={job.status}
@@ -257,82 +249,116 @@ export function JobDetailPage() {
             />
           </div>
 
-          {/* Every control writes to the address bar and nothing else: the list is
-          the server's answer to what is in it, so there is no second copy of
-          the filter state to keep in step. */}
-          <div className="mb-3 flex flex-col gap-3">
-            {/* The decision on the left and the two dropdowns on the right, from
-    `sm` up; stacked below it. **No search box**: it matched names, files and
-    skills, and on one opening's list the tabs and the stage already narrow it
-    as far as anybody went. The API still takes `search` for the day something
-    asks for it. */}
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-2">
-                <FilterTabs
-                  label="Filter candidates by screening decision"
-                  options={SCREENING_STATUS_FILTERS}
-                  value={filters.decision}
-                  onChange={(value) => filters.set('decision', value === 'All' ? '' : value)}
-                  size="sm"
-                />
-                <MatchBarFilter
-                  job={job}
-                  onChanged={(saved) => {
-                    apply(saved);
-                    applications.refresh();
-                  }}
-                  editable={!archived && job.status !== 'CLOSED'}
-                />
+          <Tabs
+            label="Opening sections"
+            className="mb-5"
+            value={filters.tab}
+            onChange={(tab) => filters.set('tab', tab === 'candidates' ? '' : tab)}
+            tabs={[
+              {
+                value: 'candidates',
+                label: (
+                  <>
+                    Candidates
+                    {stats !== null && (
+                      <span className="ml-1.5 rounded-full bg-surface-hover px-1.5 py-px text-[11px] text-ink-muted tabular-nums">
+                        {stats.total}
+                      </span>
+                    )}
+                  </>
+                ),
+              },
+              { value: 'details', label: 'Job details' },
+            ]}
+          />
+
+          {filters.tab === 'details' ? (
+            <RequirementsCard
+              jobId={job.id}
+              jobStatus={job.status}
+              archived={archived}
+              className="mb-0 max-w-[920px]"
+            />
+          ) : (
+            <>
+              {/* Every control writes to the address bar and nothing else: the list is
+            the server's answer to what is in it, so there is no second copy of
+            the filter state to keep in step. */}
+              <div className="mb-3 flex flex-col gap-3">
+                {/* The decision on the left and the two dropdowns on the right, from
+      `sm` up; stacked below it. **No search box**: it matched names, files and
+      skills, and on one opening's list the tabs and the stage already narrow it
+      as far as anybody went. The API still takes `search` for the day something
+      asks for it. */}
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <FilterTabs
+                      label="Filter candidates by screening decision"
+                      options={SCREENING_STATUS_FILTERS}
+                      value={filters.decision}
+                      onChange={(value) => filters.set('decision', value === 'All' ? '' : value)}
+                      size="sm"
+                    />
+                    <MatchBarFilter
+                      job={job}
+                      onChanged={(saved) => {
+                        apply(saved);
+                        applications.refresh();
+                      }}
+                      editable={!archived && job.status !== 'CLOSED'}
+                    />
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {/* Labelled on screen, not only for a screen reader: "Any status" beside
+          tabs that are also a kind of status did not say which one it was. This
+          is how far the CV has got, or what the HR decided — not what the
+          screening concluded. */}
+                    <label className="flex items-center gap-2 text-[12px] font-medium text-ink-muted">
+                      Stage
+                      <Select
+                        aria-label="Filter candidates by stage"
+                        className="sm:w-auto"
+                        value={filters.status}
+                        onChange={(event) => filters.set('status', event.target.value)}
+                      >
+                        {Object.entries(APPLICATION_STATUS_FILTERS).map(([value, label]) => (
+                          <option key={value} value={value}>
+                            {label}
+                          </option>
+                        ))}
+                      </Select>
+                    </label>
+                    <Select
+                      aria-label="Sort candidates"
+                      className="sm:w-auto"
+                      value={filters.sort}
+                      onChange={(event) => filters.set('sort', event.target.value)}
+                    >
+                      {Object.entries(APPLICATION_SORTS).map(([value, label]) => (
+                        <option key={value} value={value}>
+                          {label}
+                        </option>
+                      ))}
+                    </Select>
+                  </div>
+                </div>
+                <ListNote applications={applications} stats={stats} />
               </div>
-              <div className="flex flex-wrap items-center gap-2">
-                {/* Labelled on screen, not only for a screen reader: "Any status" beside
-        tabs that are also a kind of status did not say which one it was. This
-        is how far the CV has got, or what the HR decided — not what the
-        screening concluded. */}
-                <label className="flex items-center gap-2 text-[12px] font-medium text-ink-muted">
-                  Stage
-                  <Select
-                    aria-label="Filter candidates by stage"
-                    className="sm:w-auto"
-                    value={filters.status}
-                    onChange={(event) => filters.set('status', event.target.value)}
+
+              <CandidatesTable applications={applications.applications} isFiltered={isFiltered} />
+
+              {applications.hasMore && (
+                <div className="mt-4 flex justify-center">
+                  <Button
+                    variant="ghost"
+                    onClick={applications.loadMore}
+                    disabled={applications.isLoadingMore}
                   >
-                    {Object.entries(APPLICATION_STATUS_FILTERS).map(([value, label]) => (
-                      <option key={value} value={value}>
-                        {label}
-                      </option>
-                    ))}
-                  </Select>
-                </label>
-                <Select
-                  aria-label="Sort candidates"
-                  className="sm:w-auto"
-                  value={filters.sort}
-                  onChange={(event) => filters.set('sort', event.target.value)}
-                >
-                  {Object.entries(APPLICATION_SORTS).map(([value, label]) => (
-                    <option key={value} value={value}>
-                      {label}
-                    </option>
-                  ))}
-                </Select>
-              </div>
-            </div>
-            <ListNote applications={applications} stats={stats} />
-          </div>
-
-          <CandidatesTable applications={applications.applications} isFiltered={isFiltered} />
-
-          {applications.hasMore && (
-            <div className="mt-4 flex justify-center">
-              <Button
-                variant="ghost"
-                onClick={applications.loadMore}
-                disabled={applications.isLoadingMore}
-              >
-                {applications.isLoadingMore ? 'Loading…' : 'Load more candidates'}
-              </Button>
-            </div>
+                    {applications.isLoadingMore ? 'Loading…' : 'Load more candidates'}
+                  </Button>
+                </div>
+              )}
+            </>
           )}
         </>
       )}

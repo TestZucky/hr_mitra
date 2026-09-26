@@ -57,7 +57,7 @@ export function LoginPage() {
 
   if (isAuthenticated) {
     const from = (location.state as { from?: string } | null)?.from;
-    return <Navigate to={from ?? paths.jobs} replace />;
+    return <Navigate to={from ?? paths.overview} replace />;
   }
 
   // An owner's right password leads to the code step (D22) rather than in.

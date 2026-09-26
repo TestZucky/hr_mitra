@@ -148,6 +148,8 @@ export interface CandidateQuery {
   search?: string;
   sort?: ApplicationSort;
   cursor?: string;
+  /** How many rows to ask for; the server's own page size when left out. */
+  limit?: number;
 }
 
 export interface CandidatePage {
@@ -168,7 +170,7 @@ export function fetchCandidates(
 ): Promise<CandidatePage> {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(query)) {
-    if (value) params.set(key, value);
+    if (value) params.set(key, String(value));
   }
   const queryString = params.toString();
   return request<CandidatePage>(`/applications${queryString ? `?${queryString}` : ''}`, {

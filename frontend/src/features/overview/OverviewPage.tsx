@@ -1,0 +1,316 @@
+import {
+  ArrowRight,
+  ChevronRight,
+  Phone,
+  Plus,
+  Sparkles,
+  TriangleAlert,
+  UserCheck,
+  UserSearch,
+  type LucideIcon,
+} from 'lucide-react';
+import { Link, useNavigate } from 'react-router';
+import { Avatar } from '@/components/ui/Avatar';
+import { Badge } from '@/components/ui/Badge';
+import { Button } from '@/components/ui/Button';
+import { buttonStyles } from '@/components/ui/buttonStyles';
+import { Card } from '@/components/ui/Card';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { useAuth } from '@/features/auth/useAuth';
+import { JobCard } from '@/features/jobs/components/JobCard';
+import { useJobsStats } from '@/features/jobs/useJobsStats';
+import { cn } from '@/lib/cn';
+import { paths } from '@/routes/paths';
+import type { CandidateSummary } from '@/types';
+import {
+  ATTENTION_QUERIES,
+  COUNT_LIMIT,
+  useOverview,
+  type Overview,
+  type Tally,
+} from './useOverview';
+
+/**
+ * Home once signed in: what is waiting on the HR, how each open opening is
+ * doing, and who arrived last.
+ *
+ * **Only what the API already says.** No activity feed with times — nothing
+ * records when a candidate moved — and no per-opening count of the telephonic
+ * round; the cards and the list below are built from the endpoints the other
+ * screens use.
+ */
+export function OverviewPage() {
+  const { user } = useAuth();
+  const { overview, status, error, retry } = useOverview();
+  const stats = useJobsStats(overview?.openJobs.map((job) => job.id) ?? []);
+  const firstName = user?.name.split(' ')[0];
+
+  return (
+    <div className="mx-auto max-w-[1180px] p-4 sm:p-6 lg:px-10 lg:pt-4 lg:pb-10">
+      <header className="mb-6">
+        <h1 className="text-[24px] leading-[1.2] font-semibold tracking-[-0.6px] text-ink">
+          {greeting(new Date())}
+          {firstName ? `, ${firstName}` : ''}
+        </h1>
+        <p className="mt-1.5 text-[13px] text-ink-muted">
+          Here&apos;s what&apos;s happening with your hiring today.
+        </p>
+      </header>
+
+      {status === 'loading' && (
+        <Card className="p-14 text-center text-[14px] text-ink-muted">Loading your overview…</Card>
+      )}
+
+      {status === 'error' && (
+        <Card>
+          <EmptyState
+            icon={TriangleAlert}
+            title="Could not load your overview"
+            subtitle={error?.message ?? ''}
+            action={
+              <Button variant="ghost" onClick={retry}>
+                Try again
+              </Button>
+            }
+          />
+        </Card>
+      )}
+
+      {overview && (
+        <div className="flex flex-col gap-8">
+          <Attention overview={overview} />
+
+          <section aria-labelledby="your-jobs">
+            <SectionHeading
+              id="your-jobs"
+              title="Your open jobs"
+              to={paths.jobs}
+              link="View all jobs"
+            />
+            {overview.openJobs.length === 0 ? (
+              <Card className="flex flex-wrap items-center justify-between gap-3 p-5">
+                <p className="text-[13px] text-ink-muted">
+                  No opening is taking CVs right now. Publish one to start screening.
+                </p>
+                <Link to={paths.createJob} className={buttonStyles()}>
+                  <Plus size={15} strokeWidth={2} /> Create opening
+                </Link>
+              </Card>
+            ) : (
+              <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                {overview.openJobs.map((job) => (
+                  <li key={job.id} className="min-w-0">
+                    <JobCard job={job} stats={stats[job.id]} />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          <section aria-labelledby="recent">
+            <SectionHeading
+              id="recent"
+              title="Recent candidates"
+              to={paths.candidates}
+              link="View all"
+            />
+            <RecentCandidates candidates={overview.recent} />
+          </section>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function greeting(now: Date): string {
+  const hour = now.getHours();
+  if (hour < 12) return 'Good morning';
+  if (hour < 17) return 'Good afternoon';
+  return 'Good evening';
+}
+
+function SectionHeading({
+  id,
+  title,
+  to,
+  link,
+}: {
+  id: string;
+  title: string;
+  to: string;
+  link: string;
+}) {
+  return (
+    <div className="mb-3 flex items-center justify-between gap-3">
+      <h2 id={id} className="text-[16px] font-semibold tracking-[-0.2px] text-ink">
+        {title}
+      </h2>
+      <Link
+        to={to}
+        className="flex items-center gap-1 text-[12.5px] font-medium text-primary hover:text-primary-hover touch:min-h-11"
+      >
+        {link} <ArrowRight size={14} strokeWidth={2} aria-hidden />
+      </Link>
+    </div>
+  );
+}
+
+interface AttentionItem {
+  tally: Tally;
+  icon: LucideIcon;
+  /** The sentence, given the count as it is to be printed. */
+  title: (count: string, one: boolean) => string;
+  detail: string;
+  to: string;
+  action: string;
+}
+
+/** Where each card's button goes: the candidates list, narrowed the same way
+ * the count was. */
+function candidatesWith(query: Record<string, string>): string {
+  return `${paths.candidates}?${new URLSearchParams(query).toString()}`;
+}
+
+/**
+ * The three piles that are waiting on somebody: a REVIEW verdict only the HR
+ * can settle, candidates out with an AI voice interview, and those ready for
+ * the physical interview. A pile of none is left out, so the heading's count
+ * and the cards under it always agree.
+ */
+function Attention({ overview }: { overview: Overview }) {
+  const piles: AttentionItem[] = [
+    {
+      tally: overview.toReview,
+      icon: UserSearch,
+      title: (count, one) =>
+        `${count} candidate${one ? '' : 's'} need${one ? 's' : ''} your review`,
+      detail: 'The AI analysis could not decide. Your call.',
+      to: candidatesWith(ATTENTION_QUERIES.toReview),
+      action: 'Review candidates',
+    },
+    {
+      tally: overview.inTelephonicRound,
+      icon: Phone,
+      title: (count) => `${count} in the telephonic round`,
+      detail: 'AI voice interview link sent. Results land on their page.',
+      to: candidatesWith(ATTENTION_QUERIES.inTelephonicRound),
+      action: 'See candidates',
+    },
+    {
+      tally: overview.inPhysicalInterview,
+      icon: UserCheck,
+      title: (count) => `${count} ready for a physical interview`,
+      detail: 'Passed every round. Time to schedule them in.',
+      to: candidatesWith(ATTENTION_QUERIES.inPhysicalInterview),
+      action: 'See candidates',
+    },
+  ];
+  const items = piles.filter((item) => item.tally.count > 0);
+
+  if (items.length === 0) {
+    return (
+      <div className="flex items-center gap-2.5 rounded-lg border border-primary-line/70 bg-primary-tint/60 px-5 py-4 text-[13.5px] text-primary">
+        <Sparkles size={16} strokeWidth={1.75} aria-hidden />
+        Nothing needs you right now. New CVs are screened as they arrive.
+      </div>
+    );
+  }
+
+  return (
+    <section
+      aria-labelledby="attention"
+      className="rounded-lg border border-primary-line/70 bg-primary-tint/60 p-4 sm:p-5"
+    >
+      <h2
+        id="attention"
+        className="mb-3.5 flex items-center gap-2 text-[14px] font-semibold text-primary"
+      >
+        <Sparkles size={16} strokeWidth={1.75} aria-hidden />
+        {items.length === 1 ? '1 thing needs' : `${items.length} things need`} your attention
+      </h2>
+      <ul className="grid gap-3 md:grid-cols-3">
+        {items.map((item, index) => {
+          const Icon = item.icon;
+          const count = item.tally.more ? `${COUNT_LIMIT}+` : String(item.tally.count);
+          return (
+            <li
+              key={item.action + index}
+              className="flex flex-col rounded-md border border-line/70 bg-surface p-4 shadow-xs"
+            >
+              <div className="flex items-start gap-2.5">
+                <span className="flex size-8 shrink-0 items-center justify-center rounded-control bg-primary-tint text-primary">
+                  <Icon size={16} strokeWidth={1.75} aria-hidden />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-[13.5px] font-semibold text-ink">
+                    {item.title(count, item.tally.count === 1 && !item.tally.more)}
+                  </p>
+                  <p className="mt-0.5 text-[12px] leading-[1.5] text-ink-muted">{item.detail}</p>
+                </div>
+              </div>
+              <Link
+                to={item.to}
+                className={cn(
+                  buttonStyles({ variant: index === 0 ? 'primary' : 'success', size: 'sm' }),
+                  'mt-4 self-start',
+                )}
+              >
+                {item.action} <ArrowRight size={13} strokeWidth={2} aria-hidden />
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+/** Where a candidate has got to, as the list's badge says it (D23). */
+function stageOf(candidate: CandidateSummary) {
+  if (
+    candidate.status === 'TELEPHONIC_ROUND' ||
+    candidate.status === 'SHORTLISTED' ||
+    candidate.status === 'REJECTED'
+  ) {
+    return candidate.status;
+  }
+  return candidate.decision ?? 'Pending';
+}
+
+function RecentCandidates({ candidates }: { candidates: CandidateSummary[] }) {
+  const navigate = useNavigate();
+
+  if (candidates.length === 0) {
+    return (
+      <Card className="p-5 text-[13px] text-ink-muted">
+        No candidates yet. CVs you add on the jobs page show up here.
+      </Card>
+    );
+  }
+
+  return (
+    <Card className="divide-y divide-line-soft overflow-hidden">
+      {candidates.map((candidate) => {
+        const name = candidate.candidateName ?? candidate.cvFileName;
+        return (
+          <button
+            key={candidate.id}
+            type="button"
+            onClick={() => navigate(paths.application(candidate.id))}
+            className="flex w-full cursor-pointer items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-surface-muted sm:px-5"
+          >
+            <Avatar name={name} />
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-[13.5px] font-medium text-ink">{name}</div>
+              <div className="truncate text-[12px] text-ink-muted">
+                {candidate.job?.title ?? "Didn't match any opening"}
+              </div>
+            </div>
+            <Badge status={stageOf(candidate)} />
+            <ChevronRight size={16} strokeWidth={1.75} aria-hidden className="text-ink-faint" />
+          </button>
+        );
+      })}
+    </Card>
+  );
+}
