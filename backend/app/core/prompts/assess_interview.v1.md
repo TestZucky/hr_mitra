@@ -18,9 +18,11 @@ For each question:
 - `quote`: the candidate's exact words the reason rests on, copied from
   wherever in the interview they said them. Null if there are none.
 
-**The salary question** is marked only on whether they gave clear numbers —
-never lower a mark because an expectation is high. The role's budget is
-{{salary_range}}.
+**The salary question** is marked only on whether they gave clear current and
+expected numbers: 8 to 10 if they did, whatever the amount. Never lower that
+mark because an expectation is above the budget, or because it rose during the
+call — that belongs in the summary, not the mark. Salaries are in lakhs per
+annum (LPA), in Indian rupees. The role's budget is {{salary_range}}.
 
 Then a `summary` of two or three sentences for the hiring team: what the
 candidate said about their experience, interest in the company, notice period

@@ -9,8 +9,9 @@ import { InterviewFlow, clock, recordingType, sounds } from './callRules';
  */
 
 const SCRIPT = {
-  greeting: "Hi Rahul, I'm Maya, an AI assistant. How are you today?",
-  opening: 'This call is recorded for the hiring team. Is this a good time to talk?',
+  greeting: 'Hi Rahul, this is Maya from Northwind. How are you doing today?',
+  opening:
+    "Just so you know, I'm an AI assistant, and this call is recorded. Is this a good time to talk?",
   questions: ['Could you tell me about your current role?', 'What is your salary expectation?'],
   closing: "That's all my questions. Do you have any questions for the team?",
   notes: { '1': 'The budget for this role goes up to 10 LPA. If above, say so once and stop.' },
@@ -49,7 +50,11 @@ describe('InterviewFlow', () => {
     expect(budget?.instructions).toContain('10 LPA');
     through(flow, 'The budget for this role goes up to 10 LPA. Would you be open to that?');
 
-    const closing = flow.candidateSpoke();
+    // They agree: a thank-you, which says no closing and asks nothing — so the
+    // closing follows straight away, on its own.
+    expect(flow.candidateSpoke()?.instructions).toContain('negotiate once');
+    flow.replyStarted(0);
+    const closing = flow.replySaid('Thank you, I will note that for the team.');
     expect(closing?.instructions).toContain(SCRIPT.closing);
     through(flow, SCRIPT.closing);
 
@@ -131,7 +136,10 @@ describe('InterviewFlow, like a real conversation', () => {
     const flow = new InterviewFlow(SCRIPT);
     through(flow, SCRIPT.greeting);
     flow.candidateSpoke();
-    through(flow, 'I am well, thanks! Just so you know, this call is being recorded. Is now okay?');
+    through(
+      flow,
+      'I am well, thanks! As an AI, I should mention this call is being recorded. Is now okay?',
+    );
     flow.candidateSpoke();
     through(flow, `Great. ${SCRIPT.questions[0]}`, 3000);
     return flow;
@@ -152,6 +160,50 @@ describe('InterviewFlow, like a real conversation', () => {
 
     expect(flow.current?.number).toBe(1);
     expect(flow.asked).toBe(1);
+  });
+
+  it('discloses that she is an AI after the greeting, even if the greeting was heard', () => {
+    const flow = new InterviewFlow(SCRIPT);
+    through(flow, SCRIPT.greeting);
+    flow.candidateSpoke();
+    // The recording mentioned but not the AI: not yet disclosed.
+    through(flow, 'This call is recorded. Is now a good time?');
+    expect(flow.candidateSpoke()?.instructions).toContain(SCRIPT.opening);
+  });
+
+  it('keeps the budget apart from the closing, and closes after an expectation within it', () => {
+    const flow = atFirstQuestion();
+    flow.candidateSpoke();
+    through(flow, `Got it. ${SCRIPT.questions[1]}`, 9000);
+
+    const budget = flow.candidateSpoke();
+    expect(budget?.instructions).not.toContain(SCRIPT.closing);
+    // Within the budget: "Thank you, noted." — and then the closing, alone.
+    flow.replyStarted(0);
+    const closing = flow.replySaid('Thank you, noted.');
+    expect(closing?.instructions).toContain(SCRIPT.closing);
+    through(flow, SCRIPT.closing);
+    expect(flow.candidateSpoke()?.instructions).toContain('thank them by name');
+  });
+
+  it('waits when asked to hold on, then asks the same question again', () => {
+    const flow = atFirstQuestion();
+
+    // "Sorry, give me a minute."
+    flow.candidateSpoke();
+    flow.replyStarted(5000);
+    expect(flow.replySaid('Of course, take your time.')).toBeNull();
+
+    // "Okay, I'm back." — not an answer: the question comes again, and the
+    // interview stays on it.
+    expect(flow.candidateSpoke()?.instructions).toContain(
+      `welcome them back in a few words, and ask again: "${SCRIPT.questions[0]}"`,
+    );
+    through(flow, `Welcome back. ${SCRIPT.questions[0]}`, 20000);
+    expect(flow.current?.number).toBe(1);
+    expect(flow.asked).toBe(1);
+    // Their answer then moves it on as usual.
+    expect(flow.candidateSpoke()?.instructions).toContain(SCRIPT.questions[1]);
   });
 
   it('negotiates salary once, then accepts whatever they say', () => {

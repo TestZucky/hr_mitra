@@ -402,11 +402,12 @@ async def start(
         questions=questions,
         max_seconds=settings.interview_max_seconds,
         greeting=script.greeting(
-            first_name=_first_name(subject.candidate_name),
-            job_title=subject.job_title,
-            company=subject.company,
+            first_name=_first_name(subject.candidate_name), company=subject.company
         ),
-        opening=script.opening(max(1, settings.interview_max_seconds // 60)),
+        opening=script.opening(
+            job_title=subject.job_title,
+            max_minutes=max(1, settings.interview_max_seconds // 60),
+        ),
         closing=script.CLOSING,
         negotiation=script.negotiation(subject.salary_max_lpa),
         # What to do once a question is answered, by its position — the

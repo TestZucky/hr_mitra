@@ -2,10 +2,11 @@
 
 **The conversation, in order** — agreed with the product owner on 2026-09-26:
 
-1. Maya, an AI assistant, greets the candidate by name on behalf of the
-   company and asks how they are; a warm line back.
-2. Says the call is recorded and takes about five minutes, and asks whether
-   it is a good time. If not, the link stays valid and the call ends.
+1. Maya greets the candidate by name, says which company she is from, and
+   asks how they are — as a recruiter would, nothing more.
+2. A warm line back, then why she is calling, that she is an AI assistant,
+   that the call is recorded and takes about five minutes, and whether it is
+   a good time. If not, the link stays valid and the call ends.
 3. The questions, served by the candidate's page, in order: their current role; the company
    (what they know of it and why they would join); two technical questions
    written from the JD and their CV; notice period; location; salary.
@@ -27,7 +28,7 @@ candidate wanders — in a sentence each.
 from typing import Any
 
 # The interviewer's name. A person's name reads warmer than "the assistant",
-# and the greeting still says, every time, that she is an AI.
+# and the opening still says, every time, that she is an AI.
 AGENT_NAME = "Maya"
 
 # Of the candidate's own questions (T40.2), which are written from the JD and
@@ -52,24 +53,26 @@ SALARY_QUESTION = "What is your current CTC, and what are you expecting for this
 # the moment they are due, it says them.
 
 
-def greeting(*, first_name: str | None, job_title: str, company: str | None) -> str:
-    """The very first thing said, word for word: who is calling, that it is an
-    AI, on whose behalf, and how they are. Written here, not left to the model
-    — its own openings wandered ("let me think about how to start")."""
-    on_behalf = f" on behalf of {company}" if company else ""
+def greeting(*, first_name: str | None, company: str | None) -> str:
+    """The very first thing said, word for word: who is calling and how they
+    are — short, the way a recruiter opens. Written here, not left to the
+    model: its own openings wandered ("let me think about how to start")."""
     name = f" {first_name}" if first_name else ""
-    return (
-        f"Hi{name}, I'm {AGENT_NAME}, an AI assistant calling{on_behalf} about your "
-        f"{job_title} application. How are you today?"
-    )
+    from_company = f" from {company}" if company else ""
+    return f"Hi{name}, this is {AGENT_NAME}{from_company}. How are you doing today?"
 
 
-def opening(max_minutes: int) -> str:
-    """Said before any question, and never scored: the recording disclosure and
-    whether now is a good time."""
+def opening(*, job_title: str, max_minutes: int) -> str:
+    """Said before any question, and never scored: why she is calling, that
+    she is an AI, that the call is recorded, and whether now is a good time.
+    The disclosure is here, not in the greeting: the candidate's page checks
+    this line was really said before any question, and a candidate who says
+    hello over the greeting cuts it off (measured live). Said once — both
+    lines carrying it sounded like a form."""
     return (
-        f"This call is recorded for the hiring team and takes about {max_minutes} minutes. "
-        "Is this a good time to talk?"
+        f"I'm calling about your {job_title} application. Just so you know, I'm an AI "
+        f"assistant, and this call is recorded for the hiring team. It'll take about "
+        f"{max_minutes} minutes. Is now a good time?"
     )
 
 
@@ -84,11 +87,19 @@ def salary_note(salary_min_lpa: float | None, salary_max_lpa: float | None) -> s
     if salary_max_lpa is None:
         return None
     top = _lakhs(salary_max_lpa)
+    limit = f"{salary_max_lpa:g}"
+    # Measured live: told only "if above the budget…", the model answered an
+    # expectation of 45 LPA with "$130,000 is within the budget… up to 40 LPA".
+    # So the currency is pinned, the comparison is spelled out, and this turn
+    # does nothing else: the closing comes after it, on its own.
     return (
-        f"The candidate just gave their salary expectation. The budget for this role goes up "
-        f"to {top}. If their expectation is above {top}, tell them warmly, in your own words, "
-        f"that the budget for this role goes up to {top}, and ask whether they would be open "
-        "to something in that range. Then stop and let them answer."
+        f"{LAKHS} The candidate just said two numbers: their current salary, then the salary "
+        "they expect. Use only the expected one — not the current one. The budget for this "
+        f"role goes up to {top}. If the expected number is more than {limit}, say warmly, in "
+        f"one or two sentences, that the budget for this role goes up to {top}, and ask "
+        f"whether they would be open to something in that range. If it is {limit} or less, "
+        'say only "Thank you, noted." If they did not say what they expect, just ask the '
+        "salary question again in a few words."
     )
 
 
@@ -100,11 +111,14 @@ def negotiation(salary_max_lpa: float | None) -> str | None:
         return None
     top = _lakhs(salary_max_lpa)
     return (
-        "They were told the budget and are replying. If they agreed or said they are open, "
-        "thank them warmly. If they declined or still want more, negotiate once, gently and "
-        "respectfully: mention the scope of the role and the room to grow, and ask whether "
-        f"they could consider something closer to {top}. Then stop and let them answer. Never "
-        "pressure them."
+        f"{LAKHS} Never call their number high, a stretch or a jump. They were told the "
+        "budget and are replying. If they agreed or said they are "
+        "open, thank them in one short sentence. If they declined or asked for more, "
+        "negotiate once, gently and "
+        "respectfully, in one or two short sentences: mention the room to grow in the role, "
+        f"and ask whether they could consider something closer to {top}. Say nothing else "
+        "about the role or their experience. Then stop and let them answer. Never pressure "
+        "them."
     )
 
 
@@ -133,6 +147,12 @@ def questions_for(
         )
     asked.append(SALARY_QUESTION)
     return asked[:MAX_QUESTIONS]
+
+
+LAKHS = (
+    "Salaries here are in lakhs per annum (LPA), in Indian rupees. Never convert them or "
+    "mention any other currency."
+)
 
 
 def _lakhs(value: float) -> str:
