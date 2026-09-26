@@ -2,7 +2,7 @@
 
 The acceptance criterion this module exists for: *retries are backed off.*
 T11.2a bounded them; this is the other half, and it cannot be checked by
-reading configuration — `SmartRetryMiddleware` computed the right delay for
+reading configuration, `SmartRetryMiddleware` computed the right delay for
 the whole of T11.2a and threw it away, so a test that asserted the number
 would have passed against a queue that retried three times in ten
 milliseconds. What is asserted here is the clock.
@@ -11,7 +11,7 @@ It takes a real worker and a real scheduler, in separate processes, because
 the wait is produced by the two of them together: the worker files the retry
 as a schedule, and the scheduler puts it back on the queue when it comes due.
 
-Slow, like the crash test, and for the same reason — the behaviour is made of
+Slow, like the crash test, and for the same reason, the behaviour is made of
 processes and time rather than of code a unit test could call.
 """
 
@@ -36,7 +36,7 @@ BACKEND = Path(__file__).resolve().parent.parent
 # What compose gives the scheduler, so what is measured here is what a
 # deployment does rather than a friendlier version of it. The scheduler files
 # a timed schedule under the minute it is due, so a poll taken in the minute
-# before cannot see it — this is how late that can make a retry.
+# before cannot see it, this is how late that can make a retry.
 POLL_SECONDS = 5
 
 # Two attempts is all it takes to measure a gap, and the second is the slowest
@@ -48,7 +48,7 @@ PATIENCE_SECONDS = 90
 
 @pytest.fixture(autouse=True)
 def empty_redis() -> None:
-    """Skips the module when the stack is down, and clears the attempt list —
+    """Skips the module when the stack is down, and clears the attempt list,
     a queue and its keys outlive a test by design."""
 
     async def flush() -> None:
@@ -63,7 +63,7 @@ def test_a_failed_task_waits_before_it_is_tried_again() -> None:
 
     Before T11.2b this gap was milliseconds: the delay was handed to a schedule
     source that did not exist, and the broker ignored the label it fell back
-    to — so a model that was briefly down burnt every attempt while it was
+    to, so a model that was briefly down burnt every attempt while it was
     still down, and the CV reached the HR as FAILED.
     """
     asyncio.run(_enqueue())
@@ -84,14 +84,14 @@ def test_a_failed_task_waits_before_it_is_tried_again() -> None:
     # is far above the milliseconds this used to take.
     assert waited >= RETRY_DELAY_SECONDS - 1, (
         f"the retry came back after {waited:.3f}s, which is not a wait of "
-        f"{RETRY_DELAY_SECONDS}s — the delay is being discarded again"
+        f"{RETRY_DELAY_SECONDS}s, the delay is being discarded again"
     )
     # The upper bound catches the opposite mistake: a scheduler left on
     # taskiq's default of polling once a minute would still pass the assertion
     # above while making every retry up to a minute late.
     assert waited <= RETRY_DELAY_SECONDS + POLL_SECONDS + 5, (
         f"the retry took {waited:.3f}s, far longer than the {RETRY_DELAY_SECONDS}s "
-        f"delay plus one {POLL_SECONDS}s poll — the scheduler is polling too slowly"
+        f"delay plus one {POLL_SECONDS}s poll, the scheduler is polling too slowly"
     )
 
 
@@ -102,7 +102,7 @@ def _start(subcommand: str, target: str, *flags: str) -> subprocess.Popen[bytes]
         "RETRY_TEST_REDIS_URL": TEST_REDIS_URL,
         "PYTHONPATH": str(BACKEND),
     }
-    # The command is this file's own constants and this interpreter's path —
+    # The command is this file's own constants and this interpreter's path,
     # `flags` is never caller input, only what `_start_scheduler` passes.
     return subprocess.Popen(  # noqa: S603
         [

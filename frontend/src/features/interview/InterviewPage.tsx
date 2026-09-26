@@ -21,7 +21,7 @@ import { clock } from './callRules';
 import { useInterviewCall } from './useInterviewCall';
 
 /**
- * The page an interview link opens (D21). Public: no account and no sign-in —
+ * The page an interview link opens (D21). Public: no account and no sign-in,
  * the token in the address is the candidate's only credential.
  *
  * Who the interview is for and with, then consent (an AI, recorded, five
@@ -106,7 +106,7 @@ export function InterviewPage() {
   }
 
   return (
-    // In a call the page becomes the call — dark and wide, like a meeting —
+    // In a call the page becomes the call, dark and wide, like a meeting,
     // and goes back to the plain card for everything else.
     session ? (
       <div className="fixed inset-0 overflow-y-auto bg-[#202124]">{body}</div>
@@ -206,7 +206,7 @@ function LiveCall({
       <Centered>
         <Message
           icon={CircleCheck}
-          title="Thank you — your interview is complete"
+          title="Thank you, your interview is complete"
           detail="The hiring team will be in touch."
         />
       </Centered>
@@ -266,7 +266,7 @@ function LiveCall({
 /**
  * The call, as a meeting screen: who is on it, who is speaking, that it is
  * being recorded and how long is left, and the two things a person does on a
- * call — mute, and leave. The question is shown as a caption, so a candidate
+ * call, mute, and leave. The question is shown as a caption, so a candidate
  * who missed a word can still read it.
  */
 function CallStage({
@@ -377,7 +377,7 @@ function CallStage({
         </button>
       </div>
       <p className="pb-4 text-center text-[11px] text-white/50">
-        Speak any time — Maya stops when you talk. Leaving keeps your link working.
+        Speak any time. Maya stops when you talk. Leaving keeps your link working.
       </p>
     </div>
   );

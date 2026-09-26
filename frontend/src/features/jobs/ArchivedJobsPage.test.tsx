@@ -8,9 +8,9 @@ import { ArchivedJobsPage } from './ArchivedJobsPage';
 
 /**
  * The archive is what makes "delete this job" an honest offer, so the two
- * things worth protecting here are that it asks for the *archived* list — one
+ * things worth protecting here are that it asks for the *archived* list, one
  * wrong flag and this page shows the live openings and invites somebody to
- * "restore" them — and that restoring one lands on the opening itself.
+ * "restore" them, and that restoring one lands on the opening itself.
  */
 
 const { fetchJobs, restoreJob } = vi.hoisted(() => ({

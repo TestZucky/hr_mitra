@@ -8,12 +8,12 @@ const MAX_RESUMES = 500;
 
 /*
  * The assumptions behind every number below, in one place so they can be
- * argued with — and deliberately pessimistic about us wherever there was a
+ * argued with, and deliberately pessimistic about us wherever there was a
  * choice, because a calculator that flatters the product is worth nothing to
  * the person reading it.
  *
  * Read at 6 minutes a CV, the middle of the 5–7 a careful screen takes. One in
- * ten makes the shortlist — 10 calls out of 100 CVs. Screening calls
+ * ten makes the shortlist, 10 calls out of 100 CVs. Screening calls
  * are costed at 5 minutes each, the worst case for a short screen, and the
  * manual side pays that per call because someone has to dial and sit through
  * every one of them.
@@ -47,7 +47,7 @@ export function TimeCalculator() {
   const shortlisted = Math.max(1, Math.round(resumes * SHORTLIST_SHARE));
 
   // The funnel, stage by stage rather than one lump: the reading is only the
-  // part people already know about. It is summed rather than shown — the stage
+  // part people already know about. It is summed rather than shown, the stage
   // table that used to sit here buried the one number the reader came for.
   //
   // **Only the stages the product actually changes count as saved.** Calling
@@ -61,7 +61,7 @@ export function TimeCalculator() {
     {
       // **Costed as unchanged, because the product does not do it yet.**
       // Phone screening is coming soon, and counting its hours as saved would
-      // make this number a promise rather than a measurement — the one figure
+      // make this number a promise rather than a measurement, the one figure
       // the reader came for is the one least worth overstating.
       name: 'Phone screen the shortlist',
       manual: shortlisted * MINUTES_PER_CALL,

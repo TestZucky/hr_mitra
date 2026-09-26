@@ -4,7 +4,7 @@ The fourth table of `docs/database-schema.md`: one row per sign-in, so that
 signing out means something on the server rather than the browser promising to
 forget (D4).
 
-Purely additive — a new table nothing was reading a moment ago — so an instance
+Purely additive, a new table nothing was reading a moment ago, so an instance
 of the previous release keeps working against this schema unchanged, and
 `downgrade()` drops exactly what `upgrade()` created. Fast on any volume: the
 table is empty when the indexes are built, so nothing here takes a lock worth
@@ -32,7 +32,7 @@ def upgrade() -> None:
     op.create_table(
         "sessions",
         sa.Column("id", sa.Uuid(), nullable=False),
-        # `bytea`, holding a SHA-256 digest — the token itself is never stored,
+        # `bytea`, holding a SHA-256 digest, the token itself is never stored,
         # so this table is of no use to whoever steals a copy of the database.
         # Unique because a token resolves to exactly one session.
         sa.Column("token_hash", sa.LargeBinary(), nullable=False),
@@ -58,7 +58,7 @@ def upgrade() -> None:
         sa.PrimaryKeyConstraint("id", name=op.f("pk_sessions")),
         sa.UniqueConstraint("token_hash", name=op.f("uq_sessions_token_hash")),
     )
-    # For the sweep that deletes dead sessions (T30). It has no reader today —
+    # For the sweep that deletes dead sessions (T30). It has no reader today,
     # the one in `docs/database-schema.md`, kept because that sweep is the only
     # way this table stops growing.
     op.create_index(op.f("ix_sessions_expires_at"), "sessions", ["expires_at"], unique=False)

@@ -79,7 +79,7 @@ def test_without_a_live_session_there_is_no_caller(cookie: str | None) -> None:
 
 def test_signing_out_ends_the_session_on_the_server() -> None:
     """Not just in the browser. The revoked token is replayed by hand, as
-    somebody who had copied it would — and it is refused."""
+    somebody who had copied it would, and it is refused."""
 
     async def check() -> None:
         async with api() as (client, db):

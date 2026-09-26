@@ -8,8 +8,8 @@ from app.core.logs import JsonFormatter
 
 # The suite supplies its own configuration and **overwrites** anything the
 # developer has exported, rather than deferring to it. `setdefault` looked like
-# the polite choice and was not: a shell with SECRET_KEY exported — to run
-# alembic, say — silently changed what the tests signed with, and four of them
+# the polite choice and was not: a shell with SECRET_KEY exported, to run
+# alembic, say, silently changed what the tests signed with, and four of them
 # failed for a reason that had nothing to do with the code.
 #
 # The escape hatches are TEST_DATABASE_URL and TEST_REDIS_URL in
@@ -35,7 +35,7 @@ os.environ.update(
         "LOG_LEVEL": "INFO",
         # A bucket of its own, in the emulator the compose stack publishes, and
         # never the dev one someone is uploading to by hand. Only `test_storage.py`
-        # reaches it — everywhere else `create_app` builds a client and no test
+        # reaches it, everywhere else `create_app` builds a client and no test
         # asks it for anything, which costs one object and no connection.
         "STORAGE_BUCKET": "hr-mitra-test",
         "STORAGE_API_ENDPOINT": "http://127.0.0.1:14443",
@@ -56,7 +56,7 @@ os.environ.update(
         "FREE_CV_ALLOWANCE": "5",
         # `prod` is the default, and its guards would refuse a suite that turns
         # docs on or raises the log level. The tests that do exercise those
-        # guards set APP_ENV themselves with `monkeypatch`, which still works —
+        # guards set APP_ENV themselves with `monkeypatch`, which still works,
         # it restores the value afterwards rather than leaking it.
         "APP_ENV": "test",
     }

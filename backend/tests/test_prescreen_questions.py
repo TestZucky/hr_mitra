@@ -2,7 +2,7 @@
 
 What a fake model can prove is everything around the call: that reading a job
 description no longer writes any, that pressing the button writes them from
-this candidate's CV — as data — and what their screening left open, that a
+this candidate's CV, as data, and what their screening left open, that a
 model that does not answer costs nothing and says so, and that they come back
 out of the column and the API as the HR will read them. Whether a real model
 writes *good* questions is not a test here.
@@ -238,7 +238,7 @@ async def _a_screened_candidate(
     missing: list[str] | None = None,
     status: ApplicationStatus = ApplicationStatus.SCREENED,
 ) -> UUID:
-    """An opening, a CV in it that has been read, and — once screened — the
+    """An opening, a CV in it that has been read, and, once screened, the
     screening, with `missing` as what it left open."""
     job = await jobs.insert(scope, title="Backend Engineer", description=JD, status=JobStatus.OPEN)
     job.requirements = [GO.model_dump(mode="json")]

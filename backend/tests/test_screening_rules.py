@@ -1,6 +1,6 @@
 """What the rules can settle on their own (T17.1).
 
-No model, no database, no clock — the whole layer is a function of two pieces
+No model, no database, no clock, the whole layer is a function of two pieces
 of plain data, so these tests are about the logic and nothing else.
 
 The thing worth protecting is the **asymmetry**. Exactly one check here may say
@@ -61,7 +61,7 @@ class TestExperience:
     def test_enough_years_overall_is_unknown_and_not_met(self) -> None:
         """**The total is an upper bound, not a measurement of the right
         thing** (T18a.3). Having worked five years says nothing about having
-        worked four at what the requirement names — a career changer's eight
+        worked four at what the requirement names, a career changer's eight
         years, seven of them mechanical, would otherwise satisfy "four years of
         software engineering". The model reads the wording instead."""
         checked = only([requirement("EXPERIENCE", "4 years", minimum_years=4)], parsed())
@@ -98,7 +98,7 @@ class TestExperience:
         )
 
     def test_an_experience_figure_the_parser_dropped_is_unknown_too(self) -> None:
-        """T16.1 drops a figure it judges impossible — a graduation year read as
+        """T16.1 drops a figure it judges impossible, a graduation year read as
         a start date. The row then looks exactly like a CV that did not say, and
         both mean "cannot tell"."""
         data = parsed()
@@ -186,7 +186,7 @@ class TestLocation:
 
     def test_the_wrong_place_is_unknown_and_never_a_rejection(self) -> None:
         """**Never `NOT_MET`.** A CV saying Bengaluru against an opening in Pune
-        is not a candidate who fails — they may be relocating, may work
+        is not a candidate who fails, they may be relocating, may work
         remotely, or may have written down where they were born. The model
         reads the rest of the CV and the HR reads the answer."""
         data = parsed(location=detail("Bengaluru, Karnataka"))
@@ -214,7 +214,7 @@ class TestCheckAll:
         assert [item.verdict for item in checked] == [
             Verdict.MET,
             # Enough years overall, which is not the same as enough of the
-            # right kind — the model settles it (T18a.3).
+            # right kind, the model settles it (T18a.3).
             Verdict.UNKNOWN,
             Verdict.UNKNOWN,
         ]
@@ -247,7 +247,7 @@ class TestCheckAll:
 
 def test_the_tdd_worked_example_leaves_only_aws_unsettled() -> None:
     """The TDD's PASS case, as far as rules can take it: Python, REST APIs,
-    FastAPI and SQL all met; the experience and AWS unresolved — which is what
+    FastAPI and SQL all met; the experience and AWS unresolved, which is what
     T17.2 is asked about and what T17.3 turns into a decision.
 
     The experience is `UNKNOWN` rather than `MET` since T18a.3: 5.2 years
@@ -304,7 +304,7 @@ def test_matching_is_strict_and_a_near_miss_costs_a_model_call(
 ) -> None:
     """Each of these is a real shape of near miss. **A near miss becoming
     `UNKNOWN` costs one model call; a loose match becomes a `MET` nobody
-    checked** — so the cases that go the "wrong" way here are going the safe
+    checked**, so the cases that go the "wrong" way here are going the safe
     way, and T17.2 has the CV in front of it.
 
     `React` matching `React Native` is the one that goes the other way, and it

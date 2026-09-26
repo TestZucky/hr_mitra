@@ -1,7 +1,7 @@
 import { Check, Phone, X, type LucideIcon } from 'lucide-react';
 import type { ApplicationDetail, HrVerdict } from '@/types';
 
-/** The steps `DecisionPanel` offers (D23) — its own module so the candidate
+/** The steps `DecisionPanel` offers (D23), its own module so the candidate
  * page can ask whether there are any before giving them a bar of their own. */
 interface Choice {
   verdict: HrVerdict;

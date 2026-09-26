@@ -10,7 +10,7 @@ import type { CandidateSummary, Job } from '@/types';
  *
  * **The attention counts are pages, counted.** Nothing on the API counts
  * candidates by stage across openings, so each is one page of up to
- * `COUNT_LIMIT` rows under that stage's filter — exact below it, and said as
+ * `COUNT_LIMIT` rows under that stage's filter, exact below it, and said as
  * "100+" at it, which is the honest version of a number the page does not have.
  */
 export const COUNT_LIMIT = 100;

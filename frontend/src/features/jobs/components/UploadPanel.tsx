@@ -10,7 +10,7 @@ import { CvUploadCard } from './CvUploadCard';
  * it, scroll past the requirements, drop the files.
  *
  * **No opening is chosen, or named** (T35.1). It used to send every CV to the
- * newest opening and say so in a line under the title — right when an HR has
+ * newest opening and say so in a line under the title, right when an HR has
  * one opening and wrong as often as not when they have several. Now the CVs go
  * to none, and the server matches each one to the opening it fits best, so the
  * card is the same one an opening's own page shows.
@@ -31,7 +31,7 @@ export function UploadPanel({
   }
 
   // Nothing to match a CV to, so every one would come back as "didn't match".
-  // The card is still shown, as it will be once there is — just not usable,
+  // The card is still shown, as it will be once there is, just not usable,
   // with the reason on hover. This screen only exists once an opening does
   // (the first run replaces it), so the step missing is publishing one, not
   // creating one.

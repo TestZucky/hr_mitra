@@ -1,7 +1,7 @@
 """Writing the history as the queue works (T42.1, D20).
 
 One middleware, registered on two brokers: the API's, where a task is *sent*,
-and the worker's, where it *runs*. The scheduler records nothing — it only
+and the worker's, where it *runs*. The scheduler records nothing, it only
 re-sends retries the worker has already recorded, and kicks the purge, whose
 row starts when a worker picks it up.
 
@@ -34,7 +34,7 @@ class TaskRunMiddleware(TaskiqMiddleware):
     """Records each task in `task_runs` as it is sent, runs, retries and ends.
 
     Takes a function that returns the session factory rather than the factory
-    itself, because the API's is swapped after the app is built — by the tests,
+    itself, because the API's is swapped after the app is built, by the tests,
     which bind it to a transaction they roll back.
     """
 
@@ -76,7 +76,7 @@ class TaskRunMiddleware(TaskiqMiddleware):
     async def on_error(
         self, message: TaskiqMessage, result: TaskiqResult[object], exception: BaseException
     ) -> None:
-        """RETRYING while attempts remain, FAILED on the last — judged against
+        """RETRYING while attempts remain, FAILED on the last, judged against
         the attempt the row recorded at the start (see `record_failure`).
 
         The retry middleware lets these two through without retrying, so they
@@ -118,7 +118,7 @@ class TaskRunMiddleware(TaskiqMiddleware):
         write: Callable[[AsyncSession], Awaitable[None]],
     ) -> None:
         """One write in its own transaction. **Broad on purpose**: whatever
-        went wrong — a database away, a constraint, a bug here — the task goes
+        went wrong, a database away, a constraint, a bug here, the task goes
         on, and the line and the counter below are what say the history has a
         hole."""
         try:
@@ -139,7 +139,7 @@ class TaskRunMiddleware(TaskiqMiddleware):
 
 
 def _attempt(message: TaskiqMessage) -> int:
-    """Which attempt this is, counting from one — `_retries` is how many came before."""
+    """Which attempt this is, counting from one, `_retries` is how many came before."""
     return int(message.labels.get("_retries", 0)) + 1
 
 
@@ -149,7 +149,7 @@ def _milliseconds(result: TaskiqResult[object]) -> int:
 
 def _about(message: TaskiqMessage) -> tuple[UUID | None, UUID | None]:
     """The id the task is about and its owner, from its arguments. `None` for
-    what is absent or not an id — a history row is not worth failing over."""
+    what is absent or not an id, a history row is not worth failing over."""
     subject = next(
         (message.kwargs[name] for name in _SUBJECT_ARGUMENTS if name in message.kwargs), None
     )

@@ -1,17 +1,17 @@
 """Six digits, emailed, kept hashed in Redis for a few minutes, good once.
 
 What the two codes in the product have in common (D4, D22): confirming an
-address at signup, and an owner's second step at sign-in. What differs — how
-long each lives, and what the key is — belongs to each; this is the mechanism.
+address at signup, and an owner's second step at sign-in. What differs, how
+long each lives, and what the key is, belongs to each; this is the mechanism.
 
 **In Redis, not the database**: a code is written once, read once and then
 forgotten, which is what Redis already does here for the rate limits and
-lockouts. Nothing about it needs to survive a restart — a code that is lost is
+lockouts. Nothing about it needs to survive a restart, a code that is lost is
 asked for again. **Every API instance shares it**, which is what lets a code
 issued by one be accepted by another behind the load balancer.
 
 **Kept hashed.** Six digits is a small space, so the hash is not what protects
-a code — the attempt limit and the lifetime are — but a Redis dump should not
+a code, the attempt limit and the lifetime are, but a Redis dump should not
 read out a working one either.
 """
 
@@ -47,7 +47,7 @@ def _digest(code: str) -> str:
 async def store(client: Redis, key: str, code: str, lifetime: timedelta, **fields: str) -> None:
     """Keep `code` under `key` for `lifetime`, with `fields` beside it.
 
-    **Replaces** whatever was there, attempts included, in one transaction — so
+    **Replaces** whatever was there, attempts included, in one transaction, so
     asking for a new code both invalidates the old one and gives the new one
     its full five tries.
     """
@@ -75,7 +75,7 @@ async def redeem(client: Redis, key: str, code: str) -> tuple[dict[str, str] | N
     `code` was it.
 
     **Accepted once**: the key is deleted to accept, and only the request whose
-    delete removed it wins — two tabs sending the same code succeed once, not
+    delete removed it wins, two tabs sending the same code succeed once, not
     twice. The last wrong attempt deletes the key.
     """
     try:

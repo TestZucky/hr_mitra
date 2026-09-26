@@ -13,7 +13,7 @@ from app.core.db import Base, Owned, TimestampMixin, allowed_values, uuid7
 class InterviewStatus(StrEnum):
     """Where one interview link is (D21).
 
-    INVITED until a completed call, **however many attempts that takes** — "not
+    INVITED until a completed call, **however many attempts that takes**, "not
     a good time", a dropped connection or a closed tab leave it INVITED, and the
     next attempt starts again from the first question. COMPLETED once the
     recording is in; the result follows on the row when it has been scored.
@@ -40,9 +40,9 @@ class Interview(Owned, TimestampMixin, Base):
 
     **Personal data, and the most sensitive the product holds**: a recording of
     the candidate's voice, what they said, and a judgement of it. Everything
-    about the person here goes when the application does — by cascade on
+    about the person here goes when the application does, by cascade on
     erasure, and by the retention purge (T30), which also deletes the
-    recordings — and never reaches a log.
+    recordings, and never reaches a log.
     """
 
     __tablename__ = "interviews"
@@ -87,7 +87,7 @@ class Interview(Owned, TimestampMixin, Base):
     recording_uri: Mapped[str | None]
     recording_content_type: Mapped[str | None]
     question_marks: Mapped[list[int] | None] = mapped_column(JSONB)
-    # The candidate's voice alone, which is what is transcribed — kept only
+    # The candidate's voice alone, which is what is transcribed, kept only
     # until it has been, then deleted and nulled.
     microphone_uri: Mapped[str | None]
 

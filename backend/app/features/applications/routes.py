@@ -1,4 +1,4 @@
-"""The `/jobs/{job_id}/applications` endpoints. Wiring only — no rules live here."""
+"""The `/jobs/{job_id}/applications` endpoints. Wiring only, no rules live here."""
 
 from typing import Annotated, Literal
 from uuid import UUID
@@ -41,18 +41,18 @@ from app.features.interviews.names import queue_interview_invite
 # A sub-resource of the opening, which is what the repo's convention for a file
 # is (T09.2) and what `docs/database-schema.md` describes. Its own router rather
 # than a handful of paths on the jobs one, because the feature owns its own
-# folder — `main.py` is where the two are mounted side by side.
+# folder, `main.py` is where the two are mounted side by side.
 router = APIRouter(prefix="/jobs/{job_id}/applications", tags=["applications"])
 
 # A second router, because an application has two addresses and only one of
 # them is a sub-resource of the opening. Uploading and listing are things you
 # do *to a job*; everything about one application already has its own id and
-# does not need the job's to be found — which is what `docs/database-schema.md`
+# does not need the job's to be found, which is what `docs/database-schema.md`
 # describes and what T19.1's `GET /applications/{id}` will use.
 application_router = APIRouter(prefix="/applications", tags=["applications"])
 
 # **Its own prefix, not a path under `/applications`.** What is erased is a
-# person, across every application of theirs — and a literal segment beside
+# person, across every application of theirs, and a literal segment beside
 # `/applications/{application_id}` would be one rename away from being read as
 # an id.
 candidate_router = APIRouter(prefix="/candidates", tags=["candidates"])
@@ -81,15 +81,15 @@ async def upload_cvs(
     """Send a batch of CVs to an opening.
 
     **202, not 201.** The request stores the files and writes a row for each,
-    then answers — the screening they are for happens on the worker afterwards,
+    then answers, the screening they are for happens on the worker afterwards,
     and the rows move on their own. A client watches them through
     `GET /jobs/{job_id}/applications` (T14.2) rather than by holding this
     request open.
 
     One status whatever the mix: what happened to each file is in the body, and
     a batch of a hundred CVs with one PNG in it is not a failed request. The
-    refusals that *are* the request's — no files, too many, an opening that is
-    not the caller's or is archived or closed, an exhausted free allowance — come back as
+    refusals that *are* the request's, no files, too many, an opening that is
+    not the caller's or is archived or closed, an exhausted free allowance, come back as
     problem documents.
 
     413 is listed because a body over the limit is refused before this function
@@ -147,20 +147,20 @@ async def list_applications(
     day it exists, because one upload is a hundred rows.
 
     **Narrowing happens here, not in the browser** (T20.1). `decision` is what
-    the engine concluded — including `PENDING`, which is the absence of one —
+    the engine concluded, including `PENDING`, which is the absence of one,
     and `status` is how far the CV has got or what the HR decided about it;
     they are different questions and both get asked. `search` matches the
     candidate, the file name or a parsed skill. Every filter combines with AND,
     which is what a person means when they tick two boxes.
 
     **The filters travel with the cursor.** A cursor is a position in *this*
-    query, so a page fetched with different filters is a different sequence —
+    query, so a page fetched with different filters is a different sequence,
     a client that changes one must start again from no cursor, which is what
     the UI does when a filter changes (T20.2).
 
     **This is what a screen polls** while a batch is being screened (T14.4), so
-    it is deliberately cheap: three queries whatever the page size — the
-    opening, the page, its decisions — and none of the CV text or parsed data,
+    it is deliberately cheap: three queries whatever the page size, the
+    opening, the page, its decisions, and none of the CV text or parsed data,
     which are the detail page's (T19).
 
     Not recorded in the audit trail: this is the HR looking at their own
@@ -205,7 +205,7 @@ async def upload_cvs_without_opening(
     opening it fits best and then screened against it, exactly as if it had
     been sent there; one that fits none is kept, and listed by
     `GET /applications?opening=none`. Otherwise the same as uploading to an
-    opening — the same limits, the same allowance, the same per-file answers.
+    opening, the same limits, the same allowance, the same per-file answers.
 
     **409 `NO_OPEN_JOBS` when none of the caller's openings is recruiting**:
     there would be nothing to place any of them in.
@@ -242,7 +242,7 @@ async def list_candidates(
 ) -> CandidatePageResponse:
     """Every candidate of the caller's, across every opening, newest first (T37).
 
-    Each row says which opening it is in — `job` is null for a CV sent from the
+    Each row says which opening it is in, `job` is null for a CV sent from the
     jobs list that matched none (T35.1). `opening` narrows to one opening (404
     if it is not the caller's) or to `none`; `decision`, `status`, `search`
     and `sort` are an opening's own list's, and combine with it and each other
@@ -280,7 +280,7 @@ async def retry_screening(
     answers, and the worker does the work. The row comes back as it now stands
     so a screen can show it moving without waiting for its next poll.
 
-    The previous screening is kept — `cv_screenings` is append-only — so the
+    The previous screening is kept, `cv_screenings` is append-only, so the
     old decision stays readable beside the new one.
 
     409 for a CV already being screened, and for one the HR has already
@@ -301,14 +301,14 @@ async def read_application(scope: CallerScope, application_id: UUID) -> Applicat
     """One CV, everything a person needs to decide about it.
 
     The candidate as the CV described them, the decision that stands and every
-    one before it — a retry keeps the old row (T17.4), and a changed answer is
+    one before it, a retry keeps the old row (T17.4), and a changed answer is
     only visible if both are shown.
 
     **The file is not in here.** A signed URL lasts fifteen minutes and a page
     can sit open far longer, so one minted here would be a download button that
     quietly stops working; `/cv` below mints one when it is asked for.
 
-    404 both for another HR's application and for one that never existed — the
+    404 both for another HR's application and for one that never existed, the
     same answer on purpose, so guessing an id cannot be used to find out which
     ones are real.
     """
@@ -352,19 +352,19 @@ async def decide_about_candidate(
     same candidate in the same place, which is what a button a flaky connection
     retries needs and what `POST` here would not promise.
 
-    **409 `ALREADY_SCREENING` while the CV is still being screened** — there is
+    **409 `ALREADY_SCREENING` while the CV is still being screened**, there is
     nothing on the page to decide from yet.
 
     **409 when the row has changed since the caller read it.** The same HR may
     have this candidate open in two tabs, and the second one being told is the
-    whole reason `expectedUpdatedAt` is in the body — without it that decision
+    whole reason `expectedUpdatedAt` is in the body, without it that decision
     would overwrite the first with nothing to show it happened.
 
     Answers the application as it now stands, history included, so the page
     that made the decision does not need a second request to show it.
     """
     # Out of the telephonic round only once the AI interview has a result
-    # (D21) — asked of that feature here, because it reads this one.
+    # (D21), asked of that feature here, because it reads this one.
     if body.decision in (HrVerdict.SHORTLISTED, HrVerdict.REJECTED):
         await interviews.refuse_while_awaiting(scope, application_id)
     detail = await service.decide(
@@ -375,7 +375,7 @@ async def decide_about_candidate(
         verdict=body.decision,
         expected_updated_at=body.expected_updated_at,
     )
-    # Into the telephonic round means an interview link (D21) — sent by the
+    # Into the telephonic round means an interview link (D21), sent by the
     # worker once this has committed, so it is never about a move rolled back.
     if body.decision == HrVerdict.TELEPHONIC_ROUND:
         queue_interview_invite(queue, scope.hr_user_id, application_id)
@@ -405,7 +405,7 @@ async def write_prescreen_questions(
 
     409 while the CV is still being screened, and for one in no opening or with
     no text to write from; 503 when the model does not answer, with nothing
-    written — pressing the button again is the whole of what to do.
+    written, pressing the button again is the whole of what to do.
     """
     detail = await service.write_prescreen_questions(
         db, scope, client, llm, client_ip(request), application_id
@@ -424,7 +424,7 @@ async def erase_candidate(
     """Remove one candidate from everything the caller holds (T30.2).
 
     **`POST`, not `DELETE`.** The identifier is the person's own address, and a
-    `DELETE` would have to carry it in the URL — the one part of a request that
+    `DELETE` would have to carry it in the URL, the one part of a request that
     reaches an access log, a proxy and a browser's history. What is created here
     is the erasure, and what comes back is what it removed.
 
@@ -433,7 +433,7 @@ async def erase_candidate(
     HR, which is precisely the question an erasure endpoint must not answer.
 
     Their applications go, and the screenings quoting their CV go with them by
-    cascade. What survives is the audit trail — one entry per application,
+    cascade. What survives is the audit trail, one entry per application,
     carrying an id and nothing about who it was for, because a record of a
     deletion that named the person would defeat the deletion.
     """

@@ -9,7 +9,7 @@ import { DecisionPanel } from './DecisionPanel';
  * The next step for a candidate (D23), and the conflict check behind it.
  *
  * The thing worth protecting is what happens when **the copy on screen is out
- * of date** — another tab decided, or a screening landed while the page sat
+ * of date**, another tab decided, or a screening landed while the page sat
  * open. The decision has to carry the `updatedAt` it was made from, the
  * refusal has to be shown as the server wrote it, and the page has to be
  * reloaded underneath it: being told you were out of date is only useful if
@@ -82,7 +82,7 @@ describe('DecisionPanel', () => {
     // overwrites the first with nothing to show it happened.
     expect(decide).toHaveBeenCalledWith('app-1', 'TELEPHONIC_ROUND', '2026-09-22T10:00:00Z');
     // The server sends the whole application back, so the page needs no second
-    // request — and no moment showing the verdict that was just replaced.
+    // request, and no moment showing the verdict that was just replaced.
     await vi.waitFor(() => expect(onDecided).toHaveBeenCalledWith(decided));
   });
 

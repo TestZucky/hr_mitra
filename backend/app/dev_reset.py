@@ -1,7 +1,7 @@
 """Rebuild dev from nothing: `python -m app.dev_reset`, or `make dev-reset`
 from the repo root.
 
-Drops and migrates — **one command, guarded once, at the start**. The obvious
+Drops and migrates, **one command, guarded once, at the start**. The obvious
 alternative, chaining the steps in the Makefile, would drop the schema before
 anything had checked which database it was talking to.
 
@@ -9,7 +9,7 @@ anything had checked which database it was talking to.
 no demo openings. What comes back is the schema and `admin@email.com`, already
 verified and on dev's `OWNER_EMAILS` (D19), so the owner dashboard works the
 moment the reset finishes. Every other account is signed up through the
-product — which is the only way to know the product works. Seed data is a
+product, which is the only way to know the product works. Seed data is a
 convenience that quietly becomes the thing you test against: a job nobody
 created through the API, an account nobody signed up for. `make seed` is still
 there and still idempotent for when that convenience is wanted; it is no longer
@@ -57,7 +57,7 @@ ALEMBIC_INI = Path(__file__).resolve().parent.parent / "alembic.ini"
 # on dev's `OWNER_EMAILS` by default in compose.
 OWNER_NAME = "Admin"
 OWNER_EMAIL = "admin@email.com"
-OWNER_PASSWORD = "Admin@12345"  # noqa: S105 — a published dev credential, like seed's
+OWNER_PASSWORD = "Admin@12345"  # noqa: S105, a published dev credential, like seed's
 
 
 def _host_of(settings: Settings) -> str | None:
@@ -98,7 +98,7 @@ async def create_owner(settings: Settings) -> None:
 
 
 async def empty_redis(settings: Settings) -> None:
-    """Rate-limit counters and lockouts. Nothing here is a record — it is all
+    """Rate-limit counters and lockouts. Nothing here is a record, it is all
     state that only makes sense against the rows being dropped."""
     client = create_redis_client(str(settings.redis_url))
     try:
@@ -111,7 +111,7 @@ def empty_bucket(settings: Settings) -> int:
     """Every object in this environment's bucket; returns how many went.
 
     Talks to the SDK directly rather than through `ObjectStore`, which has no
-    delete and does not need one until T30 — widening a seam the application
+    delete and does not need one until T30, widening a seam the application
     uses, for a dev-only script, would be the wrong trade.
 
     Missing bucket or unreachable emulator is not an error: `make up` may simply
@@ -166,7 +166,7 @@ def main() -> None:
     removed = empty_bucket(settings)
 
     logger.info(
-        f"dev reset finished — sign in as {OWNER_EMAIL} / {OWNER_PASSWORD}, or sign up to start",
+        f"dev reset finished: sign in as {OWNER_EMAIL} / {OWNER_PASSWORD}, or sign up to start",
         extra={"event": "dev_reset.finished", "objectsRemoved": removed},
     )
 

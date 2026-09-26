@@ -6,7 +6,7 @@ Two things, and only two:
   realtime model directly over WebRTC, so nothing of ours sits in the audio
   path and no media server is needed. What it is handed is a **client secret**
   minted here per attempt: short-lived, good for that one session, and carrying
-  the instructions and tools we set — our API key never reaches a browser.
+  the instructions and tools we set, our API key never reaches a browser.
 - **A transcript of the candidate's own recording**, made here after the call.
   It is what the interview is scored from, **never a transcript the browser
   sends**: a page can be made to upload anything, and a forged transcript would
@@ -55,7 +55,7 @@ class OpenedSession:
 @dataclass(frozen=True, slots=True)
 class Segment:
     """One stretch of the candidate's speech, in seconds from the recording's
-    start — which is what places it under the question it answers."""
+    start, which is what places it under the question it answers."""
 
     start: float
     end: float
@@ -131,7 +131,7 @@ class OpenAiVoiceClient:
                     "input": {
                         "noise_reduction": {"type": "near_field"},
                         # Understands a pause mid-thought as a pause, not the
-                        # end of the answer — and lets the candidate interrupt.
+                        # end of the answer, and lets the candidate interrupt.
                         # "high": on "medium" a short answer ("Yes, now is
                         # fine") left it unsure and it waited out ~4.7 s,
                         # measured; the reply itself takes under a second. **It never replies
@@ -194,7 +194,7 @@ class OpenAiVoiceClient:
 
 def create_voice_client(settings: Settings) -> VoiceClient:
     """The client this instance uses, chosen once from configuration, like
-    `create_llm_client` — whose checks on the key it shares."""
+    `create_llm_client`, whose checks on the key it shares."""
     if settings.llm_provider == "fake":
         return FakeVoiceClient()
     if settings.openai_api_key is None or not settings.openai_api_key.get_secret_value():
@@ -212,7 +212,7 @@ def create_voice_client(settings: Settings) -> VoiceClient:
 
 
 async def voice_of(request: Request) -> VoiceClient:
-    """The process's one client, built at startup — as `llm_of` is."""
+    """The process's one client, built at startup, as `llm_of` is."""
     voice: VoiceClient = request.app.state.voice
     return voice
 

@@ -10,7 +10,7 @@ import { fetchCandidates, type CandidateQuery } from './api';
  * Every candidate across every opening (T37), a page at a time, narrowed by
  * the server.
  *
- * `useJobList`'s shape: a question — the filters, plus a retry counter — and
+ * `useJobList`'s shape: a question, the filters, plus a retry counter, and
  * an answer that says which question it answers, so loading is what it means
  * for the two to disagree. A new filter is a new question: the rows and the
  * cursor of the old one are never carried over, because under the new filter

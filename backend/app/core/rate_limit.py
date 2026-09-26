@@ -1,8 +1,8 @@
 """Counting what a caller has done lately, and refusing when it is too much.
 
 Moved here from `auth` in T29.2, when a second feature needed it. The mechanism
-is the same one T06.3 wrote for login and signup — a counter per key with a
-window set once — and what each feature decides is its *policy*: what to count,
+is the same one T06.3 wrote for login and signup, a counter per key with a
+window set once, and what each feature decides is its *policy*: what to count,
 how many, and over how long.
 
 **Two dimensions on anything a signed-in caller can spend money with.** Per
@@ -46,7 +46,7 @@ class Limit:
 
     `per_ip` is the looser of the two on purpose. It is a backstop against one
     machine driving many accounts, not the number a single honest caller is
-    measured by — and in dev every request arrives from the Docker bridge, so a
+    measured by, and in dev every request arrives from the Docker bridge, so a
     tight per-IP limit would be one developer spending the whole machine's
     allowance.
     """

@@ -6,7 +6,7 @@ import { fetchOverview } from './api';
 /**
  * The owner's counts, asked once per visit.
  *
- * `useJob`'s shape: a question — only a retry counter here — and an answer
+ * `useJob`'s shape: a question, only a retry counter here, and an answer
  * that says which question it answers, so loading is derived rather than a
  * flag somebody has to remember to turn off.
  */

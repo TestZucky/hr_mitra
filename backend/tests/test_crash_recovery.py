@@ -3,7 +3,7 @@
 The acceptance criterion this module exists for: *a worker killed mid-job
 leaves that job retried once and completed, not duplicated.* Nothing short of
 killing a real process shows that, so this starts the worker as a subprocess
-and sends it SIGKILL — which, unlike SIGTERM, gives it no chance to tidy up,
+and sends it SIGKILL, which, unlike SIGTERM, gives it no chance to tidy up,
 exactly as a machine disappearing would not.
 
 The slowest tests in the suite by some way. They earn it: this is the promise
@@ -36,7 +36,7 @@ PATIENCE_SECONDS = 60
 
 @pytest.fixture(autouse=True)
 def empty_redis() -> None:
-    """Skips the module when the stack is down, and clears the counters — a
+    """Skips the module when the stack is down, and clears the counters, a
     queue and its counters outlive a test by design."""
 
     async def flush() -> None:
@@ -64,7 +64,7 @@ def test_a_worker_killed_mid_task_leaves_it_to_be_finished_once() -> None:
         #
         # **The whole process group, not just the process.** taskiq's CLI forks
         # a child and the task runs in *that*, so killing the parent alone
-        # leaves an orphan which carries on and finishes the work — which is
+        # leaves an orphan which carries on and finishes the work, which is
         # exactly what this test caught the first time it ran. A container
         # dying takes every process in it, and so does this.
         _kill_group(first)
@@ -85,8 +85,8 @@ def test_a_worker_killed_mid_task_leaves_it_to_be_finished_once() -> None:
     finally:
         _terminate(second)
 
-    assert _counter(STARTS_KEY) == 2, "started once by each worker — that is the retry"
-    assert _counter(COMPLETIONS_KEY) == 1, "finished once — the CV is not screened twice"
+    assert _counter(STARTS_KEY) == 2, "started once by each worker, that is the retry"
+    assert _counter(COMPLETIONS_KEY) == 1, "finished once, the CV is not screened twice"
 
 
 def _start_worker() -> subprocess.Popen[bytes]:
@@ -113,10 +113,10 @@ def _start_worker() -> subprocess.Popen[bytes]:
         stdout=subprocess.DEVNULL,
         # Kept, not discarded: the first version of this test failed because
         # the worker's listen loop was raising on startup, and with stderr
-        # thrown away there was nothing to say so — only a timeout.
+        # thrown away there was nothing to say so, only a timeout.
         stderr=subprocess.PIPE,
-        # Its own process group, so the whole worker — parent and forked
-        # child — can be killed as one, the way a container is.
+        # Its own process group, so the whole worker, parent and forked
+        # child, can be killed as one, the way a container is.
         start_new_session=True,
     )
 

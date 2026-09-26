@@ -1,0 +1,255 @@
+# The AI phone screen (voice interview)
+
+How the telephonic round works end to end: the link, the call, how a call is
+judged, what happens when the candidate is busy, when a link expires, and how
+far it scales. It is a **voice** call in the candidate's browser. There is no
+video and no telephone network.
+
+Code: `backend/app/features/interviews/`, `backend/app/core/voice.py`,
+`frontend/src/features/interview/`. Decision record: D21 (the call) and D23
+(the telephonic round).
+
+## The short answers
+
+| Question | Answer |
+| --- | --- |
+| Does a strong candidate still need the HR to reach the physical round? | **No.** A PASS moves them to the physical interview by itself. Only an UNSURE result waits for the HR. A FAIL is rejected by itself. The HR is emailed every result. |
+| How is a call judged good? | The candidate's own recording is transcribed on our server, one model call marks each answer 0 to 10 with a quote, and **code** turns the marks into PASS, UNSURE or FAIL. |
+| How do we know the candidate is busy? | The interviewer asks "Is now a good time?" before any question. If they say no, the model ends the call with the reason `not_a_good_time`; nothing is uploaded and the link keeps working. |
+| When does a link expire? | 10 days after it is sent (`INTERVIEW_LINK_DAYS`), or as soon as one interview is completed. The HR can send a new link at any time. |
+| What carries the audio? | WebRTC, directly between the candidate's browser and OpenAI's realtime model. None of our servers is in the audio path. |
+
+## The pieces
+
+```mermaid
+flowchart LR
+    subgraph Candidate["Candidate's browser"]
+        Page["Interview page<br/>/interview/:token"]
+        Flow["InterviewFlow<br/>(decides every turn)"]
+        Rec["Two recorders<br/>whole call + microphone"]
+    end
+
+    subgraph Ours["HR Mitra"]
+        API["API<br/>interviews routes"]
+        DB[("PostgreSQL<br/>interviews, applications")]
+        Store[("Object storage<br/>recordings")]
+        Queue[["Redis queue"]]
+        Worker["Worker<br/>invite + score tasks"]
+        Mail["Email (Resend)"]
+    end
+
+    subgraph OpenAI
+        RT["Realtime model<br/>gpt-realtime-2.1-mini"]
+        STT["Transcription<br/>whisper-1"]
+        LLM["Text model<br/>marks the answers"]
+    end
+
+    HR["HR"] -->|moves candidate / resends link| API
+    Worker -->|invite email with link| Mail
+    Mail --> Page
+    Page -->|1. look up, 2. start| API
+    API -->|mint client secret| RT
+    Page <-->|WebRTC audio + data channel| RT
+    Flow --- Page
+    Rec --- Page
+    Page -->|3. upload recordings| API
+    API --> Store
+    API --> DB
+    API --> Queue
+    Queue --> Worker
+    Worker -->|microphone track| STT
+    Worker -->|transcript per question| LLM
+    Worker -->|result, move| DB
+    Worker -->|result email| Mail
+```
+
+## One interview, start to finish
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant HR
+    participant API
+    participant W as Worker
+    participant C as Candidate page
+    participant OAI as OpenAI realtime
+
+    Note over API: Candidate reaches TELEPHONIC_ROUND<br/>(PASS screening, or the HR moves a REVIEW)
+    API->>W: queue invite task
+    W->>W: 32 random bytes, store only the SHA-256
+    W-->>C: email: link, valid for 10 days
+    C->>API: GET /interview/:token (what the page shows)
+    C->>API: POST start (consent given)
+    API->>API: rate limit, attempts under 10, link usable
+    API->>OAI: mint client secret (2 min to connect), our instructions and tools
+    API-->>C: secret, frozen questions, greeting, opening, closing
+    C->>OAI: WebRTC offer with the secret
+    OAI-->>C: answer; audio flows both ways
+    loop every turn, 5 minutes at most
+        C->>OAI: response.create with the exact next line
+        OAI-->>C: speech, then its transcript
+        C->>C: move on only if the line was really said
+    end
+    C->>API: upload call + microphone recordings, question timings
+    API->>API: status COMPLETED (link used up)
+    API->>W: queue score task
+    W->>OAI: transcribe the microphone track
+    W->>OAI: one call: mark each answer 0 to 10, with quotes
+    W->>W: code decides PASS / UNSURE / FAIL
+    W->>API: PASS: SHORTLISTED, FAIL: REJECTED, UNSURE: stays
+    W-->>HR: result email, every time
+```
+
+### The conversation
+
+Maya (the interviewer) greets the candidate by name, then says she is an AI,
+that the call is recorded, that it takes about five minutes, and asks whether
+now is a good time. Then up to seven questions, frozen when the link is made:
+
+1. Their current role.
+2. What they know of the company and why they would join.
+3. Two role-skill questions written for this candidate from the JD and their CV.
+4. Notice period.
+5. Location and relocation (skipped for a remote role).
+6. Salary: current and expected. An expectation above the range is met once,
+   politely, with the top of the range; whatever they say is accepted.
+
+**The page drives every turn, not the model.** After each answer the page
+sends the model one request with the exact next line, and reads back what the
+model actually said. Only a line that was really spoken moves the interview
+on, so the model cannot skip, reorder or invent a question.
+
+## How a call is judged
+
+```mermaid
+flowchart TD
+    A["Microphone-only recording"] --> B["Transcribe on our server<br/>(never a transcript the browser sends)"]
+    B --> C["Split into answers by the<br/>question timings from the page"]
+    C --> D["One model call: per question<br/>answered?, score 0-10, reason, quote"]
+    D --> E["Drop any quote the candidate never said"]
+    E --> F{"All questions answered<br/>and average at least 7?"}
+    F -->|yes| P["PASS<br/>moved to physical interview"]
+    F -->|no| G{"Average under 4, or fewer<br/>than half answered?"}
+    G -->|yes| R["FAIL<br/>rejected"]
+    G -->|no| U["UNSURE<br/>HR decides"]
+```
+
+- The average is the total of the marks over **every question asked**, so an
+  unanswered question counts as zero.
+- **The model reads, code decides.** The thresholds (`PASS_AVERAGE = 7`,
+  `FAIL_AVERAGE = 4` in `interviews/assessment.py`) are code, so the same marks
+  always give the same result and nothing the candidate says can argue with it.
+- **Why the transcript is ours:** a page can be made to upload anything. A
+  forged transcript would otherwise move a candidate on by itself.
+- After scoring, the microphone-only file is deleted. The whole-call recording
+  stays for the HR to listen to (every play is audit-logged) until the
+  retention purge.
+- The move only happens **from the telephonic round**: if the HR has already
+  moved the candidate, the result is recorded and nothing else changes.
+- While a result is still to come (a live link, or a call being scored), the
+  HR's own move out of the telephonic round is refused with
+  `409 INTERVIEW_PENDING`.
+
+What is **not** judged: network quality, accent, or how the candidate sounds.
+Only what they said, against the question it answered.
+
+## Busy, silent, or cut off
+
+A call ends one of three ways. Only a **completed** call uses the link up.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Connecting: candidate presses Start
+    Connecting --> Live: audio connected, recording started
+    Connecting --> Paused: microphone or connection failed
+    Live --> Paused: "not a good time" (end_interview)
+    Live --> Paused: candidate leaves, or the line drops
+    Live --> Closing: last question done, or 5 minutes up
+    Closing --> Sending: goodbye said
+    Sending --> Done: recordings saved (link used up)
+    Sending --> Failed: upload failed
+    Failed --> Sending: "Try again"
+    Paused --> [*]: link still works, next attempt starts at question 1
+    Done --> [*]
+```
+
+- **Busy.** The opening line ends with "Is now a good time?". If the candidate
+  says no, the model is told to say they can open the same link later and to
+  call `end_interview` with `not_a_good_time`. The page ends the call as
+  *paused*: nothing is uploaded and nothing is scored.
+- **Silence.** If the candidate says nothing for 12 seconds after Maya stops,
+  she checks in, at most twice in a row.
+- **Dropped line or closed tab.** Treated like busy: paused, link still valid.
+- **A call that never reached a question** has nothing to score and is
+  treated as paused.
+- **Limits.** 10 attempts per link, 20 starts and 60 look-ups per IP address
+  per hour. Each attempt costs a realtime session, so these stop a link being
+  leaned on.
+
+**Known gap:** the HR sees "Started 2 time(s), not finished yet", but not
+*why* a call stopped ("not a good time" and a dropped line look the same), and
+there is no reminder email to the candidate.
+
+## Expiry
+
+```mermaid
+stateDiagram-v2
+    [*] --> INVITED: link emailed (expires_at = now + 10 days)
+    INVITED --> COMPLETED: recording uploaded
+    INVITED --> CANCELLED: HR sends a new link
+    INVITED --> EXPIRED: expires_at passes (worked out when read)
+    EXPIRED --> [*]: HR can resend or decide
+    CANCELLED --> [*]
+    COMPLETED --> [*]: scored on the worker
+```
+
+- `expires_at` is set when the link is made: `INTERVIEW_LINK_DAYS`, default
+  10, allowed 1 to 60.
+- **EXPIRED is not stored.** It is `INVITED` with `expires_at` in the past,
+  worked out whenever the row is read, so no scheduled job has to run for a
+  link to stop working.
+- **One live link per candidate**, enforced by a unique index. A resend
+  cancels the old link first; the old one then says "replaced by a newer one".
+- Once a link has expired, nothing is waiting, so the HR can move the
+  candidate themselves or send a new link with another 10 days.
+- The candidate is never moved automatically for not taking the call. They
+  stay in the telephonic round until the HR acts.
+
+## Scale
+
+**What each interview costs us**, not OpenAI:
+
+| Step | Where | Size |
+| --- | --- | --- |
+| Look-up and start | API | Two small requests, one outbound HTTPS call to mint the secret |
+| The call itself | Browser and OpenAI only | Nothing on our servers |
+| Upload | API, then object storage | Two files at 24 kbit/s: about 0.9 MB each for 5 minutes (15 MB cap each) |
+| Scoring | Worker | One transcription of up to 5 minutes, one text model call |
+
+Because the audio never touches our infrastructure, the number of calls
+running **at the same moment** is not limited by our servers. It is limited by:
+
+1. **OpenAI's realtime limits and spend.** Concurrent sessions and requests
+   per minute depend on the organisation's usage tier. This is the first
+   ceiling to raise before a large hiring drive.
+2. **Transcription and text model rate limits** on the worker, which only
+   delay a result: a task that is refused is retried by the queue.
+3. **Upload memory on the API.** The two files are read into memory before
+   they are stored. At a few MB per upload this is fine for many uploads at
+   once; at very high volume the fix is a signed URL straight to storage.
+4. **Worker throughput.** One worker process per container, running several
+   tasks at once. Scoring tasks are independent, so adding containers raises
+   throughput roughly in proportion.
+
+Nothing here has been load-tested yet. A realistic test needs the deployed
+environment and a realtime quota to spend (D7).
+
+## Settings
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `INTERVIEW_LINK_DAYS` | 10 | How long a link works if nobody completes it |
+| `INTERVIEW_MAX_SECONDS` | 300 | Length of one attempt; the page counts it down |
+| `OPENAI_REALTIME_MODEL` | `gpt-realtime-2.1-mini` | The voice model the browser talks to |
+| `OPENAI_REALTIME_VOICE` | `marin` | Maya's voice |
+| `OPENAI_TRANSCRIPTION_MODEL` | `whisper-1` | Transcribes the candidate's track for scoring |

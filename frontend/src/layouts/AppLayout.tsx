@@ -6,8 +6,8 @@ import { TopBar } from './TopBar';
  * Shell for signed-in pages: the sidebar on a desktop, the top bar above the
  * page at every width, and the routed page under it.
  *
- * **The sidebar is back** now that there are three places to go — the
- * overview, the jobs and the candidates — rather than two links, one of which
+ * **The sidebar is back** now that there are three places to go, the
+ * overview, the jobs and the candidates, rather than two links, one of which
  * was the page you were already on. Below `lg` it is the top bar that carries
  * them, because a 232px column is a third of a phone.
  *

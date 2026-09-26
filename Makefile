@@ -1,8 +1,8 @@
-# HR Mitra — the front door for this repo.
+# HR Mitra, the front door for this repo.
 #
 # Only two kinds of target belong here: operating the local stack, and the
 # loops you run many times a day (tests, migrations). Wrapping a tool that is
-# already one command away — `uv run ruff format .`, `npm run lint` — is not
+# already one command away, `uv run ruff format .`, `npm run lint`, is not
 # worth a target; those live in backend/README.md and frontend/README.md, and a
 # wrapper only adds a second name that then has to be kept in step.
 
@@ -26,7 +26,7 @@ install: ## Install backend and frontend dependencies, and the git commit hooks
 
 # Starts the stack and stops. It used to print the addresses and then open the
 # log dashboard, which made one command do three things and gave you no way to
-# ask for them separately — `make links` and `make logs` are those two, and
+# ask for them separately, `make links` and `make logs` are those two, and
 # each can now be run on its own, at any time, without restarting anything.
 up: .env ## Start the local stack, waiting until every service is healthy
 	$(COMPOSE) up --build --detach --wait
@@ -35,11 +35,11 @@ down: ## Stop the local stack, keeping its data
 	$(COMPOSE) down
 
 # The addresses are read back from compose rather than from .env, so they are
-# the ports actually published even when someone has overridden one — and they
+# the ports actually published even when someone has overridden one, and they
 # are right after a `WEB_PORT=…` that nobody remembers setting.
 links: ## Print the addresses this stack is serving on
 	@if [ -z "$$($(COMPOSE) port web 8080 2>/dev/null)" ]; then \
-		printf '\n  Nothing is published — the stack is not up. `make up`\n\n'; \
+		printf '\n  Nothing is published, the stack is not up. `make up`\n\n'; \
 		exit 0; \
 	fi; \
 	web=$$($(COMPOSE) port web 8080 | cut -d: -f2); \
@@ -102,11 +102,11 @@ migrate-down: ## Roll back the last migration (alembic downgrade -1)
 # Both refuse to run unless APP_ENV is dev: they write and destroy wholesale,
 # and a confirmation prompt is answered by reflex. dev-reset is one command
 # rather than a chain of the steps above, so the guard runs before the drop
-# does — not after the tables are already gone.
+# does, not after the tables are already gone.
 #
 # **dev-reset leaves nothing behind**: the schema and no rows. Sign up through
 # the product afterwards. `make seed` is the opt-in for demo data, and it is
-# deliberately not part of a reset — seed data is a convenience that quietly
+# deliberately not part of a reset, seed data is a convenience that quietly
 # becomes the thing you end up testing against.
 seed: ## Add the demo HRs and jobs to the dev database (idempotent)
 	cd $(BACKEND) && uv run python -m app.seed
@@ -114,14 +114,14 @@ seed: ## Add the demo HRs and jobs to the dev database (idempotent)
 # **The restart is part of the reset, not a nicety.** Dropping the schema leaves
 # the api, worker and scheduler each holding a pool of asyncpg connections whose
 # prepared statements are keyed to the tables that have just gone, so the first
-# request to reuse one dies with `InvalidCachedStatementError` — a 500 on the
+# request to reuse one dies with `InvalidCachedStatementError`, a 500 on the
 # verification link you just pulled out of the logs, which then works on a
 # second click. SQLAlchemy clears the cache in response to that error, so it
 # heals itself and looks like a flake; a fresh process never has it. `restart`
 # exits 0 with the stack down or never started, so this is safe either way.
 #
 # `restart` returns the moment the containers are started, not when they are
-# serving — so the `up --wait` behind it is what makes the command finish at a
+# serving, so the `up --wait` behind it is what makes the command finish at a
 # point where signing up actually works. Without it, `make dev-reset && curl`
 # is a connection refused.
 dev-reset: ## Rebuild the dev database from nothing: drop, migrate, add the owner admin@email.com
@@ -139,7 +139,7 @@ dev-reset: ## Rebuild the dev database from nothing: drop, migrate, add the owne
 test: ## Run the tests; one file or case with T=<file>, T=<file>::<test>
 	cd $(BACKEND) && uv run pytest $(T)
 
-# No prerequisites, so this runs only when .env is missing — a later edit to
+# No prerequisites, so this runs only when .env is missing, a later edit to
 # .env.example must never silently overwrite someone's local values.
 .env:
 	cp .env.example .env

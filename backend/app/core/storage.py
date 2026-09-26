@@ -1,13 +1,13 @@
 """Object storage: the private bucket, and the fake that stands in for it.
 
-Files are the most sensitive thing this product holds — a CV is somebody's whole
-employment history — so the bucket is private and nothing is ever served from it
+Files are the most sensitive thing this product holds, a CV is somebody's whole
+employment history, so the bucket is private and nothing is ever served from it
 directly. A download is a signed URL that stops working shortly afterwards,
 minted only once the caller has been shown to own the row pointing at the
 object. One bucket per environment (D9): dev and prod share no file.
 
 Google Cloud Storage through the native SDK (D3). That SDK is synchronous, so
-every call here goes through `asyncio.to_thread` — a blocking HTTP call on the
+every call here goes through `asyncio.to_thread`, a blocking HTTP call on the
 event loop would stall every other request this instance is serving, which is
 the one mistake in this module that nothing would report.
 
@@ -38,7 +38,7 @@ from app.core.db import uuid7
 logger = logging.getLogger(__name__)
 
 # Long enough for a phone on a slow connection to finish (T20), short enough
-# that a link which leaks — into a chat, a browser history, a proxy log — is
+# that a link which leaks, into a chat, a browser history, a proxy log, is
 # worth little by the time anyone finds it.
 DOWNLOAD_URL_TTL = timedelta(minutes=15)
 
@@ -57,7 +57,7 @@ EMULATOR_PROJECT = "local-dev"
 
 
 class ObjectNotFound(Exception):
-    """No object of that name. The row pointing at it outlived the file — a
+    """No object of that name. The row pointing at it outlived the file, a
     lifecycle rule that swept too early (T30), or a bucket restored from a
     backup taken before the upload."""
 
@@ -94,7 +94,7 @@ class ObjectStore(Protocol):
 
         Retention (T30.1) and erasure (T30.2) both remove a file and then the
         row that named it, and neither pair can be made atomic. So both are
-        written to be safe to run again — and "run again" means the second
+        written to be safe to run again, and "run again" means the second
         attempt finds the file already gone. Treating that as an error would
         make the retry the thing that fails.
         """
@@ -112,12 +112,12 @@ def attachment(file_name: str) -> str:
     Both spellings of the name: `filename` is all a client understands if it
     predates RFC 5987, and it has to be ASCII, so anything else becomes `?`.
     `filename*` is the percent-encoded UTF-8 one that every current browser
-    prefers — which is what keeps a Devanagari or accented name intact.
+    prefers, which is what keeps a Devanagari or accented name intact.
 
     A quote would end the quoted string early and a control character would split
     the header, so both are dropped here rather than assumed to have been dealt
-    with. Callers do sanitise the names they store — `jobs` has its own rules
-    about what a filename may be — but a function that builds a header is the
+    with. Callers do sanitise the names they store, `jobs` has its own rules
+    about what a filename may be, but a function that builds a header is the
     wrong place to depend on that.
     """
     safe = "".join(char for char in file_name if char.isprintable() and char != '"')
@@ -129,7 +129,7 @@ def object_name(folder: str) -> str:
     """A name of our own making, under a prefix.
 
     Never the uploaded filename. A name is a path, so user input there is a
-    directory to climb out of and a file of somebody else's to overwrite — and
+    directory to climb out of and a file of somebody else's to overwrite, and
     the filename is usually personal data in its own right
     ("priya-sharma-cv.pdf"), which would then be in every URL and every log line
     that mentions the object. What HR uploaded is a column on the row instead.
@@ -141,7 +141,7 @@ def object_name(folder: str) -> str:
 
 
 class GcsObjectStore:
-    """Google Cloud Storage, or the emulator — the same code against both.
+    """Google Cloud Storage, or the emulator, the same code against both.
 
     Which one it talks to is the endpoint it was built with, never a branch in
     here: the emulator serves the JSON API faithfully enough that nothing below
@@ -158,7 +158,7 @@ class GcsObjectStore:
         self._bucket = bucket
         self._signing_credentials = signing_credentials
         # The host the *browser* fetches a signed URL from, which locally is not
-        # the host the API uploads through — the emulator answers on the compose
+        # the host the API uploads through, the emulator answers on the compose
         # network, the browser on a published port. `None` is real GCS, where
         # both are the same address and the SDK's default is right.
         self._public_endpoint = public_endpoint
@@ -219,7 +219,7 @@ class GcsObjectStore:
         logger.info("object deleted", extra={"event": "storage.object_deleted", "object": name})
 
     async def download_url(self, *, name: str, as_file_name: str | None = None) -> str:
-        """Signing is local arithmetic — it neither reaches GCS nor checks that
+        """Signing is local arithmetic, it neither reaches GCS nor checks that
         the object is there. A URL for a name that does not exist is a valid URL
         that 404s, so the caller's ownership check is what makes this safe.
 
@@ -290,8 +290,8 @@ def development_signing_credentials() -> Credentials:
 
     Signing a URL needs a private key, and dev has no service account to take
     one from. Prod will sign through the IAM SignBlob API against its Workload
-    Identity account, which holds no key material to hand out — that being the
-    point of it (D3) — and that account does not exist until it is deployed
+    Identity account, which holds no key material to hand out, that being the
+    point of it (D3), and that account does not exist until it is deployed
     (T27). So: the emulator checks no signature and accepts anything this mints,
     real GCS rejects all of it, and `prod_violations()` refuses to boot prod with
     `STORAGE_SIGNER=dev-key` so the two can never meet.
@@ -313,7 +313,7 @@ def development_signing_credentials() -> Credentials:
     key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     pem = key.private_bytes(Encoding.PEM, PrivateFormat.PKCS8, NoEncryption()).decode()
     logger.warning(
-        "signing download links with a throwaway key — dev only",
+        "signing download links with a throwaway key (dev only)",
         extra={"event": "storage.development_signer"},
     )
     credentials: Credentials = Credentials.from_service_account_info(
@@ -333,7 +333,7 @@ def create_object_store(settings: Settings) -> ObjectStore:
     """The store this instance uses, chosen once from configuration.
 
     Building the client opens no connection and makes no call, like the database
-    engine and the Redis client — the first upload does.
+    engine and the Redis client, the first upload does.
     """
     endpoint = settings.storage_api_endpoint
     client = Client(
@@ -348,7 +348,7 @@ def create_object_store(settings: Settings) -> ObjectStore:
         client.bucket(settings.storage_bucket),
         # Not chosen from `storage_signer`: there is one signer, and branching on
         # a setting with a single valid value only reads as though there were
-        # two. The setting exists so that prod can refuse it — as the mailer's
+        # two. The setting exists so that prod can refuse it, as the mailer's
         # does.
         signing_credentials=development_signing_credentials(),
         public_endpoint=settings.storage_public_endpoint,
@@ -359,7 +359,7 @@ async def store_of(request: Request) -> ObjectStore:
     """The instance's object store, chosen at startup.
 
     Started in `features/jobs/routes.py`, which was the only place that took a
-    file, and came down here when `applications` became the second (T14.1) —
+    file, and came down here when `applications` became the second (T14.1),
     the same move `documents.py` made, for the same reason.
     """
     store: ObjectStore = request.app.state.object_store

@@ -8,7 +8,7 @@ import { useCallback, useState } from 'react';
  * the cursor of every page on the way to the current one.
  *
  * **A trail belongs to the filters it was walked under.** `key` names them,
- * and a different key is page one again — a cursor issued for one filter
+ * and a different key is page one again, a cursor issued for one filter
  * pages through the wrong list under another. Derived rather than reset in an
  * effect, so there is no render in which the new filter holds the old cursor.
  */

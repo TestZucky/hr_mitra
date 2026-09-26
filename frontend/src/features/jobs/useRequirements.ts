@@ -11,8 +11,8 @@ import { fetchRequirements, saveRequirements } from './api';
  * flag somebody has to remember to turn off.
  *
  * Saving writes the answer the server sent back rather than the list that was
- * sent up. They are not always the same — the server normalises what it stores
- * — and the status only it knows (`READY` after a correction) is half of what
+ * sent up. They are not always the same, the server normalises what it stores,
+ * and the status only it knows (`READY` after a correction) is half of what
  * the card shows.
  */
 
@@ -82,7 +82,7 @@ export function useRequirements(jobId: string): RequirementsState {
 
   // **Asked again, quietly, while the description is being read** (T36). The
   // review popup is opened the moment an opening is created, which is exactly
-  // when the worker has not finished — and "reload to see it" is not
+  // when the worker has not finished, and "reload to see it" is not
   // something to ask of a popup. Under the same question, so the card never
   // flashes back to "loading" between polls.
   const stillReading = isCurrent && answered.requirements?.status === 'PENDING';

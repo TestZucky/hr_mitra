@@ -2,12 +2,12 @@
 
 The first task this product registers. It is glue and nothing else: a session
 of its own, the `Scope` that says whose job this is, and the service call that
-holds the rules — the same shape a route handler has, with the queue in place
+holds the rules, the same shape a route handler has, with the queue in place
 of HTTP.
 
 **A task is built with its collaborators rather than reaching for them.** There
 is no request here to hang a session or a model client off, and a module-level
-one would be built at import time by whatever imported this — including the
+one would be built at import time by whatever imported this, including the
 API, which never runs it. `app/worker.py` calls the factory below once, with
 the things that process owns, and registers what it returns under
 `requirements.EXTRACTION_TASK`.

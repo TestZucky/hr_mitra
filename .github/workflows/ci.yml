@@ -1,11 +1,11 @@
-# Every check a developer runs locally, run again on GitHub — **on demand
+# Every check a developer runs locally, run again on GitHub, **on demand
 # only** (T27.1).
 #
 # **Manual since 2026-09-24.** It ran on every pull request and push to main,
 # and that spent most of the private repo's free Actions minutes. The checks a
 # change needs now run on the developer's machine before every push (the
 # pre-push hooks in `.pre-commit-config.yaml`); this is the full set, images
-# and scans included, for when a clean environment is worth paying for —
+# and scans included, for when a clean environment is worth paying for,
 # before a release, or when a local result is in doubt. Actions → CI → Run
 # workflow, on any branch.
 #
@@ -15,7 +15,7 @@
 # is a pipeline that can pass while the thing a developer runs fails.
 #
 # Nothing is pushed anywhere. The image is built and scanned so a merge cannot
-# introduce one that will not build or that ships a known high-severity flaw —
+# introduce one that will not build or that ships a known high-severity flaw,
 # a registry and the credentials to push to it come with the deploy (T27.2).
 #
 # The images are scanned for what they *contain*; `tools/check-dependencies.sh`
@@ -42,7 +42,7 @@ jobs:
   backend:
     name: Backend
     runs-on: ubuntu-latest
-    # The real database, because the ownership tests (T05.2) skip without one —
+    # The real database, because the ownership tests (T05.2) skip without one,
     # and a green pipeline that never started PostgreSQL would be reporting that
     # the isolation guarantee holds without having checked it. Redis for the
     # same reason: the queue tests are the ones that prove a task is delivered
@@ -118,13 +118,13 @@ jobs:
       - name: Test
         run: npm test
       # Last, because it is the slowest and the least likely to be the thing
-      # that is wrong — but it runs, because a change that typechecks and still
+      # that is wrong, but it runs, because a change that typechecks and still
       # will not build is a change that cannot be deployed.
       - name: Build
         run: npm run build
       # After the build, because it reads what the build produced. The policy
       # in nginx.conf allows no inline script, and this is what keeps that
-      # true — the failure it prevents is a blank page in production, not a
+      # true, the failure it prevents is a blank page in production, not a
       # broken build here.
       - name: Check the CSP's premise still holds
         run: ../tools/check-no-inline-assets.sh
@@ -138,8 +138,8 @@ jobs:
       # needs nothing built and should not wait for two image builds to say a
       # package is vulnerable.
       #
-      # **What the image scans cannot see.** `node_modules` never ships — the
-      # web image is nginx plus compiled files — so every JavaScript dependency
+      # **What the image scans cannot see.** `node_modules` never ships, the
+      # web image is nginx plus compiled files, so every JavaScript dependency
       # is invisible to them, and development dependencies are in neither image
       # while running here against a checked-out repository. The script says
       # the rest.
@@ -172,7 +172,7 @@ jobs:
       # The repo-wide hooks: secrets, private keys, huge files, unparseable
       # YAML/JSON/TOML, a committed `.env`. The four language-specific ones are
       # skipped because the jobs above already run those tools against the whole
-      # repo — running them twice would double the cost to say the same thing.
+      # repo, running them twice would double the cost to say the same thing.
       - name: Run the hooks
         run: uv run --project backend pre-commit run --all-files --show-diff-on-failure
         env:
@@ -209,7 +209,7 @@ jobs:
       # nobody can pass is a gate that gets switched off.
       #
       # **Secrets are scanned as well as packages**, which is worth the one
-      # false positive it costs here — `.trivyignore.yaml` names that rule, that
+      # false positive it costs here, `.trivyignore.yaml` names that rule, that
       # path and the reason, rather than switching the rule off.
       - name: Scan the API image
         uses: aquasecurity/trivy-action@v0.36.0

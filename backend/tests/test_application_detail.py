@@ -3,7 +3,7 @@
 The page this fills is the one an HR actually decides on, so what is worth
 protecting is that it shows the decision **that stands** and the ones before
 it. Screenings are append-only and a retry leaves the old row where it is
-(T17.4) — "the model used to say REJECT and now says REVIEW" is only visible if
+(T17.4), "the model used to say REJECT and now says REVIEW" is only visible if
 both are shown, and only correct if the newest is picked by `created_at` rather
 than by insertion order or by id.
 
@@ -104,7 +104,7 @@ async def _an_application(
 
     Returns the **id**, not the row: these tests expire the session to read
     what a request wrote, and an expired ORM object refreshes itself on the
-    next attribute read — which in async SQLAlchemy has no greenlet to run in.
+    next attribute read, which in async SQLAlchemy has no greenlet to run in.
     """
     created = await post_open_job(client, A_JOB)
     assert created.status_code == HTTPStatus.CREATED
@@ -184,7 +184,7 @@ class TestTheDetail:
 
     def test_the_latest_screening_is_the_one_that_stands(self) -> None:
         """**By `created_at`, not by insertion order and not by id.** Rows are
-        append-only, and a uuid7 sorts by the millisecond it was made — two in
+        append-only, and a uuid7 sorts by the millisecond it was made, two in
         one millisecond sort at random (T10.2)."""
 
         async def check() -> None:
@@ -433,12 +433,12 @@ class TestTheCvDownload:
 
 
 class TestTheDecision:
-    """`PUT /applications/{id}/decision` — Move to Interview and Reject (T19.2).
+    """`PUT /applications/{id}/decision`, Move to Interview and Reject (T19.2).
 
     **The conflict check is the whole of it.** The same HR may have a candidate
     open in two tabs, or on a laptop and a phone. Without the check the second
     decision overwrites the first silently, and the person who made the first
-    one never finds out — which for "reject this candidate" is the worst
+    one never finds out, which for "reject this candidate" is the worst
     possible thing to lose quietly.
     """
 
@@ -456,7 +456,7 @@ class TestTheDecision:
 
     def test_a_cv_still_being_screened_cannot_be_decided_about(self) -> None:
         """Until the worker has read it there is no name, no screening and
-        nothing to decide from — a verdict then is a guess. The page hides the
+        nothing to decide from, a verdict then is a guess. The page hides the
         buttons; this is the API holding the same line."""
 
         async def check() -> None:

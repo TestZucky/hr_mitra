@@ -1,6 +1,6 @@
 """What the `applications` table itself refuses, regardless of who is asking.
 
-There is no API in front of it yet — T14 uploads the CVs — so these are the
+There is no API in front of it yet, T14 uploads the CVs, so these are the
 rules the database holds for every writer: the upload endpoint, the worker, a
 fix-up script. They have a test of their own because **autogenerate has
 silently left a CHECK constraint out of a migration before** (T08.1b), and
@@ -44,7 +44,7 @@ def test_the_same_cv_cannot_be_uploaded_to_one_opening_twice() -> None:
 
 def test_the_same_cv_may_be_uploaded_to_a_second_opening() -> None:
     """One candidate applying for two roles is two applications, each with its
-    own screening — which is why the constraint is scoped to the job."""
+    own screening, which is why the constraint is scoped to the job."""
 
     async def check() -> None:
         async with two_hrs() as (mine, _):
@@ -75,7 +75,7 @@ def test_a_status_outside_the_set_is_refused() -> None:
 
 def test_an_upload_knows_nothing_about_the_candidate_yet() -> None:
     """The row is written before the CV has been read, so every candidate
-    column is nullable and starts empty — null means not extracted yet, and
+    column is nullable and starts empty, null means not extracted yet, and
     T16 is what fills them in."""
 
     async def check() -> None:
@@ -95,13 +95,13 @@ def test_an_upload_knows_nothing_about_the_candidate_yet() -> None:
 
 def test_an_opening_holding_cvs_cannot_be_deleted() -> None:
     """`job_id` is RESTRICT, not CASCADE. Deleting an opening would otherwise
-    destroy every CV sent to it from one statement, with no warning — so the
+    destroy every CV sent to it from one statement, with no warning, so the
     database refuses instead, and whoever wants the opening gone has to say
     what should happen to the candidates."""
 
     async def check() -> None:
         # The session itself: `Scope` has no delete, because nothing in the
-        # product deletes a job — status runs forwards only.
+        # product deletes a job, status runs forwards only.
         async with transaction() as db:
             mine = Scope(db, await register_hr(db, "mine@northwind.test"))
             job_id = await _an_opening(mine)
@@ -120,7 +120,7 @@ def test_an_opening_holding_cvs_cannot_be_deleted() -> None:
 def test_closing_the_account_still_removes_its_applications() -> None:
     """The other half of that choice: RESTRICT on the opening must not make an
     account undeletable. Deleting the HR cascades to their applications and
-    their jobs, and the two orders do not fight — which is worth a test,
+    their jobs, and the two orders do not fight, which is worth a test,
     because it is the part of RESTRICT that could have gone wrong."""
 
     async def check() -> None:
@@ -156,7 +156,7 @@ async def _an_upload(
     """What T14 will write: the file, and nothing about the candidate.
 
     Built through `Scope` rather than a repository because `applications` has
-    no reader yet — the repository arrives with the endpoint that needs it.
+    no reader yet, the repository arrives with the endpoint that needs it.
     """
     return await scope.insert(
         Application(

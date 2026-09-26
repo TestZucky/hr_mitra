@@ -7,7 +7,7 @@ import { asApiError } from './useAdminOverview';
 
 /**
  * Every queue task, newest first, narrowed by task and state, a page at a
- * time — `useCandidates`' shape. A new filter is a new question, so the rows
+ * time, `useCandidates`' shape. A new filter is a new question, so the rows
  * of the old one are never carried over. **Not polled**: rows moving under
  * somebody paging through them is worse than a Refresh button.
  */
@@ -18,7 +18,7 @@ export interface QueueTaskList {
   hasMore: boolean;
   isLoadingMore: boolean;
   loadMore: () => void;
-  /** Ask again from the first page — the Refresh button, and "try again". */
+  /** Ask again from the first page, the Refresh button, and "try again". */
   refresh: () => void;
 }
 

@@ -9,8 +9,8 @@ import { CandidatesPage } from './CandidatesPage';
 /**
  * Every candidate, across every opening (T37).
  *
- * What earns a test: **each row says which opening it is in** — including the
- * ones that matched none, which used to have a page of their own — and the
+ * What earns a test: **each row says which opening it is in**, including the
+ * ones that matched none, which used to have a page of their own, and the
  * opening filter asks the server for exactly what was chosen, "Didn't match
  * any opening" included. The page offers three filters and no more: search,
  * opening and screening decision.

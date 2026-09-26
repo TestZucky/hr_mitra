@@ -3,7 +3,7 @@ import type { AdminHrUser, AdminOverview, QueueNow, QueueTaskRun, TaskState } fr
 
 /**
  * The whole product in numbers (T41). Rejects with `ApiError` 404 for anybody
- * who is not an owner — the API answers as it would for a page that does not
+ * who is not an owner, the API answers as it would for a page that does not
  * exist, on purpose.
  */
 export function fetchOverview(signal?: AbortSignal): Promise<AdminOverview> {
@@ -23,7 +23,7 @@ export function fetchHrUsers(cursor?: string, signal?: AbortSignal): Promise<HrU
 
 /**
  * The queue this moment and each task's last 24 hours (T42). Rejects with
- * `ApiError` 503 when Redis cannot be read — never zeros, which would say the
+ * `ApiError` 503 when Redis cannot be read, never zeros, which would say the
  * queue is empty.
  */
 export function fetchQueueNow(signal?: AbortSignal): Promise<QueueNow> {

@@ -4,7 +4,7 @@ A feature owns its own routes, resource, service, repository and model, and is
 reached from another feature only through that feature's service.
 
 Importing this package imports every feature's model, which is what puts its
-table on `Base.metadata` — what Alembic's autogenerate diffs against. A feature
+table on `Base.metadata`, what Alembic's autogenerate diffs against. A feature
 missing from the list below gets no migration and no warning about it.
 """
 

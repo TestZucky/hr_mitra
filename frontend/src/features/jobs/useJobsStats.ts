@@ -4,7 +4,7 @@ import { fetchApplicationStats } from './api';
 
 /**
  * The candidate counts of several openings at once, for the cards on the jobs
- * list and the overview — one `GET /jobs/{id}/applications/stats` each, in
+ * list and the overview, one `GET /jobs/{id}/applications/stats` each, in
  * parallel.
  *
  * **A summary, so a failure is a gap and not an error**: an opening whose

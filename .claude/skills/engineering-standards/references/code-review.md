@@ -13,7 +13,7 @@ reference for the judgment calls.
 even if it is not perfect.** There is no perfect change, only better ones.
 Blocking on preference slows the team for no gain; waving through a change that
 makes the system worse is the other failure. A reviewer's job is to find what
-would hurt users, data or future maintainers — not to make the code look the
+would hurt users, data or future maintainers, not to make the code look the
 way they would have written it.
 
 Technical facts and the project's documented conventions outrank opinion. Where
@@ -24,40 +24,40 @@ it is purely taste, the author's choice stands.
 Spend effort where mistakes are most expensive. Style is last because it is
 cheap and mostly automatable.
 
-1. **Intent** — read the description and ticket first. Does the change solve
+1. **Intent**, read the description and ticket first. Does the change solve
    that problem? Is it the right problem? Does the description match what the
    diff really does?
-2. **Correctness** — logic errors, off-by-one, null/empty handling, wrong
+2. **Correctness**, logic errors, off-by-one, null/empty handling, wrong
    conditions, concurrency and ordering, time zones, error paths, partial
    failure, behaviour on retry or duplicate request.
-3. **Data safety** — migrations, destructive queries, backfills, transaction
+3. **Data safety**, migrations, destructive queries, backfills, transaction
    boundaries ([`database-changes.md`](database-changes.md)). Give this
    disproportionate attention: it is the hardest thing to undo.
-4. **Security** — authentication *and* object-level authorization on new
+4. **Security**, authentication *and* object-level authorization on new
    endpoints, input validation, injection, secrets, personal data exposure,
    new dependencies ([`security.md`](security.md)).
-5. **Design and complexity** — does it fit the architecture? Is it more
+5. **Design and complexity**, does it fit the architecture? Is it more
    complex than the problem needs? Flag speculative generality: abstractions,
    options and extension points for needs that do not exist.
-6. **Failure and operability** — timeouts, retries, error handling
+6. **Failure and operability**, timeouts, retries, error handling
    ([`error-handling.md`](error-handling.md)); can this be diagnosed from its
    logs and metrics ([`logging-observability.md`](logging-observability.md))?
    Backward compatibility of APIs and config. Rollback story.
-7. **Tests** — do they exercise the changed behaviour, and would they fail
+7. **Tests**, do they exercise the changed behaviour, and would they fail
    without the change? Equally, flag low-value tests: implementation-detail
    assertions, over-mocking, snapshot dumps, coverage padding
    ([`testing.md`](testing.md)).
-8. **Performance** — only where it plausibly matters: N+1 queries, unbounded
+8. **Performance**, only where it plausibly matters: N+1 queries, unbounded
    lists, work inside loops, missing indexes, large payloads, blocking calls on
    hot paths.
-9. **Readability** — names, structure, comments that explain *why*. Could the
+9. **Readability**, names, structure, comments that explain *why*. Could the
    next person change this safely?
-10. **Config, infra, dependencies** — new dependency justified (maintenance,
+10. **Config, infra, dependencies**, new dependency justified (maintenance,
     licence, size, install scripts)? Lockfile diff contains only what is
     expected? Config documented and safe by default? Dockerfile/CI changes
     follow [`containerization.md`](containerization.md)?
 
-Read the surrounding code, not just the diff hunks — many bugs live in what the
+Read the surrounding code, not just the diff hunks, many bugs live in what the
 change *did not* update (another caller, a second code path, the docs, a cache
 key, a serializer).
 
@@ -79,7 +79,7 @@ key, a serializer).
   the rule; do not spend human review on it.
 - Pure personal preference with no effect on correctness, clarity or
   consistency with the codebase.
-- Pre-existing problems in code the change did not touch — mention once as a
+- Pre-existing problems in code the change did not touch, mention once as a
   non-blocking note at most.
 - Hypothetical future requirements.
 
@@ -87,12 +87,12 @@ key, a serializer).
 
 - Comment on the code, not the person. Ask when unsure rather than assert:
   "What happens if `items` is empty here?"
-- Say **what** is wrong, **why** it matters, and **what would fix it** — with a
+- Say **what** is wrong, **why** it matters, and **what would fix it**, with a
   concrete suggestion or snippet where that is quick.
 - State severity on every comment so the author never has to guess what blocks
   the merge.
 - Group repeated instances: comment once and say "same in X and Y".
-- Say what is good when it is genuinely good — it reinforces the patterns you
+- Say what is good when it is genuinely good, it reinforces the patterns you
   want repeated.
 - Be timely: a good review within a working day beats a perfect one next week.
 

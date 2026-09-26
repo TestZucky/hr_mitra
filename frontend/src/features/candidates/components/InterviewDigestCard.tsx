@@ -8,7 +8,7 @@ import { RESULT } from '../interviewResult';
 /**
  * The telephonic round on the overview: where it stands and, once scored, the
  * summary and each question's mark. The recording, the answers and the resend
- * are on the Telephonic round tab — this only says whether to go there.
+ * are on the Telephonic round tab, this only says whether to go there.
  */
 export function InterviewDigestCard({
   state,
@@ -34,7 +34,7 @@ export function InterviewDigestCard({
       </p>
     );
   else if (interview.result === null)
-    body = <p className="text-[13px] text-ink-muted">Completed — being scored.</p>;
+    body = <p className="text-[13px] text-ink-muted">Completed, being scored.</p>;
   else
     body = (
       <>
@@ -63,7 +63,7 @@ export function InterviewDigestCard({
                 </span>
               </span>
               <span className="shrink-0 font-medium text-ink-muted tabular-nums">
-                {answer.answered ? `${answer.score}/10` : '—'}
+                {answer.answered ? `${answer.score}/10` : '-'}
               </span>
             </li>
           ))}

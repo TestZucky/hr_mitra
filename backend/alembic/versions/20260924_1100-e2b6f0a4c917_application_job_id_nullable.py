@@ -2,13 +2,13 @@
 
 A CV uploaded from the jobs list arrives without an opening (T35.1): the worker
 reads it and matches it to one of the HR's open openings, and until it has,
-there is no job to name. One that matches none keeps the null for good — it is
+there is no job to name. One that matches none keeps the null for good, it is
 the HR's CV, paid for, and listed as "Didn't match any opening".
 
 **The duplicate rule is unchanged for CVs with an opening.** The unique
 constraint on `(job_id, cv_content_hash)` treats nulls as distinct, so it keeps
 refusing the same file twice for one opening and says nothing about CVs with
-none — the upload checks those itself.
+none, the upload checks those itself.
 
 **Metadata only.** Dropping `NOT NULL` updates the catalog and does not touch a
 page: an `ACCESS EXCLUSIVE` lock for the instant it takes to write the row in

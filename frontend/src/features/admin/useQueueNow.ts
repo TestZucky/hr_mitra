@@ -15,7 +15,7 @@ export interface QueueNowState {
 
 /**
  * The queue's live counts, asked for every few seconds **while the page is
- * visible and not at all while it is hidden** (T42) — a tab left open in the
+ * visible and not at all while it is hidden** (T42), a tab left open in the
  * background is not a reason to read Redis all night. Coming back to it asks
  * at once rather than waiting out the interval.
  *

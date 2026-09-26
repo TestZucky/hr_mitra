@@ -13,7 +13,7 @@ The backend writes JSON logs, which are unreadable raw. Those lines are parsed
 and laid out as `time  LEVEL  message  key=value`; anything that is not our
 JSON (Postgres, Redis, nginx) is printed exactly as it came.
 
-Run it directly with `uv run tools/stack_logs.py` — the dependency above is
+Run it directly with `uv run tools/stack_logs.py`, the dependency above is
 installed into a throwaway environment, so nothing is added to the backend's.
 The pure functions here are covered by `tools/test_stack_logs.py`.
 """
@@ -296,7 +296,7 @@ class StackLogs(App[None]):
                 )
             await process.wait()
             pane.add(
-                Text("— stream ended, waiting for the container —", style="dim italic"),
+                Text("(stream ended, waiting for the container)", style="dim italic"),
                 numbers=self.numbers,
                 needle=self.needle,
             )

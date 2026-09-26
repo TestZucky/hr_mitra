@@ -21,7 +21,7 @@ if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
 # Autogenerate diffs the models against the database, so every model module has
-# to have been imported by the time this runs — hence the import above.
+# to have been imported by the time this runs, hence the import above.
 target_metadata = Base.metadata
 
 database_url = str(load_settings().database_url)

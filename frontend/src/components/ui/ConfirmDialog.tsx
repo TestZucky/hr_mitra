@@ -8,7 +8,7 @@ interface ConfirmDialogProps {
   title: string;
   /** What actually happens, in a sentence. Not a restatement of the title. */
   children: ReactNode;
-  /** What the confirming button says — a verb, never "OK". */
+  /** What the confirming button says, a verb, never "OK". */
   confirmLabel: string;
   confirmVariant?: ButtonVariant;
   busy?: boolean;
@@ -23,7 +23,7 @@ interface ConfirmDialogProps {
  * you: the control is a small icon in the corner of the sidebar, next to the
  * account it belongs to, and pressing it by accident ends the session and
  * loses whatever was half-typed on the screen. Getting back costs an email, a
- * password and — now — a confirmed address.
+ * password and, now, a confirmed address.
  *
  * Focus lands on Cancel rather than on the confirming button. A dialog that
  * opens with the destructive action focused turns "Enter" pressed a moment too

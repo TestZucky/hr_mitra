@@ -9,7 +9,7 @@ caller must not be able to tell one they may not see from one that was never
 there. That is the codebase's rule and this is where it is checked.
 
 Both HRs are verified first, on purpose. Four of these endpoints refuse an
-unconfirmed address with a 403 before they look at ownership at all — so
+unconfirmed address with a 403 before they look at ownership at all, so
 without that, half this module would pass for the wrong reason and keep passing
 if the owner filter were removed.
 """
@@ -145,7 +145,7 @@ def test_no_endpoint_hands_over_another_hrs_row() -> None:
 
 def test_an_id_that_never_existed_is_indistinguishable_from_one_that_is_not_yours() -> None:
     """The other half of answering 404. If a real-but-foreign id and an invented
-    one gave different answers, the pair of them would be an existence oracle —
+    one gave different answers, the pair of them would be an existence oracle,
     which is what the 404 rule exists to prevent."""
 
     async def check() -> None:
@@ -170,7 +170,7 @@ def test_an_id_that_never_existed_is_indistinguishable_from_one_that_is_not_your
 
 
 def test_admin_is_the_one_allowed_crossing_and_only_for_an_owner() -> None:
-    """**`/admin` reads across HRs on purpose** (T41, D19) — the one exception
+    """**`/admin` reads across HRs on purpose** (T41, D19), the one exception
     to everything above, named here rather than slipping past it. What keeps it
     an exception is `require_owner`, set on the router so no endpoint added to
     it can arrive without it; and nothing outside `/admin` may carry it, since

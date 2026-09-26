@@ -1,7 +1,7 @@
 """Who a request is counted against, once something is in front (D11).
 
 Every rate limit and every audit row keys off this. Behind a proxy the peer
-address is the proxy, so all of them would share one bucket — and reading the
+address is the proxy, so all of them would share one bucket, and reading the
 header instead, without asking who sent it, hands the key to the caller. The
 two failures are opposite and this is the one line that decides between them.
 """
@@ -74,7 +74,7 @@ def test_a_trusted_proxy_is_believed() -> None:
 
 def test_the_header_is_not_believed_from_anyone_else() -> None:
     """**The whole point.** With a proxy configured, a caller who reaches the
-    API directly can still send this header — and must not be able to choose
+    API directly can still send this header, and must not be able to choose
     the bucket their own rate limit is counted in."""
     seen = asyncio.run(
         _seen_by_the_app(peer="198.51.100.4", header=BEHIND, trusted_proxy_cidrs=[PROXY_NET])

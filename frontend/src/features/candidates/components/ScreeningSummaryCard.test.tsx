@@ -10,8 +10,8 @@ import { ScreeningSummaryCard } from './ScreeningSummaryCard';
  * Since T39.5 the card is the two columns and nothing else: the verdict is the
  * badge beside the candidate's name, and the columns are the reason, item by
  * item. What still matters most is the distinction that keeps this product
- * honest — missing is "the CV does not have this", uncertain is "the CV does
- * not say enough to tell" — and that every match can be checked against the
+ * honest, missing is "the CV does not have this", uncertain is "the CV does
+ * not say enough to tell", and that every match can be checked against the
  * words it was matched on.
  */
 
@@ -44,7 +44,7 @@ describe('ScreeningSummaryCard', () => {
   });
 
   it('keeps the words a match was made on behind an arrow, one click away', async () => {
-    // Without evidence an item is uncertain, never matched (T17.2) — so the
+    // Without evidence an item is uncertain, never matched (T17.2), so the
     // quote must still be there to check. It is just not always open.
     render(<ScreeningSummaryCard screening={screening()} />);
 
@@ -69,7 +69,7 @@ describe('ScreeningSummaryCard', () => {
       />,
     );
 
-    // Same column, because the HR's question is "what is not settled" — but
+    // Same column, because the HR's question is "what is not settled", but
     // "does not have" and "does not say" are different answers, and a screen
     // reader, which never sees the marks, hears which is which.
     const notMet = section('Not met');

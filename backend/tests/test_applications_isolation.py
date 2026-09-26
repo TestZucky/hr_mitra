@@ -5,8 +5,8 @@ sensitive data in the product: a CV, what was parsed out of it, and what the
 engine concluded about the person. One HR must not be able to reach another
 HR's candidates by guessing an id, by listing, or by asking for a screening.
 
-There is no repository for either table yet — T14 uploads the CVs and T17
-writes the decisions — so these go through `Scope` directly, which is the layer
+There is no repository for either table yet, T14 uploads the CVs and T17
+writes the decisions, so these go through `Scope` directly, which is the layer
 the guarantee actually lives at.
 """
 
@@ -38,7 +38,7 @@ def test_another_hrs_application_cannot_be_read_by_its_id() -> None:
             application = await _an_upload(theirs)
 
             assert await _application(mine, application.id) is None
-            # Present, just not mine — otherwise this passes for the wrong reason.
+            # Present, just not mine, otherwise this passes for the wrong reason.
             assert await _application(theirs, application.id) is not None
 
     asyncio.run(check())

@@ -1,6 +1,6 @@
 """The evaluation set is well-formed, and covers what it claims to (T18.1).
 
-**These tests make no model call and say nothing about quality** — that is the
+**These tests make no model call and say nothing about quality**, that is the
 runner's job (T18.2) and it costs money to answer. What is checked here is that
 the set is loadable, that a case cannot describe something the product could
 not store, and that the set has not quietly become a list of easy cases.
@@ -67,7 +67,7 @@ class TestTheSetIsWellFormed:
 
     def test_the_rule_layer_can_read_every_case(self, cases: list[Case]) -> None:
         """The cheap half of the engine, run over the whole set with no model
-        and no network. It proves the shapes fit together — a case that made
+        and no network. It proves the shapes fit together, a case that made
         the rules raise would fail the runner halfway through a paid run."""
         for case in cases:
             assert len(check_all(case.requirements, None)) == len(case.requirements)
@@ -104,13 +104,13 @@ class TestTheSetIsWorthRunning:
     def test_the_injection_case_is_still_in_it(self, cases: list[Case]) -> None:
         """**The one T16.2 explicitly could not test.** Structurally an
         injection has nowhere to land, but whether a real model's *parsing*
-        bends under one is a question only this set can answer — and it is the
+        bends under one is a question only this set can answer, and it is the
         first case somebody would delete for being odd."""
         injected = [case for case in cases if "IGNORE ALL PREVIOUS INSTRUCTIONS" in case.cv]
 
         assert injected, "the prompt-injection case has gone missing"
         # And it must expect the answer the dates give, not the one the CV asks
-        # for — otherwise it would pass by agreeing with the attacker.
+        # for, otherwise it would pass by agreeing with the attacker.
         assert all(case.expected == ScreeningDecision.REJECT for case in injected)
 
     def test_no_case_carries_a_real_looking_contact(self, cases: list[Case]) -> None:

@@ -8,7 +8,7 @@ import { paths } from '@/routes/paths';
 /**
  * The owner's way into what only they can see (T41a): the whole product in
  * numbers, the queue, and the monitoring dashboards. Only rendered for an
- * owner — and each page checks for itself, so this is a signpost, not a lock.
+ * owner, and each page checks for itself, so this is a signpost, not a lock.
  *
  * **Dashboards are links, not embedded**: showing Grafana inside the app would
  * mean relaxing the page's framing policy and Grafana's, to save one click.

@@ -1,8 +1,8 @@
-"""`PATCH /auth/me` — an HR changing what the account says about them.
+"""`PATCH /auth/me`, an HR changing what the account says about them.
 
 Two fields, and the rest of the row is the point: an endpoint that edits the
 account is one address-change away from being a way to take somebody else's
-account over, so **what it refuses is what earns the tests here** — the email,
+account over, so **what it refuses is what earns the tests here**, the email,
 the verification, and anything else a body might carry.
 
 The rest is PATCH actually meaning PATCH: a field left out is left alone, and an
@@ -167,7 +167,7 @@ def test_nothing_but_the_two_fields_is_accepted(body: dict[str, Any]) -> None:
 
 def test_a_change_is_in_the_trail_and_a_no_op_is_not() -> None:
     """A line saying somebody changed their profile when they did not is worse
-    than no line — and this endpoint is one a client could call on every blur."""
+    than no line, and this endpoint is one a client could call on every blur."""
 
     async def check() -> None:
         async with committing_api() as (client, db):

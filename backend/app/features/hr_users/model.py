@@ -12,7 +12,7 @@ class HrUser(TimestampMixin, Base):
 
     There is no company account and no role: whoever owns a row may do
     everything to it, so `hr_user_id` on an owned table is the whole permission
-    model. Personal data — `name` and `email` are the customer's own.
+    model. Personal data, `name` and `email` are the customer's own.
     """
 
     __tablename__ = "hr_users"
@@ -24,7 +24,7 @@ class HrUser(TimestampMixin, Base):
     # `Sam@x.com` once `sam@x.com` exists and a login need not normalise first.
     email: Mapped[str] = mapped_column(CITEXT, unique=True)
 
-    # Typed in at onboarding, which happens after registration — so the account
+    # Typed in at onboarding, which happens after registration, so the account
     # exists without it.
     company_name: Mapped[str | None]
 

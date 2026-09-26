@@ -18,7 +18,7 @@ import { useJobList } from './useJobList';
  * **Its own page rather than a fifth status tab**, because archiving is not a
  * status: a draft, an open and a closed opening can all be archived, and the
  * status filters would then be asking two questions at once. It is also the
- * page that makes "delete this job" honest — everything the archive holds is
+ * page that makes "delete this job" honest, everything the archive holds is
  * one click from being back, which is exactly what the confirmation on the job
  * itself promises.
  */
@@ -27,7 +27,7 @@ const HEADERS = ['Job title', 'Department', 'Archived', '', ''];
 export function ArchivedJobsPage() {
   const navigate = useNavigate();
   const [search, setSearch] = useState('');
-  // Which row is being restored, so only that button goes quiet — a page-wide
+  // Which row is being restored, so only that button goes quiet, a page-wide
   // busy flag would disable every other row over one request.
   const [restoring, setRestoring] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
@@ -55,7 +55,7 @@ export function ArchivedJobsPage() {
     <div className="p-4 sm:p-6 lg:p-10">
       <PageHeader
         title="Archived"
-        subtitle="Openings you have put away. Every CV sent to them is still here — restore one and it comes back exactly as it was."
+        subtitle="Openings you have put away. Every CV sent to them is still here. Restore one and it comes back exactly as it was."
         backTo={paths.profile}
       />
 
@@ -123,12 +123,12 @@ export function ArchivedJobsPage() {
           <TableRow key={job.id} onActivate={() => navigate(paths.jobDetail(job.id))}>
             <TableCell className="font-medium max-md:pr-8">{job.title}</TableCell>
             <TableCell label="Department" className="text-ink-muted">
-              {job.department ?? '—'}
+              {job.department ?? '-'}
             </TableCell>
             <TableCell label="Archived" className="text-ink-muted">
               {/* Written by the server the moment it was archived, so this is
                   never null on a row in this list. */}
-              {job.archivedAt ? formatDate(job.archivedAt) : '—'}
+              {job.archivedAt ? formatDate(job.archivedAt) : '-'}
             </TableCell>
             <TableCell>
               <Button

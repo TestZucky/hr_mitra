@@ -20,7 +20,7 @@ interface JdInputProps {
 /**
  * The job description: a document **or** pasted text.
  *
- * **It really is "or" now.** The form said so and then required both — the
+ * **It really is "or" now.** The form said so and then required both, the
  * upload was optional and the textarea was refused when empty, so the only way
  * through was to fill in both and the sentence between them was a lie. The API
  * no longer requires a pasted description, and `PUT /jobs/{id}/jd` reads the
@@ -28,7 +28,7 @@ interface JdInputProps {
  *
  * Whichever one is used disables the other, rather than letting somebody fill
  * in both and then discover which one won. The disabled half says why and can
- * be re-enabled by clearing the one in use — there is nothing here you cannot
+ * be re-enabled by clearing the one in use, there is nothing here you cannot
  * take back.
  *
  * **`documentOnly` takes the pasted half away entirely**, for the screen a new
@@ -71,7 +71,7 @@ export function JdInput({
             aria-label={`Remove ${file.name}`}
             onClick={() => {
               onFileChange(null);
-              // Cleared, so picking the same file again still fires a change —
+              // Cleared, so picking the same file again still fires a change,
               // the usual way a re-pick after a removal silently does nothing.
               if (inputRef.current) inputRef.current.value = '';
             }}
@@ -129,7 +129,7 @@ export function JdInput({
                 Choose a file
               </Button>
               <p className="mt-2.5 text-[12px] text-ink-subtle">
-                or drop it here — PDF or Word, up to 5 MB
+                or drop it here (PDF or Word, up to 5 MB)
               </p>
             </>
           )}

@@ -19,9 +19,9 @@ export const STATE_LABELS: Record<TaskState, string> = {
   FAILED: 'Failed',
 };
 
-/** `2250` -> `"2.3 s"`, `90520` -> `"1m 31s"`, null -> `"—"`. */
+/** `2250` -> `"2.3 s"`, `90520` -> `"1m 31s"`, null -> `"-"`. */
 export function formatMilliseconds(ms: number | null): string {
-  if (ms === null) return '—';
+  if (ms === null) return '-';
   if (ms < 60_000) return `${(ms / 1000).toFixed(1)} s`;
   const seconds = Math.round(ms / 1000);
   return `${Math.floor(seconds / 60)}m ${seconds % 60}s`;

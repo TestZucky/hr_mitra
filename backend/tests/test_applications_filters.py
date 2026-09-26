@@ -1,19 +1,19 @@
 """Narrowing a candidate list, and the counts above it (T20.1).
 
 With hundreds of CVs on an opening, the list is only useful if it can be cut
-down — and every cut has to happen **in the database**, because a filter
+down, and every cut has to happen **in the database**, because a filter
 applied to the page the browser already has is a filter that lies about
 everything past the first page.
 
 Three rules carry the weight here. The decision a row is filtered by is its
 **latest** screening, because `cv_screenings` is append-only and a re-run
 leaves the old row in place. **Pending is the absence of a screening**, not a
-status — a CV waiting, being read, or unreadable are all things nobody has an
+status, a CV waiting, being read, or unreadable are all things nobody has an
 answer for. And a search term is **matched literally**: a box somebody types
 into is where `%` and `_` arrive as characters, not as wildcards.
 
 Nothing writes a screening until T17 and nothing parses skills until T16, so
-those rows are written by hand — which is also the only way to prove the
+those rows are written by hand, which is also the only way to prove the
 latest-wins rule before there is a worker that produces two.
 """
 
@@ -81,7 +81,7 @@ async def _a_job(client: AsyncClient) -> str:
 
 
 async def _upload(client: AsyncClient, job_id: str, names: list[str]) -> dict[str, str]:
-    """The uploaded CVs, by file name — which is how every test below names one."""
+    """The uploaded CVs, by file name, which is how every test below names one."""
     response = await client.post(
         f"/jobs/{job_id}/applications",
         files=[("files", (name, pdf(name), PDF_TYPE)) for name in names],
@@ -162,7 +162,7 @@ def test_a_decision_filter_returns_only_that_verdict() -> None:
 
             assert await _names(client, job_id, "?decision=PASS") == ["priya.pdf"]
             assert await _names(client, job_id, "?decision=REJECT") == ["rahul.pdf"]
-            # Never screened, so it is in neither — and in `PENDING` below.
+            # Never screened, so it is in neither, and in `PENDING` below.
             assert "meera.pdf" not in await _names(client, job_id, "?decision=REVIEW")
 
     asyncio.run(check())
@@ -246,7 +246,7 @@ def test_status_and_decision_are_different_questions() -> None:
 def test_search_finds_a_candidate_a_file_and_a_skill() -> None:
     """Three fields behind one box, because an HR looking for "Priya" and one
     looking for "Kubernetes" do not think of themselves as doing different
-    things — and an unparsed CV is only findable by its file name."""
+    things, and an unparsed CV is only findable by its file name."""
 
     async def check() -> None:
         async with committing_api() as (client, db):
@@ -270,7 +270,7 @@ def test_search_finds_a_candidate_a_file_and_a_skill() -> None:
 
 def test_a_wildcard_typed_into_the_search_box_is_a_character() -> None:
     """`_` matches any character to `ILIKE`. Left unescaped, a search for
-    `priya_cv` quietly matches `priya-cv` as well — a list that answers with
+    `priya_cv` quietly matches `priya-cv` as well, a list that answers with
     more than it was asked for."""
 
     async def check() -> None:
@@ -289,7 +289,7 @@ def test_a_wildcard_typed_into_the_search_box_is_a_character() -> None:
 def test_another_hr_screenings_cannot_reach_into_this_one_s_filter() -> None:
     """The decision filter is a subquery over `cv_screenings`, which is the one
     statement in this path built outside `Scope`. It is nested inside a scoped
-    one, so it can only narrow — this is the test that says so."""
+    one, so it can only narrow, this is the test that says so."""
 
     async def check() -> None:
         async with committing_api() as (client, db):
@@ -313,7 +313,7 @@ def test_another_hr_screenings_cannot_reach_into_this_one_s_filter() -> None:
             )
             await db.commit()
 
-            # Later, and a REJECT — and it changes nothing, because the
+            # Later, and a REJECT, and it changes nothing, because the
             # subquery only ever sees the caller's own rows.
             assert await _names(client, job_id, "?decision=PASS") == ["priya.pdf"]
             assert await _names(client, job_id, "?decision=REJECT") == []
@@ -349,7 +349,7 @@ def test_a_filtered_list_still_pages_one_row_at_a_time() -> None:
 
 
 def test_the_list_can_be_read_from_the_other_end() -> None:
-    """Oldest first, paging on the same column in the other direction — which
+    """Oldest first, paging on the same column in the other direction, which
     is what keeps a cursor meaning the same thing."""
 
     async def check() -> None:
@@ -431,7 +431,7 @@ def test_the_stats_count_the_opening_not_the_page() -> None:
 
 def test_the_bar_decides_the_verdict_except_for_a_failed_rule() -> None:
     """D23. At or above the bar is PASS, up to five points under it REVIEW,
-    further under REJECT — and a REJECT from a failed hard rule stands at any
+    further under REJECT, and a REJECT from a failed hard rule stands at any
     %. (No % at all is `test_decision_policy`'s: five CVs is the free
     allowance a test HR has.)"""
 
@@ -470,7 +470,7 @@ def test_the_bar_decides_the_verdict_except_for_a_failed_rule() -> None:
 
 def test_moving_the_bar_re_labels_the_cv_and_writes_nothing() -> None:
     """The verdict is worked out as the list is read, so the same CV moves
-    from PASS to REVIEW to REJECT as the bar rises — and no screening is
+    from PASS to REVIEW to REJECT as the bar rises, and no screening is
     written or rewritten on the way."""
 
     async def check() -> None:
@@ -523,7 +523,7 @@ def test_lowering_the_bar_moves_whoever_passes_now_and_raising_it_moves_nobody_b
 
 
 def test_every_cv_is_held_to_its_own_opening_s_bar() -> None:
-    """Across openings (T37), each row stands against its own opening's bar —
+    """Across openings (T37), each row stands against its own opening's bar,
     never another's. The same 60% passes a lenient opening and not a strict
     one."""
 
@@ -553,7 +553,7 @@ def test_every_cv_is_held_to_its_own_opening_s_bar() -> None:
 
 def test_another_hr_s_screening_cannot_lift_a_cv_over_the_bar() -> None:
     """The verdict is a subquery built outside `Scope`, so it must only ever
-    see the caller's rows — a newer screening under another HR's id, at 100%,
+    see the caller's rows, a newer screening under another HR's id, at 100%,
     decides nothing here."""
 
     async def check() -> None:
@@ -622,8 +622,8 @@ def test_another_hr_s_opening_has_no_stats_to_report() -> None:
 def test_the_backlog_reports_what_the_pipeline_has_not_finished_with() -> None:
     """The measurement an alert about a dead worker is written against (T28.3).
 
-    Unscoped on purpose — it is a number about the service, not about anybody's
-    data — which is why it returns counts and ages and no rows at all.
+    Unscoped on purpose, it is a number about the service, not about anybody's
+    data, which is why it returns counts and ages and no rows at all.
     """
 
     async def check() -> None:
@@ -645,7 +645,7 @@ def test_the_backlog_reports_what_the_pipeline_has_not_finished_with() -> None:
             assert backlog[ApplicationStatus.PROCESSING].waiting == 1
             assert ApplicationStatus.SCREENED not in backlog
             # And an age for each, from the database's clock rather than the
-            # app's — three containers with three wrong clocks would otherwise
+            # app's, three containers with three wrong clocks would otherwise
             # report three different backlogs for the same row.
             assert backlog[ApplicationStatus.UPLOADED].oldest_seconds >= 0
 
@@ -673,7 +673,7 @@ def test_an_empty_backlog_is_reported_as_zero_rather_than_left_out() -> None:
 def test_the_lists_and_the_rows_apply_the_same_rule() -> None:
     """The tabs and counts filter by the verdict in SQL; each row is labelled
     by it in Python (`policy.against_bar`). Two copies of one rule, so every
-    case — each side of each edge, a failed rule, no %, no bar — is run
+    case, each side of each edge, a failed rule, no %, no bar, is run
     through both and compared."""
     cases = [
         (decision, percent, bar)
@@ -701,7 +701,7 @@ def test_the_lists_and_the_rows_apply_the_same_rule() -> None:
 
 def test_a_review_the_hr_moves_on_reads_as_a_pass() -> None:
     """Moving a grey-area candidate to the telephonic round is the HR passing
-    them — so the row, the tabs and the counts all say PASS, and keep saying it
+    them, so the row, the tabs and the counts all say PASS, and keep saying it
     whatever the bar does next."""
 
     async def check() -> None:

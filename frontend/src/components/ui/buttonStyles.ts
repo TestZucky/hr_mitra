@@ -20,7 +20,7 @@ const VARIANTS: Record<ButtonVariant, string> = {
   // The one action a screen is for. Carries a shadow, because the primary
   // button is the only thing on most pages that should look raised.
   primary: 'gap-1.5 bg-primary px-3.5 py-2 text-white shadow-xs hover:bg-primary-hover',
-  // A real alternative beside it — Cancel, Try again.
+  // A real alternative beside it, Cancel, Try again.
   ghost:
     'gap-[5px] border border-line bg-surface px-3 py-[7px] text-ink-body shadow-xs hover:border-line-strong hover:bg-surface-muted',
   // Neither: something the eye should find only once it is looking for it.

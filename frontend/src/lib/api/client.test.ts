@@ -22,8 +22,8 @@ function respond(
 }
 
 /**
- * Decides by `Response`, not by `Error`: a `DOMException` — which is what an
- * abort is — does not extend `Error` in jsdom, so testing for one would quietly
+ * Decides by `Response`, not by `Error`: a `DOMException`, which is what an
+ * abort is, does not extend `Error` in jsdom, so testing for one would quietly
  * hand the rejection back as though it were a reply.
  */
 function stubFetch(outcome: Response | Error) {
@@ -172,7 +172,7 @@ describe('request', () => {
   });
 
   it('lets an abort through rather than dressing it as a failure', async () => {
-    // A cancelled request is not an error to show anybody — the screen that
+    // A cancelled request is not an error to show anybody, the screen that
     // cancelled it has moved on.
     stubFetch(new DOMException('The operation was aborted.', 'AbortError'));
 

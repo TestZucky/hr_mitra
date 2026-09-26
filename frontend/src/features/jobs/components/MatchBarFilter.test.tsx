@@ -9,7 +9,7 @@ import { MatchBarFilter } from './MatchBarFilter';
  * The pass bar beside an opening's list (T39.3, D23).
  *
  * Worth protecting: it says where PASS starts, and moving the bar saves it
- * and hands the saved opening back — nothing here screens anybody again.
+ * and hands the saved opening back, nothing here screens anybody again.
  */
 
 const { changeMatchBar } = vi.hoisted(() => ({ changeMatchBar: vi.fn() }));

@@ -4,7 +4,7 @@ Two sweeps, run together because they answer the same question at different
 tables: what is past its time?
 
 **Sessions are deleted; candidates are forgotten.** An expired session is
-already useless to everybody, so the row goes. An application is not — the HR's
+already useless to everybody, so the row goes. An application is not, the HR's
 record that they screened somebody, and what the engine concluded, is theirs
 and stays. What goes is the person: the CV file, the fields that say who they
 were, **and the CV's own words where the screening quoted them**. After a purge
@@ -13,7 +13,7 @@ is true, and says nothing about whom.
 
 **The personal data is in two tables, not one.** `cv_screenings` holds the
 quotes the model copied out of the CV as its evidence, and a `reason` written
-about the person — so a purge that only touched `applications` would leave the
+about the person, so a purge that only touched `applications` would leave the
 candidate's own words behind in the row beside it. That is what this missed
 when it first shipped.
 
@@ -39,7 +39,7 @@ logger = logging.getLogger(__name__)
 
 # How many applications one run will forget. A first purge over a backlog
 # should be several passes rather than one transaction holding every row in the
-# table — the job runs daily and catches up in a few days, which is soon enough
+# table, the job runs daily and catches up in a few days, which is soon enough
 # for a period measured in months.
 BATCH = 500
 
@@ -84,7 +84,7 @@ async def _forget_candidates(db: AsyncSession, store: ObjectStore, cutoff: datet
     """Remove the CV and the person behind every application older than `cutoff`.
 
     **The file goes before the row does, on purpose.** The two cannot be made
-    atomic — one is in a bucket and the other in a transaction — so the order
+    atomic, one is in a bucket and the other in a transaction, so the order
     decides what a crash leaves behind. This way it leaves a row that still
     names a file that is already deleted, which the next run selects again and
     finishes; the other way round it would leave a file with nothing left
@@ -98,7 +98,7 @@ async def _forget_candidates(db: AsyncSession, store: ObjectStore, cutoff: datet
 
     # **Before the rows are nulled, while they can still be found.** The
     # screenings are reached through the application ids, and the ids do not
-    # change — but doing it first keeps the whole sweep in one direction: every
+    # change, but doing it first keeps the whole sweep in one direction: every
     # step leaves less of the candidate than the last.
     await cv_screenings.forget_candidate_in(db, [application.id for application in due])
     # Their interviews too (D21): the recording of their voice, and what they said.

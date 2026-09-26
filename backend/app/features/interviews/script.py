@@ -1,9 +1,9 @@
 """What the interviewer says, and the only things it can do (D21).
 
-**The conversation, in order** — agreed with the product owner on 2026-09-26:
+**The conversation, in order**, agreed with the product owner on 2026-09-26:
 
 1. Maya greets the candidate by name, says which company she is from, and
-   asks how they are — as a recruiter would, nothing more.
+   asks how they are, as a recruiter would, nothing more.
 2. A warm line back, then why she is calling, that she is an AI assistant,
    that the call is recorded and takes about five minutes, and whether it is
    a good time. If not, the link stays valid and the call ends.
@@ -12,8 +12,8 @@
    written from the JD and their CV; notice period; location; salary.
 4. **Salary, with respect.** An expectation above the opening's range is met
    once, politely, with the top of the range and a question whether they
-   would consider it — then whatever they say is accepted. Never argued.
-5. "Any questions for the team?" — noted, and answered with "the hiring team
+   would consider it, then whatever they say is accepted. Never argued.
+5. "Any questions for the team?", noted, and answered with "the hiring team
    will get back to you". Then goodbye.
 
 **The questions are ours, not the model's.** They are frozen when the link is
@@ -22,7 +22,7 @@ made, and the candidate's page asks for every reply with the exact next line
 one, reorder them or make one up. What the
 model adds is what makes it a conversation: the greeting, acknowledgements, one
 short follow-up when an answer is unclear, and steering back when the
-candidate wanders — in a sentence each.
+candidate wanders, in a sentence each.
 """
 
 from typing import Any
@@ -32,7 +32,7 @@ from typing import Any
 AGENT_NAME = "Maya"
 
 # Of the candidate's own questions (T40.2), which are written from the JD and
-# their CV — the technical part of the call.
+# their CV, the technical part of the call.
 TECHNICAL_QUESTIONS = 2
 # Enough for a conversation that fits five minutes with room to answer.
 MAX_QUESTIONS = 7
@@ -42,6 +42,9 @@ END_INTERVIEW = "end_interview"
 # Why the call ended, as the model and the page report it.
 COMPLETED = "completed"
 NOT_A_GOOD_TIME = "not_a_good_time"
+
+# What the opening form stores for a role that can be done from anywhere.
+REMOTE = "remote"
 
 SALARY_QUESTION = "What is your current CTC, and what are you expecting for this role?"
 
@@ -55,7 +58,7 @@ SALARY_QUESTION = "What is your current CTC, and what are you expecting for this
 
 def greeting(*, first_name: str | None, company: str | None) -> str:
     """The very first thing said, word for word: who is calling and how they
-    are — short, the way a recruiter opens. Written here, not left to the
+    are, short, the way a recruiter opens. Written here, not left to the
     model: its own openings wandered ("let me think about how to start")."""
     name = f" {first_name}" if first_name else ""
     from_company = f" from {company}" if company else ""
@@ -67,7 +70,7 @@ def opening(*, job_title: str, max_minutes: int) -> str:
     she is an AI, that the call is recorded, and whether now is a good time.
     The disclosure is here, not in the greeting: the candidate's page checks
     this line was really said before any question, and a candidate who says
-    hello over the greeting cuts it off (measured live). Said once — both
+    hello over the greeting cuts it off (measured live). Said once, both
     lines carrying it sounded like a form."""
     return (
         f"I'm calling about your {job_title} application. Just so you know, I'm an AI "
@@ -76,7 +79,7 @@ def opening(*, job_title: str, max_minutes: int) -> str:
     )
 
 
-# The line said once the questions run out, exactly — and nothing else in that
+# The line said once the questions run out, exactly, and nothing else in that
 # turn: when it carried the goodbye as well, the model said goodbye first.
 CLOSING = "That's all my questions. Do you have any questions for the team?"
 
@@ -94,7 +97,7 @@ def salary_note(salary_min_lpa: float | None, salary_max_lpa: float | None) -> s
     # does nothing else: the closing comes after it, on its own.
     return (
         f"{LAKHS} The candidate just said two numbers: their current salary, then the salary "
-        "they expect. Use only the expected one — not the current one. The budget for this "
+        "they expect. Use only the expected one, not the current one. The budget for this "
         f"role goes up to {top}. If the expected number is more than {limit}, say warmly, in "
         f"one or two sentences, that the budget for this role goes up to {top}, and ask "
         f"whether they would be open to something in that range. If it is {limit} or less, "
@@ -104,7 +107,7 @@ def salary_note(salary_min_lpa: float | None, salary_max_lpa: float | None) -> s
 
 
 def negotiation(salary_max_lpa: float | None) -> str | None:
-    """The one gentle counter, if they will not come into the budget — and then
+    """The one gentle counter, if they will not come into the budget, and then
     their answer is accepted. Two rounds at most, never a loop: pressing a
     candidate harder than that is not what a screening call is for."""
     if salary_max_lpa is None:
@@ -141,7 +144,8 @@ def questions_for(
         *prescreen_questions[:TECHNICAL_QUESTIONS],
         "What is your notice period?",
     ]
-    if job_location:
+    # A remote role is based nowhere, so there is nothing to relocate to.
+    if job_location and job_location.strip().lower() != REMOTE:
         asked.append(
             f"This role is based in {job_location}. Are you there already, or open to relocating?"
         )
@@ -178,8 +182,8 @@ questions. If the candidate says it is not a good time, call {END_INTERVIEW} wit
 
 def tools() -> list[dict[str, Any]]:
     """The one thing the interviewer can do besides talk: end the call when the
-    candidate says it is not a good time. Everything else — which line comes
-    next — is the candidate's page's to decide."""
+    candidate says it is not a good time. Everything else, which line comes
+    next, is the candidate's page's to decide."""
     return [
         {
             "type": "function",

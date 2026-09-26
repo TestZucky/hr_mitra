@@ -7,8 +7,8 @@ the client *which* input to highlight, so all this has to supply is what to
 write under it.
 
 **Only the messages pydantic generates are rewritten here.** Anything a
-`field_validator` raises is already a sentence somebody wrote on purpose —
-"must be at least the minimum salary" — and passes through untouched.
+`field_validator` raises is already a sentence somebody wrote on purpose,
+"must be at least the minimum salary", and passes through untouched.
 """
 
 from collections.abc import Callable, Mapping
@@ -24,7 +24,7 @@ _REQUIRED = "This is required."
 
 
 def _at_least_characters(ctx: Mapping[str, Any]) -> str:
-    """A minimum of one character is not a length rule, it is "fill this in" —
+    """A minimum of one character is not a length rule, it is "fill this in",
     which is the one every form hits, and the one pydantic words worst."""
     minimum = ctx.get("min_length")
     if minimum is None or minimum <= 1:
@@ -77,7 +77,7 @@ def _one_of(ctx: Mapping[str, Any]) -> str:
 
 
 # Keyed on pydantic's own error `type`, which is the stable, documented handle
-# on what went wrong — matching on the English message would break the day
+# on what went wrong, matching on the English message would break the day
 # pydantic rewords one.
 _BY_TYPE: dict[str, Callable[[Mapping[str, Any]], str]] = {
     "missing": lambda _: _REQUIRED,

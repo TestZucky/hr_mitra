@@ -6,7 +6,7 @@ recruiter would give, and the loader that turns it into what the engine eats.
 
 **Pairs of requirements and CV text, not job descriptions and CVs.** The engine
 screens against `jobs.requirements`, so putting a JD in would measure T13's
-extraction and T17's matching together — and a number that moved would not say
+extraction and T17's matching together, and a number that moved would not say
 which of them moved it.
 
 **Every case is invented.** Real CVs are real people's employment histories,
@@ -14,10 +14,10 @@ addresses and phone numbers, and a set of them committed to a repository
 outlives every person in it. What is real is the *shapes*: the wording
 variations, the ambiguities and the near misses a screening engine actually has
 to get right. Each case says which shape it is there for, and that sentence is
-the point of the case — a set nobody can read is a set nobody will extend.
+the point of the case, a set nobody can read is a set nobody will extend.
 
 **A case spells out only what it is about.** `necessity` defaults to REQUIRED,
-`alternatives` to none, `minimum_years` to null — and then every requirement
+`alternatives` to none, `minimum_years` to null, and then every requirement
 goes through `jobs.requirements.usable`, the same funnel a model's answer and
 an HR's correction both go through (T13.2). A case cannot describe a
 requirement the product could not store, which is the one way a set like this
@@ -54,7 +54,7 @@ class Case:
     """One pair, and the answer a careful recruiter would give."""
 
     id: str
-    # Why this case is in the set. Not decoration — it is what tells the next
+    # Why this case is in the set. Not decoration, it is what tells the next
     # person whether a failure is a bug or a case that was always arguable.
     shape: str
     expected: ScreeningDecision

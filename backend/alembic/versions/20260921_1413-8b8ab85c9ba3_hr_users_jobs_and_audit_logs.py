@@ -131,7 +131,7 @@ def downgrade() -> None:
 
     Reversible only in the sense that `upgrade()` will rebuild the schema. There
     is no way back to the data, so on an environment that holds any, the answer
-    is a restore from backup or a fix rolled forward — not this.
+    is a restore from backup or a fix rolled forward, not this.
     """
     op.drop_index(op.f("ix_jobs_hr_user_id"), table_name="jobs")
     op.drop_table("jobs")

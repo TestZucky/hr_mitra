@@ -5,7 +5,7 @@ import type { User } from '@/types';
  * The auth endpoints, typed.
  *
  * With the feature that owns them rather than in one file of every call the app
- * makes: a screen imports what it uses, and a feature can be read — or moved —
+ * makes: a screen imports what it uses, and a feature can be read, or moved,
  * without a tour of the whole client.
  */
 
@@ -14,7 +14,7 @@ import type { User } from '@/types';
  *
  * **Fetched, not written out here.** The rules are enforced in
  * `hr_users/passwords.py`, and a checklist typed out in the client is a second
- * copy that drifts the first time one of them changes — somebody would be
+ * copy that drifts the first time one of them changes, somebody would be
  * ticking off a rule the server had stopped applying, or failing one it had
  * added. This asks.
  *
@@ -33,8 +33,8 @@ export function fetchPasswordRules(signal?: AbortSignal): Promise<{ rules: strin
  * the answer is the same either way and the person finds out by email. Nothing
  * that calls this may claim an account was made.
  *
- * Rejects with 422 for a password or address the API will not take — the
- * password's message names every rule it failed, not the first — and 429 when
+ * Rejects with 422 for a password or address the API will not take, the
+ * password's message names every rule it failed, not the first, and 429 when
  * the address has been tried too often.
  */
 export async function register(details: Registration): Promise<void> {
@@ -42,7 +42,7 @@ export async function register(details: Registration): Promise<void> {
 }
 
 /** What `POST /auth/register` accepts. `companyName` is left out entirely when
- * it was not filled in — the API reads a blank string as an answer. */
+ * it was not filled in, the API reads a blank string as an answer. */
 export interface Registration {
   name: string;
   email: string;
@@ -54,8 +54,8 @@ export interface Registration {
  * Confirm an address with the six-digit code emailed to it (D4, revised).
  *
  * Not authenticated: having the code is the proof being collected. Rejects
- * with `ApiError` **422 `INVALID_CODE`** for every way of failing — wrong,
- * expired, used, or an address nobody has — in one message, and 429 after too
+ * with `ApiError` **422 `INVALID_CODE`** for every way of failing, wrong,
+ * expired, used, or an address nobody has, in one message, and 429 after too
  * many wrong codes from this address.
  */
 export async function verifyEmail(email: string, code: string): Promise<void> {
@@ -63,17 +63,17 @@ export async function verifyEmail(email: string, code: string): Promise<void> {
 }
 
 /**
- * What a right password leads to: a session, or — for an owner (T41a, D22) —
+ * What a right password leads to: a session, or, for an owner (T41a, D22),
  * an emailed code to type first, answered with this `challengeId`.
  */
 export type SignInOutcome = { codeRequired: false } | { codeRequired: true; challengeId: string };
 
 /**
- * Exchange credentials for a session cookie — or, for an owner, for a
+ * Exchange credentials for a session cookie, or, for an owner, for a
  * challenge: a 202 whose code has been emailed, and no cookie yet.
  *
  * Nothing comes back. The cookie *is* the result, and it is `HttpOnly`, so the
- * only way to learn who is now signed in is to ask — which is what
+ * only way to learn who is now signed in is to ask, which is what
  * `fetchCurrentUser` is for.
  *
  * Rejects with `ApiError`: 401 for a refusal, **403 `EMAIL_NOT_VERIFIED` when
@@ -94,7 +94,7 @@ export async function signIn(email: string, password: string): Promise<SignInOut
 /**
  * The second half of an owner's sign-in (D22): the emailed code opens the
  * session. Rejects with `ApiError` 401 for a code that is wrong, expired or
- * already used — one answer — and 429 after too many tries from this address.
+ * already used, one answer, and 429 after too many tries from this address.
  */
 export async function completeSignIn(challengeId: string, code: string): Promise<void> {
   await request<void>('/auth/login/code', { method: 'POST', body: { challengeId, code } });
@@ -123,7 +123,7 @@ export async function signOut(): Promise<void> {
 /**
  * Send a new confirmation code, replacing the old one.
  *
- * With an `email` for somebody who has no session — which is everybody who
+ * With an `email` for somebody who has no session, which is everybody who
  * needs this. Without one for a caller who is signed in, where the session
  * says whose code it is and there is nothing to mistype.
  *

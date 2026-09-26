@@ -46,7 +46,7 @@ JD_UPLOADED = "job.jd_uploaded"
 JD_DOWNLOADED = "job.jd_downloaded"
 REQUIREMENTS_CORRECTED = "job.requirements_corrected"
 
-# Not audit actions — nobody did these, the worker did (T13.1). They are log
+# Not audit actions, nobody did these, the worker did (T13.1). They are log
 # events only, which is why they are not written to the trail: an audit row
 # answers "who changed this", and the answer here is "the extractor".
 REQUIREMENTS_EXTRACTED = "job.requirements_extracted"
@@ -58,7 +58,7 @@ REQUIREMENTS_SUPERSEDED = "job.requirements_superseded"
 
 # Where a job can go from where it is. Forwards only, with one exception:
 # applications accumulate against an opening, so reopening a closed one makes
-# "which round was this" unanswerable — reopening is a new opening. **Pausing is
+# "which round was this" unanswerable, reopening is a new opening. **Pausing is
 # not closing** (T36): OPEN and HOLD go back and forth, because a paused round
 # is the same round.
 TRANSITIONS: dict[str, frozenset[str]] = {
@@ -121,7 +121,7 @@ async def create(
 
     **Refused until the address is confirmed** (D4). Signup is open, so an
     unverified account is somebody who typed an address, not somebody who has
-    one — and everything a job leads to costs money or reaches a candidate.
+    one, and everything a job leads to costs money or reaches a candidate.
     403 rather than 404: the caller is who they say they are, they simply may
     not do this yet, and hiding that would leave them with nothing to fix.
     """
@@ -132,7 +132,7 @@ async def create(
         scope,
         title=title,
         description=description,
-        # A new opening is always a draft — the only button on the form says
+        # A new opening is always a draft, the only button on the form says
         # so. Publishing one is a change to a job that already exists.
         status=JobStatus.DRAFT,
         department=department,
@@ -161,8 +161,8 @@ async def create(
         extra={"event": JOB_CREATED, "hrUserId": str(scope.hr_user_id), "jobId": str(job.id)},
     )
     # Only when there is something to read. An opening created with the JD as a
-    # file instead has an empty description, and `attach_jd` — which is the
-    # request that brings the text — queues the extraction once it has it.
+    # file instead has an empty description, and `attach_jd`, which is the
+    # request that brings the text, queues the extraction once it has it.
     # Queueing here regardless would hand the model an empty description and
     # flag the job FAILED a second before the file arrived.
     if job.description.strip():
@@ -186,7 +186,7 @@ async def get(scope: Scope, job_id: UUID) -> Job:
     """One of the caller's jobs.
 
     **404 for another HR's, exactly as for one that never existed.** The scope
-    returns nothing either way, and a 403 here would confirm the id is real —
+    returns nothing either way, and a 403 here would confirm the id is real,
     turning the detail endpoint into a way to ask which ids exist.
     """
     job = await repository.get_by_id(scope, job_id)
@@ -196,7 +196,7 @@ async def get(scope: Scope, job_id: UUID) -> Job:
 
 
 async def by_ids(scope: Scope, job_ids: Collection[UUID]) -> dict[UUID, Job]:
-    """The caller's jobs with these ids, keyed by id — what a list of
+    """The caller's jobs with these ids, keyed by id, what a list of
     candidates across openings needs to say which opening each is in (T37).
     One query however many; an id that is not the caller's is absent."""
     return {job.id: job for job in await repository.by_ids(scope, job_ids)}
@@ -228,7 +228,7 @@ async def list_page(
     `archived` chooses which list: the openings in play, or the ones put away.
 
     Asks for one more row than the page holds. That extra row is never
-    returned — it is only how the answer to "is there more?" is obtained
+    returned, it is only how the answer to "is there more?" is obtained
     without counting the whole table to find out.
     """
     found = await repository.list_page(
@@ -256,7 +256,7 @@ async def update(
 
     Everything is checked before anything is applied. Writing an audit row
     flushes the session, so a check made afterwards is a check the database
-    reaches first — and a constraint violation is a 500, not the 422 the
+    reaches first, and a constraint violation is a 500, not the 422 the
     caller should get.
 
     A changed description is read again (T13.1): the requirements were taken
@@ -275,7 +275,7 @@ async def update(
         and moving_to != job.status
         and moving_to not in TRANSITIONS[job.status]
     ):
-        # Phrased without an article, so every pair reads correctly — "a open
+        # Phrased without an article, so every pair reads correctly, "a open
         # job" is what the obvious wording produces.
         raise ConflictError(
             f"A job cannot go from {job.status.lower()} to {moving_to.lower()}.",
@@ -308,7 +308,7 @@ async def update(
 async def archive(db: AsyncSession, scope: Scope, ip: str, job_id: UUID) -> Job:
     """Put an opening away: out of the list, and no longer taking changes.
 
-    **This is what "delete this job" means here.** Nothing is destroyed — the
+    **This is what "delete this job" means here.** Nothing is destroyed, the
     candidates sent to it, their screenings and the files all stay exactly where
     they are, which is deliberate rather than a shortcut: `applications.job_id`
     is `ON DELETE RESTRICT` so that removing an opening cannot quietly take
@@ -320,7 +320,7 @@ async def archive(db: AsyncSession, scope: Scope, ip: str, job_id: UUID) -> Job:
     should not put a second line in the HR's own history saying they did it
     twice.
 
-    Works from any status, including CLOSED — closing is about the hiring and
+    Works from any status, including CLOSED, closing is about the hiring and
     archiving is about the screen, and the openings most worth putting away are
     exactly the ones that are finished.
     """
@@ -369,7 +369,7 @@ async def attach_jd(
 
     Raises `NotFoundError` for a job that is not theirs, `ConflictError` for one
     that is closed, and `UnprocessableError` for a file that is not a PDF or a
-    DOCX. The size was already settled before this was called — a body too large
+    DOCX. The size was already settled before this was called, a body too large
     to accept never reaches the application at all
     (`app/core/request_limits.py`).
 
@@ -379,12 +379,12 @@ async def attach_jd(
     """
     # Before the document is read or stored, so a refused caller costs nothing.
     # A JD is read by a model to extract requirements (T13) and, unlike a CV, is
-    # not counted against the free allowance — the allowance is per resume.
+    # not counted against the free allowance, the allowance is per resume.
     await rate_limit.guard(client, limits.JD_UPLOAD, hr_user_id=scope.hr_user_id, ip=ip)
     await rate_limit.record(client, limits.JD_UPLOAD, hr_user_id=scope.hr_user_id, ip=ip)
 
     # Redundant in the sense that creating the job needed a confirmed address
-    # too, and verification is never taken away — but this is the other half of
+    # too, and verification is never taken away, but this is the other half of
     # what an unproven address must not be able to spend (D4, T06.4), and T14
     # applies the same rule to CVs. A check that cannot fire today is cheaper
     # than noticing it is missing the day it could.
@@ -423,7 +423,7 @@ async def attach_jd(
 
     # **The file becomes the description when there is not one already.** The
     # form offers pasting the text *or* attaching the document, and the
-    # requirements are read out of `description` — so without this, an opening
+    # requirements are read out of `description`, so without this, an opening
     # whose JD is a file would have nothing to screen candidates against.
     # Pasted text wins over a file: somebody who typed it meant it, and a
     # replacement JD uploaded later must not silently rewrite what they wrote.
@@ -442,8 +442,8 @@ async def attach_jd(
 async def _read_jd_text(job: Job, data: bytes, content_type: str) -> str:
     """The words in the uploaded job description, or `""` if they cannot be had.
 
-    **Never raises.** The upload itself succeeded — the file is stored and the
-    HR can download it — so a document the parser cannot open is a job with no
+    **Never raises.** The upload itself succeeded, the file is stored and the
+    HR can download it, so a document the parser cannot open is a job with no
     extracted requirements, which is a state the screen already shows and the
     HR can answer by writing them out. Failing the request instead would throw
     away a file that is perfectly fine to keep.
@@ -469,7 +469,7 @@ async def jd_download_url(
     """A link to one of the caller's job descriptions, and what to call it.
 
     Raises `NotFoundError` both for a job that is not the caller's and for one of
-    theirs that has no file — the first is the ownership rule every read here
+    theirs that has no file, the first is the ownership rule every read here
     follows, the second is a different answer with the same status, told apart by
     its `code`.
 
@@ -493,7 +493,7 @@ async def extract_requirements(
     """Read the requirements out of this job's description and store them.
 
     Called on the worker, never in a request: it waits on a model. Nothing is
-    raised for the HR to see, because there is nobody there to see it — what
+    raised for the HR to see, because there is nobody there to see it, what
     this leaves behind is `requirements_status`, which is what T13.3 shows and
     what tells the HR whether to write the requirements themselves.
 
@@ -517,7 +517,7 @@ async def extract_requirements(
     `LlmError` is not re-raised, so the queue does not retry: the SDK has
     already retried the failures worth retrying inside that one call
     (`app/core/llm.py`), and what is left is answered by the HR editing the
-    description or writing the requirements themselves — both of which queue a
+    description or writing the requirements themselves, both of which queue a
     fresh attempt. `PromptNotFoundError` is left to propagate: a prompt missing
     from the release is not something this job can recover from.
     """
@@ -584,7 +584,7 @@ async def correct_requirements(
     """Replace what a job asks for with what the HR says it asks for.
 
     Raises `NotFoundError` for a job that is not the caller's and
-    `ConflictError` for one that is archived or closed — the same two answers
+    `ConflictError` for one that is archived or closed, the same two answers
     editing a job gives, for the same reasons.
 
     The list goes through `usable()`, the funnel a model's answer goes through,
@@ -636,7 +636,7 @@ def _queue_extraction(queue: TaskQueue, scope: Scope, job: Job) -> None:
     """Ask the worker to read this job's description.
 
     Sent after the response, so the worker cannot look for the job before the
-    transaction that wrote it commits — `TaskQueue` says why. The ids go as
+    transaction that wrote it commits, `TaskQueue` says why. The ids go as
     strings because that is what survives the trip through Redis.
     """
     queue.enqueue(
@@ -648,7 +648,7 @@ def _must_be_editable(job: Job) -> None:
     """Refuse a change to an opening that no longer takes them, and say which
     kind of "no longer" this is.
 
-    Archived first, because it is the one the HR can undo in a click — being
+    Archived first, because it is the one the HR can undo in a click, being
     told "this job is closed" about a job they archived a minute ago sends them
     looking for the wrong thing.
     """
@@ -702,7 +702,7 @@ class Openings:
 
 
 async def openings(db: AsyncSession) -> Openings:
-    """Counted across every HR — the owner's question, never an HR's."""
+    """Counted across every HR, the owner's question, never an HR's."""
     found = {
         status: (total, archived) for status, total, archived in await repository.status_counts(db)
     }

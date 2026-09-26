@@ -47,8 +47,8 @@ export function CandidateDetailPage() {
   const interview = useInterview(applicationId);
   const [requestedTab, setTab] = useTabParam();
 
-  // Only when there is nothing to show. A refresh — after a decision conflict,
-  // or from the note above — keeps the candidate on screen and updates
+  // Only when there is nothing to show. A refresh, after a decision conflict,
+  // or from the note above, keeps the candidate on screen and updates
   // underneath, rather than throwing the page away and losing what was said.
   if (state.status === 'loading' && application === null) {
     return (
@@ -58,7 +58,7 @@ export function CandidateDetailPage() {
     );
   }
 
-  // A 404 means the CV is not the caller's or never existed — the API answers
+  // A 404 means the CV is not the caller's or never existed, the API answers
   // the same either way, deliberately. Said out loud rather than redirected
   // away, which leaves somebody who followed a stale link wondering what they
   // clicked.
@@ -80,7 +80,7 @@ export function CandidateDetailPage() {
   }
 
   // Only when there is nothing to show. A poll that fails while the CV is on
-  // screen leaves it there and says so above it — throwing away what the HR is
+  // screen leaves it there and says so above it, throwing away what the HR is
   // reading because one request timed out would be the wrong trade.
   if (application === null) {
     return (
@@ -105,8 +105,8 @@ export function CandidateDetailPage() {
   }
 
   const name = application.candidateName ?? application.cvFileName;
-  // Where this CV lives: its opening, or — for one sent from the jobs list that
-  // matched none (T35.1) — the candidates list narrowed to those (T37).
+  // Where this CV lives: its opening, or, for one sent from the jobs list that
+  // matched none (T35.1), the candidates list narrowed to those (T37).
   const home = application.job
     ? { to: paths.jobDetail(application.job.id), title: application.job.title }
     : { to: `${paths.candidates}?opening=${NO_OPENING}`, title: "Didn't match any opening" };
@@ -114,7 +114,7 @@ export function CandidateDetailPage() {
   const failed = application.status === 'FAILED';
   const hasInterview = ['TELEPHONIC_ROUND', 'SHORTLISTED', 'REJECTED'].includes(application.status);
   // After the findings: what to ask on the first call. Only once the
-  // screening has finished — the questions lean on what it left open — and
+  // screening has finished, the questions lean on what it left open, and
   // only for a CV that is in an opening.
   const hasQuestions = application.job !== null && !inFlight(application);
   const tabs: { value: CandidateTab; label: string }[] = [
@@ -124,8 +124,8 @@ export function CandidateDetailPage() {
     ...(hasQuestions ? [{ value: 'questions' as const, label: 'Pre-screen questions' }] : []),
     ...(application.history.length > 1 ? [{ value: 'history' as const, label: 'History' }] : []),
   ];
-  // A tab in the address that this candidate does not have — a link from
-  // before they moved on — falls back to the overview rather than a blank.
+  // A tab in the address that this candidate does not have, a link from
+  // before they moved on, falls back to the overview rather than a blank.
   const tab = tabs.some((each) => each.value === requestedTab) ? requestedTab : 'overview';
   // The next step belongs at the foot of the page, and only while there is
   // one to take: not before the AI analysis has finished, and not where
@@ -224,7 +224,7 @@ export function CandidateDetailPage() {
       {tab === 'history' && <ScreeningHistoryCard runs={application.history} />}
 
       {/* Your decision, pinned to the foot of the screen so it is in reach
-          from every tab — the AI analysis is advice, this is what counts. */}
+          from every tab, the AI analysis is advice, this is what counts. */}
       {deciding && (
         <div className="sticky bottom-0 z-10 -mx-4 mt-6 border-t border-line bg-canvas/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6 lg:-mx-10 lg:px-10">
           <DecisionPanel
@@ -271,7 +271,7 @@ function inFlight(application: ApplicationDetail): boolean {
 }
 
 /** The page's own chrome, so every state keeps the way back. Before the answer
- * arrives the opening is unknown — it comes back *with* the candidate — so the
+ * arrives the opening is unknown, it comes back *with* the candidate, so the
  * way back is the list of openings. */
 function Shell({ children }: { children: ReactNode }) {
   return (
@@ -289,7 +289,7 @@ function Shell({ children }: { children: ReactNode }) {
  *
  * Three things, and they are not the same sentence: the CV is being screened
  * and this updates itself, the watching gave up, or a refresh failed. Silence
- * would be wrong for all three — the first because a still page looks
+ * would be wrong for all three, the first because a still page looks
  * finished, and the rest because the HR would be reading something out of date
  * without knowing it.
  */
@@ -305,8 +305,8 @@ function PageNote({ state }: { state: ApplicationState }) {
   if (state.watching) {
     return (
       <Note>
-        <Loader size={12} strokeWidth={2} className="inline animate-spin" /> Screening in progress —
-        this updates itself.
+        <Loader size={12} strokeWidth={2} className="inline animate-spin" /> Screening in progress.
+        This updates itself.
       </Note>
     );
   }
@@ -348,13 +348,13 @@ function RefreshLink({ onClick }: { onClick: () => void }) {
  * In place of the screening card rather than beside it: there is no screening
  * and there never will be for this file, and the card's empty state says
  * "screening in progress", which would be a lie that never resolves. The
- * worker's reason is written for the HR to act on — "the PDF has no text in
- * it" — so it is the whole of what this says.
+ * worker's reason is written for the HR to act on, "the PDF has no text in
+ * it", so it is the whole of what this says.
  */
 /**
  * A CV the AI analysis could not finish, and the way to run it again. **Always
  * offered**: the reason may be the file (no text in it) or may have passed
- * (the model not answering), and the HR is the one who can tell — a retry that
+ * (the model not answering), and the HR is the one who can tell, a retry that
  * fails the same way says so again, which costs one click.
  */
 function UnreadableCvCard({
@@ -374,7 +374,7 @@ function UnreadableCvCard({
     setError(null);
     retryScreening(applicationId)
       // Asked again rather than applied: the answer is the list's summary, and
-      // the page reads the whole candidate — whose polling picks up from here.
+      // the page reads the whole candidate, whose polling picks up from here.
       .then(onRetried)
       .catch((cause: unknown) =>
         setError(cause instanceof ApiError ? cause.message : 'Something went wrong.'),
@@ -390,7 +390,7 @@ function UnreadableCvCard({
         {reason ?? 'The file could not be opened, so nothing has been screened against it.'}
       </p>
       <p className="mt-2 text-[12px] text-ink-subtle">
-        The file is still here — download it below and read it yourself.
+        The file is still here. Download it below and read it yourself.
       </p>
       <Button className="mt-4" onClick={retry} disabled={retrying}>
         {retrying ? (

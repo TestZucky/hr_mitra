@@ -68,7 +68,7 @@ def describe_problems_correctly(app: FastAPI) -> Callable[[], dict[str, Any]]:
     """Move each problem response's schema onto the media type it is sent as.
 
     `responses=` takes a `model`, which is what registers the schema in the
-    document's components — but FastAPI files it under `application/json`
+    document's components, but FastAPI files it under `application/json`
     whatever media type is asked for. The document that comes out of the box
     therefore promises the right shape on the wrong content type, which a
     generated client will believe.

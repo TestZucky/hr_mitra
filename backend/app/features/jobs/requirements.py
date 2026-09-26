@@ -3,7 +3,7 @@
 `jobs.requirements` is JSONB rather than a table because nothing queries across
 it: it is read whole, for one job, by the rule layer (T17.1) and by the screen
 the HR corrects it on (T13.3). These models are the shape of what goes in
-there, and they are also what the model is constrained to when it answers — one
+there, and they are also what the model is constrained to when it answers, one
 declaration, so a requirement the extractor can produce is a requirement the
 rest of the product can read.
 
@@ -22,13 +22,13 @@ from app.core.llm import ReasoningEffort
 
 # What the worker's side of this is called on the queue (`tasks.py`). Here
 # rather than there because both the service that queues it and the worker that
-# registers it need the string, and `tasks.py` imports the service to run it —
+# registers it need the string, and `tasks.py` imports the service to run it,
 # a name in that module would make the two import each other.
 EXTRACTION_TASK = "extract_job_requirements"
 
 # The prompt behind this, by name and version. The version is stored on every
 # screening that used it, so changing the prompt means a new file beside this
-# one and a new version here — never an edit in place.
+# one and a new version here, never an edit in place.
 PROMPT_NAME = "extract_requirements"
 PROMPT_VERSION = "v3"
 
@@ -47,7 +47,7 @@ DESCRIPTION_PLACEHOLDER = "{{description}}"
 # hand anyway (T13.3).
 MAX_REQUIREMENTS = 40
 
-# A label is a line on a screen — and since v2 of the extraction prompt, often a
+# A label is a line on a screen, and since v2 of the extraction prompt, often a
 # whole line of the job description ("Bachelor's degree in Computer Science,
 # Information Technology, Engineering, Mathematics or a related field" is 106).
 # Long enough that a real one is kept whole, because the label is also what a
@@ -57,7 +57,7 @@ MAX_REQUIREMENTS = 40
 # whose requirements cannot be read back.
 MAX_LABEL_LENGTH = 160
 
-# How many ways one requirement may be met — a field that is otherwise a list
+# How many ways one requirement may be met, a field that is otherwise a list
 # somebody could send a thousand of.
 MAX_ALTERNATIVES = 10
 
@@ -78,7 +78,7 @@ class RequirementKind(StrEnum):
 class Necessity(StrEnum):
     """Whether missing this can reject a candidate.
 
-    A `PREFERRED` item never causes a REJECT — it only ever shows up as missing
+    A `PREFERRED` item never causes a REJECT, it only ever shows up as missing
     (T17), which is the difference between "no AWS" being a note and being a
     refusal.
     """
@@ -109,7 +109,7 @@ class Requirement(BaseModel):
 
 class ExtractedRequirements(BaseModel):
     """The model's whole answer. A wrapper, because the API cannot be
-    constrained to a bare list — the schema it takes has to be an object."""
+    constrained to a bare list, the schema it takes has to be an object."""
 
     requirements: list[Requirement]
 
@@ -118,7 +118,7 @@ def render(prompt_text: str, *, title: str, description: str) -> str:
     """Put this job into the prompt.
 
     `str.replace` rather than `str.format`: the prompt is a markdown file full
-    of braces in its examples, and a JD the HR pasted can contain them too — so
+    of braces in its examples, and a JD the HR pasted can contain them too, so
     formatting it would fail on the content rather than on a mistake anybody
     made.
     """
@@ -131,12 +131,12 @@ def usable(extracted: ExtractedRequirements) -> list[dict[str, Any]]:
     """What goes in the column: JSON, with the answer's own noise dropped.
 
     The client has already validated the shape (`app/core/llm.py`), so what is
-    left here is what a valid answer can still get wrong — an item with no
+    left here is what a valid answer can still get wrong, an item with no
     label is a row in the HR's list with nothing written on it, and a list
     longer than any opening has is an answer that stopped being one.
 
     The schema says nothing about length, so a model can also write a whole
-    sentence where a label goes — "Bachelor's degree in Computer Science,
+    sentence where a label goes, "Bachelor's degree in Computer Science,
     Information Technology, …". That is still a real requirement, so it is
     shortened rather than dropped: the HR sees it and can reword it, where a
     missing degree would go unnoticed.

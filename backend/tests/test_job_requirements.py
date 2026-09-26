@@ -1,7 +1,7 @@
 """Reading requirements out of a job description (T13.1).
 
 **What a fake model can and cannot prove.** Scripting the answer says nothing
-about whether a real model reads a JD correctly — that is T18's evaluation set,
+about whether a real model reads a JD correctly, that is T18's evaluation set,
 and no test here pretends otherwise. What these do prove is everything around
 the call: that the TDD's sample JD produces requirements the rest of the product
 can read back out of PostgreSQL, that a model which fails leaves the job in a
@@ -9,7 +9,7 @@ state the HR can act on rather than a half-filled one, that the worker cannot be
 pointed at somebody else's opening, and that the task is really put on the queue.
 
 Against a real database, because `requirements` is JSONB and the question is
-what comes back out of the column — not what a fake session was handed.
+what comes back out of the column, not what a fake session was handed.
 """
 
 import asyncio
@@ -180,7 +180,7 @@ def test_the_sample_jd_becomes_requirements_the_product_can_read_back() -> None:
     """The story's first acceptance criterion, through the column it lands in.
 
     Re-read after the write rather than asserted on the object in memory: the
-    column is JSONB, so what matters is what PostgreSQL gives back — which is
+    column is JSONB, so what matters is what PostgreSQL gives back, which is
     where an enum that did not serialise or a float that came back as a string
     would show up.
     """
@@ -222,7 +222,7 @@ def test_the_sample_jd_becomes_requirements_the_product_can_read_back() -> None:
 def test_a_model_that_fails_leaves_the_job_flagged_and_empty() -> None:
     """The other half of the criterion: nothing half-filled.
 
-    The fake with nothing scripted is the failure — it refuses rather than
+    The fake with nothing scripted is the failure, it refuses rather than
     inventing an answer, which is what a timeout or a refusal looks like from
     here.
     """
@@ -239,7 +239,7 @@ def test_a_model_that_fails_leaves_the_job_flagged_and_empty() -> None:
             stored = await jobs.get_by_id(scope, job.id)
             assert stored is not None
             assert stored.requirements_status == RequirementsStatus.FAILED
-            # Empty, not a partial list — and FAILED, so the screen can say so
+            # Empty, not a partial list, and FAILED, so the screen can say so
             # rather than showing an opening with no requirements as though
             # that were the answer.
             assert stored.requirements is None
@@ -253,7 +253,7 @@ def test_a_correction_the_hr_made_survives_a_failed_re_extraction() -> None:
     A description edited after the HR fixed the requirements by hand (T13.2)
     queues another extraction, which puts the job back to PENDING with the old
     list still on it. If that extraction fails, wiping what they wrote would
-    lose work nobody could get back — the flag is what says the list is stale.
+    lose work nobody could get back, the flag is what says the list is stale.
     """
 
     async def check() -> None:
@@ -278,7 +278,7 @@ def test_a_correction_the_hr_made_survives_a_failed_re_extraction() -> None:
 
 def test_a_task_cannot_read_another_hrs_job() -> None:
     """The worker holds a scope like everything else, so a task carrying
-    somebody else's job id reaches nothing — and asks the model nothing, which
+    somebody else's job id reaches nothing, and asks the model nothing, which
     is what the untouched script shows."""
 
     async def check() -> None:
@@ -311,7 +311,7 @@ def test_a_task_cannot_read_another_hrs_job() -> None:
 
 class _CorrectingClient:
     """A model slow enough that the HR writes the requirements themselves while
-    it is answering — which is the whole race, run deterministically."""
+    it is answering, which is the whole race, run deterministically."""
 
     def __init__(self, db: AsyncSession, scope: Scope, job_id: UUID, *, then_fail: bool) -> None:
         self._db = db
@@ -342,7 +342,7 @@ class _CorrectingClient:
 
 def test_a_correction_made_while_the_model_answered_is_not_overwritten() -> None:
     """The HR's list is the one somebody checked. An extraction that started
-    before they saved must not land on top of it — the status is the claim, and
+    before they saved must not land on top of it, the status is the claim, and
     a correction takes it."""
 
     async def check() -> None:
@@ -496,7 +496,7 @@ def test_creating_a_job_really_puts_a_message_on_the_stream() -> None:
             redis = create_redis_client(TEST_REDIS_URL)
             try:
                 # The response has been received, so the background task has
-                # run — `httpx` waits for it the way a server does.
+                # run, `httpx` waits for it the way a server does.
                 assert await redis.xlen(STREAM_NAME) == 1
             finally:
                 await redis.aclose()
@@ -612,7 +612,7 @@ def test_a_runaway_answer_cannot_fill_the_column() -> None:
 
 def test_a_wordy_answer_is_still_readable_back_through_the_api() -> None:
     """A model can write a sentence where a label goes, and the contract the
-    requirements are read back with refuses one — so without a bound on the way
+    requirements are read back with refuses one, so without a bound on the way
     in, every read of that job failed."""
     wordy = Requirement(
         kind=RequirementKind.SKILL,
@@ -744,7 +744,7 @@ def test_a_pasted_description_is_not_overwritten_by_an_uploaded_file() -> None:
 
 
 def test_a_file_nothing_can_read_still_attaches() -> None:
-    """The upload succeeded — the file is stored and the HR can download it —
+    """The upload succeeded, the file is stored and the HR can download it,
     so a document the parser cannot open is a job with no extracted
     requirements, which is a state the screen already shows. Failing the
     request instead would throw away a file that is perfectly fine to keep."""
@@ -786,7 +786,7 @@ def _docx_saying(text: str) -> bytes:
 
 def _queued(after_response: BackgroundTasks) -> list[tuple[str, dict[str, Any]]]:
     """What `TaskQueue` left for the response to send: the task and its
-    arguments, with the trace labels left out — those are checked where tracing
+    arguments, with the trace labels left out, those are checked where tracing
     is (`test_task_tracing.py`)."""
     return [
         (cast(str, task.args[0]), cast(dict[str, Any], task.args[2]))

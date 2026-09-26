@@ -1,7 +1,7 @@
 ---
 name: review-mr
-description: Review a merge request, pull request, branch or diff against the team's engineering standards and report prioritized, verified findings with severity labels and a clear verdict. Use this whenever the user asks to review, check, audit or give feedback on an MR, PR, branch, commit range or "my changes" ("review MR 42", "review this PR", "can you look at my branch before I raise it", "is this ready to merge", a pasted GitHub or GitLab link) — including reviewing the assistant's own work before it is committed. Covers correctness, database/migration safety, security, scope creep, error handling, logging, test value and container/CI changes.
-argument-hint: "[MR/PR number, URL or branch — defaults to the current branch]"
+description: Review a merge request, pull request, branch or diff against the team's engineering standards and report prioritized, verified findings with severity labels and a clear verdict. Use this whenever the user asks to review, check, audit or give feedback on an MR, PR, branch, commit range or "my changes" ("review MR 42", "review this PR", "can you look at my branch before I raise it", "is this ready to merge", a pasted GitHub or GitLab link), including reviewing the assistant's own work before it is committed. Covers correctness, database/migration safety, security, scope creep, error handling, logging, test value and container/CI changes.
+argument-hint: "[MR/PR number, URL or branch, defaults to the current branch]"
 ---
 
 # Review a merge request
@@ -32,7 +32,7 @@ Work out the target from the argument, otherwise the current branch:
 | Uncommitted work        | `git status` · `git diff` · `git diff --staged`                                                                            |
 
 Detect the platform from `git remote -v`. For a remote MR, check out the branch
-(or fetch it) when you need to read surrounding code or run anything — a diff
+(or fetch it) when you need to read surrounding code or run anything, a diff
 alone hides the context most bugs live in.
 
 ## 2. Understand the intent first
@@ -41,7 +41,7 @@ Read the title, description, linked ticket and commit messages. Write down in a
 sentence what the change is *supposed* to do. Everything else is judged against
 that:
 
-- Does the diff do what the description says — all of it, and only it?
+- Does the diff do what the description says, all of it, and only it?
 - Is the description missing or misleading? That is itself a finding.
 - Are CI checks passing? A red pipeline goes at the top of the report.
 
@@ -82,7 +82,7 @@ Things this team cares about in particular:
 - **Layering.** Backend code goes routes → resource → service → repository →
   model, each feature in its own folder. A query in a route handler, an ORM
   object on its way to a client, a status code below the resource layer, or a
-  file dropped in a shared `services/` directory are all findings — see
+  file dropped in a shared `services/` directory are all findings, see
   `backend-layering.md` for the checklist.
 - **Scope discipline.** Flag anything beyond the stated task: unrelated
   refactors, renames, reformatting, dependency bumps, speculative abstractions,
@@ -106,7 +106,7 @@ note at most).
 A false finding costs the author more time than a missed nit and erodes trust
 in every other comment. For each candidate finding:
 
-- Open the surrounding code and confirm the problem is real — the null case is
+- Open the surrounding code and confirm the problem is real, the null case is
   reachable, the caller really does pass that value, the check is not already
   done upstream.
 - Where cheap, prove it: run the tests, typecheck, or a small reproduction.
@@ -122,17 +122,17 @@ and a concrete fix.
 ```markdown
 ## Review: <title> (<MR/PR ref or branch>)
 
-**Verdict:** Approve | Approve with nits | Request changes — <one-line reason>
+**Verdict:** Approve | Approve with nits | Request changes, <one-line reason>
 
 **Intent check:** <what it is meant to do; whether the diff does that, fully and only>
 
 ### Blocking
-1. **issue (blocking):** `path/to/file.ts:42` — <what is wrong>.
+1. **issue (blocking):** `path/to/file.ts:42`, <what is wrong>.
    Why it matters: <impact>. Fix: <concrete suggestion>.
 
 ### Non-blocking
-- **suggestion:** `path:line` — …
-- **nitpick:** `path:line` — …
+- **suggestion:** `path:line`, …
+- **nitpick:** `path:line`, …
 
 ### Database changes
 <verdict and findings from review-db-change, if any schema/data change>

@@ -4,7 +4,7 @@ import { filesFromDrop } from './filesFromDrop';
 /**
  * Dropping a folder of CVs.
  *
- * jsdom has no `webkitGetAsEntry`, so the entries are built here — which is
+ * jsdom has no `webkitGetAsEntry`, so the entries are built here, which is
  * fine, because what is worth testing is this module's own reading of them:
  * that it walks in, keeps reading past the first batch, and throws away the
  * things a folder has in it that are not CVs.
@@ -57,12 +57,12 @@ describe('filesFromDrop', () => {
     const files = await filesFromDrop(drop([{ file: folder, entry }]));
 
     // Before this, the drop produced one row called "resumes" that the server
-    // then refused — the folder itself, which is all `dataTransfer.files` has.
+    // then refused, the folder itself, which is all `dataTransfer.files` has.
     expect(files.map((file) => file.name)).toEqual(['aarav.pdf', 'priya.docx']);
   });
 
   it('keeps reading until the folder says it is done', async () => {
-    // `readEntries` returns a batch at a time — 100 in Chrome — so a single
+    // `readEntries` returns a batch at a time, 100 in Chrome, so a single
     // call reads the first hundred CVs and silently loses the rest.
     const entry = folderEntry('resumes', [
       [fileEntry(A_CV('one.pdf'))],

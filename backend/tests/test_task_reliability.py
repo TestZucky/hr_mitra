@@ -2,7 +2,7 @@
 the HR is left looking at when there are none left (T11.2).
 
 Against a real PostgreSQL, because the idempotency mechanism *is* the row's own
-status — there is no lock in the application code to test instead. A stream
+status, there is no lock in the application code to test instead. A stream
 redelivers a message whose worker died, so a task has to expect to run twice,
 and screening a CV twice means paying for a second model call and writing a
 second decision nobody asked for.
@@ -176,7 +176,7 @@ def test_a_task_about_no_application_is_ignored() -> None:
 
 def test_every_task_retries_a_bounded_number_of_times() -> None:
     """Bounded, so a CV that cannot be read reaches the HR quickly rather than
-    after twenty minutes of hope — and retried by default, because taskiq's
+    after twenty minutes of hope, and retried by default, because taskiq's
     default is the opposite and a forgotten label would be a CV dropped
     without a word."""
     middleware = retry_middleware(create_schedule_source(TEST_REDIS_URL))
@@ -220,7 +220,7 @@ def _one_session(session: AsyncSession) -> Callable[[], AbstractAsyncContextMana
 
     The middleware opens and commits a unit of work of its own, which is right
     on the worker's timeline and wrong inside a test that rolls everything
-    back — so here it nests in the test's transaction and leaves the session
+    back, so here it nests in the test's transaction and leaves the session
     open for the assertions that follow.
     """
 

@@ -6,8 +6,8 @@ import { cn } from '@/lib/cn';
  *
  * A slider in steps of five, because nobody's bar is 63 rather than 65, with
  * the number written large beside it. The two notes are the point: the HR is
- * asked to be honest rather than aspirational — a bar of 90 leaves most of a
- * real pile below it — and told it is not a commitment, since changing it
+ * asked to be honest rather than aspirational, a bar of 90 leaves most of a
+ * real pile below it, and told it is not a commitment, since changing it
  * later only changes which candidates the list shows.
  */
 
@@ -39,7 +39,7 @@ export function MatchBarField({
     <div className={className}>
       <p className="text-[13px] leading-[1.6] text-ink-muted">
         <strong className="font-medium text-ink">Be honest here.</strong> The stricter you are, the
-        fewer candidates will meet it — a very high bar can leave good people just below it.
+        fewer candidates will meet it. A very high bar can leave good people just below it.
       </p>
 
       <div className="mt-4 flex items-center gap-4">
@@ -66,7 +66,7 @@ export function MatchBarField({
 
       {showEditableNote && (
         <p className="mt-3 text-[12px] leading-[1.6] text-ink-subtle">
-          Don&apos;t worry — you can change this later. It only filters your candidate list; nobody
+          Don&apos;t worry, you can change this later. It only filters your candidate list; nobody
           is screened again.
         </p>
       )}

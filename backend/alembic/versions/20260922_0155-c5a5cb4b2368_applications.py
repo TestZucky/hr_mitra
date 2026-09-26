@@ -1,12 +1,12 @@
 """applications
 
 The fifth table of `docs/database-schema.md`, and the first of Epic E2: one
-uploaded CV, submitted to one opening. There is no `candidates` table (D8) —
+uploaded CV, submitted to one opening. There is no `candidates` table (D8),
 the candidate's details, the stored file and what was parsed out of it are all
 columns here, because in V1 they are one-to-one and nothing reads a candidate
 across jobs.
 
-Purely additive — a new table nothing was reading a moment ago — so an instance
+Purely additive, a new table nothing was reading a moment ago, so an instance
 of the previous release keeps working against this schema unchanged, and
 `downgrade()` drops exactly what `upgrade()` created. Nothing here is slow: the
 table is empty while its constraints and index are built, and the two foreign
@@ -39,7 +39,7 @@ depends_on: str | Sequence[str] | None = None
 
 def upgrade() -> None:
     # Creating the table locks nothing that exists, but each foreign key below
-    # takes a lock on the table it *points at* — `hr_users` and `jobs`, both
+    # takes a lock on the table it *points at*, `hr_users` and `jobs`, both
     # live. The locks are momentary, so this is for the case where something
     # else is already holding one: fail fast and be retried, rather than queue
     # every later query on those tables behind this migration. `LOCAL`, so it
@@ -98,7 +98,7 @@ def upgrade() -> None:
             ["job_id"], ["jobs.id"], name=op.f("fk_applications_job_id_jobs"), ondelete="RESTRICT"
         ),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_applications")),
-        # The same file uploaded to the same opening twice is one application —
+        # The same file uploaded to the same opening twice is one application,
         # reported as a duplicate by T14, not screened again. A constraint
         # rather than a check-then-insert in code, because two uploads of one
         # batch race. Its index is a btree led by `job_id`, so it also answers

@@ -21,7 +21,7 @@ and why?
   ```
 
 - **Write to stdout/stderr, unbuffered**, and let the platform collect, ship
-  and retain. The app should not manage log files, rotation or shipping — that
+  and retain. The app should not manage log files, rotation or shipping, that
   breaks in containers and couples the app to infrastructure.
 - **Use the project's logger**, never bare `print`/`console.log` in server code.
   Create it once with `service`, `version`, `env` bound, and derive a
@@ -40,14 +40,14 @@ and why?
 | `debug` | Developer detail. **Off in production by default**; make the level configurable at runtime rather than leaving it on "just in case". | payload shapes, branch decisions |
 
 An expected client mistake (validation failure, 404, wrong password) is `info`
-or `warn`, not `error` — otherwise error-rate alerts become noise and get
+or `warn`, not `error`, otherwise error-rate alerts become noise and get
 ignored.
 
 ## What to log
 
 - Request completion at the edge: method, route template (not the raw URL with
   IDs and query strings), status, duration, `traceId`, authenticated principal.
-  One line per request, via middleware — not hand-written in each handler.
+  One line per request, via middleware, not hand-written in each handler.
 - Every outbound call to another system: target, operation, duration, outcome.
 - State changes that matter to the business, with the IDs needed to find them.
 - Security-relevant events: login success/failure, permission denied, password
@@ -71,7 +71,7 @@ database. Treat them as a leak surface.
   addresses, date of birth, CV/resume contents, call transcripts, salary
   details, health or other special-category data. Log `candidateId`, not the
   candidate.
-- Whole request/response bodies or whole objects "for convenience" — this is
+- Whole request/response bodies or whole objects "for convenience", this is
   how the above end up in logs by accident. Log an allow-list of fields.
 
 Configure redaction in the logger (by field name) as a safety net, and do not
@@ -95,7 +95,7 @@ the JSON encoder escape it) so attackers cannot forge log lines.
 ## Metrics
 
 Logs explain one request; metrics show the system. For every service and every
-dependency it calls, capture **RED**: Rate, Errors, Duration (as a histogram —
+dependency it calls, capture **RED**: Rate, Errors, Duration (as a histogram,
 report p50/p95/p99, never just the average). For every resource (CPU, memory,
 connection pool, queue, disk), capture **USE**: Utilization, Saturation,
 Errors. Together these cover Google SRE's four golden signals.
@@ -104,14 +104,14 @@ Add a few business metrics that tell you whether the product works (CVs
 screened per hour, screening failure rate, call completion rate).
 
 Keep label cardinality bounded: route templates and status classes are fine;
-user IDs, request IDs and raw URLs are not — they explode the metrics store.
+user IDs, request IDs and raw URLs are not, they explode the metrics store.
 
 ## Health endpoints
 
-- **Liveness** — "is this process stuck?" Cheap, no dependency checks. Failing
+- **Liveness**, "is this process stuck?" Cheap, no dependency checks. Failing
   it gets the container restarted, so checking the database here turns a
   database blip into a restart storm.
-- **Readiness** — "can I take traffic right now?" May check critical
+- **Readiness**, "can I take traffic right now?" May check critical
   dependencies. Fail it during startup and as the first step of graceful
   shutdown.
 - **Startup** probe for slow-booting services so liveness does not kill them
@@ -122,8 +122,8 @@ and from auth.
 
 ## Alerting
 
-Alert on **symptoms users feel** — error rate, latency, failed jobs, queue age
-— against an SLO, not on causes such as CPU. Every page must be urgent and
+Alert on **symptoms users feel**, error rate, latency, failed jobs, queue age,
+against an SLO, not on causes such as CPU. Every page must be urgent and
 actionable and link to a runbook; everything else belongs on a dashboard.
 
 ## Review checklist

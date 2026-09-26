@@ -26,7 +26,7 @@ async def insert(
 ) -> HrUser:
     """`company_name` is filled in at onboarding, after the account exists, and
     `password_hash` is absent for an HR who only ever uses an identity
-    provider — so neither is required to create one."""
+    provider, so neither is required to create one."""
     hr_user = HrUser(name=name, email=email, company_name=company_name, password_hash=password_hash)
     session.add(hr_user)
     # Flush rather than commit: the row gets its id and defaults now, but the
@@ -55,7 +55,7 @@ async def apply_profile_changes(
     account has gone.
 
     Read-then-write rather than one `UPDATE`, because the caller needs the row
-    back: the answer to a profile edit is the profile. Flushed, not committed —
+    back: the answer to a profile edit is the profile. Flushed, not committed,
     the request boundary decides the unit of work, so the audit row saying this
     happened commits with it or not at all.
     """
@@ -101,7 +101,7 @@ async def set_email_verified_at(db: AsyncSession, hr_user_id: UUID, at: datetime
 
 async def signup_counts(db: AsyncSession) -> tuple[int, int, int, int]:
     """Every account, the confirmed ones, and those created in the last 7 and 30
-    days — in one pass over the table.
+    days, in one pass over the table.
 
     **Across every HR, for the owner dashboard (T41).** `hr_users` is the
     tenant rather than something a tenant owns, and what comes back is four
@@ -122,7 +122,7 @@ async def signup_counts(db: AsyncSession) -> tuple[int, int, int, int]:
 
 
 async def newest_page(db: AsyncSession, *, after: UUID | None, limit: int) -> Sequence[HrUser]:
-    """Every HR, newest first — for the owner (T41), never for an HR.
+    """Every HR, newest first, for the owner (T41), never for an HR.
 
     Keyset on the uuid7 `id`, like every list in the product: it sorts by the
     moment the account was made, so a signup while the owner is paging cannot

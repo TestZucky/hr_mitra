@@ -15,7 +15,7 @@ import { MAIN_NAV } from './nav';
  *
  * **On a desktop that is all it holds**: the brand and the three places are in
  * the sidebar. Below `lg` the sidebar is gone and this bar carries them
- * instead — the brand as the way home, and the nav beside it.
+ * instead, the brand as the way home, and the nav beside it.
  */
 export function TopBar() {
   const { user, logout } = useAuth();
@@ -89,7 +89,7 @@ export function TopBar() {
                 >
                   {getInitials(user.name)}
                 </span>
-                {/* The name labels the button on a phone too — read from it
+                {/* The name labels the button on a phone too, read from it
                     rather than shown, since a top bar has room for two nav
                     items and an avatar and not much else. */}
                 <span className="sr-only">{user.name}</span>
@@ -109,14 +109,14 @@ export function TopBar() {
           >
             {(close) => (
               <>
-                {/* The company, or the address when there is none — the one
+                {/* The company, or the address when there is none, the one
                     thing the trigger no longer has room to show, and what
                     tells two accounts apart. */}
                 <div className="px-2.5 pt-1.5 pb-2 text-[12px] text-ink-muted">
                   {user.companyName ?? user.email}
                 </div>
                 <MenuSeparator />
-                {/* Only for an owner (D19) — anybody else would be sent back
+                {/* Only for an owner (D19), anybody else would be sent back
                     to the jobs list. In the menu rather than beside Jobs and
                     Candidates: a third link does not fit a 360px bar, and the
                     owner's view is a place visited, not worked in. */}

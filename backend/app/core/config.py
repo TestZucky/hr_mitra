@@ -63,7 +63,7 @@ class Settings(BaseSettings):
     # **Not because dev would break.** A browser must ignore an HSTS header
     # that arrived over plain HTTP, so `http://localhost` is unaffected by it
     # either way. It is a setting so that prod cannot quietly ship without the
-    # header — `prod_violations()` refuses that below — and so that a dev stack
+    # header, `prod_violations()` refuses that below, and so that a dev stack
     # somebody puts behind TLS does not start pinning a hostname it shares with
     # other work.
     hsts_enabled: bool = True
@@ -79,7 +79,7 @@ class Settings(BaseSettings):
     metrics_token: SecretStr | None = None
 
     # Where the *worker* serves its own metrics (T28.1). It has no HTTP server
-    # otherwise, and it is where the screening happens — so without this every
+    # otherwise, and it is where the screening happens, so without this every
     # task and most model calls are counted into a void. Unpublished in compose
     # and unexposed in the deploy, which is why it carries no token.
     worker_metrics_port: int = Field(default=9100, ge=1, le=65535)
@@ -97,7 +97,7 @@ class Settings(BaseSettings):
     git_sha: str = "unknown"
 
     # What share of errors to report. **One**, until a volume exists that makes
-    # turning it down worth the cost — sampling errors is how the rare one goes
+    # turning it down worth the cost, sampling errors is how the rare one goes
     # missing, and the rare one is usually the interesting one.
     sentry_sample_rate: float = Field(default=1.0, ge=0.0, le=1.0)
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
@@ -116,7 +116,7 @@ class Settings(BaseSettings):
     # anybody can forge.
     secret_key: str = Field(min_length=32)
 
-    # Where a link in an email points — the frontend, not the API. The codes
+    # Where a link in an email points, the frontend, not the API. The codes
     # carry no link (D4 revised, D22); a candidate's interview link does, and
     # so does the HR's result email.
     public_base_url: str
@@ -127,14 +127,14 @@ class Settings(BaseSettings):
     #
     # **Empty by default, and `*` is refused outright.** A wildcard cannot be
     # combined with credentials by the spec, and this API is nothing but
-    # credentialed requests — so an allow-list is the only shape that works, and
+    # credentialed requests, so an allow-list is the only shape that works, and
     # an environment that forgets to set one gets a frontend that cannot reach it
     # rather than an API the whole web can call.
     cors_allowed_origins: Annotated[list[str], NoDecode] = []
 
     # Which hops in front of this service may be believed about who the caller
     # is, comma-separated CIDRs (D11). **Empty by default, which believes
-    # nobody** — every environment until one puts a proxy in front, and the
+    # nobody**, every environment until one puts a proxy in front, and the
     # behaviour this had before the frontend began serving the API under its
     # own origin.
     #
@@ -148,7 +148,7 @@ class Settings(BaseSettings):
     # role: the owner signs in with an ordinary HR account, and nothing an HR
     # can do grants this. Changing it is a config change and a redeploy.
     #
-    # **Empty by default, which is nobody** — never everybody. Blank is a value
+    # **Empty by default, which is nobody**, never everybody. Blank is a value
     # here like everywhere else (T28.2, T34): `OWNER_EMAILS=` names no owner,
     # and `app/main.py` says so at startup. Kept casefolded, because the
     # address is compared with what an HR typed at signup.
@@ -177,7 +177,7 @@ class Settings(BaseSettings):
     # third party, and a credential in a traceback is a credential to rotate.
     resend_api_key: SecretStr | None = None
 
-    # Who the verification email comes from — `HR Mitra <noreply@example.com>`,
+    # Who the verification email comes from, `HR Mitra <noreply@example.com>`,
     # or a bare address. **Not defaulted**: it has to be an address on the
     # domain whose DNS was set up for it (T34.3), and a default would be a
     # guess that every environment inherited and the provider then rejected.
@@ -193,7 +193,7 @@ class Settings(BaseSettings):
     # Which model answers. **Deliberately not defaulted.** D5 leaves the choice
     # to a measurement against the T18 evaluation set rather than to reputation,
     # and a default here would be a guess that every environment inherited and
-    # nobody revisited — with the failure being not an error but a cheaper model
+    # nobody revisited, with the failure being not an error but a cheaper model
     # quietly screening CVs. Unset is fine until `LLM_PROVIDER` is `openai`.
     openai_model: str | None = None
 
@@ -201,7 +201,7 @@ class Settings(BaseSettings):
     # candidate's browser talks to directly, with a key minted per attempt, and
     # the transcription of their side afterwards. Defaulted, unlike the model
     # above: nothing is screened with these, and the interview is the one place
-    # a smaller model is the point — it only acknowledges, clarifies and asks
+    # a smaller model is the point, it only acknowledges, clarifies and asks
     # the next of our own questions.
     openai_realtime_model: str = "gpt-realtime-2.1-mini"
     openai_realtime_voice: str = "marin"
@@ -215,7 +215,7 @@ class Settings(BaseSettings):
     # What that model charges, per million tokens, so a screening's cost can be
     # logged (T12.3). **Configuration rather than a table in the code**: a table
     # goes stale silently and keeps reporting a number, and the number is what a
-    # per-resume price gets set from (D10) — a wrong one is worse than none.
+    # per-resume price gets set from (D10), a wrong one is worse than none.
     # Unset means the cost field is logged as null; the tokens still are.
     openai_input_price_per_mtok: float | None = Field(default=None, ge=0)
     openai_output_price_per_mtok: float | None = Field(default=None, ge=0)
@@ -226,14 +226,14 @@ class Settings(BaseSettings):
     # spends the whole allowance for the machine.
     #
     # The default is the strict one, so an environment that says nothing gets
-    # prod's answer — and `prod_violations()` below refuses a value that is not
+    # prod's answer, and `prod_violations()` below refuses a value that is not
     # a limit, in case dev's reaches prod.
     signup_max_attempts: int = Field(default=5, ge=1)
 
     # How many CVs an HR may have screened before paying (D10). Pricing is per
     # resume and there is no payment yet, so the allowance is enforced by
     # counting the HR's own `applications` rows rather than by a column that
-    # would have to be kept in step with them — one fewer thing to get wrong,
+    # would have to be kept in step with them, one fewer thing to get wrong,
     # and one fewer migration when the price arrives.
     #
     # Configuration rather than a constant because it is a commercial number,
@@ -242,7 +242,7 @@ class Settings(BaseSettings):
     free_cv_allowance: int = Field(default=25, ge=0)
 
     # How long a candidate's CV and parsed data are kept before the purge
-    # forgets them (T30.1). **The row survives** — what goes is the file and
+    # forgets them (T30.1). **The row survives**, what goes is the file and
     # the fields that say who the person was, so the HR keeps the record that a
     # screening happened and what it decided.
     #
@@ -268,7 +268,7 @@ class Settings(BaseSettings):
     storage_public_endpoint: str | None = None
 
     # What signs those links. `dev-key` mints a throwaway RSA key at first use,
-    # which the emulator accepts and real GCS refuses — right for dev and
+    # which the emulator accepts and real GCS refuses, right for dev and
     # refused in prod below. **There is no valid prod value yet**: prod signs
     # through IAM against its Workload Identity service account, and T27 is
     # where that account, and this value, arrive.
@@ -287,7 +287,7 @@ class Settings(BaseSettings):
     @classmethod
     def _must_be_networks(cls, cidrs: list[str]) -> list[str]:
         """Checked at startup, not at the first request. A typo here does not
-        fail loudly later — it silently trusts nothing, and every rate limit
+        fail loudly later, it silently trusts nothing, and every rate limit
         quietly goes back to counting the proxy."""
         for cidr in cidrs:
             try:
@@ -308,7 +308,7 @@ class Settings(BaseSettings):
     @classmethod
     def _split_owners(cls, value: object) -> object:
         """`OWNER_EMAILS=a@example.com, B@Example.com`, casefolded, blanks
-        dropped — so a trailing comma is not an owner called nothing."""
+        dropped, so a trailing comma is not an owner called nothing."""
         if isinstance(value, str):
             return frozenset(
                 email.strip().casefold() for email in value.split(",") if email.strip()
@@ -322,7 +322,7 @@ class Settings(BaseSettings):
 
         `NoDecode` on the field is what makes this reachable: without it,
         pydantic-settings tries to JSON-decode a list-typed setting before any
-        validator runs, and a plain comma-separated value fails there — which is
+        validator runs, and a plain comma-separated value fails there, which is
         the form a `.env` file and a Cloud Run variable both actually use.
         """
         if isinstance(value, str):
@@ -334,7 +334,7 @@ class Settings(BaseSettings):
     def _no_wildcard(cls, origins: list[str]) -> list[str]:
         """A wildcard is not a thing this API can honour: `Access-Control-Allow-Origin: *`
         is invalid alongside credentials, and every request here carries a session
-        cookie. Refused in every environment, not only prod — a laptop that
+        cookie. Refused in every environment, not only prod, a laptop that
         accepts any origin is a laptop whose bugs nobody else can reproduce."""
         if "*" in origins:
             raise ValueError("cannot be *; list the origins explicitly")
@@ -354,8 +354,8 @@ def prod_violations(settings: Settings) -> list[str]:
 
     Checked at startup rather than trusted to a deployment checklist: a
     convenience left switched on by accident is exactly the kind of thing that
-    survives a rushed release. Refusing to boot is safe — the previous revision
-    keeps serving — while booting with debug logging on is not.
+    survives a rushed release. Refusing to boot is safe, the previous revision
+    keeps serving, while booting with debug logging on is not.
 
     **A story that adds an external provider adds its line here**, so that its
     fake or sandbox client cannot reach real users. Each entry names the
@@ -368,7 +368,7 @@ def prod_violations(settings: Settings) -> list[str]:
     if settings.docs_enabled:
         problems.append("DOCS_ENABLED is on, which publishes the API schema")
     # Blank counts as missing, for the reason `init_error_reporting` spells
-    # out — otherwise prod boots believing it reports errors when it does not,
+    # out, otherwise prod boots believing it reports errors when it does not,
     # which is worse than knowing it does not.
     if settings.sentry_dsn is None or not settings.sentry_dsn.get_secret_value():
         problems.append(
@@ -392,21 +392,21 @@ def prod_violations(settings: Settings) -> list[str]:
         )
     if settings.email_provider == "log":
         problems.append(
-            "EMAIL_PROVIDER is log, which delivers nothing — nobody could verify an address"
+            "EMAIL_PROVIDER is log, which delivers nothing: nobody could verify an address"
         )
     if settings.signup_max_attempts > MAX_PROD_SIGNUP_ATTEMPTS:
         problems.append(
-            f"SIGNUP_MAX_ATTEMPTS is {settings.signup_max_attempts}, which is not a limit — "
+            f"SIGNUP_MAX_ATTEMPTS is {settings.signup_max_attempts}, which is not a limit: "
             "dev's value has reached prod"
         )
     if settings.llm_provider == "fake":
         problems.append(
-            "LLM_PROVIDER is fake, which answers from a script — every CV would be "
+            "LLM_PROVIDER is fake, which answers from a script: every CV would be "
             "screened by nothing"
         )
     if settings.storage_signer == "dev-key":
         problems.append(
-            "STORAGE_SIGNER is dev-key, which signs with a throwaway key real GCS rejects — "
+            "STORAGE_SIGNER is dev-key, which signs with a throwaway key real GCS rejects: "
             "no download would work"
         )
     if settings.storage_api_endpoint or settings.storage_public_endpoint:
@@ -421,13 +421,13 @@ def require_dev(settings: Settings, command: str) -> None:
     """Refuse a command that only makes sense against throwaway data.
 
     Seeding and resetting both write or destroy wholesale, so they are gated on
-    the environment rather than on a confirmation prompt — a prompt is answered
+    the environment rather than on a confirmation prompt, a prompt is answered
     by reflex, and by a CI runner not at all. Dev alone, never `test`: the suite
     must not be able to reach a real database either.
     """
     if settings.app_env is not AppEnv.DEV:
         raise ConfigurationError(
-            f"Refusing to run {command} — it rebuilds data from nothing, "
+            f"Refusing to run {command}: it rebuilds data from nothing, "
             f"and APP_ENV is {settings.app_env}, not {AppEnv.DEV}"
         )
 
@@ -441,17 +441,17 @@ def load_settings() -> Settings:
             f"{'.'.join(str(part) for part in error['loc']).upper()}: {error['msg']}"
             for error in exc.errors()
         )
-        raise ConfigurationError(f"Invalid configuration — {problems}") from None
+        raise ConfigurationError(f"Invalid configuration: {problems}") from None
 
     if violations := prod_violations(settings):
-        raise ConfigurationError(f"Refusing to start in prod — {'; '.join(violations)}")
+        raise ConfigurationError(f"Refusing to start in prod: {'; '.join(violations)}")
     return settings
 
 
 async def app_settings(request: Request) -> Settings:
     """The configuration this instance was built with.
 
-    For the few endpoints that need a value from it — the verification link
+    For the few endpoints that need a value from it, the verification link
     needs the signing secret and the front door's address. Depend on it with
     `settings: Annotated[Settings, Depends(app_settings)]`.
     """

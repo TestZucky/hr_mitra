@@ -121,7 +121,7 @@ describe('AdminPage', () => {
 
     const link = await screen.findByRole('link', { name: /product health/i });
     expect(link).toHaveAttribute('href', 'http://localhost:13001/d/hr-mitra');
-    // Away from the app, so it must not replace it — and must not hand
+    // Away from the app, so it must not replace it, and must not hand
     // Grafana a handle on this window.
     expect(link).toHaveAttribute('target', '_blank');
     expect(link).toHaveAttribute('rel', 'noopener noreferrer');
@@ -141,7 +141,7 @@ describe('AdminPage', () => {
     expect(await screen.findByText('340')).toBeVisible();
     expect(screen.getByText('10 open · 4 draft · 1 on hold · 5 closed · 2 archived')).toBeVisible();
     expect(screen.getByText('100 pass · 150 review · 80 reject')).toBeVisible();
-    // Thirty days, the quiet ones included — a zero is a day, not a gap.
+    // Thirty days, the quiet ones included, a zero is a day, not a gap.
     expect(screen.getAllByTestId('cv-day')).toHaveLength(30);
     const table = screen.getByRole('table', { name: 'CVs uploaded per day, last 30 days' });
     expect(within(table).getAllByRole('row')).toHaveLength(31);

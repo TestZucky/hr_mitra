@@ -100,6 +100,6 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    """Drops every interview, recordings' names included — the objects in the
+    """Drops every interview, recordings' names included, the objects in the
     bucket are left for the bucket's lifecycle rule. Reversible as schema only."""
     op.drop_table("interviews")

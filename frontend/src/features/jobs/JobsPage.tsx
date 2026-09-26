@@ -19,7 +19,7 @@ export function JobsPage() {
   const [search, setSearch] = useState('');
 
   // Searching and filtering are the server's, so the page never holds a
-  // half-filtered list — and so "load more" pages through the same question
+  // half-filtered list, and so "load more" pages through the same question
   // the rows on screen answered.
   const { jobs, status, error, hasMore, isLoadingMore, loadMore, retry } = useJobList(search);
   // Each card's counts and bars. Drafts are skipped: they take no CVs.

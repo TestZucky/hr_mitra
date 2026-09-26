@@ -10,7 +10,7 @@ import { MAX_REQUIREMENT_YEARS } from '../constants';
 import { useRequirements } from '../useRequirements';
 
 /**
- * What the opening asks of a candidate — read out of the description by the
+ * What the opening asks of a candidate, read out of the description by the
  * worker, and corrected here by the person who is actually hiring.
  *
  * **This is where a screening decision comes from.** T17 rejects candidates
@@ -20,7 +20,7 @@ import { useRequirements } from '../useRequirements';
  * **Read as a job summary**: a few plain sections of bullets, the way an HR
  * would write the post. Required and preferred still never share a section,
  * because the difference decides whether missing something is a note or a
- * refusal — "Good to have" is the only one a miss cannot reject from.
+ * refusal, "Good to have" is the only one a miss cannot reject from.
  */
 
 const KINDS: RequirementKind[] = ['SKILL', 'EXPERIENCE', 'LOCATION', 'CERTIFICATION'];
@@ -110,7 +110,7 @@ export function RequirementsCard({
 }: {
   jobId: string;
   jobStatus: JobStatus;
-  /** Whether the opening has been put away — not a status, so not one of them. */
+  /** Whether the opening has been put away, not a status, so not one of them. */
   archived?: boolean;
   className?: string;
 }) {
@@ -262,7 +262,7 @@ function Reading({
 
   // Sections an HR would write in a job post, not the screening engine's two
   // groups: what they must have, the experience asked for, where the job is,
-  // and what would be nice. Bullets and nothing else — each requirement's kind
+  // and what would be nice. Bullets and nothing else, each requirement's kind
   // is what put it in its section, so it is not repeated on the line.
   const sections = SECTIONS.map(({ title, holds }) => ({
     title,
@@ -303,7 +303,7 @@ const SECTIONS: { title: string; holds: (item: Requirement) => boolean }[] = [
   { title: 'Good to have', holds: (item) => !isRequired(item) },
 ];
 
-/** The label, with the years when it does not already say them — they decide
+/** The label, with the years when it does not already say them, they decide
  * the screening, and were once findable only by pressing Edit. */
 function bulletText(item: Requirement): string {
   if (item.minimumYears === null || item.label.includes(String(item.minimumYears))) {
@@ -336,7 +336,7 @@ function Editor({
     <div>
       {drafts.length === 0 && (
         <Note>
-          Nothing here yet. Add what a candidate must have for this opening — the screening runs on
+          Nothing here yet. Add what a candidate must have for this opening. The screening runs on
           exactly this list.
         </Note>
       )}
@@ -406,7 +406,7 @@ function Editor({
             <Input
               aria-label={`Alternatives for requirement ${index + 1}`}
               className="mt-2"
-              placeholder="Any one will do — FastAPI, Flask, Django"
+              placeholder="Any one will do: FastAPI, Flask, Django"
               value={draft.alternativesText}
               onChange={(event) => update(index, { alternativesText: event.target.value })}
             />

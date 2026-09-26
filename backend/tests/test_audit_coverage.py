@@ -1,7 +1,7 @@
 """Every state-changing action is in the trail (T20a.1).
 
 The log is the HR's own record, and it is what a security question after the
-fact gets answered from — "did I move that candidate on, or did somebody with
+fact gets answered from, "did I move that candidate on, or did somebody with
 my password?". A record with holes in it answers that question wrongly rather
 than not at all, which is worse.
 
@@ -102,14 +102,14 @@ AUDITED: dict[tuple[str, str], str] = {
     ("POST", "/applications/{application_id}/prescreen-questions"): QUESTIONS_WRITTEN,
     ("POST", "/candidates/erasure"): CANDIDATE_ERASED,
     # The interview (D21): the HR sending a new link, and the candidate's own
-    # two steps — recorded against the HR who owns the interview.
+    # two steps, recorded against the HR who owns the interview.
     ("POST", "/applications/{application_id}/interview"): INTERVIEW_RESENT,
     ("POST", "/interviews/{token}/start"): INTERVIEW_STARTED,
     ("POST", "/interviews/{token}/recording"): INTERVIEW_COMPLETED,
 }
 
-# Nothing yet. An entry here needs a reason a reviewer would accept — "it
-# changes nothing a person could be asked about later" — and not "we forgot".
+# Nothing yet. An entry here needs a reason a reviewer would accept, "it
+# changes nothing a person could be asked about later", and not "we forgot".
 EXEMPT: dict[tuple[str, str], str] = {}
 
 # Reads that are recorded anyway, because the thing read is a file of somebody's
@@ -143,7 +143,7 @@ def _mutating_endpoints() -> set[tuple[str, str]]:
 
 def test_every_state_changing_endpoint_is_accounted_for() -> None:
     """**The test that catches the next one.** An endpoint that changes
-    something and is not in either table above is one nobody decided about —
+    something and is not in either table above is one nobody decided about,
     which is how a trail develops a hole that is only noticed when it is
     needed."""
     unaccounted = _mutating_endpoints() - set(AUDITED) - set(EXEMPT)
@@ -305,14 +305,14 @@ def test_signing_out_is_recorded_once_for_a_session_that_was_really_open() -> No
 
             assert (await client.post("/auth/logout")).status_code == HTTPStatus.NO_CONTENT
 
-            # Again, holding a token that means nothing — which is what a
+            # Again, holding a token that means nothing, which is what a
             # second tab, or a cookie from last week, actually sends. The first
             # sign-out cleared this client's cookie, so without putting one
             # back the request carries no token at all and never reaches the
             # decision this is about.
             client.cookies.set(SESSION_COOKIE, "a-token-that-was-never-issued")
-            # Same answer to the caller — a different one would be a way to ask
-            # the API whether a token is real — and **no second row**, because
+            # Same answer to the caller, a different one would be a way to ask
+            # the API whether a token is real, and **no second row**, because
             # nothing was ended and there is nobody to name.
             assert (await client.post("/auth/logout")).status_code == HTTPStatus.NO_CONTENT
 
@@ -325,7 +325,7 @@ def test_signing_out_is_recorded_once_for_a_session_that_was_really_open() -> No
 def test_nothing_in_the_trail_is_personal_data() -> None:
     """`audit_logs` is built to outlive account and candidate deletion (T30),
     which only works while it holds nothing personal. A name or a file name in
-    `metadata` would quietly make that false — and `metadata` is empty because
+    `metadata` would quietly make that false, and `metadata` is empty because
     nothing has yet needed to write one."""
 
     async def check() -> None:

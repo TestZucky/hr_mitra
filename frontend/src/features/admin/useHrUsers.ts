@@ -6,7 +6,7 @@ import { fetchHrUsers } from './api';
 import { asApiError } from './useAdminOverview';
 
 /**
- * Every HR, newest first, a page at a time — `useCandidates` without the
+ * Every HR, newest first, a page at a time, `useCandidates` without the
  * filters. The question is only a retry counter; "load more" appends to the
  * answer it belongs to, and a failed next page keeps the rows already shown.
  */

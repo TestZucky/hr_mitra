@@ -1,7 +1,7 @@
 """cv_storage_uri becomes nullable
 
 Retention (T30.1) removes the CV file and leaves the row, so after a purge
-there *is* no object — and a `cv_storage_uri` still naming one would be a lie
+there *is* no object, and a `cv_storage_uri` still naming one would be a lie
 the download endpoint acts on, minting a signed link to a file that is gone.
 Null is the honest value, and it is also the marker that says this row has
 already been purged, which is what makes the sweep safe to run again without
@@ -9,14 +9,14 @@ re-doing work it has finished.
 
 **Metadata only.** Dropping `NOT NULL` updates the catalog and does not touch
 a page, so it takes an `ACCESS EXCLUSIVE` lock for the instant it takes to
-write the row in `pg_attribute` — no scan, no rewrite, whatever the table
+write the row in `pg_attribute`, no scan, no rewrite, whatever the table
 holds.
 
 **Safe for a rolling deploy in the direction that matters.** An instance of the
 previous release reads and writes `cv_storage_uri` exactly as before: it never
 writes a null, and it will not meet one until the purge that this migration
 precedes has run, which is a release later. The reverse is the constrained
-direction — `downgrade()` cannot restore `NOT NULL` once a purge has written
+direction, `downgrade()` cannot restore `NOT NULL` once a purge has written
 nulls, so it refuses rather than failing halfway. That is the expand half of
 expand/contract, and the contract half is never coming: null is the permanent
 representation of "the file has been deleted".
@@ -48,7 +48,7 @@ def downgrade() -> None:
 
     `SET NOT NULL` would be rejected by PostgreSQL anyway once a null exists;
     checking first turns that into a sentence saying why, and says the thing
-    worth knowing — those nulls are deleted CVs, and there is nothing to put
+    worth knowing, those nulls are deleted CVs, and there is nothing to put
     back.
     """
     purged = (

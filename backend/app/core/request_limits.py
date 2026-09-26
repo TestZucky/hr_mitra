@@ -1,4 +1,4 @@
-"""Refusing a request that is too big — before the application reads any of it.
+"""Refusing a request that is too big, before the application reads any of it.
 
 **This cannot be a dependency.** FastAPI reads and parses the body *first* and
 solves dependencies afterwards, so a size check written as one runs after the
@@ -9,7 +9,7 @@ gigabyte to disk by the time it says no. The ASGI layer is the only place where
 One cap for every endpoint rather than a limit per route. No JSON request this
 API takes comes close to it, uploads are the only thing that could, and
 `security.md` asks for a request body cap whether or not a route accepts files.
-A route that needs a *smaller* limit than this — a paste box, say — enforces it
+A route that needs a *smaller* limit than this, a paste box, say, enforces it
 on its own field, where the error can name the field.
 
 The cap is a constant, not a setting: it does not differ between dev and prod,
@@ -27,7 +27,7 @@ logger = logging.getLogger(__name__)
 
 # Sized by the largest request this API accepts, which is a bulk CV upload
 # (T14.1): a hundred files at five megabytes each would be five hundred, so the
-# honest bound is not that product but what a real batch weighs — a hundred CVs
+# honest bound is not that product but what a real batch weighs, a hundred CVs
 # averaging half a megabyte. A batch above this is refused whole, with the limit
 # in the message, and the HR sends it in two halves.
 #
@@ -50,7 +50,7 @@ class RequestSizeLimitMiddleware:
     """Rejects an oversized request from the `Content-Length` it declares.
 
     Sits inside `UnhandledErrorMiddleware` and `RequestLoggingMiddleware`, so a
-    rejection still carries a trace ID and still gets an access-log line — and a
+    rejection still carries a trace ID and still gets an access-log line, and a
     mistake in here becomes a clean 500 rather than a dropped connection.
 
     Runs before routing, deliberately: a body is expensive to receive whether or
@@ -100,7 +100,7 @@ class RequestSizeLimitMiddleware:
 
         if declared is None:
             # Nothing in V1 sends a chunked body, and counting one as it
-            # arrives is a different and much larger piece of work — the app is
+            # arrives is a different and much larger piece of work, the app is
             # already awaiting the bytes by the time the count is exceeded.
             # Refusing is the answer that keeps the promise this module makes.
             if scope["method"] in BODY_METHODS:

@@ -8,7 +8,7 @@ import { MAX_CV_BATCH_BYTES, MAX_CV_BYTES, MAX_CV_FILES } from './constants';
  *
  * Not the question-and-answer shape the read hooks use (`useJob`,
  * `useRequirements`): nothing is being asked here. This holds a list the HR
- * built by picking files, and what became of each of them — which survives the
+ * built by picking files, and what became of each of them, which survives the
  * answer rather than being replaced by it, because "three added, one was not a
  * PDF" is the whole point of the screen.
  *
@@ -18,8 +18,8 @@ import { MAX_CV_BATCH_BYTES, MAX_CV_BYTES, MAX_CV_FILES } from './constants';
  * costs is byte-level progress: `fetch` reports none, and every file flips from
  * `uploading` to its outcome together.
  *
- * **Retry sends only what has not landed.** A file the *server judged* — not a
- * PDF, a duplicate, too large — is `rejected` and sending it again would get
+ * **Retry sends only what has not landed.** A file the *server judged*, not a
+ * PDF, a duplicate, too large, is `rejected` and sending it again would get
  * the same answer, so it is removed rather than retried. A file the request
  * never got an answer about is `failed`, and that is what a retry is for.
  */
@@ -39,13 +39,13 @@ export type CvState =
   | 'failed';
 
 export interface PickedCv {
-  /** Stable across renders and retries. Not the name — two files dragged from
-   * two folders can share one — and not the index, which shifts on remove. */
+  /** Stable across renders and retries. Not the name, two files dragged from
+   * two folders can share one, and not the index, which shifts on remove. */
   key: number;
   name: string;
   size: number;
   state: CvState;
-  /** Why *this file* was not added — the server's own wording for a `rejected`
+  /** Why *this file* was not added, the server's own wording for a `rejected`
    * one. Absent for a `failed` row: what went wrong there was the request, and
    * `error` carries that once instead of on every row it applies to. */
   problem?: string;
@@ -54,12 +54,12 @@ export interface PickedCv {
 
 export interface CvUploadState {
   files: PickedCv[];
-  /** How many would be sent by `send()` — waiting, plus anything to retry. */
+  /** How many would be sent by `send()`, waiting, plus anything to retry. */
   pendingCount: number;
   addedCount: number;
   uploading: boolean;
   /**
-   * Why the batch cannot be sent as it stands — too many files, or more bytes
+   * Why the batch cannot be sent as it stands, too many files, or more bytes
    * than one request may carry. Said before the upload rather than after it,
    * which is the only reason the limits are duplicated on this side.
    */
@@ -69,7 +69,7 @@ export interface CvUploadState {
   error: ApiError | null;
   add: (files: File[]) => void;
   remove: (key: number) => void;
-  /** Sends everything pending. Never rejects — what happened is in the rows. */
+  /** Sends everything pending. Never rejects, what happened is in the rows. */
   send: () => Promise<void>;
   /** Start again with an empty list, after a batch has landed. */
   reset: () => void;
@@ -137,7 +137,7 @@ export function useCvUpload(jobId: string | null): CvUploadState {
   const send = useCallback(async () => {
     if (pending.length === 0 || batchProblem !== null) return;
 
-    // The keys of what is being sent, in the order they go — the server reports
+    // The keys of what is being sent, in the order they go, the server reports
     // each file by its index in the request, so this is what turns that index
     // back into a row on screen.
     const sending = pending.map((cv) => cv.key);

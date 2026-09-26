@@ -42,8 +42,8 @@ SESSION_COOKIE = "session"
 COOKIE_PATH = "/"
 
 # 320 is the longest address RFC 5321 allows. A cap rather than a format check:
-# whether it looks like an email is not this endpoint's business — it either
-# matches an account or it does not — but an unbounded string is a free way to
+# whether it looks like an email is not this endpoint's business, it either
+# matches an account or it does not, but an unbounded string is a free way to
 # make the server do work.
 MAX_EMAIL_LENGTH = 320
 
@@ -56,7 +56,7 @@ MAX_COMPANY_NAME_LENGTH = MAX_NAME_LENGTH
 
 
 def _listed(parts: Iterable[str]) -> str:
-    """`a, b and c` — the way the sentence is read aloud."""
+    """`a, b and c`, the way the sentence is read aloud."""
     items = list(parts)
     if len(items) <= 1:
         return "".join(items)
@@ -87,7 +87,7 @@ class RegisterRequest(BaseModel):
     name: str = Field(min_length=1, max_length=MAX_NAME_LENGTH)
     email: str = Field(min_length=1, max_length=MAX_EMAIL_LENGTH)
     # The length bound only. What a password must *contain* is one list in
-    # `hr_users.passwords`, checked below — spelling a subset of it into a
+    # `hr_users.passwords`, checked below, spelling a subset of it into a
     # `Field` would be the same rule written twice.
     password: str = Field(min_length=1, max_length=MAX_PASSWORD_LENGTH)
 
@@ -120,7 +120,7 @@ class RegisterRequest(BaseModel):
     @classmethod
     def _blank_means_absent(cls, company_name: str | None) -> str | None:
         """A form posts what is in the box, and an empty box is somebody who
-        did not answer — not a company called "". Nulled here so the column
+        did not answer, not a company called "". Nulled here so the column
         holds one representation of "not said"."""
         if company_name is None:
             return None
@@ -134,7 +134,7 @@ class ResendVerificationRequest(BaseModel):
     **The whole body is optional.** A signed-in HR sends nothing and the
     address comes from their session, which is the case with nobody to
     enumerate. Somebody who was refused a sign-in for an unconfirmed address
-    has no session yet and has to say which address — and gets the same 202
+    has no session yet and has to say which address, and gets the same 202
     whatever it turns out to be.
     """
 
@@ -184,13 +184,13 @@ def set_session_cookie(response: Response, token: str) -> None:
     """Put the session token where the browser will send it back, and where
     script cannot read it.
 
-    - `httponly` — the token is invisible to JavaScript, so a cross-site
+    - `httponly`, the token is invisible to JavaScript, so a cross-site
       scripting bug cannot walk off with it. This is the reason a cookie beats
       `localStorage` for anything that authenticates.
-    - `secure` — never sent over plain HTTP. Browsers treat `localhost` as a
+    - `secure`, never sent over plain HTTP. Browsers treat `localhost` as a
       secure context, so this is on everywhere rather than configurable: a flag
       that can be turned off is a flag that gets turned off in production.
-    - `samesite="lax"` — not attached to cross-site POSTs, which is what stops
+    - `samesite="lax"`, not attached to cross-site POSTs, which is what stops
       another site from spending the session on the user's behalf. `lax` rather
       than `strict` so that following a link into the app does not land the HR
       on a login screen they do not need.
@@ -213,7 +213,7 @@ class CurrentUser(BaseModel):
 
     Built from `Profile`, never from the model: a DTO assembled from the row
     publishes whatever column gets added to it next. camelCase because that is
-    what the rest of the API already emits — `traceId`, `durationMs`.
+    what the rest of the API already emits, `traceId`, `durationMs`.
     """
 
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
@@ -222,7 +222,7 @@ class CurrentUser(BaseModel):
     email: str
     company_name: str | None
     # Whether, not when: the timestamp is ours, and a client only ever asks
-    # whether the address is confirmed — which is what decides whether the app
+    # whether the address is confirmed, which is what decides whether the app
     # can tell them what to do about it before they are refused something.
     email_verified: bool
     # Whether this HR may also read `/admin` (D19), so the app knows whether to
@@ -244,12 +244,12 @@ class ProfileChanges(BaseModel):
     """What an HR may change about themselves: their name, and their company.
 
     **Not their email.** It is the login, and moving it would have to prove the
-    new address belongs to whoever typed it before anything changed — that is a
+    new address belongs to whoever typed it before anything changed, that is a
     verification flow, not a field on this form. **Not whether it is verified**
     either: that is evidence, and evidence a subject can edit is not evidence.
 
     Every field is optional, so `model_dump(exclude_unset=True)` separates
-    "leave this alone" from "set this to null" — the whole difference between
+    "leave this alone" from "set this to null", the whole difference between
     PATCH and PUT, and the only way `companyName` can be cleared.
     """
 
@@ -261,8 +261,8 @@ class ProfileChanges(BaseModel):
     @field_validator("name")
     @classmethod
     def _a_name_cannot_be_taken_away(cls, name: str | None) -> str | None:
-        """Runs only when `name` was actually sent — Pydantic does not validate
-        a default — so this is where an explicit `null`, or a box holding
+        """Runs only when `name` was actually sent, Pydantic does not validate
+        a default, so this is where an explicit `null`, or a box holding
         nothing but spaces, is refused. An account with no name has nothing to
         put in the menu that opens this page.
         """
@@ -274,7 +274,7 @@ class ProfileChanges(BaseModel):
     @classmethod
     def _blank_means_absent(cls, company_name: str | None) -> str | None:
         """The same rule signup applies: a form posts what is in the box, and
-        an empty box is somebody who does not have one — not a company called
+        an empty box is somebody who does not have one, not a company called
         "". So the column holds one representation of "not said", and clearing
         the field is how an HR says they have left."""
         if company_name is None:
@@ -283,7 +283,7 @@ class ProfileChanges(BaseModel):
         return trimmed or None
 
     def changes(self) -> dict[str, Any]:
-        """Only what was actually sent — `None` included, when it was meant."""
+        """Only what was actually sent, `None` included, when it was meant."""
         return self.model_dump(exclude_unset=True)
 
 

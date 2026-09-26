@@ -6,7 +6,7 @@ count as meeting it. A filter, never a decision.
 **NOT NULL with a constant default of 60**, so every existing opening gets the
 bar a new one starts with. Since PostgreSQL 11 a constant default is kept in
 the catalogue rather than written into every row, so this does not rewrite
-`jobs` — and `jobs` is tens of rows per HR in any case.
+`jobs`, and `jobs` is tens of rows per HR in any case.
 
 **Safe for a rolling deploy.** The previous release never names the column, so
 its inserts take the default and its reads ignore it.

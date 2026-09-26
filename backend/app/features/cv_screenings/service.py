@@ -3,7 +3,7 @@
 The one the table's shape forces on every reader: **the latest screening
 wins.** Rows are append-only, so a re-run leaves the previous decision in
 place, and code that forgets this shows the HR an answer that was superseded.
-It is written once, here, rather than in each of T14.2, T19 and T20 — which is
+It is written once, here, rather than in each of T14.2, T19 and T20, which is
 also what stops `applications` from querying this table itself.
 
 And the other direction: **a screening is recorded, never edited.** The write
@@ -36,7 +36,7 @@ SCREENING_RECORDED = "screening.recorded"
 class Standing:
     """A screening as it stands against its opening's bar (D23): the row as
     the engine wrote it, and the verdict and sentence a person is shown. The
-    row is never changed — the bar moves, so this is worked out each time."""
+    row is never changed, the bar moves, so this is worked out each time."""
 
     screening: CvScreening
     decision: ScreeningDecision
@@ -73,7 +73,7 @@ def standing_as(
 
 
 def screened(scope: Scope) -> Select[tuple[UUID]]:
-    """Which applications have been screened at all — what "pending" is the
+    """Which applications have been screened at all, what "pending" is the
     absence of."""
     return repository.ever_screened(scope)
 
@@ -81,7 +81,7 @@ def screened(scope: Scope) -> Select[tuple[UUID]]:
 async def latest_screenings_of(
     scope: Scope, application_ids: Sequence[UUID]
 ) -> dict[UUID, CvScreening]:
-    """The screening that stands for each of these applications — its decision,
+    """The screening that stands for each of these applications, its decision,
     and since T39.1 its match %, which is why the row and not only the decision.
 
     An application that has not been screened is **absent from the result**
@@ -89,7 +89,7 @@ async def latest_screenings_of(
     that value is a caller that can get it wrong, and "not screened yet" is
     already what a missing key says.
 
-    An empty list of ids answers `{}` without a query — a page of no
+    An empty list of ids answers `{}` without a query, a page of no
     applications is a real page, and asking the database `IN ()` to find that
     out is a round trip for an answer already in hand.
     """
@@ -109,8 +109,8 @@ def fit(
 
     Each requirement the CV is shown to meet scores 2 if it is required and 1
     if it is preferred; nothing else scores. "Shown to meet" is what the
-    screening itself would count as matched — the rules' `MET`, or the model's
-    `MATCHED` with a quote where the rules could not tell — so the opening a CV
+    screening itself would count as matched, the rules' `MET`, or the model's
+    `MATCHED` with a quote where the rules could not tell, so the opening a CV
     is placed in is the one its screening will find the most in. **No call of
     its own**: the answers come from the one read of the CV that asked about
     every recruiting opening at once. 0 means the CV shows none of it.
@@ -145,7 +145,7 @@ async def record(
     with a reason and no requirements examined and no model consulted. Making
     it pass three empty lists to say so would be ceremony.
 
-    **`model_name` and `prompt_version` are null when no model answered** —
+    **`model_name` and `prompt_version` are null when no model answered**,
     the CV had no text, or the model could not read it. Naming a model there
     would claim something that never happened, and T18 reads these rows.
 
@@ -223,7 +223,7 @@ async def screen(
     itself is `decide_about` above, which T18 runs without writing anything.
 
     `model_name` and `prompt_version` are the read's, and null when the model
-    could not read the CV — nothing it said went into this decision then.
+    could not read the CV, nothing it said went into this decision then.
     """
     decided = decide_about(requirements=requirements, parsed_data=parsed_data, answered=answered)
     return await record(
@@ -241,7 +241,7 @@ async def screen(
 
 
 async def history_of(scope: Scope, application_id: UUID) -> Sequence[CvScreening]:
-    """Every screening of one application, newest first — the latest is [0].
+    """Every screening of one application, newest first, the latest is [0].
 
     The same rule `latest_screenings_of` applies, in the shape one application's page
     needs (T19.1). **The history is the point**, not a byproduct: a retry
@@ -254,7 +254,7 @@ async def history_of(scope: Scope, application_id: UUID) -> Sequence[CvScreening
 async def standing_decisions(
     db: AsyncSession, bars: Select[tuple[UUID, int]]
 ) -> dict[ScreeningDecision, int]:
-    """Every decision, with the number of CVs standing at it across every HR —
+    """Every decision, with the number of CVs standing at it across every HR,
     zero included. For the owner (T41), never an HR. `bars` is every
     application's bar, from `applications`."""
     found = dict(await repository.standing_decision_counts(db, bars))

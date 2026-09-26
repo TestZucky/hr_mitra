@@ -1,9 +1,9 @@
-"""The `/admin` endpoints. Wiring only — no rules live here.
+"""The `/admin` endpoints. Wiring only, no rules live here.
 
 **The first thing in the product that reads across HRs.** Every other query is
 scoped by `hr_user_id` (T05); this router is the deliberate, named exception.
 Everything on it sits behind `require_owner`, set on the router rather than per
-endpoint so an endpoint added here cannot arrive without it — and the
+endpoint so an endpoint added here cannot arrive without it, and the
 cross-tenant sweep checks that it has not.
 """
 
@@ -42,7 +42,7 @@ async def require_owner(
 ) -> None:
     """Let an owner through and record the read; **404 for everybody else**.
 
-    Signed out, signed in as an HR, or an account that has gone — all one 404,
+    Signed out, signed in as an HR, or an account that has gone, all one 404,
     and **the framework's own**, so it is byte for byte what an unknown path
     gets. A 401, a 403 or even a 404 worded differently would tell whoever
     asked that `/admin` exists, and that is the owner's business alone.
@@ -77,7 +77,7 @@ async def hr_users(
     active (T41). `cursor` is the `nextCursor` of the page before.
 
     The one list in the product that is not one HR's own. Each HR's address is
-    the only personal data on it — the thing that makes a row mean anything.
+    the only personal data on it, the thing that makes a row mean anything.
     """
     rows, next_cursor = await service.hr_users_page(db, after=cursor, limit=limit)
     return HrUserPage(items=[HrUserRow.of(row) for row in rows], next_cursor=next_cursor)
@@ -88,7 +88,7 @@ async def queue_now(
     db: Annotated[AsyncSession, Depends(db_session)],
     redis: Annotated[Redis, Depends(redis_client)],
 ) -> QueueNowResponse:
-    """What is on the queue this moment — from Redis — and how each task has
+    """What is on the queue this moment, from Redis, and how each task has
     done over the last 24 hours (T42). Read every few seconds by the Queue tab,
     so it is three Redis calls and one grouped query."""
     return QueueNowResponse.of(await service.queue_now(db, redis))

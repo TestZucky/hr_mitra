@@ -10,7 +10,7 @@ import { LoginPage } from './LoginPage';
  * The login form, for the one thing it decides on its own: **which message a
  * failure shows**.
  *
- * Not a test of whether the form renders — that is the framework's job, and a
+ * Not a test of whether the form renders, that is the framework's job, and a
  * test asserting it catches nothing. What it covers is the rule that a wrong
  * password and a locked account read the same, deliberately, and that a 429
  * says how long rather than "shortly".
@@ -52,7 +52,7 @@ function renderLogin(
  * Fill the form and press the button.
  *
  * **Clears first.** `type` appends, so calling this twice would leave the email
- * field holding the address twice over — which is not a valid address, so the
+ * field holding the address twice over, which is not a valid address, so the
  * browser refuses to submit the form and the second attempt silently never
  * happens. That reads in the test as "the error was not cleared".
  */
@@ -207,7 +207,7 @@ describe('LoginPage', () => {
   });
 
   it('asks for the emailed code when the address was never confirmed, then signs in', async () => {
-    // The one refusal with something to do about it, so it gets a screen — and
+    // The one refusal with something to do about it, so it gets a screen, and
     // since D4 was revised, the thing to do is type a code, then go straight in.
     const login = vi
       .fn()

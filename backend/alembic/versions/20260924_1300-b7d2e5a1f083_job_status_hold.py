@@ -2,14 +2,14 @@
 
 Recruitment paused (T36): an opening the HR has stopped for now and may resume.
 It is its own status rather than a flag because it is a step in the same line
-as OPEN and CLOSED — an opening is exactly one of them — and the transitions
+as OPEN and CLOSED, an opening is exactly one of them, and the transitions
 between them are the service's to enforce.
 
 **The CHECK is dropped and recreated**, which is why statuses are a CHECK and
 not a native enum (`allowed_values`): adding to an enum is an `ALTER TYPE` that
 cannot run in a transaction. Recreating it validates every row under the
-`ACCESS EXCLUSIVE` lock the drop took. `jobs` holds an HR's openings — tens of
-rows each — so that is a scan of a small table, not one worth a `NOT VALID` /
+`ACCESS EXCLUSIVE` lock the drop took. `jobs` holds an HR's openings, tens of
+rows each, so that is a scan of a small table, not one worth a `NOT VALID` /
 `VALIDATE` pair.
 
 **Safe for a rolling deploy.** The new constraint only admits more; an instance

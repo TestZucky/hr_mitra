@@ -2,7 +2,7 @@
 
 `two_hrs()` in `tests/database.py` yields scopes alone, which is all an
 isolation test needs. A worker test also has to read the rows back and to hand
-a service the session it commits through — so the session is yielded beside the
+a service the session it commits through, so the session is yielded beside the
 scopes rather than reached for through `Scope`, whose whole point is that there
 is no other way to run a query.
 

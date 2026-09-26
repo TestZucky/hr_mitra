@@ -2,8 +2,8 @@
 
 All of this could be written against `InMemoryObjectStore` and would prove
 nothing: the fake is ours, and a fake agreeing with itself says nothing about
-what Cloud Storage does. So the contract is tested against `fake-gcs-server` —
-a real round trip through the real SDK — and the fake is tested only for the one
+what Cloud Storage does. So the contract is tested against `fake-gcs-server`,
+a real round trip through the real SDK, and the fake is tested only for the one
 thing it is relied on for, which is behaving the same way.
 
 **Skips** rather than fails when the emulator is not there, like the
@@ -41,7 +41,7 @@ from app.core.storage import (
 )
 
 # The bucket `conftest.py` configured, in the emulator the compose stack
-# publishes — never the dev bucket, which someone is uploading to by hand.
+# publishes, never the dev bucket, which someone is uploading to by hand.
 TEST_BUCKET = "hr-mitra-test"
 EMULATOR_ENDPOINT = "http://127.0.0.1:14443"
 PUBLIC_ENDPOINT = "http://localhost:14443"
@@ -62,7 +62,7 @@ def bucket() -> Iterator[Bucket]:
         if not bucket.exists():
             client.create_bucket(bucket)
     except (OSError, GoogleAPIError) as exc:
-        pytest.skip(f"no GCS emulator at {EMULATOR_ENDPOINT} — run `make up` first ({exc})")
+        pytest.skip(f"no GCS emulator at {EMULATOR_ENDPOINT}, run `make up` first ({exc})")
 
     yield bucket
 
@@ -75,7 +75,7 @@ def stored_bytes(bucket: Bucket, name: str) -> bytes:
 
     A blob whose metadata has been loaded downloads from the `mediaLink` in that
     metadata, and the emulator writes its own bind address (`0.0.0.0:4443`) into
-    it — unreachable from here, and google-api-core spends two minutes retrying
+    it, unreachable from here, and google-api-core spends two minutes retrying
     before saying so. A handle that has loaded nothing uses the endpoint the
     client was configured with.
     """
@@ -130,7 +130,7 @@ def test_the_worker_reads_an_object_back_as_bytes(store: GcsObjectStore) -> None
 
 
 def test_reading_an_object_that_is_not_there_says_so(store: GcsObjectStore) -> None:
-    """A row can outlive its file — a lifecycle rule that swept too early
+    """A row can outlive its file, a lifecycle rule that swept too early
     (T30), or a bucket restored from before the upload. The worker turns this
     into something the HR can act on, which it cannot do with a raw SDK error
     it would have to know the shape of."""
@@ -168,7 +168,7 @@ def test_a_signed_url_expires_and_is_addressed_to_the_host_the_browser_uses(
 ) -> None:
     """A link that never expired would be a permanent, unauthenticated copy of
     somebody's CV. One on the address the API uploads through would not resolve
-    from a browser at all — locally they are different hosts."""
+    from a browser at all, locally they are different hosts."""
 
     async def check() -> str:
         name = await store.put(folder=FOLDER, data=b"x", content_type="text/plain")
@@ -190,8 +190,8 @@ def test_a_signed_url_can_say_what_the_browser_should_save_the_file_as(
     uuid. It goes in as a signed query parameter, so it is not something the
     holder of a link can change to make the file arrive as something else.
 
-    **The emulator ignores `response-content-disposition`** — it serves the bytes
-    and sends no such header — so what can be proved here is that the URL carries
+    **The emulator ignores `response-content-disposition`**, it serves the bytes
+    and sends no such header, so what can be proved here is that the URL carries
     it. Real GCS turns it into the response header, and there is no local way to
     show that.
     """
@@ -229,7 +229,7 @@ def test_an_upload_never_overwrites_an_object_that_is_already_there(
     store: GcsObjectStore, bucket: Bucket, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Generated names do not collide, so this cannot be provoked through the
-    seam — and the day one does collide is exactly the day it matters that the
+    seam, and the day one does collide is exactly the day it matters that the
     second upload fails instead of replacing another HR's file with this one."""
     collision = f"{FOLDER}/{uuid7()}"
     monkeypatch.setattr(storage, "object_name", lambda folder: collision)
@@ -270,7 +270,7 @@ def test_the_in_memory_store_holds_the_same_contract() -> None:
     """Everything outside this file that needs a store gets the fake, so what is
     worth asserting is that it does not lie about the shape of the real one: a
     generated name back, the bytes held under it, and a URL even for a name that
-    was never stored — signing asks GCS nothing, so a fake that raised there
+    was never stored, signing asks GCS nothing, so a fake that raised there
     would hide a 404 until production."""
     store = InMemoryObjectStore()
     seam: ObjectStore = store

@@ -19,12 +19,12 @@ import { nextSteps } from '../nextSteps';
  *
  * A PASS has already moved on to the telephonic round by itself, a REJECT is
  * out, and the physical interview and a rejection are where the product
- * stops — so none of those has anything to press. The API enforces the same
+ * stops, so none of those has anything to press. The API enforces the same
  * steps (409 `NOT_A_NEXT_STEP` / `AI_REJECTED`); this only declines to offer
  * what it would refuse.
  *
  * **Every decision carries the copy it was made from.** The same HR may have
- * this candidate open in two tabs, or on a laptop and a phone — and a
+ * this candidate open in two tabs, or on a laptop and a phone, and a
  * screening can land while the page sits open. Sending the `updatedAt` they
  * were looking at is what makes the second decision a **409 they are told
  * about** rather than one that silently overwrites the first (T19.2). When
@@ -43,7 +43,7 @@ interface DecisionPanelProps {
   /** The AI interview has no result yet: the step out of the telephonic round
    * waits for it (the API refuses it too, `INTERVIEW_PENDING`). */
   awaitingInterview?: boolean;
-  /** The application as it stands after a decision — the server sends the whole
+  /** The application as it stands after a decision, the server sends the whole
    * thing back, so nothing here has to guess what changed. */
   onDecided: (application: ApplicationDetail) => void;
   /** Ask for the candidate again. Called after a conflict, so what is on screen
@@ -94,7 +94,7 @@ export function DecisionPanel({
               type="button"
               className={cn(buttonStyles({ variant: choice.variant }), 'font-medium')}
               onClick={() => choose(choice.verdict)}
-              // Both, so a second click cannot race the first — and the token
+              // Both, so a second click cannot race the first, and the token
               // the first one sent is stale the moment it lands.
               disabled={deciding !== null}
             >

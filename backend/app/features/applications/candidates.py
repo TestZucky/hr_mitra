@@ -1,7 +1,7 @@
 """What is read out of a CV, and how it is read (T16).
 
 **One call per CV.** The same answer carries the facts about the candidate and
-the model's view of every requirement the CV is judged against — the opening it
+the model's view of every requirement the CV is judged against, the opening it
 was sent to, or every recruiting opening for a CV sent without one. Reading the
 CV once and asking about the requirements in a second call paid for the same
 CV twice and made a screening take over a minute.
@@ -9,14 +9,14 @@ CV twice and made a screening take over a minute.
 `applications.cv_parsed_data` is JSONB rather than columns because nothing
 queries across it: it is read whole, for one application, by the rule layer
 (T17.1) and by the candidate page (T19). `ParsedCandidate` is the shape of what
-goes in there, and it is also what the model is constrained to when it answers
-— one declaration, so a field the parser can produce is a field the rest of the
+goes in there, and it is also what the model is constrained to when it answers,
+one declaration, so a field the parser can produce is a field the rest of the
 product can read.
 
 **Every value carries the words it came from.** A name with no evidence is a
 name somebody's autocomplete invented, and the same rule that governs a matched
 requirement (T17.2) governs a parsed field: if you cannot point at the text, you
-do not have the value. It is also what makes a wrong answer checkable — the HR
+do not have the value. It is also what makes a wrong answer checkable, the HR
 can see the line it was taken from without opening the file.
 
 **There is no decision in this schema, and that is the point.** A CV is
@@ -42,12 +42,12 @@ from app.features.cv_screenings import matching
 
 # What the worker's side of this is called, by name and version. The version is
 # stored on every screening that used it, so changing the prompt means a new
-# file beside this one and a new version here — never an edit in place.
+# file beside this one and a new version here, never an edit in place.
 PROMPT_NAME = "read_cv"
 PROMPT_VERSION = "v1"
 
-# Low, not none. A CV needs a little working out — years added up across roles
-# with a career break or two jobs at once — and with no thinking at all the
+# Low, not none. A CV needs a little working out, years added up across roles
+# with a career break or two jobs at once, and with no thinking at all the
 # model counted a three-year caregiving gap as work. At the provider's default
 # a CV took 71 s; at low, 11 s, with the same answers on the `testdata/` CVs.
 REASONING_EFFORT: ReasoningEffort = "low"
@@ -63,8 +63,8 @@ MAX_VALUE_LENGTH = 200
 # An evidence quote is a line or two of a CV, not a page of it.
 MAX_EVIDENCE_LENGTH = 500
 
-# A working life, not a career. Past this the answer is arithmetic gone wrong —
-# a graduation year read as a start date — rather than a candidate.
+# A working life, not a career. Past this the answer is arithmetic gone wrong,
+# a graduation year read as a start date, rather than a candidate.
 MAX_EXPERIENCE_YEARS = 60.0
 
 
@@ -84,7 +84,7 @@ class Experience(BaseModel):
     """How long the candidate has worked, and what says so.
 
     A number rather than a `Detail`, because T17.1 compares it against a
-    requirement's `minimum_years` — a rule layer that had to parse "5 years 3
+    requirement's `minimum_years`, a rule layer that had to parse "5 years 3
     months" out of a string would be doing the model's job over again, worse.
     """
 
@@ -123,7 +123,7 @@ def usable(parsed: ParsedCandidate) -> dict[str, Any]:
     """What goes in the column: JSON, with the answer's own noise dropped.
 
     The client has already validated the shape (`app/core/llm.py`), so what is
-    left is what a *valid* answer can still get wrong — a value with no
+    left is what a *valid* answer can still get wrong, a value with no
     evidence behind it, a skills list longer than any CV has, a field holding a
     paragraph where a job title belongs, and an experience figure that is
     arithmetic gone wrong rather than a candidate.
@@ -166,7 +166,7 @@ def _kept_experience(experience: Experience | None) -> dict[str, Any] | None:
 
 @dataclass(frozen=True, slots=True)
 class ReadCandidate:
-    """One CV, read — and which model and prompt read it."""
+    """One CV, read, and which model and prompt read it."""
 
     parsed: dict[str, Any]
     # The model's answer about every requirement, one list per opening in the
@@ -182,7 +182,7 @@ async def read(llm: LlmClient, cv_text: str, openings: Sequence[matching.Opening
     find in it, and keep only what survives `usable`.
 
     **Takes the text and the openings, not an application**, so the same
-    reading the worker does can be done without a database row — which is what
+    reading the worker does can be done without a database row, which is what
     T18's evaluation runner needs, and what keeps it measuring the product
     rather than a copy of it.
 

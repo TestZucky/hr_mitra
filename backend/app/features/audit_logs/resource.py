@@ -9,7 +9,7 @@ from pydantic.alias_generators import to_camel
 from app.features.audit_logs.model import AuditLog
 from app.features.audit_logs.service import Trail
 
-# A page nobody asked to size. Fifty fills a screen of one-line entries — more
+# A page nobody asked to size. Fifty fills a screen of one-line entries, more
 # than the twenty a list of openings gets, because these are short and read in
 # runs. The ceiling is what stops `?limit=100000` from being a way to ask for
 # somebody's whole history in one request.
@@ -56,7 +56,7 @@ class AuditEntry(BaseModel):
             entity_id=entry.entity_id,
             # **Read back as an `IPv4Address`, not a `str`.** The column is
             # `INET`, and psycopg hands back the address object whatever the
-            # model's annotation says — which nothing noticed until something
+            # model's annotation says, which nothing noticed until something
             # read this table. Converted here, at the boundary that decides the
             # shape, rather than by loosening the field to `Any`.
             ip_address=None if entry.ip_address is None else str(entry.ip_address),
@@ -67,7 +67,7 @@ class AuditEntry(BaseModel):
 class AuditPage(BaseModel):
     """One page of the trail, and how to ask for the next.
 
-    `nextCursor` is null on the last page — the only thing a client needs to
+    `nextCursor` is null on the last page, the only thing a client needs to
     know to stop. No total: counting every entry an account has ever made, to
     render fifty, is work nobody reads.
     """

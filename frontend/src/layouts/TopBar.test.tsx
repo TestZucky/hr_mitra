@@ -45,8 +45,8 @@ function renderTopBar(user: User = A_USER) {
 
 describe('TopBar', () => {
   it('links to the overview, the jobs and every candidate', () => {
-    // Candidates has a page of its own now (T37) — every candidate across every
-    // opening — so the link it once lost for having nowhere to go is back.
+    // Candidates has a page of its own now (T37), every candidate across every
+    // opening, so the link it once lost for having nowhere to go is back.
     renderTopBar();
 
     const nav = screen.getByRole('navigation', { name: 'Main' });
@@ -91,7 +91,7 @@ describe('TopBar', () => {
     await user.click(screen.getByRole('button', { name: /asha menon/i }));
 
     expect(screen.getByRole('menuitem', { name: 'Profile' })).toBeInTheDocument();
-    // Gone with the page it opened. The trail itself is still written — it is
+    // Gone with the page it opened. The trail itself is still written, it is
     // the screen that has been taken away.
     expect(screen.queryByRole('menuitem', { name: /activity/i })).not.toBeInTheDocument();
   });

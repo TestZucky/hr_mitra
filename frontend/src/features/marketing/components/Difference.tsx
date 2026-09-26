@@ -17,7 +17,7 @@ import { SectionHeading } from './SectionHeading';
  *
  * The argument is the shape, not the sentences: one road is dashed, stops five
  * times and loses people between the stops; the other is a lit line straight
- * through one machine. So the copy stays out of the way — an eyebrow, a
+ * through one machine. So the copy stays out of the way, an eyebrow, a
  * number, and one short line under each road.
  *
  * Every traveller is a rail spanning its lane with a dot pinned to the rail's

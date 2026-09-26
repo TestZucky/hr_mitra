@@ -60,7 +60,7 @@ export function ScreeningSummaryCard({ screening }: { screening: Screening | nul
     <Card className="mb-4 p-4 sm:p-6">
       {/* **No header, no reason** (T39.5). The verdict is the badge beside the
           candidate's name, and the two columns below are the reason, item by
-          item — a sentence restating them was a third copy of the same answer.
+          item, a sentence restating them was a third copy of the same answer.
           The heading stays for a screen reader, which navigates by them. */}
       <h2 className="sr-only">Requirements</h2>
       <div className="grid gap-5 sm:grid-cols-2 sm:gap-6">
@@ -106,7 +106,7 @@ interface ColumnProps {
   tone: string;
   empty: string;
   findings: Finding[];
-  /** Say once, under the heading, what the two marks mean — instead of a
+  /** Say once, under the heading, what the two marks mean, instead of a
    * note under every item that repeated it. */
   legend?: boolean;
 }

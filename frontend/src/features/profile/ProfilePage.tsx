@@ -17,7 +17,7 @@ import { OwnerTools } from './OwnerTools';
  * change about it.
  *
  * **Called that rather than "settings".** Settings promise knobs, and this
- * product has none to offer yet — what the page holds is a name and a company.
+ * product has none to offer yet, what the page holds is a name and a company.
  *
  * **The email is shown and not offered.** It is the login, and moving it would
  * have to prove the new address belongs to whoever typed it before anything
@@ -25,7 +25,7 @@ import { OwnerTools } from './OwnerTools';
  * line of text that says why.
  *
  * **Only what changed is sent.** The form is a PATCH of the fields somebody
- * actually edited, so a save cannot blank a field this page has not heard of —
+ * actually edited, so a save cannot blank a field this page has not heard of,
  * which is the shape that keeps working when the account grows a third one.
  */
 
@@ -68,7 +68,7 @@ export function ProfilePage() {
   };
 
   /** Only the fields that differ from the account. An empty company box is
-   * `null` — "I do not have one" — rather than a company called "". */
+   * `null`, "I do not have one", rather than a company called "". */
   const changed = () => {
     const changes: { name?: string; companyName?: string | null } = {};
     if (current.name.trim() !== user.name) changes.name = current.name.trim();
@@ -145,7 +145,7 @@ export function ProfilePage() {
             </FormField>
 
             {/* Shown, not offered. The address is the login, and changing it
-                is a verification flow rather than a box on this form — so it
+                is a verification flow rather than a box on this form, so it
                 says so instead of being a field that cannot be saved. */}
             <div className="flex items-start gap-3 rounded-control bg-surface-muted px-4 py-3.5">
               <Mail size={16} strokeWidth={1.75} aria-hidden className="mt-0.5 text-ink-subtle" />
@@ -153,7 +153,7 @@ export function ProfilePage() {
                 <div className="text-[13px] text-ink-muted">Work email</div>
                 <div className="truncate text-[13.5px] font-medium text-ink">{user.email}</div>
                 <p className="mt-1 text-[12px] text-ink-muted">
-                  This is how you sign in. Write to us to change it — we have to confirm the new
+                  This is how you sign in. Write to us to change it. We have to confirm the new
                   address before anything moves.
                 </p>
               </div>
@@ -171,7 +171,7 @@ export function ProfilePage() {
           <Button type="submit" disabled={!isDirty || saving}>
             {saving ? 'Saving…' : 'Save changes'}
           </Button>
-          {/* Said once, and gone as soon as anything is typed again — a tick
+          {/* Said once, and gone as soon as anything is typed again, a tick
               that stays on screen stops meaning "just now". */}
           {saved && !isDirty && (
             <span role="status" className="flex items-center gap-1.5 text-[13px] text-primary">

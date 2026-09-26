@@ -6,15 +6,15 @@ import { cn } from '@/lib/cn';
 import { fetchCvDownload } from '../api';
 
 /**
- * The CV itself — one button, at the top of the page.
+ * The CV itself, one button, at the top of the page.
  *
  * **It was a card at the bottom.** A heading, a grey panel, a file icon and
- * the file's name, wrapped around the only thing on it anybody ever pressed —
+ * the file's name, wrapped around the only thing on it anybody ever pressed,
  * and it sat *below* three panels analysing the very file it was offering, so
  * the one place you could read the original was the last place you reached.
  *
  * **The link is asked for on the click, not with the page.** It is signed and
- * lasts minutes, while a tab can sit open for hours — one minted at page load
+ * lasts minutes, while a tab can sit open for hours, one minted at page load
  * is a download button that quietly stops working. Asking on the click is also
  * what makes the audit entry true: the server records that this HR opened this
  * CV, and a link minted for a page nobody clicked would record a download
@@ -22,7 +22,7 @@ import { fetchCvDownload } from '../api';
  *
  * **`location.assign`, not `window.open`.** The URL only exists after a round
  * trip, and a window opened after an `await` is no longer part of the user's
- * gesture — mobile Safari blocks exactly that, which would make this button do
+ * gesture, mobile Safari blocks exactly that, which would make this button do
  * nothing on a phone. Assigning works everywhere, and the page stays where it
  * is because the file arrives as an attachment: the `Content-Disposition` is
  * signed into the URL, so it is not something the holder of a link can change.
@@ -39,7 +39,7 @@ export type GoTo = (url: string) => void;
 interface DownloadCvButtonProps {
   applicationId: string;
   /** Named on the button's accessible label, so a screen reader hears which
-   * file is coming — the visible label has room for two words. */
+   * file is coming, the visible label has room for two words. */
   fileName: string;
   className?: string;
   goTo?: GoTo;

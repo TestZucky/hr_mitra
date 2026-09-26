@@ -6,8 +6,8 @@ import type { ScreeningRun } from '@/types';
 /**
  * Every screening before the one that stands.
  *
- * A CV can be screened more than once — a retry after a failure, or a rerun
- * after the requirements were corrected (T17.4) — and each run is kept rather
+ * A CV can be screened more than once, a retry after a failure, or a rerun
+ * after the requirements were corrected (T17.4), and each run is kept rather
  * than overwritten. **Showing them is what makes a changed verdict
  * explicable**: an HR who remembers a REJECT and now sees a PASS should be
  * able to see that the opening changed underneath it, not wonder whether they

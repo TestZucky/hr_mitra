@@ -5,10 +5,10 @@ being sent to its last attempt. The Redis stream forgets a message once it is
 acknowledged, so this is the only record of one that ran.
 
 **No personal data**: the task's name, the id it is about, its owner, its
-state and timings, and an error's *type* — never its message, which can quote
+state and timings, and an error's *type*, never its message, which can quote
 a CV. Rows go after 30 days (T30's purge) and with the HR's account.
 
-Purely additive — a new table nothing reads yet — so the previous release runs
+Purely additive, a new table nothing reads yet, so the previous release runs
 against this schema unchanged, and `downgrade()` drops exactly what
 `upgrade()` created. Nothing is slow: the table is empty while its constraints
 and indexes are built.

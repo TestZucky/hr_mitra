@@ -31,7 +31,7 @@ AppSettings = Annotated[Settings, Depends(app_settings)]
 
 # The HR's: one candidate's interview, on the candidate page.
 router = APIRouter(prefix="/applications/{application_id}/interview", tags=["interviews"])
-# The candidate's: the link's page. No account and no session — the token in
+# The candidate's: the link's page. No account and no session, the token in
 # the path is the only credential, and it opens one interview.
 public_router = APIRouter(prefix="/interviews", tags=["interviews"])
 

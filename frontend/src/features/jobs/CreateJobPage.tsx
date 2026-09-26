@@ -6,7 +6,7 @@ import { OpeningForm } from './components/OpeningForm';
  * Creating an opening when there are already others.
  *
  * The form itself is `OpeningForm`, shared with the screen a new account lands
- * on — the two used to be a form and a half-form that handed a job description
+ * on, the two used to be a form and a half-form that handed a job description
  * to it, which is how they drifted apart. This page is the header, the back
  * link and nothing else.
  */

@@ -1,7 +1,7 @@
 """The purge, and the two guarantees it has to make (T30.1).
 
 **What it must remove**: the CV file and the person behind it, once the
-retention period has passed — while leaving the HR's record that a screening
+retention period has passed, while leaving the HR's record that a screening
 happened and what it decided.
 
 **What it must survive**: being interrupted. The file and the row cannot be
@@ -95,7 +95,7 @@ async def _a_screened_candidate(
             # "the words from the CV, copied exactly" (T17.2), so this is the
             # candidate's own sentence about herself living in a second table.
             matched_requirements=[
-                {"label": "Python", "evidence": "Priya Sharma — eight years of Python at Acme"}
+                {"label": "Python", "evidence": "Priya Sharma, eight years of Python at Acme"}
             ],
             missing_requirements=[{"label": "Kubernetes"}],
             reason="Priya has eight years of Python but has never run Kubernetes.",
@@ -170,7 +170,7 @@ def test_a_candidate_inside_their_time_is_left_alone() -> None:
 
 def test_a_purge_interrupted_after_the_file_is_finished_by_the_next_run() -> None:
     """**The crash this is ordered to survive.** The file goes first, so an
-    interruption leaves a row still naming an object that is already deleted —
+    interruption leaves a row still naming an object that is already deleted,
     selected again next time, and finished. The other order would leave a file
     with nothing pointing at it, which nothing would ever find.
     """
@@ -228,7 +228,7 @@ def test_running_it_twice_removes_nothing_the_second_time() -> None:
 
 
 def test_the_purged_cv_can_no_longer_be_downloaded() -> None:
-    """The endpoint must not hand out a signed link to a file that is gone —
+    """The endpoint must not hand out a signed link to a file that is gone,
     that is a download button that 404s from GCS with nothing to explain it."""
 
     async def check() -> None:
@@ -289,7 +289,7 @@ def test_the_scheduler_fires_the_task_the_worker_registers() -> None:
 
     The schedule is declared in `app/scheduler.py` rather than as a label on
     the task, because reading labels means loading the worker's broker into the
-    scheduler — and building that opens the worker's metrics port. This is what
+    scheduler, and building that opens the worker's metrics port. This is what
     pays for that choice.
     """
     scheduled = asyncio.run(PeriodicJobs().get_schedules())
@@ -301,7 +301,7 @@ def test_the_scheduler_fires_the_task_the_worker_registers() -> None:
 def test_the_purge_also_forgets_the_cv_the_screening_quoted() -> None:
     """**What T30.1 shipped without.** The evidence behind a decision is the
     CV's own words, copied exactly, and `reason` is a paragraph written about
-    the person — both in `cv_screenings`, neither touched by nulling the
+    the person, both in `cv_screenings`, neither touched by nulling the
     `applications` row beside it. A purge that leaves them has not removed the
     candidate; it has moved them one table over.
 
@@ -331,7 +331,7 @@ def test_the_purge_also_forgets_the_cv_the_screening_quoted() -> None:
             assert "Priya" not in left
             assert "Acme" not in left
             assert screening.matched_requirements == []
-            # Kept: the decision, and what the opening asked for — neither says
+            # Kept: the decision, and what the opening asked for, neither says
             # anything about who applied.
             assert screening.decision == ScreeningDecision.REJECT
             assert screening.missing_requirements == [{"label": "Kubernetes"}]

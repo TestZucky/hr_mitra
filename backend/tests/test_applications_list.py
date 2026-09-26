@@ -1,14 +1,14 @@
-"""`GET /jobs/{job_id}/applications` — the CVs sent to one opening.
+"""`GET /jobs/{job_id}/applications`, the CVs sent to one opening.
 
 Three things are worth a test here and the rest is bookkeeping. The list is
 scoped to the caller, so another HR's opening is a 404 and never an empty page.
 It is keyset-paginated, so a CV uploaded while somebody is paging cannot make
-them see a row twice or miss one — which matters because this is the endpoint
+them see a row twice or miss one, which matters because this is the endpoint
 T14.4 **polls**. And the decision it reports is the *latest* screening, because
 `cv_screenings` is append-only and a re-run leaves the old row in place.
 
 Nothing writes a screening until T17, so the rows this module needs are
-inserted directly through the model — which is also the only way to prove the
+inserted directly through the model, which is also the only way to prove the
 latest-wins rule before there is a worker that produces two.
 """
 
@@ -99,7 +99,7 @@ async def _screen(
 
     `created_at` is set explicitly rather than left to the column's default:
     `now()` is the *transaction's* start time, so two rows written together
-    would share a value and could not be ordered by it — which the model says
+    would share a value and could not be ordered by it, which the model says
     in as many words.
     """
     db.add(
@@ -150,7 +150,7 @@ def test_an_opening_with_no_cvs_is_an_empty_page_not_an_error() -> None:
 
 
 def test_only_this_openings_cvs_are_listed() -> None:
-    """Both openings are the caller's, so the scope alone would return both —
+    """Both openings are the caller's, so the scope alone would return both,
     the `job_id` filter is what keeps one opening's candidates out of the
     other's list."""
 
@@ -173,7 +173,7 @@ def test_only_this_openings_cvs_are_listed() -> None:
 
 def test_another_hrs_opening_is_not_found_rather_than_empty() -> None:
     """404, exactly as uploading to it gives. An empty page would be a
-    different and misleading thing to say — and a 403 would confirm the id is
+    different and misleading thing to say, and a 403 would confirm the id is
     real."""
 
     async def check() -> None:
@@ -227,7 +227,7 @@ def test_the_page_stops_at_the_limit_and_the_cursor_reaches_the_rest() -> None:
 def test_a_cv_uploaded_mid_page_does_not_shunt_the_next_one() -> None:
     """The reason paging is keyset rather than offset. This is the endpoint a
     screen polls while a batch is still arriving, so rows appear *above* the
-    page somebody is reading — with an offset, page two would repeat a row that
+    page somebody is reading, with an offset, page two would repeat a row that
     page one already showed."""
 
     async def check() -> None:
@@ -300,7 +300,7 @@ def test_the_latest_screening_is_the_decision_that_stands() -> None:
 
             assert item["decision"] == ScreeningDecision.PASS
             # With the reason for the verdict it shows, from the screening that
-            # stands — against the opening's bar (D23).
+            # stands, against the opening's bar (D23).
             assert item["reason"] == "90% match, at or above your 60% bar."
             # The % travels with the decision it belongs to (T39.1).
             assert item["matchPercent"] == 90
@@ -310,7 +310,7 @@ def test_the_latest_screening_is_the_decision_that_stands() -> None:
 
 def test_each_cv_reports_its_own_decision() -> None:
     """One query answers the whole page, so the risk worth a test is that it
-    answers it with the wrong row — every application getting the newest
+    answers it with the wrong row, every application getting the newest
     screening of *any* of them."""
 
     async def check() -> None:

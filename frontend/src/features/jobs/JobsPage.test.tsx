@@ -11,7 +11,7 @@ import { JobsPage } from './JobsPage';
  * **An empty account and a filter that matched nothing are not the same
  * thing**, and only one of them is solved by setting up a first opening. Get
  * this wrong and an HR with forty openings gets "Let's set up your first
- * opening" for mistyping a search — which is the kind of bug that reads as the
+ * opening" for mistyping a search, which is the kind of bug that reads as the
  * product having lost their data.
  */
 
@@ -145,7 +145,7 @@ describe('JobsPage', () => {
     renderPage();
 
     const open = await screen.findByRole('link', { name: /an open one/i });
-    // 3 of 4 screened, and 1 of those 3 passed — from that opening's stats.
+    // 3 of 4 screened, and 1 of those 3 passed, from that opening's stats.
     expect(await within(open).findByText('75%')).toBeVisible();
     expect(within(open).getByText('1 / 3')).toBeVisible();
     // A draft takes no CVs, so its stats are never asked for.

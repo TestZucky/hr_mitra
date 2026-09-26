@@ -50,12 +50,12 @@ SHORTLISTED = "application.shortlisted"
 REJECTED_BY_HR = "application.rejected"
 MOVED_TO_TELEPHONIC_ROUND = "application.moved_to_telephonic_round"
 # A PASS moving itself on (D23): not a person's decision, so not in the audit
-# trail — logged, so the move is still traceable to the screening behind it.
+# trail, logged, so the move is still traceable to the screening behind it.
 ADVANCED_ON_PASS = "application.advanced_on_pass"  # noqa: S105 - an event name
 
 ENTITY = "application"
 
-# Not an audit action — nobody did this, the worker did. A log event only: an
+# Not an audit action, nobody did this, the worker did. A log event only: an
 # audit row answers "who changed this", and the answer here is "the extractor".
 CV_TEXT_EXTRACTED = "application.cv_text_extracted"
 CV_UNREADABLE = "application.cv_unreadable"
@@ -63,12 +63,12 @@ CV_UNREADABLE = "application.cv_unreadable"
 # Below this much text, there is nothing to screen against. A scanned CV is a
 # picture of a CV: it parses and yields nothing, or a few characters from a
 # header somebody typed. A real one has a name, a way to reach them and some
-# history — hundreds of characters before it says anything at all. Set low on
+# history, hundreds of characters before it says anything at all. Set low on
 # purpose: the cost of guessing high is telling an HR their candidate cannot be
 # read when the CV was merely terse.
 MIN_CV_CHARS = 100
 
-# Not audit actions — nobody did these, the worker did.
+# Not audit actions, nobody did these, the worker did.
 CV_SCREENED = "application.screened"
 CV_NOT_SCREENED = "application.not_screened"
 CANDIDATE_PARSED = "application.candidate_parsed"
@@ -83,7 +83,7 @@ QUESTIONS_FAILED = "application.prescreen_questions_failed"
 # there**: a number written without a country code cannot be turned into one
 # without guessing the country, and guessing wrong dials a stranger. So the
 # separators go, a leading `00` becomes `+`, and anything still ambiguous is
-# stored as the CV wrote it — for T22 to finish, with the HR in front of it.
+# stored as the CV wrote it, for T22 to finish, with the HR in front of it.
 _PHONE_SEPARATORS = str.maketrans("", "", " -().\u00a0")
 
 # What the HR reads when the CV could not be read. **A REVIEW, not a
@@ -91,7 +91,7 @@ _PHONE_SEPARATORS = str.maketrans("", "", " -().\u00a0")
 # file, and the candidate deserves a person rather than being dropped. OCR is
 # out of scope for V1, so the honest next step is somebody opening the file.
 UNREADABLE_CV_REASON = (
-    "We could not read any text from this CV — it is most likely a scan or a "
+    "We could not read any text from this CV. It is most likely a scan or a "
     "photo. Open the file to screen this candidate yourself."
 )
 
@@ -101,7 +101,7 @@ UNREADABLE_CV_REASON = (
 NO_MATCH_REASON = "This CV did not match any of your openings, so it was not screened against one."
 
 # The same CV, when nothing could be read out of it to match with. **A REVIEW,
-# not a REJECT** — a model that failed to read the candidate is thin evidence,
+# not a REJECT**, a model that failed to read the candidate is thin evidence,
 # and the product does not reject on thin evidence (T17).
 UNREAD_FOR_MATCHING_REASON = (
     "We could not read enough of this CV to match it to an opening. Open the "
@@ -118,8 +118,8 @@ CV_FOLDER = "cvs"
 # are asked about, which is also the tie-break between two that fit equally.
 MAX_OPENINGS_PER_READ = 10
 
-# How many CVs one request may carry. The number the product promises — an HR
-# drops a folder of a hundred on an opening and walks away — and a ceiling, so
+# How many CVs one request may carry. The number the product promises, an HR
+# drops a folder of a hundred on an opening and walks away, and a ceiling, so
 # a request cannot ask this instance to open ten thousand files. A batch above
 # it is refused whole rather than truncated: silently screening the first
 # hundred of five hundred is worse than saying no.
@@ -127,7 +127,7 @@ MAX_CV_FILES = 100
 
 # The most one CV may weigh. Generous for a document that is mostly text, and
 # small enough that a hundred of them fit inside `MAX_REQUEST_BYTES` with room
-# to spare. Checked per file, where the answer can name the file — the request
+# to spare. Checked per file, where the answer can name the file, the request
 # limit can only say the request was too big.
 MAX_CV_BYTES = 5 * 1024 * 1024
 
@@ -154,14 +154,14 @@ class ApplicationDetail:
 
     The opening travels with it because `GET /applications/{id}` has no job in
     its path, and the screenings because the history is the point rather than a
-    byproduct — a retry leaves the old decision in place (T17.4), and a changed
+    byproduct, a retry leaves the old decision in place (T17.4), and a changed
     answer is only visible if both are kept.
     """
 
     application: Application
     # `None` for a CV that matched no opening (T35.1).
     job: Job | None
-    # Newest first, so the one that stands is `[0]` — each against the
+    # Newest first, so the one that stands is `[0]`, each against the
     # opening's bar as it is now (D23).
     screenings: Sequence[cv_screenings.Standing]
 
@@ -201,7 +201,7 @@ async def upload_cvs(
     files: list[IncomingFile],
     free_cv_allowance: int,
 ) -> tuple[list[Accepted], list[Rejected]]:
-    """Take a batch of CVs for one of the caller's openings — or for none.
+    """Take a batch of CVs for one of the caller's openings, or for none.
 
     **`job_id=None` is an upload from the jobs list** (T35.1): the CVs are
     stored with no opening, and the worker matches each one to the open
@@ -224,7 +224,7 @@ async def upload_cvs(
     Starlette has spooled to disk, and reading them all up front to store them
     in parallel would pull every byte into this instance's memory at once. The
     cost is that a hundred CVs is a hundred sequential uploads to the bucket,
-    which is seconds rather than one — worth paying against an instance that
+    which is seconds rather than one, worth paying against an instance that
     falls over when four HRs upload together.
     """
     if not await hr_users.has_verified_email(db, scope.hr_user_id):
@@ -268,7 +268,7 @@ async def upload_cvs(
             raise ConflictError("Publish this opening before sending CVs to it.", code="JOB_DRAFT")
         if job.status == JobStatus.HOLD:
             # Paused is the HR saying the opening is not recruiting right now,
-            # so it takes no CVs until they resume it — the same rule the jobs
+            # so it takes no CVs until they resume it, the same rule the jobs
             # list's upload follows, which only places CVs in OPEN ones.
             raise ConflictError(
                 "This opening is paused. Resume it before sending more CVs.", code="JOB_ON_HOLD"
@@ -276,11 +276,11 @@ async def upload_cvs(
     elif not await jobs.open_for_matching(scope):
         # A CV sent without an opening is placed in one that is recruiting.
         # With none, every CV in the batch would be read, paid for and filed
-        # as matching nothing — so the batch is refused before any of that.
+        # as matching nothing, so the batch is refused before any of that.
         raise ConflictError(_NOTHING_RECRUITING, code="NO_OPEN_JOBS")
 
     # Before the allowance and before a byte is stored, so a refused caller
-    # costs nothing — the same order as the login guard, and the reason it works.
+    # costs nothing, the same order as the login guard, and the reason it works.
     await rate_limit.guard(client, limits.CV_UPLOAD, hr_user_id=scope.hr_user_id, ip=ip)
     await rate_limit.record(client, limits.CV_UPLOAD, hr_user_id=scope.hr_user_id, ip=ip)
 
@@ -318,7 +318,7 @@ class Narrowing(StrEnum):
     """What a list may be narrowed to on the decision the engine reached.
 
     Four values where `ScreeningDecision` has three: **PENDING is the absence
-    of one**, and it is the state an HR most wants to single out — it is the
+    of one**, and it is the state an HR most wants to single out, it is the
     pile that still needs the machine, or that the machine could not read. It
     is not a decision, so it is not in that enum, and it is spelled here rather
     than as an empty string in the query because a filter nobody can name is a
@@ -358,7 +358,7 @@ def _as_it_reads(
 @dataclass(frozen=True, slots=True)
 class Filters:
     """How a candidate list has been narrowed. Every field optional, and all of
-    them combine with AND — which is what a person means when they tick two
+    them combine with AND, which is what a person means when they tick two
     boxes."""
 
     decision: Narrowing | None = None
@@ -375,7 +375,7 @@ class Filters:
         The decision ones are built by `cv_screenings` because which screening
         counts is that feature's rule, and they are subqueries rather than
         lists of ids so the cost does not grow with how much an HR has
-        uploaded — a page stays one query however many CVs were considered.
+        uploaded, a page stays one query however many CVs were considered.
         """
         found: list[Any] = []
         if self.decision is Narrowing.PENDING:
@@ -392,7 +392,7 @@ class Filters:
                 )
             )
             # And a candidate who has moved on reads as a PASS, whatever the
-            # bar says now — see `MOVED_ON`.
+            # bar says now, see `MOVED_ON`.
             found.append(
                 repository.or_in(standing, MOVED_ON)
                 if self.decision is Narrowing.PASS
@@ -439,23 +439,23 @@ async def list_page(
     """A page of one opening's applications, what each was last decided to be,
     and the cursor for the next page.
 
-    Raises `NotFoundError` for a job that is not the caller's — the same answer
+    Raises `NotFoundError` for a job that is not the caller's, the same answer
     uploading to it gives, and for the same reason: a 403 would confirm the id
     is real.
 
     Asks the repository for one more row than the page holds. That extra row is
-    never returned — it is only how the answer to "is there more?" is obtained
+    never returned, it is only how the answer to "is there more?" is obtained
     without counting the whole table to find out.
 
     The decisions come from `cv_screenings`, through its own service, because
     **the latest screening is the one that stands** and that rule belongs to
     that feature rather than being spelled out again here. One query for the
-    page and one for its decisions, whatever the page size — **and whatever it
+    page and one for its decisions, whatever the page size, **and whatever it
     is filtered by**: narrowing happens in the database, so a page of twenty is
     twenty rows however many were considered.
     """
     # The ownership check, before any application is read. The applications
-    # themselves are scoped too, so this is not what makes the read safe — it is
+    # themselves are scoped too, so this is not what makes the read safe, it is
     # what makes an opening that is not the caller's answer 404 rather than an
     # empty page, which is a different and misleading thing to say.
     await jobs.get(scope, job_id)
@@ -498,13 +498,13 @@ async def list_across_openings(
 ) -> CandidatePage:
     """Every candidate of the caller's, across every opening (T37).
 
-    `opening` narrows it: `None` is all of them, a job id is that opening's —
-    404 if it is not the caller's, as its own list answers — and `"none"` is
+    `opening` narrows it: `None` is all of them, a job id is that opening's,
+    404 if it is not the caller's, as its own list answers, and `"none"` is
     the CVs sent from the jobs list that matched no opening (T35.1).
 
     The same paging and filters as an opening's own list, plus the opening
     each row is in, read through the jobs service in one query for the whole
-    page — whatever the page holds, it is three queries and a fourth for the
+    page, whatever the page holds, it is three queries and a fourth for the
     titles.
     """
     if opening is None:
@@ -539,7 +539,7 @@ async def _page(
     """One page under these predicates and filters, its decisions, and the
     cursor for the next.
 
-    Asks for one more row than the page holds — only to learn whether there is
+    Asks for one more row than the page holds, only to learn whether there is
     another page, never returned.
     """
     narrowed = (filters or Filters()).criteria(scope)
@@ -558,7 +558,7 @@ async def _page(
 
 def bar_of_every_application() -> Select[tuple[UUID, int]]:
     """Every application's bar across every HR (D23), for the owner's counts
-    (T41) — unscoped, and naming nobody."""
+    (T41), unscoped, and naming nobody."""
     return repository.bar_of_each(None, jobs.every_bar())
 
 
@@ -566,7 +566,7 @@ async def standings_of(
     scope: Scope, applications: Sequence[Application]
 ) -> dict[UUID, cv_screenings.Standing]:
     """The screening that stands for each of these, against its own opening's
-    bar (D23) — keyed by application, and absent for one never screened. Two
+    bar (D23), keyed by application, and absent for one never screened. Two
     queries whatever the page holds: the screenings, and the openings' bars."""
     screenings = await cv_screenings.latest_screenings_of(
         scope, [application.id for application in applications]
@@ -594,7 +594,7 @@ async def stats(scope: Scope, job_id: UUID) -> Stats:
 
     Five counts rather than one grouped query. A single statement would need a
     join `Scope` does not build, and `Scope` building every statement itself is
-    what makes the owner filter impossible to leave off — five scoped counts of
+    what makes the owner filter impossible to leave off, five scoped counts of
     an indexed column is a cheap price for not opening that door. They are also
     five counts an HR reads once per page, not per row.
 
@@ -632,7 +632,7 @@ async def _take_one(
     """One file: read it, check it, store it, write the row, queue the work."""
     file_name = documents.clean_file_name(file.filename) or _UNNAMED_FILE
     # Bounded by `MAX_REQUEST_BYTES`, which has already turned away a body too
-    # big to hold — so this reads a file that is known to fit in memory.
+    # big to hold, so this reads a file that is known to fit in memory.
     data = await file.read()
 
     if not data:
@@ -691,7 +691,7 @@ async def _check_allowance(scope: Scope, arriving: int, allowance: int) -> None:
 
     **The whole batch is refused, not the part that fits.** Screening sixty of a
     hundred CVs and stopping is a decision the HR did not make and cannot see
-    themselves making — the number left is in the message instead, so they can
+    themselves making, the number left is in the message instead, so they can
     send that many.
     """
     used = await repository.count_for_caller(scope)
@@ -709,8 +709,8 @@ def _allowance_message(arriving: int, remaining: int, allowance: int) -> str:
 
     Two cases because they need different answers. With some left, the HR can
     send a smaller batch, so say exactly how many to remove. With none left there
-    is nothing to do yet, so say so plainly — and that nothing already there is
-    lost — rather than promise a way to get more that does not exist.
+    is nothing to do yet, so say so plainly, and that nothing already there is
+    lost, rather than promise a way to get more that does not exist.
     """
     if remaining == 0:
         return (
@@ -731,7 +731,7 @@ def _queue_screening(queue: TaskQueue, scope: Scope, application: Application) -
     """Ask the worker to screen this CV.
 
     Sent after the response, so a worker cannot reach the row before the
-    transaction that wrote it commits — `TaskQueue` says why. The labels are
+    transaction that wrote it commits, `TaskQueue` says why. The labels are
     read off the message by `FailApplicationMiddleware` without running the
     task, which is how a CV that runs out of retries still reaches the HR as
     FAILED.
@@ -749,13 +749,13 @@ async def extract_cv_text(
 ) -> None:
     """The first worker step: turn one stored CV into text on its row (T15).
 
-    Called on the worker, never in a request — it downloads a file and runs a
+    Called on the worker, never in a request, it downloads a file and runs a
     parser. Nothing is raised for the HR to see because there is nobody there
     to see it; what this leaves behind is the row, which is what the list
     (T14.2) and the candidate table (T14.4) show.
 
     **A CV with no text in it is a REVIEW, not a failure.** A scan parses
-    perfectly and says nothing, and OCR is out of scope for V1 — so the
+    perfectly and says nothing, and OCR is out of scope for V1, so the
     candidate is sent to a person rather than dropped, which is the rule the
     whole screening engine is built on (T17). FAILED is for a file that could
     not be read *at all*: there the HR's move is to upload it again, and the
@@ -763,7 +763,7 @@ async def extract_cv_text(
 
     **An application that is gone is not an error.** A task outlives the row it
     is about when an account is closed, and the scope answers `None` for
-    another HR's application exactly as for one that never existed — so this
+    another HR's application exactly as for one that never existed, so this
     cannot be pointed at somebody else's CV either.
 
     On success the row keeps PROCESSING: there is text but no decision yet, and
@@ -884,13 +884,13 @@ async def screen_cv(db: AsyncSession, scope: Scope, llm: LlmClient, application_
     the same claimed row. **One call reads the candidate and judges every
     requirement** (`candidates.read`), and everything after it is code:
 
-    1. The candidate's facts go on the row — `cv_parsed_data` and the three
+    1. The candidate's facts go on the row, `cv_parsed_data` and the three
        `candidate_*` columns the candidate table shows (T14.4).
     2. **A CV sent without an opening is placed in one** (T35.1). The call was
        asked about every recruiting opening at once, so each is scored from
        the same answer (`cv_screenings.fit`) and the highest wins; ties go to
        the newest, the order they arrive in. Three ways that ends without an
-       opening, each finished here: nothing could be read (REVIEW — a model
+       opening, each finished here: nothing could be read (REVIEW, a model
        that failed to read a candidate is not evidence against them), it
        scores 0 everywhere or nothing is recruiting (REJECT with
        `NO_MATCH_REASON`, kept and listed), or the winner already has this file
@@ -924,7 +924,7 @@ async def screen_cv(db: AsyncSession, scope: Scope, llm: LlmClient, application_
         return
 
     # Through the jobs service, not a query of its table. The opening the CV
-    # was sent to, or every one that is recruiting — newest first, and no more
+    # was sent to, or every one that is recruiting, newest first, and no more
     # than the call is sized for.
     openings: Sequence[Job] = (
         [await jobs.get(scope, application.job_id)]
@@ -1025,7 +1025,7 @@ async def _place(
     openings: Sequence[Job],
     read: candidates.ReadCandidate | None,
 ) -> tuple[Job, list[matching.Resolved]] | None:
-    """The opening a CV sent without one fits best, and the answers about it —
+    """The opening a CV sent without one fits best, and the answers about it,
     or `None`, with the CV finished here, when it fits none (T35.1)."""
     if read is None:
         await _finish_unmatched(
@@ -1037,7 +1037,7 @@ async def _place(
     best_score = 0
     for job, answered in zip(openings, read.answered, strict=True):
         score = cv_screenings.fit(job.requirements or [], read.parsed, answered)
-        # Strictly greater, so the first of equals — the newest — keeps it.
+        # Strictly greater, so the first of equals, the newest, keeps it.
         if score > best_score:
             best, best_score = (job, answered), score
 
@@ -1105,7 +1105,7 @@ def _value(detail: dict[str, str] | None) -> str | None:
 def _dialable(number: str | None) -> str | None:
     """A phone number with the CV's formatting taken off.
 
-    Not full E.164 — see `_PHONE_SEPARATORS`. What this does is remove the
+    Not full E.164, see `_PHONE_SEPARATORS`. What this does is remove the
     spaces, brackets and dashes a person typed, so that two CVs writing the
     same number differently store the same string.
     """
@@ -1145,7 +1145,7 @@ def _log_not_matched(scope: Scope, application: Application, cause: str) -> None
 
 
 # The statuses a screening may be asked for again. SCREENED is the ordinary
-# case — the requirements changed, or the HR disagrees with the answer — and
+# case, the requirements changed, or the HR disagrees with the answer, and
 # FAILED is the one the HR is most likely to press: a CV that fell over on a
 # blip deserves another go.
 RETRYABLE = (ApplicationStatus.SCREENED, ApplicationStatus.FAILED)
@@ -1167,20 +1167,20 @@ async def retry_screening(
 ) -> Application:
     """Screen one CV again, from the beginning (T17.4).
 
-    Raises `NotFoundError` for an application that is not the caller's — the
+    Raises `NotFoundError` for an application that is not the caller's, the
     same answer as for one that never existed, for the reason every read here
-    gives it — `ForbiddenError` for an unconfirmed address, and `ConflictError`
+    gives it, `ForbiddenError` for an unconfirmed address, and `ConflictError`
     for a CV that is already in flight or that the HR has already judged.
 
     **The previous screening is kept.** `cv_screenings` is append-only, so a
-    retry adds a row and the old decision stays readable beside it — which is
+    retry adds a row and the old decision stays readable beside it, which is
     what makes "the model used to say REJECT and now says REVIEW" a thing
     somebody can see rather than a thing that silently happened.
 
     The status goes back to UPLOADED because that is what the task's claim
     expects (T11.2a): a SCREENED row is not claimable, so a retry that left it
     alone would queue work the worker correctly refused to do. The parsed text
-    and data are left where they are — the run overwrites them, and until it
+    and data are left where they are, the run overwrites them, and until it
     does, the old ones are better than a blank row on the HR's screen.
 
     **A candidate the HR has already shortlisted or rejected is refused.**
@@ -1196,8 +1196,8 @@ async def retry_screening(
     await rate_limit.record(client, limits.SCREENING_RETRY, hr_user_id=scope.hr_user_id, ip=ip)
 
     if not await hr_users.has_verified_email(db, scope.hr_user_id):
-        # Redundant today — uploading the CV needed a confirmed address and
-        # verification is never taken away — but this spends a model call, and
+        # Redundant today, uploading the CV needed a confirmed address and
+        # verification is never taken away, but this spends a model call, and
         # every other thing that spends is fenced the same way (D4).
         raise ForbiddenError(_UNVERIFIED_RETRY, code="EMAIL_NOT_VERIFIED")
 
@@ -1257,16 +1257,16 @@ async def write_prescreen_questions(
     **In the request, not on the worker.** The HR pressed a button and is
     waiting; one call at low effort answers in seconds, and a queue would add a
     poll and a spinner that says nothing more. Asking again writes a new set
-    over the old one — that is what "regenerate" is for.
+    over the old one, that is what "regenerate" is for.
 
     Written from the CV (as its own message, T16.2), the opening's title,
     description and requirements, and **what this candidate's screening left
-    open** — the requirements a first call most needs to settle.
+    open**, the requirements a first call most needs to settle.
 
     Raises `NotFoundError` for an application that is not the caller's,
     `ForbiddenError` for an unconfirmed address, `ConflictError` for a CV still
     being screened, one in no opening or one with no text, and
-    `ServiceUnavailableError` when the model does not answer — nothing is
+    `ServiceUnavailableError` when the model does not answer, nothing is
     written then, and the HR can press the button again.
     """
     # Before the row is read, like every other endpoint that spends.
@@ -1365,7 +1365,7 @@ async def detail(scope: Scope, application_id: UUID) -> ApplicationDetail:
     """One of the caller's applications, with its opening and its screenings.
 
     Raises `NotFoundError` for an application that is not the caller's, exactly
-    as for one that never existed — the answer every read here gives, so that
+    as for one that never existed, the answer every read here gives, so that
     guessing an id cannot be used to find out which ones are real.
 
     **The latest screening is the newest `created_at`**, and that rule is read
@@ -1450,7 +1450,7 @@ async def cv_download_url(
 def _advance_if_passing(
     scope: Scope, application: Application, standing: cv_screenings.Standing
 ) -> bool:
-    """A PASS goes straight on to the telephonic round (D23) — nobody needs to
+    """A PASS goes straight on to the telephonic round (D23), nobody needs to
     decide what the bar already has. Only from SCREENED: a candidate a person
     has already moved is theirs, and the bar moving does not move them back."""
     if (
@@ -1473,7 +1473,7 @@ def _advance_if_passing(
 
 async def advance_passing(db: AsyncSession, scope: Scope, job_id: UUID) -> list[UUID]:
     """Move on every candidate of this opening that passes now and has not
-    been moved yet — for when the HR lowers the bar (D23). Raising it moves
+    been moved yet, for when the HR lowers the bar (D23). Raising it moves
     nobody back: whoever is in the telephonic round was put there, by the bar
     then or by a person. Returns the ones that moved, so each can be sent an
     interview link (D21)."""
@@ -1518,7 +1518,7 @@ async def interview_subject(
     db: AsyncSession, scope: Scope, application_id: UUID
 ) -> InterviewSubject | None:
     """The candidate an interview is about, or `None` for one that is not the
-    caller's or is in no opening — an interview is always for a role."""
+    caller's or is in no opening, an interview is always for a role."""
     application = await repository.get_by_id(scope, application_id)
     if application is None or application.job_id is None:
         return None
@@ -1550,7 +1550,7 @@ MOVED_BY_INTERVIEW = "application.moved_by_interview"
 async def move_after_interview(
     db: AsyncSession, scope: Scope, application_id: UUID, *, passed: bool
 ) -> bool:
-    """Take the candidate on to the physical interview, or reject them — **only
+    """Take the candidate on to the physical interview, or reject them, **only
     from the telephonic round**: a candidate a person has moved since is
     theirs. Returns whether anything moved."""
     application = await repository.get_by_id(scope, application_id)
@@ -1576,7 +1576,7 @@ class HrVerdict(StrEnum):
     A narrower thing than `ApplicationStatus`: these are the only values a
     person may set, and the rest are the pipeline's to write. The enum is what
     keeps `PUT /applications/{id}/decision` from being a way to put a row back
-    into PROCESSING — and `_MOVES` below is what keeps each one to its step.
+    into PROCESSING, and `_MOVES` below is what keeps each one to its step.
     """
 
     TELEPHONIC_ROUND = "TELEPHONIC_ROUND"
@@ -1595,8 +1595,8 @@ _DECISION_ACTIONS = {
 }
 
 # Where each move may be made from (D23). The telephonic round and a rejection
-# after the AI analysis are only for a REVIEW — a PASS has moved on by itself
-# and a REJECT is out — which `decide` checks against the bar as it is now.
+# after the AI analysis are only for a REVIEW, a PASS has moved on by itself
+# and a REJECT is out, which `decide` checks against the bar as it is now.
 _MOVES = {
     HrVerdict.TELEPHONIC_ROUND: (ApplicationStatus.SCREENED,),
     HrVerdict.SHORTLISTED: (ApplicationStatus.TELEPHONIC_ROUND,),
@@ -1626,7 +1626,7 @@ async def decide(
     `ConflictError` when the row has changed since the caller last read it.
 
     **The conflict check is the whole point.** The same HR may have this
-    candidate open in two tabs — or on a laptop and a phone — and without it
+    candidate open in two tabs, or on a laptop and a phone, and without it
     the second decision overwrites the first with nothing to show it happened.
     `updated_at` is the token rather than a version column: it already changes
     on every write to the row, including the worker's, so a caller whose copy
@@ -1637,12 +1637,12 @@ async def decide(
     refuse once a person has decided (T17.4). It is a real cost and it is not
     paid here: splitting the two needs a migration and touches the list, the
     table and the retry, and nothing in this story needs it. **The thing that
-    would force it is wanting to re-screen a shortlisted candidate** — at which
+    would force it is wanting to re-screen a shortlisted candidate**, at which
     point the screening history is still intact and only the pipeline's own
     state was ever lost.
 
     **Not while the CV is still being screened.** Until the worker has read it
-    there is no name, no screening and nothing on the page to decide from — a
+    there is no name, no screening and nothing on the page to decide from, a
     verdict then is a guess the HR did not mean to make. 409, and the page
     hides the buttons for the same reason.
     """
@@ -1706,14 +1706,14 @@ async def erase_candidate(
 ) -> Erased:
     """Remove one person from the caller's pipeline, everywhere (T30.2).
 
-    Every application of theirs goes, and `cv_screenings` follows by cascade —
+    Every application of theirs goes, and `cv_screenings` follows by cascade,
     which matters because the screening quotes the CV verbatim as its evidence,
     so deleting the row without it would leave the candidate's own words behind.
 
     **The files go before the rows**, the same order the retention sweep uses
     and for the same reason: the two cannot be made atomic, so an interruption
-    has to leave a row that still names a deleted object — found and finished by
-    running this again — rather than a file with nothing pointing at it, which
+    has to leave a row that still names a deleted object, found and finished by
+    running this again, rather than a file with nothing pointing at it, which
     nothing would ever find and no erasure request could account for.
 
     **Answers the same whether anybody was found.** A count of zero is a real
@@ -1729,7 +1729,7 @@ async def erase_candidate(
     doomed = await repository.for_candidate(scope, email=email, phone=phone)
 
     # What other features keep about these candidates in the bucket, deleted
-    # before the rows that point at it go — the interviews' recordings (D21).
+    # before the rows that point at it go, the interviews' recordings (D21).
     # Handed in rather than imported, because those features import this one.
     files = await also_forget([application.id for application in doomed]) if also_forget else 0
     for application in doomed:
@@ -1739,7 +1739,7 @@ async def erase_candidate(
 
     # One entry per application, before the rows go: each carries the id and
     # nothing else, so the trail records what was removed without recording who
-    # it was about — which is the only way a deletion record can itself survive.
+    # it was about, which is the only way a deletion record can itself survive.
     for application in doomed:
         await audit_logs.record(
             db,
@@ -1779,7 +1779,7 @@ class Uploads:
 
 
 async def uploads(db: AsyncSession, days: int) -> Uploads:
-    """Counted across every HR — the owner's question, never an HR's."""
+    """Counted across every HR, the owner's question, never an HR's."""
     total, last_7_days, last_30_days, failed = await repository.upload_counts(db)
     per_day = await repository.uploads_per_day(db, days)
     return Uploads(total, last_7_days, last_30_days, failed, per_day)

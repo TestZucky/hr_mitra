@@ -18,7 +18,7 @@ type StateFilter = (typeof STATE_FILTERS)[number];
 /**
  * The queue, for the owner (T42): what is on it now, how each task has done
  * over the last day, and every task with what happened to it. The page
- * somebody opens after the pager goes off — the alerts stay the pager.
+ * somebody opens after the pager goes off, the alerts stay the pager.
  *
  * Read-only on purpose: re-running a screening costs a model call and can
  * race the worker, and an HR can already upload again.

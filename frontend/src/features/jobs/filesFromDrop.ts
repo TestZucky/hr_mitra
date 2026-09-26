@@ -2,7 +2,7 @@
  * Every file in a drop, including the ones inside dropped folders.
  *
  * **`dataTransfer.files` does not contain them.** Dropping a folder of CVs puts
- * one entry in that list — the folder — with no type and no bytes, so the card
+ * one entry in that list, the folder, with no type and no bytes, so the card
  * showed a row called "Resumes", sent it, and the server refused it. The copy
  * under the drop zone has promised a folder since the panel was built; this is
  * what makes that true.
@@ -18,13 +18,13 @@
  * finds nothing.
  */
 
-/** What a CV is allowed to be — the same pair the picker's `accept` names. */
+/** What a CV is allowed to be, the same pair the picker's `accept` names. */
 const CV_EXTENSIONS = ['.pdf', '.docx'];
 
 /**
  * Whether to keep a file found by walking a folder.
  *
- * A folder holds `.DS_Store`, a `sources/` of Word originals, whatever else —
+ * A folder holds `.DS_Store`, a `sources/` of Word originals, whatever else,
  * and forty refused rows is not an upload report anybody reads. A file dropped
  * *directly* is not filtered: somebody chose that one, and the server's reason
  * for refusing it is more useful than this guess.
@@ -66,7 +66,7 @@ async function collect(entry: FileSystemEntry, into: File[], insideFolder: boole
   }
   if (!entry.isDirectory) return;
 
-  // `readEntries` hands back a batch at a time — 100 in Chrome — and signals
+  // `readEntries` hands back a batch at a time, 100 in Chrome, and signals
   // the end with an empty one. Calling it once reads the first hundred CVs of
   // a folder and silently drops the rest.
   const reader = (entry as FileSystemDirectoryEntry).createReader();

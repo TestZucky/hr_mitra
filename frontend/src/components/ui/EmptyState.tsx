@@ -9,7 +9,7 @@ interface EmptyStateProps {
   /** What to do about it. An empty screen with nothing to press is a dead end. */
   action?: ReactNode;
   /** For the first-run case, which is not a hole in a list but the start of
-   * the product — it gets the room and the weight to say so. */
+   * the product, it gets the room and the weight to say so. */
   size?: 'sm' | 'lg';
   className?: string;
 }

@@ -15,14 +15,14 @@ import { fetchApplicationStats } from './api';
  * the page already on screen.
  *
  * `null` while it is being fetched and after it fails. The tiles are a summary
- * of a list that is on screen anyway — a failure there is worth showing
+ * of a list that is on screen anyway, a failure there is worth showing
  * nothing rather than an error the HR cannot act on, and the list below says
  * what is wrong if something is.
  */
 export function useApplicationStats(jobId: string, revision: string): ApplicationStats | null {
   const [stats, setStats] = useState<ApplicationStats | null>(null);
   // `revision` changes when the rows do, which is exactly when these numbers
-  // can have moved — so they keep step with a list that updates itself, and
+  // can have moved, so they keep step with a list that updates itself, and
   // cost nothing on a poll where nothing happened.
   const question = useMemo(() => ({ jobId, revision }), [jobId, revision]);
 

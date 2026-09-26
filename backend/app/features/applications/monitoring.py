@@ -3,7 +3,7 @@
 Every other metric in this product is recorded by the code doing the work: a
 request counts itself, a task counts itself, a model call counts itself. **None
 of them can report work that never started.** A worker that is not running
-raises no errors and finishes no tasks — it is silent, and silence looks exactly
+raises no errors and finishes no tasks, it is silent, and silence looks exactly
 like a quiet afternoon.
 
 So this asks the database instead, on a timer, and publishes what it finds. It
@@ -37,7 +37,7 @@ async def measure_once(session_factory: async_sessionmaker[AsyncSession]) -> Non
 
     A failure is logged and swallowed. **A database blip must not stop the
     loop**: the next reading is thirty seconds away, and a monitor that dies of
-    the thing it is meant to notice is worse than one that misses a tick — the
+    the thing it is meant to notice is worse than one that misses a tick, the
     gauge simply goes stale, which is itself visible.
     """
     try:

@@ -13,7 +13,7 @@ import type { ApplicationDetail } from '@/types';
  * Years, as somebody would say them.
  *
  * The model works the total out from dates and answers with the arithmetic it
- * did — `6.083333333333333` is what a real CV produced — and printing that
+ * did, `6.083333333333333` is what a real CV produced, and printing that
  * would claim a precision nobody has. **It is an upper bound anyway** (T18a.3):
  * a total says how long somebody has worked, not at what, so one decimal is
  * already more than the number can carry.
@@ -41,7 +41,7 @@ export function CandidateHeader({
   actions,
 }: {
   application: ApplicationDetail;
-  /** Right-hand end: the CV download and the way to get in touch — which is
+  /** Right-hand end: the CV download and the way to get in touch, which is
    * why the email and phone are not printed under the name as well. */
   actions?: ReactNode;
 }) {
@@ -75,7 +75,7 @@ export function CandidateHeader({
         </div>
         {facts.length > 0 && <p className="text-[13px] text-ink-muted">{facts.join(' · ')}</p>}
         {/* No opening for a CV sent from the jobs list that matched none
-            (T35.1) — the screening says why. */}
+            (T35.1), the screening says why. */}
         <p className="mt-1.5 text-[12px] text-ink-muted">
           {application.job ? (
             <>
@@ -105,7 +105,7 @@ export function CandidateHeader({
 }
 
 /**
- * What the CV says about the candidate, as read out of it — a claim, not a
+ * What the CV says about the candidate, as read out of it, a claim, not a
  * finding. The screening is where a claim is shown with its evidence.
  */
 export function FromTheCvCard({

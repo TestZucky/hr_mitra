@@ -5,7 +5,7 @@ import type { AdminHrUser } from '@/types';
 const HEADERS = ['Email', 'Signed up', 'Verified', 'Openings', 'CVs', 'Last active'] as const;
 
 /**
- * Every HR, newest first. Their address and their counts — the one place in
+ * Every HR, newest first. Their address and their counts, the one place in
  * the product that lists more than one HR, and it shows nothing of anybody's
  * candidates.
  */
@@ -38,7 +38,7 @@ export function HrUsersTable({ hrUsers }: { hrUsers: AdminHrUser[] }) {
             {hr.lastActiveAt ? (
               formatDateTime(hr.lastActiveAt)
             ) : (
-              <span className="text-ink-muted">—</span>
+              <span className="text-ink-muted">-</span>
             )}
           </TableCell>
         </TableRow>

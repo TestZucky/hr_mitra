@@ -40,7 +40,7 @@ class SortOrder(StrEnum):
 
     Two, and both are the upload order: `id` is a uuid7, so it already sorts by
     the moment the row was made and the cursor pages on the same column.
-    **Sorting by a name or a decision is deliberately not here** — it needs a
+    **Sorting by a name or a decision is deliberately not here**, it needs a
     cursor of that column *and* the id to break ties, and nothing has asked for
     one (T20.1). Adding it later is a wider cursor, not a different endpoint.
     """
@@ -61,7 +61,7 @@ class AcceptedCv(BaseModel):
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
 
     # Where the file was in the request. What a client matches the answer back
-    # to the file it picked — two files dragged from two folders can share a
+    # to the file it picked, two files dragged from two folders can share a
     # name, and then the name identifies neither.
     index: int
     file_name: str
@@ -107,8 +107,8 @@ class UploadResult(BaseModel):
     """What became of every file in the batch.
 
     Two lists rather than one with a flag on each entry: the screen that shows
-    this has two jobs — start watching what is being screened, and tell the HR
-    what to send again — and they read different fields.
+    this has two jobs, start watching what is being screened, and tell the HR
+    what to send again, and they read different fields.
     """
 
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
@@ -133,7 +133,7 @@ class ApplicationSummary(BaseModel):
 
     **`cv_parsed_text` and `cv_parsed_data` are deliberately not here.** The
     whole CV as text is the largest thing on the row and this is the endpoint a
-    screen polls every few seconds while a batch is being screened (T14.4) —
+    screen polls every few seconds while a batch is being screened (T14.4),
     sending a hundred CVs' worth of text on each poll is the shape that works
     until somebody uploads a real folder. The detail page (T19) is where the
     parsed data belongs. `cv_storage_uri` is absent for the same reason it is
@@ -152,14 +152,14 @@ class ApplicationSummary(BaseModel):
 
     # Filled by T16 from the CV itself, so null here means not parsed yet or not
     # found in the file. They are on the list rather than only on the detail
-    # page because this *is* the candidate table (T14.4) — a row nobody can put
+    # page because this *is* the candidate table (T14.4), a row nobody can put
     # a name to is not one an HR can work with.
     candidate_name: str | None
     candidate_email: str | None
     candidate_phone_number: str | None
 
-    # The latest screening's verdict against the opening's bar (D23) — PASS,
-    # REJECT or REVIEW — or null when nothing has screened this CV yet. The
+    # The latest screening's verdict against the opening's bar (D23), PASS,
+    # REJECT or REVIEW, or null when nothing has screened this CV yet. The
     # evidence behind it is not here: a list shows the verdict, and what matched
     # or was missing is the detail page's (T19) and T14.5's.
     decision: str | None
@@ -191,7 +191,7 @@ class ApplicationPage(BaseModel):
     """One page of applications, and how to ask for the next.
 
     `nextCursor` is null on the last page, which is the only thing a client
-    needs to know to stop — no total, because counting every CV of every
+    needs to know to stop, no total, because counting every CV of every
     opening to render twenty is work nobody reads.
     """
 
@@ -206,10 +206,10 @@ class ApplicationStats(BaseModel):
 
     **Not over the page.** These were counted in the browser from one page of a
     hundred (T14.4), which held only because the free allowance is a quarter of
-    that — a screen showing twenty rows and a total of four hundred was a
+    that, a screen showing twenty rows and a total of four hundred was a
     contradiction waiting for the first HR with a real pipeline.
 
-    `pending` is every CV without a decision — waiting, being read, or one that
+    `pending` is every CV without a decision, waiting, being read, or one that
     could not be read. One number because the question it answers is "how many
     do I still have no answer for", and the rows below say which is which.
     """
@@ -238,7 +238,7 @@ class ScreenedRequirement(BaseModel):
 
     `{label, evidence}`, which is what `cv_screenings` stores (T17.3) and what
     the card renders (T14.5). `evidence` is null for a missing or uncertain
-    item — a matched one always has it, because without evidence an item is
+    item, a matched one always has it, because without evidence an item is
     uncertain and not matched (T17.2).
     """
 
@@ -253,8 +253,8 @@ class ScreeningResponse(BaseModel):
 
     **The % is arithmetic, not a judgement** (D17): worked out from the lists
     beside it, by weights anyone can check. **The decision is the % against
-    the opening's bar** (D23) — at or above it PASS, a few points under it
-    REVIEW, further under REJECT — except where a hard rule failed, which is
+    the opening's bar** (D23), at or above it PASS, a few points under it
+    REVIEW, further under REJECT, except where a hard rule failed, which is
     REJECT at any %. It is worked out as the page is read, so it follows the
     bar, and `reason` is the sentence for the decision shown.
     """
@@ -268,7 +268,7 @@ class ScreeningResponse(BaseModel):
     uncertain_requirements: list[ScreenedRequirement]
     reason: str
     match_percent: int | None
-    # Null when no model ran — the rules settled it, or nothing could be read
+    # Null when no model ran, the rules settled it, or nothing could be read
     # (T17.3). A screening nobody can attribute to a prompt is one nobody can
     # improve on, so both travel with it.
     model_name: str | None
@@ -310,7 +310,7 @@ class ParsedCandidate(BaseModel):
     """What the CV said about the candidate, for the profile card.
 
     Values only. The evidence each was taken from is on the row
-    (`cv_parsed_data`, T16.1) and is what makes a wrong answer checkable — but
+    (`cv_parsed_data`, T16.1) and is what makes a wrong answer checkable, but
     the profile shows facts, and the place evidence earns its keep on screen is
     beside a screening decision (T14.5).
     """
@@ -381,7 +381,7 @@ class JobBrief(BaseModel):
 
 class CandidateSummary(ApplicationSummary):
     """A row of the list across openings (T37): a candidate, and the opening
-    they are in — null for a CV that matched none (T35.1)."""
+    they are in, null for a CV that matched none (T35.1)."""
 
     job: JobBrief | None
 
@@ -417,7 +417,7 @@ class ApplicationDetailResponse(BaseModel):
     (`DOWNLOAD_URL_TTL`) and a page can sit open far longer than that, so one
     minted at page load is a download button that silently stops working.
     `GET /applications/{id}/cv` mints one when the HR asks for it, and records
-    that they did — which is the same shape a job description download has
+    that they did, which is the same shape a job description download has
     (T09.2c) and matters more here, because a CV is the personal data.
     """
 
@@ -465,7 +465,7 @@ class ApplicationDetailResponse(BaseModel):
             candidate_phone_number=application.candidate_phone_number,
             candidate=ParsedCandidate.of(application.cv_parsed_data),
             screening=screenings[0] if screenings else None,
-            # Everything, newest first — including the one above, so a client
+            # Everything, newest first, including the one above, so a client
             # rendering a timeline does not have to splice two fields together.
             history=screenings,
             prescreen_questions=_questions(application.prescreen_questions),
@@ -510,7 +510,7 @@ MAX_PHONE_LENGTH = 32
 class CandidateErasure(BaseModel):
     """Who to remove, by the identifier an erasure request arrives with.
 
-    **Either one, and at least one** — the service refuses a request with
+    **Either one, and at least one**, the service refuses a request with
     neither rather than reading it as "every application with no address".
     Both are matched exactly; nothing in this product normalises a phone
     number, so the address is the identifier that reliably finds somebody.

@@ -2,14 +2,14 @@
 #
 # **Every alert here is a symptom a user feels.** Nothing fires on CPU, memory
 # or a restart: those are causes, they are usually transient, and an alert that
-# goes off when nothing is wrong is an alert somebody learns to ignore — which
+# goes off when nothing is wrong is an alert somebody learns to ignore, which
 # is how the one that mattered gets missed. The test in
 # `backend/tests/test_alerts.py` checks that every metric named below is one the
 # product actually publishes, so a rename breaks the build rather than the pager.
 #
 # Prometheus alerting rules, because that is the format Google Managed
 # Prometheus reads and because it is not a vendor's own. Applying them is
-# T27.2's job — this file is what it applies. **Nothing here has been fired in
+# T27.2's job, this file is what it applies. **Nothing here has been fired in
 # anger**: there is no monitoring backend yet (D7), so these are reviewed
 # expressions over metrics that exist, not rules anyone has watched behave.
 #
@@ -59,7 +59,7 @@ groups:
       - alert: ApplicationsStuckProcessing
         # A CV claimed by a worker that then died. The stream redelivers it, so
         # half an hour in PROCESSING means the redelivery is not happening
-        # either — the row will sit there until somebody looks.
+        # either, the row will sit there until somebody looks.
         expr: max(screening_backlog_oldest_seconds{state="PROCESSING"}) > 1800
         for: 5m
         labels:
@@ -105,13 +105,13 @@ groups:
         # the signal, because at this volume three is never a normal rate.
         #
         # Most likely cause is the free tier's 100-a-day cap coming back as a
-        # 429, which is a billing decision and not a deploy — the runbook leads
+        # 429, which is a billing decision and not a deploy, the runbook leads
         # with it.
         #
         # `increase()` extrapolates, so over a window this sparse it can reach
         # 3 off the back of two real failures. Accepted: at a hundred a day,
         # two failed verification emails already means looking, and the
-        # alternative — subtracting an `offset` — is wrong every time a
+        # alternative, subtracting an `offset`, is wrong every time a
         # counter resets or an instance is new.
         expr: sum(increase(emails_total{outcome!="sent"}[30m])) >= 3
         for: 5m

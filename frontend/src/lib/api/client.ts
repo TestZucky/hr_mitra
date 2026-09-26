@@ -12,8 +12,8 @@ import { PROBLEM_MEDIA_TYPE, parseProblem } from './problem';
  * grows to hold all of them.
  */
 
-/** `include`, not `same-origin`: the API is on another origin — a different port
- * locally, a different service deployed — so `same-origin` would send no cookie
+/** `include`, not `same-origin`: the API is on another origin, a different port
+ * locally, a different service deployed, so `same-origin` would send no cookie
  * and every call would answer 401. The server's CORS allow-list is what makes
  * this legal; a wildcard would not. */
 const CREDENTIALS: RequestCredentials = 'include';
@@ -25,7 +25,7 @@ const sessionExpiredListeners = new Set<Listener>();
  * Called whenever the API says the caller is not authenticated.
  *
  * **The one place a 401 is handled.** Screens do not check for it: the app
- * subscribes once — routing to login is `AuthProvider`'s job (T09a.2) — so a
+ * subscribes once, routing to login is `AuthProvider`'s job (T09a.2), so a
  * new endpoint cannot forget to. Returns the unsubscribe function.
  */
 export function onSessionExpired(listener: Listener): () => void {

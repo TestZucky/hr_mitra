@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.ownership import Scope
 from app.features.jobs.model import DEFAULT_MIN_MATCH_PERCENT, Job, JobStatus
 
-# The most openings one CV is matched against — the newest ones, if an HR ever
+# The most openings one CV is matched against, the newest ones, if an HR ever
 # has more open at once.
 MAX_MATCHABLE = 200
 
@@ -36,7 +36,7 @@ async def by_ids(scope: Scope, job_ids: Collection[UUID]) -> Sequence[Job]:
 
 async def get_by_title(scope: Scope, title: str) -> Job | None:
     """A title is only unique within one HR's jobs, which is the whole reason
-    this read is scoped — two HRs may both be hiring a Data Analyst."""
+    this read is scoped, two HRs may both be hiring a Data Analyst."""
     return await scope.first(Job, Job.title == title)
 
 
@@ -51,13 +51,13 @@ async def list_page(
 ) -> Sequence[Job]:
     """One page of the caller's jobs, newest first.
 
-    `archived` picks which of the two lists this is — the openings in play, or
+    `archived` picks which of the two lists this is, the openings in play, or
     the ones put away. Never both: an archived job appearing among the live
     ones is the whole thing archiving was asked to stop.
 
     Keyset, not offset: `id` is a uuid7, so it already sorts by the moment the
     row was made, and paging on it means a job created while somebody is
-    reading cannot shunt the next page and make them see a row twice — or miss
+    reading cannot shunt the next page and make them see a row twice, or miss
     one. `after` is the last id from the previous page.
 
     Returns up to `limit` rows; the caller asks for one more than it needs to
@@ -136,14 +136,14 @@ def bars(scope: Scope) -> Select[tuple[UUID, int]]:
 
 
 def every_bar() -> Select[tuple[UUID, int]]:
-    """Every opening's bar, every HR's — **deliberately not scoped**, for the
+    """Every opening's bar, every HR's, **deliberately not scoped**, for the
     owner's counts (T41), which name nobody."""
     return select(Job.id, Job.min_match_percent)
 
 
 async def status_counts(db: AsyncSession) -> list[tuple[str, int, int]]:
     """Each status, how many openings are in it, and how many of those are
-    archived — every HR's, in one grouped query.
+    archived, every HR's, in one grouped query.
 
     **Deliberately not scoped**, for the owner dashboard (T41): numbers per
     status and no rows, so nothing here belongs to anybody. A status nobody's

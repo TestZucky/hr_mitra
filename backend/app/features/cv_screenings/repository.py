@@ -28,7 +28,7 @@ async def newest_for(scope: Scope, application_ids: Sequence[UUID]) -> Sequence[
     """The most recent screening of each of these applications, of the caller's.
 
     One row per application at most, and none for an application nothing has
-    screened yet — which is every application until T17 registers the task that
+    screened yet, which is every application until T17 registers the task that
     writes these.
     """
     return await scope.newest_per(
@@ -40,12 +40,12 @@ async def newest_for(scope: Scope, application_ids: Sequence[UUID]) -> Sequence[
 
 
 def _latest(scope: Scope | None) -> Any:
-    """Each application's latest screening — its decision and its % — as a
+    """Each application's latest screening, its decision and its %, as a
     subquery. `scope` None is every HR's, for the owner's counts.
 
     **The owner filter is load-bearing, not decoration.** `application_id` is
     a foreign key to `applications.id` and nothing stops a screening row from
-    carrying one HR's id beside another's `hr_user_id` — the pair is only ever
+    carrying one HR's id beside another's `hr_user_id`, the pair is only ever
     written consistently because `Scope` stamps it. Without the filter, one
     such row would decide what somebody else's list shows, since `DISTINCT ON`
     takes whichever is newest; there is a test that writes exactly that row.
@@ -62,7 +62,7 @@ def _latest(scope: Scope | None) -> Any:
 
 
 def _standing(latest: Any, bar: Any) -> ColumnElement[str]:
-    """`policy.against_bar`, in SQL — the same rule, for the lists that filter
+    """`policy.against_bar`, in SQL, the same rule, for the lists that filter
     and count by it. A test runs both over every case and compares them."""
     decision, percent = latest.c.decision, latest.c.match_percent
     return case(
@@ -118,7 +118,7 @@ async def insert(
     model_name: str | None = None,
     prompt_version: str | None = None,
 ) -> CvScreening:
-    """One decision about one CV. **Never an update** — the table is
+    """One decision about one CV. **Never an update**, the table is
     append-only, and a re-run leaves the previous row where it is.
 
     The three lists default to empty rather than null, so "nothing was missing"
@@ -144,7 +144,7 @@ async def insert(
 
 # Enough history for any application a person will look at. A screening is
 # written by a task or a retry, so a row with more than this has been retried
-# daily for a month — worth bounding, and worth noticing.
+# daily for a month, worth bounding, and worth noticing.
 MAX_HISTORY = 30
 
 
@@ -166,8 +166,8 @@ async def all_for(scope: Scope, application_id: UUID) -> Sequence[CvScreening]:
 async def forget_candidate_in(db: AsyncSession, application_ids: Sequence[UUID]) -> int:
     """Strip the candidate out of these applications' screenings (T30.1).
 
-    **`matched_requirements` quotes the CV verbatim** — the prompt tells the
-    model that evidence is "the words from the CV, copied exactly" — and
+    **`matched_requirements` quotes the CV verbatim**, the prompt tells the
+    model that evidence is "the words from the CV, copied exactly", and
     `reason` is a paragraph written about the person. Both are the candidate's
     personal data living in a second table, and nulling the `applications` row
     does not touch either.
@@ -177,7 +177,7 @@ async def forget_candidate_in(db: AsyncSession, application_ids: Sequence[UUID])
     what the opening asked for rather than anything about who applied.
 
     The decision, the model and the prompt version stay, which is the same
-    bargain the rest of retention makes — the HR keeps the record that a
+    bargain the rest of retention makes, the HR keeps the record that a
     screening happened and what it concluded.
 
     Not scoped, like the rest of the purge: retention is a fact about the
@@ -200,7 +200,7 @@ async def forget_candidate_in(db: AsyncSession, application_ids: Sequence[UUID])
 async def standing_decision_counts(
     db: AsyncSession, bars: Select[tuple[UUID, int]]
 ) -> list[tuple[str, int]]:
-    """How many CVs stand at each decision against their bar (D23) — the
+    """How many CVs stand at each decision against their bar (D23), the
     **latest** screening of each, since an earlier one was superseded by the
     retry that followed it.
 

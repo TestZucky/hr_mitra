@@ -5,7 +5,7 @@ experience and notice period. The frontend has collected all six since T01; the
 table had nowhere to put them.
 
 **Every column is nullable, and that is the point.** The jobs that exist now
-were created without these fields, so they genuinely have no answer — a default
+were created without these fields, so they genuinely have no answer, a default
 would stamp every historic row with a value that may not be true for it. The
 API requires them on the way in (T08.1b), so new rows are complete; tightening
 to `NOT NULL` is a later change, once every row has been filled in.
@@ -16,7 +16,7 @@ below, which is unknown rather than false when either side is null.
 
 The `ALTER TABLE` takes `ACCESS EXCLUSIVE` on `jobs`, briefly. Adding a column
 without a volatile default is metadata-only, and the check scans a table whose
-new columns are entirely null — there is nothing in it that can fail. On a
+new columns are entirely null, there is nothing in it that can fail. On a
 table the size this one will ever be, that is microseconds; it is called out
 because the same statement on a large hot table would not be.
 
@@ -56,7 +56,7 @@ def upgrade() -> None:
     # **Written by hand: autogenerate does not detect a new CheckConstraint in
     # `__table_args__`, and silently produced a migration without it.** A pay
     # band that runs backwards is a typo, and the database is the one place
-    # that catches it for every writer — the API, a fix-up script, an importer.
+    # that catches it for every writer, the API, a fix-up script, an importer.
     op.create_check_constraint("salary_range", "jobs", "salary_max_lpa >= salary_min_lpa")
 
 

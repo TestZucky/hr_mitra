@@ -1,7 +1,7 @@
 """What other features are allowed to ask about an HR.
 
 Thin on purpose: `hr_users` owns the account, and the rules about signing in
-belong to `auth`. What this adds is the boundary — `auth` gets the two fields a
+belong to `auth`. What this adds is the boundary, `auth` gets the two fields a
 login needs, not the ORM row, so a column here is not a thing another feature
 can come to depend on.
 """
@@ -22,7 +22,7 @@ class Credentials(NamedTuple):
     """What it takes to check a password, and nothing else.
 
     `password_hash` is `None` for an HR who has only ever signed in through an
-    identity provider (D4). That is not a login failure to report differently —
+    identity provider (D4). That is not a login failure to report differently,
     it is simply a password that will never match.
 
     `locked_until` and `email_verified` come along because the caller needs
@@ -81,7 +81,7 @@ def _profile_of(hr_user: HrUser) -> Profile:
 
 async def profile_for(db: AsyncSession, hr_user_id: UUID) -> Profile | None:
     """`None` when the account has gone. Sessions cascade with it, so a caller
-    in this state should not exist — but a deleted account must read as signed
+    in this state should not exist, but a deleted account must read as signed
     out rather than as a crash.
     """
     hr_user = await repository.get_by_id(db, hr_user_id)
@@ -95,7 +95,7 @@ async def update_profile(
 
     Only the two fields `repository.EDITABLE` names. **The address is not one
     of them**: it is the login, and changing it would have to prove the new one
-    belongs to whoever typed it before anything moved — a verification flow, not
+    belongs to whoever typed it before anything moved, a verification flow, not
     a text field on this form.
 
     `changes` holds only what was sent, so an absent key means "leave it" and an
@@ -126,7 +126,7 @@ async def create(
     """Register an HR, or `None` when the address is already taken.
 
     `None` rather than an exception, because the caller does not treat a taken
-    address as a failure — it must answer exactly as it would have anyway.
+    address as a failure, it must answer exactly as it would have anyway.
 
     The unique index decides, not a look-then-insert: two signups for the same
     address at the same moment would both find it free. A savepoint keeps the
@@ -176,13 +176,13 @@ class Signups(NamedTuple):
 
 
 async def signups(db: AsyncSession) -> Signups:
-    """Counted across every account — the owner's question, never an HR's."""
+    """Counted across every account, the owner's question, never an HR's."""
     return Signups(*await repository.signup_counts(db))
 
 
 class Account(NamedTuple):
     """One HR as the owner sees them (T41): who, since when, and whether the
-    address is confirmed. Not the name or company — the address alone is what
+    address is confirmed. Not the name or company, the address alone is what
     makes a row mean something, and it is all the owner needs."""
 
     hr_user_id: UUID

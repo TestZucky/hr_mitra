@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
  * Reporting a crash without reporting somebody (T28.2).
  *
  * The two things worth a test are both absences. **Nothing is sent, and
- * nothing is even downloaded, without a DSN** — a tracker reporting a
+ * nothing is even downloaded, without a DSN**, a tracker reporting a
  * developer's own typos buries the crashes that happened to a real person, and
  * a dev build should not carry the SDK at all. And what *is* sent has been
  * through `beforeSend`: a report says a crash happened, not who it happened to.
@@ -37,7 +37,7 @@ describe('startErrorReporting', () => {
     const started = await startWith({ sentryDsn: '' });
 
     expect(started).toBe(false);
-    // Not merely "did not report" — the SDK was never even imported, which is
+    // Not merely "did not report", the SDK was never even imported, which is
     // what keeps it out of a build that will never use it.
     expect(init).not.toHaveBeenCalled();
   });
@@ -78,7 +78,7 @@ describe('startErrorReporting', () => {
 
     // A stray `console.log` in a screen full of candidates' personal data.
     expect(beforeBreadcrumb({ category: 'console', message: 'Priya Sharma' })).toBeNull();
-    // Navigation and requests carry URLs and status codes — ids at worst, and
+    // Navigation and requests carry URLs and status codes, ids at worst, and
     // the trail of what somebody was doing when it broke.
     expect(beforeBreadcrumb({ category: 'navigation', data: {} })).not.toBeNull();
   });

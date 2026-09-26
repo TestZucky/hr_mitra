@@ -16,8 +16,8 @@ WORKDIR /app
 
 # Only the manifest and lockfile, so this layer is reused until dependencies
 # actually change. `npm ci` installs exactly what package-lock.json pins and
-# fails rather than updating it. Dev dependencies are needed here — vite,
-# typescript and tailwind do the build — and none of them reach the final image.
+# fails rather than updating it. Dev dependencies are needed here, vite,
+# typescript and tailwind do the build, and none of them reach the final image.
 COPY package.json package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm \
     npm ci
@@ -30,7 +30,7 @@ COPY . .
 # entry, which is how one image build serves both environments.
 #
 # VITE_API_BASE_URL is empty by default, meaning "same origin as this page".
-# VITE_APP_ENV defaults to prod — the build that forgets to say what it is
+# VITE_APP_ENV defaults to prod, the build that forgets to say what it is
 # shows no DEV badge, rather than showing one on the real product.
 ARG VITE_API_BASE_URL=""
 ARG VITE_APP_ENV="prod"
@@ -63,7 +63,7 @@ LABEL org.opencontainers.image.title="hr-mitra-frontend" \
 
 # **Alpine's own packages, brought up to date at build time.** The pinned digest
 # above is the current `1.29-alpine` tag, and it still carries 36 fixed
-# high-severity findings in openssl, curl, libxml2 and friends — the base image
+# high-severity findings in openssl, curl, libxml2 and friends, the base image
 # has not been rebuilt since Alpine published the patches, so there is no newer
 # digest to move to (T27.1). Upgrading here is what keeps the scan gate
 # meaningful; the pin still fixes *which* image this starts from, and the
@@ -77,7 +77,7 @@ RUN apk upgrade --no-cache
 # The entrypoint expands these two in the template below, and nothing else. The
 # filter is a grep pattern over the environment: without it envsubst would also
 # eat nginx's own $host and $request_uri if a variable of that name happened to
-# be set. CSP_CONNECT_SRC joins PORT for T29.1b — it is not passed in, it is
+# be set. CSP_CONNECT_SRC joins PORT for T29.1b, it is not passed in, it is
 # derived by the entrypoint script below from the values this image was built
 # with, so the policy cannot disagree with the URL the bundle calls.
 ENV PORT=8080 \
@@ -93,14 +93,14 @@ ENV VITE_API_BASE_URL=${VITE_API_BASE_URL} \
     VITE_SENTRY_DSN=${VITE_SENTRY_DSN}
 
 # Where `/api` goes (D11). A host and port rather than a URL, because it is
-# spliced into `proxy_pass` — and substituted at start-up, so one image can be
+# spliced into `proxy_pass`, and substituted at start-up, so one image can be
 # pointed at the API service of whichever environment runs it.
 ENV API_UPSTREAM=api:8000
 
 # Opts the base image into filling `NGINX_LOCAL_RESOLVERS` from the container's
 # own `/etc/resolv.conf`. Its `15-local-resolvers.envsh` returns immediately
 # without this, leaving the `resolver` line in nginx.conf unsubstituted and the
-# container refusing to boot — which is a clear failure and an easy one to
+# container refusing to boot, which is a clear failure and an easy one to
 # spend an hour on.
 ENV NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1
 

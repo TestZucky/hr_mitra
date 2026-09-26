@@ -104,7 +104,7 @@ describe('RequirementsCard', () => {
   });
 
   it('shows the years a requirement asks for, which decide the screening', async () => {
-    // They were stored, used by T17 and shown nowhere — the only way to find
+    // They were stored, used by T17 and shown nowhere, the only way to find
     // out an opening wanted five years was to press Edit.
     answering({ status: 'READY', requirements: [FIVE_YEARS] });
 

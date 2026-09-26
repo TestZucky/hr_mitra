@@ -15,8 +15,8 @@ import type { CandidateSummary } from '@/types';
  * The last thing that happened to a candidate, read from where they are now.
  *
  * **No times.** Nothing on the list records when a candidate moved, so the
- * feed says what happened and in which order — newest first, the list's own
- * order — and leaves "2 min ago" to the day something records it.
+ * feed says what happened and in which order, newest first, the list's own
+ * order, and leaves "2 min ago" to the day something records it.
  */
 export interface Activity {
   icon: LucideIcon;

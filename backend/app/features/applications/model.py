@@ -32,12 +32,12 @@ class ApplicationStatus(StrEnum):
 
 
 class Application(Owned, TimestampMixin, Base):
-    """One CV submitted to one opening — the candidate, the file and what was
+    """One CV submitted to one opening, the candidate, the file and what was
     parsed out of it, all on one row.
 
     There is no `candidates` table (D8): nothing in V1 reads a candidate across
     jobs, so one uploaded file is one candidate is one application, and the
-    contact details below are honestly what they are — what *this CV* said,
+    contact details below are honestly what they are, what *this CV* said,
     rather than a claim about a person the product has identified. Splitting
     `candidates` out later is one `INSERT … SELECT DISTINCT`.
 
@@ -59,7 +59,7 @@ class Application(Owned, TimestampMixin, Base):
         UniqueConstraint("job_id", "cv_content_hash"),
         # No other index. `docs/database-schema.md` asks for `candidate_email`
         # to be indexed with `hr_user_id`, for the erasure that deletes a
-        # candidate by address (T30) — but `Owned` already indexes
+        # candidate by address (T30), but `Owned` already indexes
         # `hr_user_id`, so that index leads on the same column and narrows an
         # erasure to one HR's own rows, and every extra index is paid for by
         # every CV of every bulk upload (T14). T30 adds the composite when it
@@ -69,8 +69,8 @@ class Application(Owned, TimestampMixin, Base):
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid7)
 
     # RESTRICT, not CASCADE: deleting an opening would otherwise destroy every
-    # CV sent to it, silently, from one statement. Nothing deletes a job today
-    # — status runs forwards only, DRAFT to OPEN to CLOSED — so this costs
+    # CV sent to it, silently, from one statement. Nothing deletes a job today,
+    # status runs forwards only, DRAFT to OPEN to CLOSED, so this costs
     # nothing now and turns the day someone adds a delete into an error rather
     # than into lost candidate data. Closing an account still removes these
     # rows: that runs through `hr_user_id` below, which does cascade.
@@ -78,7 +78,7 @@ class Application(Owned, TimestampMixin, Base):
     # Not separately indexed: the unique constraint above is a btree led by
     # `job_id`, so it already answers "this job's applications" and indexing
     # the column again would only slow every insert down. RESTRICT needs that
-    # index too — without one, deleting a job would scan this whole table.
+    # index too, without one, deleting a job would scan this whole table.
     #
     # **Null for a CV that belongs to no opening** (T35.1): uploaded from the
     # jobs list, it has none until the worker matches it, and keeps none if it
@@ -87,7 +87,7 @@ class Application(Owned, TimestampMixin, Base):
     job_id: Mapped[UUID | None] = mapped_column(ForeignKey("jobs.id", ondelete="RESTRICT"))
 
     status: Mapped[str] = mapped_column(server_default=ApplicationStatus.UPLOADED)
-    # What the HR is shown when `status` is FAILED — "the PDF has no text in
+    # What the HR is shown when `status` is FAILED, "the PDF has no text in
     # it", not a stack trace. Null at every other status.
     failure_reason: Mapped[str | None]
 
@@ -102,13 +102,13 @@ class Application(Owned, TimestampMixin, Base):
     candidate_phone_number: Mapped[str | None]
 
     # The file. `cv_storage_uri` is the object's *name* within this
-    # environment's bucket, never a `gs://` URI — the bucket is configuration,
+    # environment's bucket, never a `gs://` URI, the bucket is configuration,
     # so moving it is not a data migration. `cv_file_name` is what the HR
     # called the file, kept to show them and never used as a path.
     cv_file_name: Mapped[str]
     # **Null once retention has purged the file** (T30.1). There is no object
     # any more, so a name for one would be a lie the download endpoint would
-    # act on — and the null is also what tells the sweep this row is done.
+    # act on, and the null is also what tells the sweep this row is done.
     cv_storage_uri: Mapped[str | None]
     # SHA-256 of the file's bytes, hex. Of the bytes rather than the text, so
     # duplicate detection needs nothing to have been parsed yet.

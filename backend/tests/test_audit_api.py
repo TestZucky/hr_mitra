@@ -1,4 +1,4 @@
-"""`GET /audit-logs` — an HR reading their own history (T20a.2).
+"""`GET /audit-logs`, an HR reading their own history (T20a.2).
 
 Under D10 there are no administrators, so this is not an oversight console: it
 is the HR's own record, and the question it answers is "did I do that, or did
@@ -83,7 +83,7 @@ def test_an_hr_reads_their_own_history_newest_first() -> None:
             assert body["items"][0]["entityType"] == "job"
             assert body["items"][0]["entityId"] is not None
             # The reader's own address, which is how "was that me?" gets
-            # answered — and the only personal data in the table.
+            # answered, and the only personal data in the table.
             assert body["items"][0]["ipAddress"]
             assert body["nextCursor"] is None
 
@@ -101,7 +101,7 @@ def test_one_hr_never_sees_another_s_trail() -> None:
 
             await _sign_in(client, db, email=OTHER_EMAIL)
 
-            # Their own sign-in, and nothing of the first HR's — not the job
+            # Their own sign-in, and nothing of the first HR's, not the job
             # they created, not the sign-in before it.
             assert await _actions(client) == [SIGNED_IN]
 
@@ -111,7 +111,7 @@ def test_one_hr_never_sees_another_s_trail() -> None:
 def test_an_attempt_against_an_address_nobody_has_belongs_to_nobody() -> None:
     """Those rows carry a null owner on purpose (T06.3c). An equality test on
     `hr_user_id` excludes them, which is right: they name nobody, so they are
-    nobody's to read — and showing them in *somebody's* trail would be worse
+    nobody's to read, and showing them in *somebody's* trail would be worse
     than not keeping them."""
 
     async def check() -> None:
@@ -132,7 +132,7 @@ def test_an_attempt_against_an_address_nobody_has_belongs_to_nobody() -> None:
 
 def test_the_trail_is_filtered_by_action_and_by_category() -> None:
     """An exact action for somebody who knows what they are looking for, and a
-    category for somebody who wants "anything about my account" — which is what
+    category for somebody who wants "anything about my account", which is what
     a person reading twenty opaque action names actually wants."""
 
     async def check() -> None:
@@ -161,7 +161,7 @@ def test_a_day_is_a_half_open_range_so_two_days_cannot_claim_one_entry() -> None
             at = first.created_at
 
             # Percent-encoded, because an unencoded `+00:00` reaches the API
-            # as a space — which is what a URL means by `+`, and what any real
+            # as a space, which is what a URL means by `+`, and what any real
             # client's query builder handles for it.
             def at_param(name: str, moment: datetime) -> str:
                 return f"?{name}={quote(moment.isoformat())}"
@@ -216,7 +216,7 @@ def test_reading_the_trail_does_not_add_to_it() -> None:
 
 
 def test_signing_out_leaves_nothing_to_read() -> None:
-    """The trail is the account's, so it needs the account to be signed in —
+    """The trail is the account's, so it needs the account to be signed in,
     401, like everything else that belongs to somebody."""
 
     async def check() -> None:

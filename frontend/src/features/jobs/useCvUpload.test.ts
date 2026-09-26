@@ -10,7 +10,7 @@ import { useCvUpload } from './useCvUpload';
  * Three decisions are worth protecting here, and they are all about what the HR
  * is left holding. The server reports each file by its **index in the
  * request**, so a batch sent after some files were already added has to map
- * that index back to the right row — off by one and the screen tells somebody
+ * that index back to the right row, off by one and the screen tells somebody
  * the wrong CV was a duplicate. A retry sends **only what has not landed**,
  * because re-sending an added file would be a second upload of a CV the server
  * would then report as a duplicate. And a request that never came back leaves
@@ -135,7 +135,7 @@ describe('useCvUpload', () => {
     act(() => result.current.add([cv('a.pdf'), cv('b.pdf')]));
     await act(() => result.current.send());
 
-    // Nothing was judged, so there is something to try again — and the rows
+    // Nothing was judged, so there is something to try again, and the rows
     // stay pending, which is what makes the upload button offer to.
     expect(result.current.files.every((file) => file.state === 'failed')).toBe(true);
     expect(result.current.pendingCount).toBe(2);

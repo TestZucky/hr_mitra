@@ -2,7 +2,7 @@
 
 The thing these mostly protect is a negative: that the endpoint never says
 whether an address already has an account. For a hiring product that leak is
-not abstract — it tells you who is hiring.
+not abstract, it tells you who is hiring.
 """
 
 import asyncio
@@ -62,7 +62,7 @@ async def _register(
 
 async def _verify(db: AsyncSession, email: str) -> None:
     """Confirm the address as typing the code does, so the account can
-    sign in — which is what most of these then go on to check."""
+    sign in, which is what most of these then go on to check."""
     db.expire_all()
     hr_user = (await db.scalars(select(HrUser).where(HrUser.email == email))).one()
     hr_user.email_verified_at = datetime.now(UTC)
@@ -212,8 +212,8 @@ def test_a_new_account_starts_unverified_and_cannot_sign_in_yet() -> None:
     """D4: an open signup has to treat the address as a claim, and T06.4c makes
     proving it the price of the first sign-in.
 
-    The refusal says so — `EMAIL_NOT_VERIFIED` rather than the one message
-    every other failure gets — because it is only reachable by somebody who
+    The refusal says so, `EMAIL_NOT_VERIFIED` rather than the one message
+    every other failure gets, because it is only reachable by somebody who
     already typed the right password, so it gives nothing away.
     """
 
@@ -278,7 +278,7 @@ def test_a_provider_outage_does_not_cost_somebody_their_account() -> None:
     """**The decision T34.2 made, and the reason it is not the obvious one.**
 
     Letting a failed send reach the request would roll the whole signup back,
-    and the person on the form would be told to try again — against a provider
+    and the person on the form would be told to try again, against a provider
     that is still down, having lost the account they just made. They can sign
     ask for a new code from the same screen, which is a click. So the account
     is kept, the answer is the same 202 as ever, and the trail says they
@@ -295,7 +295,7 @@ def test_a_provider_outage_does_not_cost_somebody_their_account() -> None:
 
             # And it is a real account, not a husk: the recovery path is asking
             # for a new code from the same screen, which needs no
-            # session. It is honest about the provider still being down —
+            # session. It is honest about the provider still being down,
             # unlike the signup, there is nothing here to lose by failing.
             again = await client.post("/auth/resend-verification", json={"email": EMAIL})
             assert again.status_code == HTTPStatus.SERVICE_UNAVAILABLE

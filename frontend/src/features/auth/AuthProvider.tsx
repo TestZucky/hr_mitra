@@ -16,7 +16,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<AuthStatus>('checking');
 
   // Session restore. Aborted on unmount so a slow answer cannot set state on a
-  // provider that is gone — and so React's development double-mount does not
+  // provider that is gone, and so React's development double-mount does not
   // leave the first request running.
   useEffect(() => {
     const controller = new AbortController();
@@ -29,7 +29,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .catch(() => {
         // Every failure reads the same way: no session. A 401 is the ordinary
         // case, and if the API is unreachable the app cannot act signed in
-        // anyway — the screens that then fail will say so with their own error.
+        // anyway, the screens that then fail will say so with their own error.
         if (!controller.signal.aborted) setStatus('signedOut');
       });
 
@@ -37,7 +37,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   // The one place a 401 from anywhere lands. A screen never checks for one, so
-  // an endpoint added later cannot forget to — see `src/lib/api/client.ts`.
+  // an endpoint added later cannot forget to, see `src/lib/api/client.ts`.
   useEffect(
     () =>
       onSessionExpired(() => {
@@ -59,7 +59,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const login = useCallback(
     async (email: string, password: string) => {
       const outcome = await signIn(email, password);
-      // An owner has no cookie yet — the code comes first (D22).
+      // An owner has no cookie yet, the code comes first (D22).
       if (!outcome.codeRequired) await becomeSignedIn();
       return outcome;
     },

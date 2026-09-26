@@ -24,7 +24,7 @@ export interface AuthContextValue {
   logout: () => Promise<void>;
   /** Replace the signed-in user with what the server just said.
    *
-   * For a screen that changed the account and got the new version back — the
+   * For a screen that changed the account and got the new version back, the
    * top bar carries the name, so it has to hear about it, and re-fetching
    * `/auth/me` to learn what the save already answered would be a second
    * request for an answer in hand. */

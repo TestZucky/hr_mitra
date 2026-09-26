@@ -38,7 +38,7 @@ MAX_SALARY_LPA = Decimal("999.99")
 class NewJob(BaseModel):
     """`extra="forbid"`: a field nobody reads is a field somebody thinks works.
 
-    No `status` — a job is created as a draft, which is what the form's one
+    No `status`, a job is created as a draft, which is what the form's one
     button says. Publishing it is a change to a job that exists, and belongs
     with the endpoint that makes those.
     """
@@ -49,7 +49,7 @@ class NewJob(BaseModel):
 
     # **Optional, because the JD can arrive as a file instead** (T09.2b). The
     # form offers pasting the text *or* attaching a document, and one of them
-    # is a second request — so this endpoint cannot be the place that insists
+    # is a second request, so this endpoint cannot be the place that insists
     # on there being either. What fills an empty description is `attach_jd`,
     # which reads the file's text into it; an opening with neither simply has
     # no requirements to extract, which `requirements_status` already says.
@@ -155,7 +155,7 @@ class JobPage(BaseModel):
     """One page of jobs, and how to ask for the next.
 
     `nextCursor` is null on the last page, which is the only thing a client
-    needs to know to stop — no total, because counting every row to render
+    needs to know to stop, no total, because counting every row to render
     twenty is work nobody reads.
     """
 
@@ -192,7 +192,7 @@ class RequirementBody(BaseModel):
     one is the schema the model is constrained to, this one is what a client
     may send, in the camel case every other endpoint uses. What keeps them
     honest is `RequirementsCorrection.extracted()` below, which puts a
-    correction through the extractor's schema before it is stored — so a
+    correction through the extractor's schema before it is stored, so a
     handwritten list and a model's answer end up as the same thing.
 
     The lengths are the boundary's job: a label is a line on a screen, and the
@@ -213,8 +213,8 @@ class RequirementBody(BaseModel):
     @field_validator("alternatives")
     @classmethod
     def _each_one_is_written_on(cls, alternatives: list[str]) -> list[str]:
-        """A blank alternative is an empty button in the HR's list, and — once
-        T17.2 reads them — one more thing to ask the model about that says
+        """A blank alternative is an empty button in the HR's list, and, once
+        T17.2 reads them, one more thing to ask the model about that says
         nothing."""
         for alternative in alternatives:
             if not alternative.strip():
@@ -235,7 +235,7 @@ class RequirementsCorrection(BaseModel):
 
     The whole list, because that is what the screen edits and what `PUT`
     means: sending it twice leaves the same job. An empty list is a real
-    answer — an opening that asks for nothing in particular — and not the same
+    answer, an opening that asks for nothing in particular, and not the same
     as never having looked.
     """
 
@@ -280,7 +280,7 @@ class JobChanges(BaseModel):
     """A partial update: whatever the caller sent, and nothing else.
 
     Every field is optional, so `model_dump(exclude_unset=True)` is what
-    separates "leave this alone" from "set this to null" — a distinction a
+    separates "leave this alone" from "set this to null", a distinction a
     default value cannot make, and the whole difference between PATCH and PUT.
     """
 
@@ -312,5 +312,5 @@ class JobChanges(BaseModel):
         return value
 
     def changes(self) -> dict[str, Any]:
-        """Only what was actually sent — `None` included, when it was meant."""
+        """Only what was actually sent, `None` included, when it was meant."""
         return self.model_dump(exclude_unset=True)

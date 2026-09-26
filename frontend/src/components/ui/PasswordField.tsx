@@ -7,7 +7,7 @@ interface PasswordFieldProps extends Omit<InputHTMLAttributes<HTMLInputElement>,
   label: string;
   /** What the server said about this field, shown under the control. */
   error?: string;
-  /** Rendered under the control when there is no error — the rules checklist,
+  /** Rendered under the control when there is no error, the rules checklist,
    * on signup. */
   children?: React.ReactNode;
   className?: string;
@@ -17,14 +17,14 @@ interface PasswordFieldProps extends Omit<InputHTMLAttributes<HTMLInputElement>,
  * A password input with a reveal, used on both sign-in and signup.
  *
  * **Not `FormField`.** That wraps its children in the `<label>`, which would
- * put the reveal button inside it — and the input then announces as "Password
+ * put the reveal button inside it, and the input then announces as "Password
  * Show password". The caption points at the input by id instead, so the button
  * is its sibling.
  *
  * The reveal is on sign-in too, and not only on signup. A password typed wrong
  * on the way in is refused with the same message as a password that is simply
  * not the right one, so being able to look at what you typed is the difference
- * between one attempt and three — and on a phone, where the character preview
+ * between one attempt and three, and on a phone, where the character preview
  * is a single letter that has already gone, it is the difference between
  * signing in and giving up.
  */

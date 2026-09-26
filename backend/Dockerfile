@@ -54,13 +54,13 @@ WORKDIR /app
 COPY --from=build /app/.venv /app/.venv
 COPY app ./app
 # Migrations ship with the image so a deployed environment runs the revisions
-# that belong to the code it is running — as its own release step, never on start.
+# that belong to the code it is running, as its own release step, never on start.
 COPY alembic.ini ./
 COPY alembic ./alembic
 
 # **The base image's pip and setuptools are removed.** The application runs out
 # of `/app/.venv`, which `uv` builds without either of them, so nothing here
-# uses the interpreter's own installer — and leaving it in ships the copies of
+# uses the interpreter's own installer, and leaving it in ships the copies of
 # `msgpack` and `setuptools` that pip vendors, which is where the only
 # high-severity findings in this image came from (T27.1). An image with no
 # package installer is also one an attacker who reaches it cannot install
@@ -80,7 +80,7 @@ USER 10001:10001
 
 EXPOSE 8000
 
-# Liveness only — no dependency checks, so a slow database cannot restart every
+# Liveness only, no dependency checks, so a slow database cannot restart every
 # instance at once. Orchestrator probes supersede this; it earns its keep under
 # plain Docker and compose. urllib avoids shipping curl just to poll a URL.
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \

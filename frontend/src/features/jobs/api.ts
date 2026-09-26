@@ -14,7 +14,7 @@ import type {
 /** One page of openings, and how to ask for the next. */
 export interface JobPage {
   items: Job[];
-  /** `null` on the last page — the only thing a client needs to know to stop. */
+  /** `null` on the last page, the only thing a client needs to know to stop. */
   nextCursor: string | null;
 }
 
@@ -35,7 +35,7 @@ export interface JobQuery {
  *
  * Keyset pagination, not offset: the cursor is the last id of the previous page
  * (T08.2b). A job created while somebody is reading cannot shunt the next page
- * along and make them see a row twice, or miss one — which is exactly what
+ * along and make them see a row twice, or miss one, which is exactly what
  * `?page=2` does on a list that is being added to.
  */
 export function fetchJobs(query: JobQuery = {}, signal?: AbortSignal): Promise<JobPage> {
@@ -56,7 +56,7 @@ export function fetchJobs(query: JobQuery = {}, signal?: AbortSignal): Promise<J
  * One opening of the caller's.
  *
  * Rejects with `ApiError` and a 404 both for somebody else's job and for one
- * that never existed — the API answers the same either way on purpose, so that
+ * that never existed, the API answers the same either way on purpose, so that
  * guessing an id cannot be used to find out which ones are real.
  */
 export function fetchJob(jobId: string, signal?: AbortSignal): Promise<Job> {
@@ -83,7 +83,7 @@ export interface NewJob {
  * Open a job, as a draft.
  *
  * Rejects with `ApiError`: 422 carrying `fieldErrors` for anything the form got
- * wrong, and 403 `EMAIL_NOT_VERIFIED` when the address has not been confirmed —
+ * wrong, and 403 `EMAIL_NOT_VERIFIED` when the address has not been confirmed,
  * which is a thing to explain, not a field to highlight.
  */
 export function createJob(job: NewJob): Promise<Job> {
@@ -91,7 +91,7 @@ export function createJob(job: NewJob): Promise<Job> {
 }
 
 /**
- * Put an opening away — the product's answer to "delete this job".
+ * Put an opening away, the product's answer to "delete this job".
  *
  * **Nothing is destroyed.** The candidates sent to it, their screenings and
  * their files are all kept, which is what lets the confirmation promise that
@@ -99,7 +99,7 @@ export function createJob(job: NewJob): Promise<Job> {
  * purpose: `applications.job_id` is `ON DELETE RESTRICT`, so tidying a list can
  * never take a hundred CVs with it.
  *
- * Idempotent — archiving one that is already archived is the same job and the
+ * Idempotent, archiving one that is already archived is the same job and the
  * same answer, not an error.
  *
  * Rejects with `ApiError` and a 404 both for somebody else's opening and for
@@ -113,7 +113,7 @@ export function archiveJob(jobId: string): Promise<Job> {
  * Move an opening on: publish a draft, pause or resume one, or close it.
  *
  * The server enforces the moves: DRAFT to OPEN or CLOSED, OPEN and HOLD back
- * and forth or to CLOSED, and nothing out of CLOSED — reopening is a new
+ * and forth or to CLOSED, and nothing out of CLOSED, reopening is a new
  * opening. Rejects with `ApiError` 409 `INVALID_STATUS_CHANGE` for a move the
  * job cannot make, and 409 for one that is archived.
  */
@@ -136,7 +136,7 @@ export function changeMatchBar(jobId: string, minMatchPercent: number): Promise<
   });
 }
 
-/** Bring an archived opening back into the list, exactly as it was — including
+/** Bring an archived opening back into the list, exactly as it was, including
  * its status, since archiving is about the HR's screen and closing is about the
  * hiring. Idempotent, like `archiveJob`. */
 export function restoreJob(jobId: string): Promise<Job> {
@@ -150,8 +150,8 @@ export function restoreJob(jobId: string): Promise<Job> {
  * browser sets the multipart boundary, which is why the client deliberately
  * does not set `Content-Type` for a `formData` body.
  *
- * Rejects with 422 for a file that is not a PDF or DOCX — decided by reading
- * it, not by its name — and 413 when the request is larger than the server
+ * Rejects with 422 for a file that is not a PDF or DOCX, decided by reading
+ * it, not by its name, and 413 when the request is larger than the server
  * accepts.
  */
 export function uploadJd(jobId: string, file: File): Promise<Job> {
@@ -179,7 +179,7 @@ export function fetchRequirements(jobId: string, signal?: AbortSignal): Promise<
  * from landing on top of the edit (T13.2).
  *
  * Rejects with `ApiError`: 409 `JOB_CLOSED` for an opening that is closed, and
- * 422 whose field names are indexed — `requirements.0.label`.
+ * 422 whose field names are indexed, `requirements.0.label`.
  */
 export function saveRequirements(
   jobId: string,
@@ -193,7 +193,7 @@ export function saveRequirements(
 
 /** One CV the server took, as `POST /jobs/{id}/applications` reports it. */
 export interface AcceptedCv {
-  /** Where the file was in the request — how a client matches this back to the
+  /** Where the file was in the request, how a client matches this back to the
    * file it sent. Two files dragged from two folders can share a name. */
   index: number;
   fileName: string;
@@ -217,13 +217,13 @@ export interface CvUploadResult {
 }
 
 /**
- * Send a batch of CVs to an opening — or, with `jobId` null, to none: the
+ * Send a batch of CVs to an opening, or, with `jobId` null, to none: the
  * jobs list's upload, where the server matches each CV to the opening it fits
  * best (T35.1).
  *
  * **202, and a per-file report.** The rows exist but nothing has screened them
  * yet, and one bad file in a hundred is a line in `rejected` rather than a
- * failed request — so a resolved promise does not mean every file was taken.
+ * failed request, so a resolved promise does not mean every file was taken.
  *
  * Rejects with `ApiError` only for what is wrong with the *request*: 403
  * `EMAIL_NOT_VERIFIED` or `FREE_ALLOWANCE_EXHAUSTED`, 404 for an opening that
@@ -232,7 +232,7 @@ export interface CvUploadResult {
  */
 export function uploadCvs(jobId: string | null, files: File[]): Promise<CvUploadResult> {
   const formData = new FormData();
-  // Repeated under one name, which is what the server reads as a list — and the
+  // Repeated under one name, which is what the server reads as a list, and the
   // order they are appended in is the order its `index` counts.
   for (const file of files) formData.append('files', file);
   const path = jobId === null ? '/applications' : `/jobs/${encodeURIComponent(jobId)}/applications`;
@@ -242,7 +242,7 @@ export function uploadCvs(jobId: string | null, files: File[]): Promise<CvUpload
 /** One page of an opening's CVs, and how to ask for the next. */
 export interface ApplicationPage {
   items: ApplicationSummary[];
-  /** `null` on the last page — the only thing a client needs to know to stop. */
+  /** `null` on the last page, the only thing a client needs to know to stop. */
   nextCursor: string | null;
 }
 
@@ -250,7 +250,7 @@ export interface ApplicationPage {
  * How a candidate list has been narrowed (T20.1).
  *
  * `decision` is what the engine concluded and `status` is how far the CV has
- * got — different questions, both asked, and they combine with AND. `search` is
+ * got, different questions, both asked, and they combine with AND. `search` is
  * one term over the candidate, the file name and the parsed skills.
  */
 export interface ApplicationQuery {
@@ -271,7 +271,7 @@ export interface ApplicationQuery {
  * while a batch is being screened, so it carries no CV text and no parsed data.
  *
  * Rejects with `ApiError` and a 404 both for somebody else's opening and for
- * one that never existed — an empty page would be a different and misleading
+ * one that never existed, an empty page would be a different and misleading
  * thing to say.
  */
 export function fetchApplications(
@@ -301,7 +301,7 @@ export function fetchApplications(
  *
  * Its own request rather than a field on the page, because the two answer
  * different questions: the list is what a filter narrows, and these are what
- * the filter gets chosen from. Unfiltered on purpose — a count that shrank as
+ * the filter gets chosen from. Unfiltered on purpose, a count that shrank as
  * you narrowed would be the size of the page already on screen.
  */
 export function fetchApplicationStats(

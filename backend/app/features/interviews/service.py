@@ -7,15 +7,15 @@ dropped connection or a closed tab leave it working, and the next attempt
 starts again from the first question.
 
 **The call** is between the candidate's browser and OpenAI (`app/core/voice.py`)
-and nothing of ours is in it. What this module does is mint the session —
-questions frozen, instructions and tools set here — and take the recording
+and nothing of ours is in it. What this module does is mint the session,
+questions frozen, instructions and tools set here, and take the recording
 afterwards.
 
 **The score** is made on the worker from the candidate's own voice,
 transcribed here, never from anything the browser sends as text; one model
 call marks the answers, and `assessment.result_of` decides. A clear pass goes on
 to the physical interview, a clear fail is rejected, and the rest is left for
-the HR — who is emailed the result every time.
+the HR, who is emailed the result every time.
 """
 
 import hashlib
@@ -96,7 +96,7 @@ def _expired(interview: Interview) -> bool:
 
 
 def state_of(interview: Interview) -> str:
-    """INVITED, COMPLETED, CANCELLED — or EXPIRED, which is INVITED past its
+    """INVITED, COMPLETED, CANCELLED, or EXPIRED, which is INVITED past its
     date and is worked out rather than written."""
     return "EXPIRED" if _expired(interview) else interview.status
 
@@ -112,8 +112,8 @@ async def invite_if_due(
     db: AsyncSession, scope: Scope, mailer: Mailer, settings: Settings, application_id: UUID
 ) -> Interview | None:
     """Send this candidate their link if they are in the telephonic round and
-    have none yet. **Safe to call twice** — from the worker after a screening,
-    from a queued task after the HR moves them, and again on a redelivery — the
+    have none yet. **Safe to call twice**, from the worker after a screening,
+    from a queued task after the HR moves them, and again on a redelivery, the
     second finds the first link and does nothing."""
     subject = await applications.interview_subject(db, scope, application_id)
     if subject is None or not subject.in_telephonic_round or not subject.candidate_email:
@@ -140,7 +140,7 @@ async def resend(
     ip: str,
     application_id: UUID,
 ) -> Interview:
-    """A new link for this candidate, from the HR — the old one stops working.
+    """A new link for this candidate, from the HR, the old one stops working.
     For an email that never arrived, or a link that ran out."""
     subject = await applications.interview_subject(db, scope, application_id)
     if subject is None:
@@ -330,7 +330,7 @@ async def _usable(db: AsyncSession, token: str) -> Interview:
 async def public_view(
     db: AsyncSession, client: Redis, settings: Settings, ip: str, token: str
 ) -> PublicInterview:
-    """What the page shows before anything starts — including for a link that
+    """What the page shows before anything starts, including for a link that
     no longer works, so it can say why rather than a bare error."""
     await _limit(client, f"interview-lookup:{ip}", LOOKUP_PER_IP)
     interview = await repository.by_token_hash(db, _hash(token))
@@ -410,7 +410,7 @@ async def start(
         ),
         closing=script.CLOSING,
         negotiation=script.negotiation(subject.salary_max_lpa),
-        # What to do once a question is answered, by its position — the
+        # What to do once a question is answered, by its position, the
         # budget, with the salary question.
         notes={
             index: note
@@ -449,7 +449,7 @@ async def finish(
     question_marks: list[int],
 ) -> Interview:
     """The call is over and complete: keep the recording, mark the interview
-    done — which uses the link up — and leave the scoring to the worker.
+    done, which uses the link up, and leave the scoring to the worker.
 
     `question_marks` is when each question was put to the candidate, in
     milliseconds from the start of the recording. It only places answers under
@@ -499,9 +499,9 @@ async def finish(
 
 
 _RESULT_WORDS = {
-    InterviewResult.PASS: "Passed — moved to the physical interview",
+    InterviewResult.PASS: "Passed, moved to the physical interview",
     InterviewResult.UNSURE: "Needs your decision",
-    InterviewResult.FAIL: "Did not pass — rejected",
+    InterviewResult.FAIL: "Did not pass, rejected",
 }
 
 
@@ -517,7 +517,7 @@ async def score(
 ) -> None:
     """Transcribe, mark, decide, move, tell the HR. **Once**: a redelivered task
     finds the result already written and stops. A failure part-way raises, so
-    the queue retries it — nothing is moved until the marks are in."""
+    the queue retries it, nothing is moved until the marks are in."""
     interview = await repository.get(scope, interview_id)
     if interview is None or interview.result is not None or interview.microphone_uri is None:
         return

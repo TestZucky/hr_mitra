@@ -65,7 +65,7 @@ export function Hero() {
         </div>
 
         {/* Below `lg` this lands under the copy, which is the order the design
-            asks for — and, being a grid item rather than a second copy of the
+            asks for, and, being a grid item rather than a second copy of the
             component, it is rendered once at every width. */}
         <DashboardPreview />
       </div>

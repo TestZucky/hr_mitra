@@ -2,7 +2,7 @@
 
 Its own module because it has to be importable by a *separate process*: the
 only honest way to show that a killed worker loses nothing is to kill a real
-one. It counts in Redis rather than in memory for the same reason — three
+one. It counts in Redis rather than in memory for the same reason, three
 processes have to see the same numbers.
 
 Not a test itself, and pytest does not collect it: the filename is deliberately
@@ -55,7 +55,7 @@ def build_broker() -> AsyncBroker:
     """What `taskiq worker tests.crash_worker:build_broker` runs.
 
     No retry middleware on purpose: a retry on *error* would muddle the result,
-    and nothing here errors. The redelivery under test is the stream's own —
+    and nothing here errors. The redelivery under test is the stream's own,
     a message its worker never acknowledged.
     """
     broker = create_broker(REDIS_URL, reclaim_after_ms=RECLAIM_AFTER_MS)

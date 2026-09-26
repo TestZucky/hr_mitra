@@ -20,7 +20,7 @@ interface PasswordRulesProps {
  * line answers itself as the person types.
  *
  * `aria-live="polite"` so a screen reader hears a rule being satisfied rather
- * than having to go back and re-read the list — and polite, not assertive,
+ * than having to go back and re-read the list, and polite, not assertive,
  * because it must not interrupt typing.
  */
 export function PasswordRules({ rules, password, started }: PasswordRulesProps) {
@@ -46,7 +46,7 @@ export function PasswordRules({ rules, password, started }: PasswordRulesProps) 
               <Circle size={13} strokeWidth={2} aria-hidden className="shrink-0 text-ink-faint" />
             )}
             {rule}
-            <span className="sr-only">{met ? ' — done' : ' — not yet'}</span>
+            <span className="sr-only">{met ? ', done' : ', not yet'}</span>
           </li>
         );
       })}
@@ -58,7 +58,7 @@ export function PasswordRules({ rules, password, started }: PasswordRulesProps) 
  * Whether one rule, as the server words it, is satisfied.
  *
  * **Read off the label rather than hardcoded.** The server sends sentences,
- * not identifiers, so this matches on what each one is asking for — the number
+ * not identifiers, so this matches on what each one is asking for, the number
  * in "At least 8 characters", the words "lowercase", "uppercase", "number",
  * "symbol". A rule this does not recognise is shown but never ticked, which is
  * the safe way to be wrong: the person still reads it, and the server still

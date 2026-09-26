@@ -30,15 +30,15 @@ def test_the_dev_only_commands_are_allowed_in_dev() -> None:
 def test_each_command_exits_rather_than_touching_the_database(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, command: Callable[[], None]
 ) -> None:
-    """Both entrypoints have to refuse, not just the shared check — `dev-reset`
+    """Both entrypoints have to refuse, not just the shared check, `dev-reset`
     especially, because its first real action drops every table.
 
     Nothing is stubbed here: if the guard were missing, this test would try to
     reach the database in `DATABASE_URL` and fail loudly rather than pass.
 
     `test` rather than `prod`: a prod environment assembled here would exit at
-    the configuration guard — a missing `SENTRY_DSN`, `GIT_SHA` or
-    `METRICS_TOKEN` — before the dev-only one is reached. They still refuse,
+    the configuration guard, a missing `SENTRY_DSN`, `GIT_SHA` or
+    `METRICS_TOKEN`, before the dev-only one is reached. They still refuse,
     but `test` is the environment that proves *this* guard is what refuses.
     """
     monkeypatch.setenv("APP_ENV", "test")
@@ -72,13 +72,13 @@ def test_there_are_two_demo_hrs_each_with_jobs() -> None:
 
 
 def test_a_reset_seeds_nothing() -> None:
-    """**"Rebuild from nothing" has to mean nothing** — but for the owner
+    """**"Rebuild from nothing" has to mean nothing**, but for the owner
     account, which is how the dashboard is reached, not data to test against.
 
     A reset that left a demo HR and four demo openings behind leaves the thing
     everybody then tests against: an account nobody signed up for and jobs
     nobody created through the API. `make seed` is still there for when that
-    convenience is wanted — it is just no longer what a reset means.
+    convenience is wanted, it is just no longer what a reset means.
 
     Asserted against the module rather than by running it, because running it
     drops a database. The import is the coupling: `dev_reset` cannot seed

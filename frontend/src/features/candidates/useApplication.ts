@@ -6,7 +6,7 @@ import { fetchApplication } from './api';
 /**
  * One CV, kept current while a worker still has it.
  *
- * The question-and-answer shape every data hook here uses — a question, and an
+ * The question-and-answer shape every data hook here uses, a question, and an
  * answer that names the question it answers, so loading is what it means for
  * the two to disagree rather than a flag somebody has to remember to turn off.
  *
@@ -15,7 +15,7 @@ import { fetchApplication } from './api';
  * progress" until somebody reloaded would be worse than the list they clicked
  * through from. The rhythm is a deliberate copy of `useApplications` rather
  * than something shared: one row is not a hundred, and the two are free to
- * diverge — what they must not do is drift apart by accident, which is why the
+ * diverge, what they must not do is drift apart by accident, which is why the
  * numbers say what they are.
  */
 
@@ -26,7 +26,7 @@ const POLL_MS = 4000;
 /**
  * How many polls in a row may change nothing before the page stops asking.
  *
- * Thirty at four seconds is two minutes of a completely still row — long
+ * Thirty at four seconds is two minutes of a completely still row, long
  * enough for one slow CV, short enough that a worker that is down does not cost
  * a request every four seconds for the rest of the day.
  */
@@ -41,7 +41,7 @@ export interface ApplicationState {
   application: ApplicationDetail | null;
   status: 'loading' | 'ready' | 'error';
   error: ApiError | null;
-  /** The application is not the caller's, or never existed — the API does not
+  /** The application is not the caller's, or never existed, the API does not
    * say which, deliberately. */
   isMissing: boolean;
   /** The CV is still being read, so the page is watching for the result. */
@@ -54,7 +54,7 @@ export interface ApplicationState {
    * Install a candidate the server has just sent back.
    *
    * A decision answers with the whole application as it now stands, so the page
-   * that made one needs no second request — and asking again would leave a
+   * that made one needs no second request, and asking again would leave a
    * moment where the screen still shows the verdict the HR has just replaced.
    */
   apply: (application: ApplicationDetail) => void;
@@ -99,7 +99,7 @@ export function useApplication(applicationId: string): ApplicationState {
           if (!inFlight(application)) return;
 
           // `updatedAt` moves on every write to the row, including the
-          // worker's — so it is the whole of what a poll is watching for.
+          // worker's, so it is the whole of what a poll is watching for.
           const signature = `${application.status}:${application.updatedAt}`;
           stillPolls = signature === lastSeen ? stillPolls + 1 : 0;
           lastSeen = signature;
@@ -136,7 +136,7 @@ export function useApplication(applicationId: string): ApplicationState {
     return {
       // **The candidate stays on screen while the page asks again.** A refresh
       // is not a fresh page: blanking it would drop whatever the HR was told
-      // to reload *for* — the conflict message that asked them to. Only a
+      // to reload *for*, the conflict message that asked them to. Only a
       // different candidate starts from nothing, since showing the last one
       // under a new id would be showing the wrong person.
       application: answer?.question.applicationId === applicationId ? answer.application : null,

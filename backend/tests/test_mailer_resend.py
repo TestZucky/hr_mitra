@@ -1,6 +1,6 @@
 """The real mailer, against a transport that never leaves the process (T34.2).
 
-What is worth protecting here is not that a JSON body is assembled — it is the
+What is worth protecting here is not that a JSON body is assembled, it is the
 policy around it: the provider's key and sender are required rather than
 assumed, a refusal is a `MailerError` and not a crash, the address stays out of
 everything we keep, and the code is really in what gets sent.
@@ -75,7 +75,7 @@ def test_the_send_carries_the_code_the_key_and_one_recipient() -> None:
     body = json.loads(request.content)
     assert body["to"] == [EMAIL]
     assert body["from"] == SENDER
-    # Both bodies, because a mail client shows whichever it can — and a code
+    # Both bodies, because a mail client shows whichever it can, and a code
     # missing from one of them is a dead email for whoever reads that one.
     assert CODE in body["text"]
     assert CODE in body["html"]
@@ -85,7 +85,7 @@ def test_the_send_carries_the_code_the_key_and_one_recipient() -> None:
 def test_a_refused_send_is_a_mailer_error_naming_the_status(status: int) -> None:
     """Not a crash: `service.py` decides what a failed send costs, and it can
     only do that if this arrives as something catchable. The status is in the
-    message because it is the one thing that says what to do next — 401 is a
+    message because it is the one thing that says what to do next, 401 is a
     key to fix, 422 a sender the domain does not own, 429 the daily cap."""
     mailer, _ = _mailer(httpx2.Response(status, json={"message": "no"}))
 
@@ -157,7 +157,7 @@ def test_resend_without_its_credentials_refuses_to_start(
 ) -> None:
     """**Blank counts as missing.** A declared-and-empty variable is the
     ordinary way a value goes missing, and this is the third place with that
-    shape — the model key and the Sentry DSN both got here by a blank value
+    shape, the model key and the Sentry DSN both got here by a blank value
     being read as a configured one. Failing at startup is what keeps the
     failure off the first stranger who tries to sign up."""
     with pytest.raises(ConfigurationError) as excinfo:
@@ -167,7 +167,7 @@ def test_resend_without_its_credentials_refuses_to_start(
 
 
 def test_the_sign_in_code_email_carries_the_code_and_no_link() -> None:
-    """An owner's code (D22): in both bodies, to one recipient — and no link,
+    """An owner's code (D22): in both bodies, to one recipient, and no link,
     since an email asking for a code while offering a button is what phishing
     looks like."""
     mailer, seen = _mailer(httpx2.Response(200, json={"id": "msg_2"}))

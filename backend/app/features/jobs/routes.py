@@ -1,4 +1,4 @@
-"""The `/jobs` endpoints. Wiring only — no rules live here."""
+"""The `/jobs` endpoints. Wiring only, no rules live here."""
 
 from typing import Annotated
 from uuid import UUID
@@ -49,7 +49,7 @@ async def create_job(
     """Open a job, as a draft.
 
     `scope` rather than a session alone: it carries the caller, and it is what
-    stamps the new row with an owner — the request body has no say in whose
+    stamps the new row with an owner, the request body has no say in whose
     job this is.
     """
     job = await service.create(
@@ -90,7 +90,7 @@ async def list_jobs(
 
     **`archived` chooses the list rather than filtering it**, and defaults to
     the openings in play. A client that has not heard of archiving keeps getting
-    exactly what it got before, which is the point of the default — and
+    exactly what it got before, which is the point of the default, and
     `?archived=true` is the archive, never a mix of the two.
     """
     page, next_cursor = await service.list_page(
@@ -102,7 +102,7 @@ async def list_jobs(
 @router.get("/{job_id}", responses=problems(401, 404, 422))
 async def read_job(scope: CallerScope, job_id: UUID) -> JobResponse:
     """One job of the caller's. 404 for anybody else's, and for one that was
-    never created — the two are deliberately the same answer."""
+    never created, the two are deliberately the same answer."""
     return JobResponse.of(await service.get(scope, job_id))
 
 
@@ -120,7 +120,7 @@ async def upload_jd(
     """Attach the job description document to an opening.
 
     `PUT`, because a job has at most one of these and sending another replaces
-    it — the same request twice leaves the same job, which is what `POST` here
+    it, the same request twice leaves the same job, which is what `POST` here
     would not promise.
 
     The type is decided by reading the file, not by what the client called it.
@@ -129,7 +129,7 @@ async def upload_jd(
     schema rather than in production.
 
     **An opening with no pasted description takes its text from this file**,
-    and the requirements are then read out of it — which is what makes the
+    and the requirements are then read out of it, which is what makes the
     form's "paste the text *or* attach the document" true rather than a
     sentence over two fields that both turn out to be needed.
     """
@@ -143,7 +143,7 @@ async def upload_jd(
         job_id,
         file_name=file.filename,
         # Bounded by the request limit, which has already turned away anything
-        # too big to hold — so this reads a file that is known to fit.
+        # too big to hold, so this reads a file that is known to fit.
         data=await file.read(),
     )
     return JobResponse.of(job)
@@ -171,7 +171,7 @@ async def read_requirements(scope: CallerScope, job_id: UUID) -> RequirementsRes
     weigh down `GET /jobs`, which returns twenty of them, and the screen that
     edits it (T13.3) is not the screen that lists openings.
 
-    Not recorded in the audit trail — this is the HR looking at their own
+    Not recorded in the audit trail, this is the HR looking at their own
     dashboard. The correction below is what changes something, and that is
     recorded.
     """
@@ -187,7 +187,7 @@ async def replace_requirements(
     `PUT`, because the body is the whole list: sending it twice leaves the same
     job, which is what a screen with a save button needs and what `PATCH` here
     would not promise. An empty list is a valid answer and is not the same as
-    never having looked — the status says which.
+    never having looked, the status says which.
 
     409 for an archived or a closed job, the same as editing one.
     """
@@ -209,13 +209,13 @@ async def update_job(
     """Edit an opening, and move it through its life.
 
     Fields left out are unchanged; an explicit `null` clears an optional one.
-    `status` moves the job — forwards only, and 409 when it cannot go where it
+    `status` moves the job, forwards only, and 409 when it cannot go where it
     was asked to.
 
     **A lower bar moves people** (D23): whoever passes now goes on to the
     telephonic round, as if they had passed when they were screened. Here
     rather than in the jobs service because it is the applications feature's
-    rule, and that feature already reads this one — not the other way round.
+    rule, and that feature already reads this one, not the other way round.
     """
     changes = body.changes()
     job = await service.update(db, scope, queue, client_ip(request), job_id, changes)
@@ -234,8 +234,8 @@ async def archive_job(
 
     **This is the closest thing to deleting a job, and it is on purpose.** The
     candidates sent to the opening, their screenings and their files are all
-    kept — `applications.job_id` is `ON DELETE RESTRICT` exactly so that tidying
-    a list cannot destroy them — and `POST /jobs/{id}/restore` undoes this.
+    kept, `applications.job_id` is `ON DELETE RESTRICT` exactly so that tidying
+    a list cannot destroy them, and `POST /jobs/{id}/restore` undoes this.
 
     A verb rather than `DELETE`, because `DELETE` promises something this does
     not do. `GET /jobs/{id}` keeps working, which is what the archive list links
@@ -254,7 +254,7 @@ async def restore_job(
 ) -> JobResponse:
     """Bring an archived opening back into the list, exactly as it was.
 
-    The status is untouched — a closed job comes back closed. Idempotent for the
+    The status is untouched, a closed job comes back closed. Idempotent for the
     same reason `archive` is.
     """
     job = await service.restore(db, scope, client_ip(request), job_id)

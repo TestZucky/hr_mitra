@@ -7,8 +7,8 @@ import { CvUploadCard } from './CvUploadCard';
 /**
  * What the card *says* about each file, which is the whole of this screen.
  *
- * An HR who dropped a folder on an opening has one question — what happened to
- * my CVs — and a batch where one file was a screenshot has two answers, not
+ * An HR who dropped a folder on an opening has one question, what happened to
+ * my CVs, and a batch where one file was a screenshot has two answers, not
  * one. So: every file gets a row, a refused row carries the server's own
  * reason, and a refused row is not something the next upload sends again.
  *
@@ -74,9 +74,7 @@ describe('CvUploadCard', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Upload 2 CVs' }));
 
     await waitFor(() =>
-      expect(
-        within(row('priya.pdf')).getByText('Added — queued for screening'),
-      ).toBeInTheDocument(),
+      expect(within(row('priya.pdf')).getByText('Added, queued for screening')).toBeInTheDocument(),
     );
     expect(
       within(row('notes.pdf')).getByText('A CV must be a PDF or a Word (.docx) document.'),
@@ -128,11 +126,11 @@ describe('CvUploadCard', () => {
     await choose([cv('rahul.pdf')]);
     await userEvent.click(screen.getByRole('button', { name: 'Upload 1 CV' }));
 
-    // The reason is said once, above the list — not copied onto every row it
+    // The reason is said once, above the list, not copied onto every row it
     // applies to, which for a hundred CVs would bury it.
     await waitFor(() => expect(screen.getByText('Could not reach the server.')).toBeVisible());
     expect(within(row('rahul.pdf')).getByText('Not sent')).toBeInTheDocument();
-    // The added CV is not sent a second time — it would come back a duplicate.
+    // The added CV is not sent a second time, it would come back a duplicate.
     expect(uploadCvs).toHaveBeenLastCalledWith('job-1', [
       expect.objectContaining({ name: 'rahul.pdf' }),
     ]);
@@ -154,7 +152,7 @@ describe('CvUploadCard', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Upload 2 CVs' }));
 
     // The count of what is left is the actionable part, and only the server
-    // knows it — so it is repeated rather than replaced with a generic line.
+    // knows it, so it is repeated rather than replaced with a generic line.
     await waitFor(() =>
       expect(
         screen.getByText(

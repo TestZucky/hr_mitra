@@ -1,16 +1,16 @@
 """cv_screenings
 
 The sixth table of `docs/database-schema.md`: one run of the screening engine
-over one application — the decision, the evidence behind it, and which model
+over one application, the decision, the evidence behind it, and which model
 and prompt produced it.
 
 **Append-only.** A retry inserts a new row and keeps the previous one, so there
 is no `updated_at` here: the latest `created_at` for an application is the
 decision that stands. Nothing enforces that with a trigger, the same way
-nothing does for `audit_logs` — the absence of the column is the rule, and no
+nothing does for `audit_logs`, the absence of the column is the rule, and no
 code here writes an UPDATE.
 
-Purely additive — a new table nothing was reading a moment ago — so an instance
+Purely additive, a new table nothing was reading a moment ago, so an instance
 of the previous release keeps working against this schema unchanged, and
 `downgrade()` drops exactly what `upgrade()` created. Nothing here is slow: the
 table is empty while its constraints and indexes are built.
@@ -40,7 +40,7 @@ depends_on: str | Sequence[str] | None = None
 
 def upgrade() -> None:
     # Creating the table locks nothing that exists, but each foreign key below
-    # takes a lock on the table it *points at* — `applications` and `hr_users`.
+    # takes a lock on the table it *points at*, `applications` and `hr_users`.
     # Momentary, so this is for the case where something else is already
     # holding one: fail fast and be retried, rather than queue every later
     # query on those tables behind this migration.

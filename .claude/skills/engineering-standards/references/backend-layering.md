@@ -13,7 +13,7 @@ routes  →  resource  →  service  →  repository  →  model
 ```
 
 A layer may call the one directly below it. It may not call upwards, and it may
-not skip a layer — a route that runs a query, or a service that returns an ORM
+not skip a layer, a route that runs a query, or a service that returns an ORM
 object to the client, is the thing this rule exists to prevent.
 
 ## The layers
@@ -21,7 +21,7 @@ object to the client, is the thing this rule exists to prevent.
 | Layer          | File           | Holds                                                                               | Must not                                                              |
 | -------------- | -------------- | ----------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
 | **routes**     | `routes.py`    | The router: path, method, status code, dependencies, auth. Wiring only               | Contain business rules, build queries, or touch the ORM                |
-| **resource**   | `resource.py`  | The HTTP contract — request and response schemas, and the mapping to/from the domain | Contain business rules; leak an ORM object or a column name to clients |
+| **resource**   | `resource.py`  | The HTTP contract, request and response schemas, and the mapping to/from the domain | Contain business rules; leak an ORM object or a column name to clients |
 | **service**    | `service.py`   | The business rules: what is allowed, what happens in what order, what it means       | Know about HTTP (status codes, headers, `Request`) or write SQL        |
 | **repository** | `repository.py`| Every query and write for this feature, always scoped to the owner                    | Contain business rules, or return HTTP-shaped data                     |
 | **model**      | `model.py`     | The table: columns, constraints, indexes, relationships                              | Contain queries, business rules or serialization                       |
@@ -42,7 +42,7 @@ does not need a service file yet. Add it when there is a rule to put in it.
 ## One folder per feature
 
 A feature owns all of its files, so it reads like a small service of its own
-and can be understood — or moved out — without a tour of the whole codebase:
+and can be understood, or moved out, without a tour of the whole codebase:
 
 ```
 app/features/jobs/
@@ -58,8 +58,8 @@ Group by feature, never by layer. `app/services/` and `app/repositories/`
 holding one file per feature each means every change touches five directories
 and no directory tells you what the application does.
 
-Shared infrastructure — settings, database session, error types, logging,
-health — stays in `app/core/`. Something belongs there only when two features
+Shared infrastructure, settings, database session, error types, logging,
+health, stays in `app/core/`. Something belongs there only when two features
 already use it; until then it lives in the feature that needs it.
 
 ## Crossing between features
@@ -71,8 +71,8 @@ If two features need each other in both directions, that is a design problem,
 not an import problem: move the shared rule down into a third feature or into
 `app/core/`, rather than adding a back-reference.
 
-A foreign key across features is fine — `applications.job_id` points at
-`jobs.id` — but the application repository does not query the `jobs` table. It
+A foreign key across features is fine, `applications.job_id` points at
+`jobs.id`, but the application repository does not query the `jobs` table. It
 asks the jobs service.
 
 ## What goes wrong without this
@@ -82,7 +82,7 @@ Each of these is a real, recurring cost, not a style preference:
 - **Queries in route handlers** cannot be reused, cannot be tested without an
   HTTP client, and are where a missing owner filter turns into a data leak.
 - **ORM objects returned to clients** make every column rename a breaking API
-  change, and quietly expose columns nobody meant to publish — a password hash,
+  change, and quietly expose columns nobody meant to publish, a password hash,
   an internal status, another tenant's id.
 - **Business rules in two layers** drift. The endpoint and the background job
   that both "close a job" stop agreeing about what that means.

@@ -28,7 +28,7 @@ const METER_STYLES: Record<string, string> = {
 const WINDOW_BUTTONS = ['#ff5f57', '#ffbd2e', '#27c93f'];
 
 /**
- * The product shot beside the hero copy — a drawing of the app, not a
+ * The product shot beside the hero copy, a drawing of the app, not a
  * screenshot, so it never goes stale against the real screens and costs no
  * image request. Decorative: `aria-hidden`, because everything it says is
  * already in the copy next to it.
@@ -62,7 +62,7 @@ export function DashboardPreview() {
         </div>
       </div>
 
-      {/* App shell. **A top bar, because that is what the app has** — this is a
+      {/* App shell. **A top bar, because that is what the app has**, this is a
           drawing of the product and it went stale the day the sidebar was
           removed, which is exactly the way a product shot lies. */}
       {/* Taller by the bar it gained: the five rows below are the point of
@@ -159,7 +159,7 @@ export function DashboardPreview() {
 
                   {/* **Requirements met, not a score.** The track is what the
                       opening asks for and the fill is how much of it this CV
-                      answered — which is the thing the product actually
+                      answered, which is the thing the product actually
                       produces. A percentage here would be advertising the
                       number T14.5 removed for being a summary of a judgement
                       nobody can check. */}

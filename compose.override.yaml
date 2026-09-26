@@ -8,7 +8,7 @@ services:
     volumes:
       - ./backend/app:/app/app:ro
     # `python -m app` has no reloader, so dev runs uvicorn directly. That skips
-    # app/__main__.py, which means the 25 s graceful drain does not apply here —
+    # app/__main__.py, which means the 25 s graceful drain does not apply here,
     # it is the production entrypoint that gets tested by `docker compose
     # -f compose.yaml up`. --no-access-log keeps RequestLoggingMiddleware the
     # only thing writing an access line.

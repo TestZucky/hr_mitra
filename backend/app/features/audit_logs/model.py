@@ -19,7 +19,7 @@ class AuditLog(Base):
 
     __tablename__ = "audit_logs"
     # The only way this table is read: one HR's trail, newest first. It also
-    # indexes the foreign key, which leads it — so `hr_user_id` needs no index
+    # indexes the foreign key, which leads it, so `hr_user_id` needs no index
     # of its own for a delete of the parent row to stay cheap.
     __table_args__ = (Index("ix_audit_logs_hr_user_id_created_at", "hr_user_id", "created_at"),)
 
@@ -27,7 +27,7 @@ class AuditLog(Base):
     # any business choosing an audit id.
     id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
 
-    # Null for an event with no known actor — a failed login for an address that
+    # Null for an event with no known actor, a failed login for an address that
     # belongs to nobody. `SET NULL` rather than `CASCADE` because the trail is
     # the record that a deleted account did what it did; `metadata` deliberately
     # holds no personal data, so what survives here is safe to keep.
@@ -39,7 +39,7 @@ class AuditLog(Base):
     entity_type: Mapped[str | None]
     entity_id: Mapped[UUID | None]
 
-    # Whatever the action needs to be understood later — never personal data,
+    # Whatever the action needs to be understood later, never personal data,
     # so this table survives a candidate deletion (T30). `{}` rather than null:
     # an event with nothing to add is not a different case to read.
     metadata_: Mapped[dict[str, Any]] = mapped_column(

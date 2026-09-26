@@ -10,7 +10,7 @@ import { SEARCH_DEBOUNCE_MS, useJobList } from './useJobList';
  * page fails.
  *
  * `fetchJobs` is stubbed rather than `fetch`, because what is under test is the
- * sequencing, and going through the client would only add its own behaviour —
+ * sequencing, and going through the client would only add its own behaviour,
  * which has its own tests.
  */
 
@@ -81,7 +81,7 @@ describe('useJobList', () => {
       vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS);
     });
 
-    // One request for the word, not one per letter — and it is the whole word,
+    // One request for the word, not one per letter, and it is the whole word,
     // so the answer cannot be for "sen" arriving after the answer for "senior".
     await waitFor(() => expect(fetchJobs).toHaveBeenCalledTimes(2));
     expect(fetchJobs).toHaveBeenLastCalledWith(

@@ -10,8 +10,8 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base, Owned, TimestampMixin, allowed_values, uuid7
 
-# A pasted job description, or the text read out of an uploaded one. Generous
-# — some run for pages — but bounded, since every one of these is read by an
+# A pasted job description, or the text read out of an uploaded one. Generous,
+# some run for pages, but bounded, since every one of these is read by an
 # LLM later and is kept in a row rather than in a file. On the model rather
 # than on the schema because both writers need it: the API caps what a caller
 # may paste, and `attach_jd` caps what it reads out of a document.
@@ -29,7 +29,7 @@ class JobStatus(StrEnum):
 
     What each takes (T36): a DRAFT takes no CVs until it is published; OPEN is
     recruiting, and is what a CV from the jobs list is matched to; HOLD is
-    recruiting paused — CVs sent to it directly are taken, but none are matched
+    recruiting paused, CVs sent to it directly are taken, but none are matched
     to it; CLOSED takes nothing. Archived is not a status: it is `archived_at`,
     so a restore puts back whichever of these it was.
     """
@@ -60,7 +60,7 @@ class Job(Owned, TimestampMixin, Base):
         allowed_values("status", JobStatus),
         allowed_values("requirements_status", RequirementsStatus),
         # A pay band that runs backwards is a typo, and one the database can
-        # catch for every writer — the API, a fix-up script, a future importer.
+        # catch for every writer, the API, a fix-up script, a future importer.
         # `NULL` on either side makes this unknown rather than false, which is
         # what lets the columns stay nullable below.
         CheckConstraint("salary_max_lpa >= salary_min_lpa", name="salary_range"),
@@ -79,7 +79,7 @@ class Job(Owned, TimestampMixin, Base):
     department: Mapped[str | None]
     location: Mapped[str | None]
 
-    # Lakhs per annum, the unit Indian job posts are written in — named on the
+    # Lakhs per annum, the unit Indian job posts are written in, named on the
     # column so nobody has to guess whether 18 means rupees or lakhs. `numeric`
     # rather than a float: money never rounds the way a float does.
     salary_min_lpa: Mapped[Decimal | None] = mapped_column(Numeric(5, 2))
@@ -100,7 +100,7 @@ class Job(Owned, TimestampMixin, Base):
     # The uploaded job description, if there is one (T09.2b). Separate from
     # `description`, which is the pasted text: a job may have either, both or
     # neither. `jd_storage_uri` is the object's *name* within this
-    # environment's bucket, never a `gs://` URI — the bucket is configuration,
+    # environment's bucket, never a `gs://` URI, the bucket is configuration,
     # so keeping it out of the row means moving buckets is not a data migration.
     # `jd_file_name` is what the HR called the file, kept to show them and never
     # used as a path.
@@ -113,7 +113,7 @@ class Job(Owned, TimestampMixin, Base):
 
     status: Mapped[str] = mapped_column(server_default=JobStatus.DRAFT)
 
-    # When the HR put this opening away — null while it is in their list.
+    # When the HR put this opening away, null while it is in their list.
     #
     # This is what "delete a job" means here. `applications.job_id` is
     # `ON DELETE RESTRICT`, so a real delete would either be refused or take

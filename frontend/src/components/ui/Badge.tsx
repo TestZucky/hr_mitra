@@ -1,7 +1,7 @@
 import { cn } from '@/lib/cn';
 import type { HrVerdict, JobStatus, ScreeningStatus } from '@/types';
 
-/** `ARCHIVED` is not a job status — it is `archivedAt` — but to the HR it is
+/** `ARCHIVED` is not a job status, it is `archivedAt`, but to the HR it is
  * one of an opening's five states, so it is shown as one (T36). */
 type BadgeStatus = JobStatus | 'ARCHIVED' | ScreeningStatus | HrVerdict;
 
@@ -13,7 +13,7 @@ const TONES = {
 } as const;
 
 /** The dot, which is what makes the four tell apart without relying on the
- * tint — the difference between `pass-tint` and `review-tint` is a few points
+ * tint, the difference between `pass-tint` and `review-tint` is a few points
  * of hue, and about one in twelve men cannot see it. */
 const DOTS = {
   positive: 'bg-pass',
@@ -32,7 +32,7 @@ const STATUS_TONE: Record<BadgeStatus, keyof typeof TONES> = {
   HOLD: 'warning',
   CLOSED: 'negative',
   ARCHIVED: 'neutral',
-  // The HR's verdict, which is not the engine's — `PASS` and `SHORTLISTED`
+  // The HR's verdict, which is not the engine's, `PASS` and `SHORTLISTED`
   // share a tone because they mean the same thing to whoever is reading, and
   // differ in who decided it.
   TELEPHONIC_ROUND: 'positive',
@@ -43,7 +43,7 @@ const STATUS_TONE: Record<BadgeStatus, keyof typeof TONES> = {
 /**
  * Only for the statuses the API shouts.
  *
- * The others are already written the way they are read — `Scheduled`, `PASS` —
+ * The others are already written the way they are read, `Scheduled`, `PASS`,
  * and listing them here would mean two places to change a word. Anything
  * missing falls back to itself.
  */

@@ -95,7 +95,7 @@ export function SignupPage() {
             title="Check your inbox"
             intro={
               // Deliberately does not say an account was created: the server
-              // answers the same whether the address was free or taken —
+              // answers the same whether the address was free or taken,
               // saying which would be a way to ask who has an account here.
               <>
                 If <span className="font-medium text-ink">{submittedTo}</span> doesn&apos;t already
@@ -144,7 +144,7 @@ export function SignupPage() {
                 />
               </FormField>
               {/* Optional, and said so on the caption rather than only by the
-                  absence of an asterisk — most people will type it while they
+                  absence of an asterisk, most people will type it while they
                   are already filling a form, and nothing about screening a CV
                   needs to know it. */}
               <FormField

@@ -12,7 +12,7 @@ interface CvsPerDayChartProps {
  *
  * **Hand-built rather than a chart library**: thirty columns and one axis are
  * a few divs, and a dependency for them would outweigh the page. One series,
- * so no legend — the header says what is plotted. Each column's whole height
+ * so no legend, the header says what is plotted. Each column's whole height
  * is its hover target, the value is in the tooltip, and the same numbers are
  * in a table for a screen reader, so nothing is only in the picture.
  */
@@ -30,7 +30,7 @@ export function CvsPerDayChart({ perDay }: CvsPerDayChartProps) {
       <div className="px-5 pt-12 pb-4">
         <div className="flex gap-2" aria-hidden>
           {/* The axis: the top and the baseline, which is all a count of
-              uploads needs — the exact value is one hover away. */}
+              uploads needs, the exact value is one hover away. */}
           <div className="flex h-40 w-7 shrink-0 flex-col justify-between text-right text-[11px] leading-none text-ink-subtle tabular-nums">
             <span>{top}</span>
             <span>0</span>
@@ -103,7 +103,7 @@ export function CvsPerDayChart({ perDay }: CvsPerDayChartProps) {
 }
 
 /** The axis top: the peak rounded up to 1, 2 or 5 times a power of ten, and
- * never below 1 — an empty month still needs a scale to draw zeros on. */
+ * never below 1, an empty month still needs a scale to draw zeros on. */
 function niceCeiling(peak: number): number {
   if (peak <= 1) return 1;
   const magnitude = 10 ** Math.floor(Math.log10(peak));

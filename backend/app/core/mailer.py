@@ -1,6 +1,6 @@
-"""Every email the product sends — the two codes (confirming an address, and
+"""Every email the product sends, the two codes (confirming an address, and
 an owner's second step at sign-in), a candidate's interview link, and the HR's
-interview result — and, in dev, deliberately sending none of them.
+interview result, and, in dev, deliberately sending none of them.
 
 Two implementations behind one `Protocol`, chosen by `EMAIL_PROVIDER` at
 startup: `LoggingMailer` writes the code to the log and delivers nothing, which
@@ -25,7 +25,7 @@ from app.core.metrics import record_email
 
 logger = logging.getLogger(__name__)
 
-# Where Resend takes a send. One endpoint, one verb — there is no SDK here on
+# Where Resend takes a send. One endpoint, one verb, there is no SDK here on
 # purpose: the official one is synchronous, and a blocking HTTP call inside an
 # async request handler stops the event loop for every other request in flight.
 #
@@ -44,7 +44,7 @@ SUBJECT = "Your HR Mitra confirmation code"
 # Both bodies, because a mail client shows whichever it can and some people
 # read plain text by choice. **No images, no tracking pixel and no link**: the
 # more a verification email looks like marketing, the more often it is filtered
-# as marketing — and this is the one email that must arrive (D4, revised).
+# as marketing, and this is the one email that must arrive (D4, revised).
 TEXT_BODY = """Your HR Mitra confirmation code is {code}
 
 Type it on the page you signed up on to finish setting up your account. It is
@@ -88,7 +88,7 @@ CODE_HTML_BODY = """<!doctype html>
 
 
 INVITE_SUBJECT = "Your interview for {job_title} at {company}"
-# A link this time, because the link is the whole point — and one only: the
+# A link this time, because the link is the whole point, and one only: the
 # interview. Written as what it is (an AI, spoken, recorded, five minutes) so
 # nobody opens it expecting a person.
 INVITE_TEXT_BODY = """Hello {candidate_name},
@@ -202,7 +202,7 @@ class LoggingMailer:
         )
 
     async def send_sign_in_code(self, *, email: str, code: str, minutes: int) -> None:
-        """**Dev only**, like the one above: never on a path that reaches prod —
+        """**Dev only**, like the one above: never on a path that reaches prod,
         `prod_violations()` refuses this mailer there."""
         logger.info(
             "sign-in code not sent",
@@ -219,7 +219,7 @@ class LoggingMailer:
         link: str,
         expires_on: str,
     ) -> None:
-        """**Dev only.** The link, where a developer can open it — it is the
+        """**Dev only.** The link, where a developer can open it, it is the
         candidate's only credential, which is why this is never on a path that
         reaches prod."""
         logger.info("interview invite not sent", extra={"event": "interviews.invite", "link": link})
@@ -326,7 +326,7 @@ class ResendMailer:
     async def _send(self, kind: str, email: str, subject: str, text: str, html: str) -> None:
         """Send it, or raise `MailerError` saying why not.
 
-        **The address never reaches a log or a metric**, on either path — nor
+        **The address never reaches a log or a metric**, on either path, nor
         the body, which holds the code. It is in the request
         because that is what a send is; it is not in what we keep afterwards,
         and a failed send is worth exactly one line saying the provider would
@@ -344,7 +344,7 @@ class ResendMailer:
             # send that never happened is the one an alert is written about,
             # and a success-only counter shows an outage as silence.
             record_email(kind, "refused")
-            # The status is the one thing that says what to do next — 401 is a
+            # The status is the one thing that says what to do next, 401 is a
             # key to fix, 422 is a sender the domain does not own, 429 is the
             # daily cap. The body is not logged: it quotes the address back.
             logger.warning(
@@ -372,19 +372,19 @@ def create_mailer(settings: Settings) -> Mailer:
     application picks a provider from configuration read alike.
 
     What keeps `log` out of prod is `prod_violations()`, not a second check
-    here — a rule written twice is a rule that gets changed once.
+    here, a rule written twice is a rule that gets changed once.
     """
     if settings.email_provider == "log":
         return LoggingMailer()
 
     # Both are checked here rather than trusted, because the failure otherwise
-    # arrives on the first stranger who tries to sign up — hours after the
+    # arrives on the first stranger who tries to sign up, hours after the
     # deploy that caused it, and invisible until somebody says they never got
     # the email.
     #
     # **Empty counts as unset.** A variable that is declared and blank is the
-    # ordinary way a value goes missing — `RESEND_API_KEY=` in a file, or a
-    # compose default for a variable nobody set — and it arrives here as
+    # ordinary way a value goes missing, `RESEND_API_KEY=` in a file, or a
+    # compose default for a variable nobody set, and it arrives here as
     # `SecretStr('')` rather than as `None`. This is the third place with that
     # shape, after the model key and the Sentry DSN, and both of those got here
     # by a blank value being read as a configured one.

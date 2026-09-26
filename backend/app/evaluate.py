@@ -8,7 +8,7 @@ plumbing and are silent about quality. Run this before and after any change to
 a prompt, a rule or the decision policy, and compare against the committed
 baseline.
 
-**The number that matters is wrongly rejected candidates** — an expected PASS
+**The number that matters is wrongly rejected candidates**, an expected PASS
 that came back REJECT. A missed PASS that came back REVIEW costs an HR a
 minute; a wrong REJECT costs somebody a job they should have had, and the whole
 product promises it does not do that. So the report leads with that count and
@@ -16,12 +16,12 @@ lists every one of them in full.
 
 **It calls the engine, not a copy of it.** `candidates.read` and
 `cv_screenings.decide_about` are exactly what the worker calls (T16.1, T17.3),
-minus the database row — so a change to the order of the layers moves this
+minus the database row, so a change to the order of the layers moves this
 number too. A runner that reassembled the layers itself would drift from the
 product and report a score for something nobody ships.
 
 Nothing is written: no rows, no bucket, no queue. It needs `LLM_PROVIDER`,
-`OPENAI_API_KEY` and `OPENAI_MODEL`, and nothing else — read from the
+`OPENAI_API_KEY` and `OPENAI_MODEL`, and nothing else, read from the
 **repo-root** `.env`, which is where the key already lives for compose.
 """
 
@@ -50,13 +50,13 @@ logger = logging.getLogger(__name__)
 
 # The log event the OpenAI client writes per call. Read back here so the report
 # can say what a run cost, which is the number a per-resume price is set from
-# (D10) — and reading the product's own line beats a second tally that could
+# (D10), and reading the product's own line beats a second tally that could
 # disagree with it.
 USAGE_EVENT = "llm.call"
 
 # The repo-root `.env`, named absolutely rather than left to the working
 # directory. This runs from `backend/` like `app.seed` does, and the key is
-# at the root where compose reads it — so a relative `.env` would silently
+# at the root where compose reads it, so a relative `.env` would silently
 # find nothing and the run would refuse for the wrong reason.
 ENV_FILE = Path(__file__).resolve().parents[2] / ".env"
 
@@ -87,8 +87,8 @@ class Result:
 
     @property
     def wrongly_passed(self) -> bool:
-        """An expected REJECT that came back PASS. Cheaper than the above — an
-        HR reads it and disagrees — but it is the engine claiming certainty it
+        """An expected REJECT that came back PASS. Cheaper than the above, an
+        HR reads it and disagrees, but it is the engine claiming certainty it
         did not have."""
         return (
             self.error is None
@@ -176,8 +176,8 @@ def report(results: list[Result], usage: Usage) -> str:
     """The baseline, in markdown, for committing beside the set.
 
     Written to be read by somebody comparing two runs months apart, so it
-    records what produced it — the model the provider actually resolved to, not
-    the alias asked for — before it records how it did.
+    records what produced it, the model the provider actually resolved to, not
+    the alias asked for, before it records how it did.
     """
     total = len(results)
     agreed = [result for result in results if result.agreed]
@@ -190,13 +190,13 @@ def report(results: list[Result], usage: Usage) -> str:
         "",
         f"Run at {datetime.now(UTC).replace(microsecond=0).isoformat()}",
         "",
-        f"- **Model:** {', '.join(sorted(usage.models)) or 'none — no model was called'}",
+        f"- **Model:** {', '.join(sorted(usage.models)) or 'none (no model was called)'}",
         f"- **Cases:** {total}",
         f"- **Exact agreement:** {len(agreed)}/{total} ({_percent(len(agreed), total)})",
         "",
         "## The number that matters",
         "",
-        f"**Wrongly rejected: {len(wrongly_rejected)}** — an expected PASS that came back REJECT.",
+        f"**Wrongly rejected: {len(wrongly_rejected)}**: an expected PASS that came back REJECT.",
         "",
         "A missed PASS that came back REVIEW costs an HR a minute. A wrong REJECT",
         "costs somebody a job they should have had, and the product's whole promise",
@@ -208,18 +208,18 @@ def report(results: list[Result], usage: Usage) -> str:
         lines.append("Every one of them:")
         lines.append("")
         for result in wrongly_rejected:
-            lines.append(f"- **{result.case.id}** — {result.reason}")
+            lines.append(f"- **{result.case.id}**: {result.reason}")
         lines.append("")
 
     if wrongly_passed:
         lines += [
-            f"**Wrongly passed: {len(wrongly_passed)}** — an expected REJECT that came",
+            f"**Wrongly passed: {len(wrongly_passed)}**: an expected REJECT that came",
             "back PASS. Cheaper, because an HR reads it and disagrees, but it is the",
             "engine claiming a certainty it did not have.",
             "",
         ]
         for result in wrongly_passed:
-            lines.append(f"- **{result.case.id}** — {result.reason}")
+            lines.append(f"- **{result.case.id}**: {result.reason}")
         lines.append("")
 
     lines += [
@@ -249,7 +249,7 @@ def report(results: list[Result], usage: Usage) -> str:
     if errors:
         lines += [
             "",
-            f"**{len(errors)} case(s) could not be run at all** — the engine was never",
+            f"**{len(errors)} case(s) could not be run at all**: the engine was never",
             "asked, so these are not disagreements:",
             "",
         ]
@@ -267,7 +267,7 @@ def _cost(usage: Usage) -> str:
         # above are the raw material; a price applied here would be a guess
         # that looked like a measurement.
         return (
-            "not priced — set `OPENAI_INPUT_PRICE_PER_MTOK` and "
+            "not priced: set `OPENAI_INPUT_PRICE_PER_MTOK` and "
             "`OPENAI_OUTPUT_PRICE_PER_MTOK` to have this filled in"
         )
     each = usage.cost_usd / max(usage.calls, 1)
@@ -329,7 +329,7 @@ def main() -> int:
     agreed = sum(1 for result in results if result.agreed)
     print(f"Agreement: {agreed}/{len(results)} ({_percent(agreed, len(results))})")
     print(f"Wrongly rejected: {wrongly_rejected}")
-    # The acceptance criterion is zero, so the exit status says so — which is
+    # The acceptance criterion is zero, so the exit status says so, which is
     # what lets this be run from CI later without anybody reading the output.
     return 1 if wrongly_rejected else 0
 

@@ -1,7 +1,7 @@
 """Minimal PDFs, built by hand, for the extraction tests.
 
 **No PDF-writing library, on purpose.** A generator would be a dependency added
-to prove something about a parser, and — worse — it would decide the layout for
+to prove something about a parser, and, worse, it would decide the layout for
 us. What the multi-column test is actually about is *where on the page* each
 run of text sits, and the only way to be sure of that is to write the
 coordinates. That is what `text_at` takes.
@@ -41,8 +41,8 @@ def _escaped(text: str) -> str:
 def pdf(pages: list[str]) -> bytes:
     """A PDF of one content stream per page.
 
-    Written out longhand — objects, then a cross-reference table of their byte
-    offsets, then the trailer — because that is what the format is, and a
+    Written out longhand, objects, then a cross-reference table of their byte
+    offsets, then the trailer, because that is what the format is, and a
     helper that hid it would be a second parser to trust.
     """
     objects: list[bytes] = []

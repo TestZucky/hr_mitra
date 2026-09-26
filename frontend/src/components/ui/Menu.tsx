@@ -19,7 +19,7 @@ interface MenuProps {
 /**
  * A small popup menu, anchored to the control that opened it.
  *
- * Not a `<dialog>`: this has no backdrop and must not make the page inert —
+ * Not a `<dialog>`: this has no backdrop and must not make the page inert,
  * it is a handful of links, and clicking anywhere else should simply close it
  * and do whatever was clicked. Esc closes it and focus goes back to the
  * trigger, because a menu you can open with the keyboard and not leave is
@@ -87,7 +87,7 @@ export function Menu({ trigger, children, align = 'above-left', className }: Men
 export const MENU_ITEM =
   'flex w-full cursor-pointer items-center gap-2.5 rounded-sm px-2.5 py-2 text-left text-[13px] text-ink-body transition-colors hover:bg-surface-hover touch:py-3';
 
-/** A rule between groups of items — settings above, signing out below. */
+/** A rule between groups of items, settings above, signing out below. */
 export function MenuSeparator() {
   return <div role="separator" className="my-1 h-px bg-line-soft" />;
 }

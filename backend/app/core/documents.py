@@ -2,7 +2,7 @@
 
 Two features take files and both take the same two types: a job description
 (T09.2) and a CV (T14.1). It started in `jobs`, which was the only one that did,
-and moved here the moment the second arrived — which is the rule `app/core/` is
+and moved here the moment the second arrived, which is the rule `app/core/` is
 for.
 
 The rules at the top are security rather than bookkeeping. The type is decided
@@ -15,12 +15,12 @@ chose.
 everything it touches came from outside. A CV is a file a stranger made: it can
 be malformed, encrypted, a zip that expands to a terabyte, or shaped to make a
 parser work forever. So the extractors below are bounded on every axis that can
-grow — pages, expanded bytes, characters kept, and wall-clock time — and a
+grow, pages, expanded bytes, characters kept, and wall-clock time, and a
 document that cannot be read raises rather than returning something that looks
 like an empty CV.
 
 **Libraries chosen for their licence as much as their output.** PyMuPDF is the
-fastest and best at layout, and it is AGPL — which is not a licence this product
+fastest and best at layout, and it is AGPL, which is not a licence this product
 can take on. `pdfminer.six` (MIT) and `python-docx` (MIT) are pure Python, carry
 no native binaries beyond what is already here, and their layout analysis is
 what puts a two-column CV in a readable order.
@@ -59,7 +59,7 @@ MAX_FILE_NAME_LENGTH = 255
 
 
 # How many pages of a PDF are read. A CV is one to three; ten is a portfolio.
-# Past this it is not a CV, and reading it is work with no ceiling — which is
+# Past this it is not a CV, and reading it is work with no ceiling, which is
 # the shape of every parser denial-of-service there has ever been.
 MAX_PDF_PAGES = 30
 
@@ -77,7 +77,7 @@ MAX_TEXT_CHARS = 200_000
 # thirty-page PDF through a pure-Python parser is seconds, not milliseconds.
 EXTRACTION_TIMEOUT_SECONDS = 30.0
 
-# Why an extraction was abandoned. For the log, never for the HR — what they
+# Why an extraction was abandoned. For the log, never for the HR, what they
 # read is written by the story that shows it (T15.2).
 MALFORMED = "malformed"
 ENCRYPTED = "encrypted"
@@ -87,7 +87,7 @@ UNSUPPORTED = "unsupported_type"
 
 
 class UnreadableDocument(Exception):
-    """The document could not be read at all — which is not the same as a
+    """The document could not be read at all, which is not the same as a
     document with no text in it.
 
     A scanned CV parses perfectly and yields nothing; a corrupt one yields
@@ -112,7 +112,7 @@ async def extract_text(data: bytes, content_type: str) -> str:
     encrypted, declared more expanded bytes than it may, or ran out of time.
 
     Runs the parser in a thread, because it is synchronous and CPU-bound and
-    the worker is an event loop — a two-second parse on the loop is two seconds
+    the worker is an event loop, a two-second parse on the loop is two seconds
     in which nothing else on this process moves.
 
     **The timeout bounds the task, not the thread.** Python cannot interrupt
@@ -150,12 +150,12 @@ def pdf_to_text(data: bytes) -> str:
     characters into lines and lines into boxes, then orders the boxes by how
     the text *flows* rather than by where they sit on the page. Turning that
     off (`boxes_flow=None`) sorts strictly by position and reads a two-column
-    CV one line at a time straight across the gutter — measured, and it turns
+    CV one line at a time straight across the gutter, measured, and it turns
     "EXPERIENCE / Backend Engineer" and "SKILLS / Python" into "EXPERIENCE,
     SKILLS, Backend Engineer, Python". Two jobs shuffled together.
 
     **Passed explicitly although `None` means the same thing.** pdfminer
-    substitutes `LAParams()` for a missing one, so this changes no behaviour —
+    substitutes `LAParams()` for a missing one, so this changes no behaviour,
     it says out loud that the product depends on the flow algorithm, which is
     otherwise a default somebody could tune away without knowing what it held
     up. The defaults inside it are kept for the same reason: they are tuned
@@ -173,7 +173,7 @@ def pdf_to_text(data: bytes) -> str:
     except PSException:
         raise UnreadableDocument(MALFORMED) from None
     except (ValueError, TypeError, AssertionError, StructError) as exc:
-        # pdfminer is not exhaustive about what a malformed file raises — it
+        # pdfminer is not exhaustive about what a malformed file raises, it
         # parses untrusted binary and lets the odd `ValueError` or a failed
         # assertion through. Left broad on purpose: **a CV that breaks the
         # parser must reach the HR as unreadable, not as a stack trace**, and
@@ -190,7 +190,7 @@ def docx_to_text(data: bytes) -> str:
     """A Word document's text, paragraphs and tables in document order.
 
     **Not `doc.paragraphs` then `doc.tables`.** Those are two separate lists,
-    so reading them in turn moves every table to the end — and a CV whose whole
+    so reading them in turn moves every table to the end, and a CV whose whole
     employment history is a table becomes a header followed by everything else.
     The body's own children are walked instead, which is the order the document
     was written in.
@@ -236,7 +236,7 @@ def _table_to_text(table: Table) -> str:
 def _refuse_a_zip_bomb(data: bytes) -> None:
     """Refuse an archive that declares more expanded bytes than it may.
 
-    From the central directory, so **nothing is decompressed to find out** — the
+    From the central directory, so **nothing is decompressed to find out**, the
     whole point of the check is not to do the work it is protecting against.
     A declared size can lie, and a zip whose header understates its contents
     fails later in the parser as a malformed document, which is the same answer
@@ -261,7 +261,7 @@ class IncomingFile(Protocol):
 
     Narrower than Starlette's `UploadFile`, which satisfies it: a service is not
     allowed to know about HTTP, and a bulk upload has to read its files **one at
-    a time** rather than be handed a hundred `bytes` — the request may carry
+    a time** rather than be handed a hundred `bytes`, the request may carry
     fifty megabytes, and Starlette has already spooled most of that to disk.
     Taking the file rather than its content is what keeps only one of them in
     memory at once.
@@ -274,7 +274,7 @@ class IncomingFile(Protocol):
 
 
 def content_hash(data: bytes) -> str:
-    """SHA-256 of the bytes, hex — what `applications.cv_content_hash` holds.
+    """SHA-256 of the bytes, hex, what `applications.cv_content_hash` holds.
 
     Of the bytes rather than of any text extracted from them, so the same file
     sent twice is recognised before anything has been parsed. Not a security
@@ -290,7 +290,7 @@ def document_type(data: bytes) -> str | None:
     **From the content, never the extension or the client's `Content-Type`.**
     Both of those are typed by whoever is uploading: a `.pdf` that is really an
     HTML page would otherwise be stored as a PDF and handed back with a type
-    that makes a browser render it — in a signed URL on Google's domain, which
+    that makes a browser render it, in a signed URL on Google's domain, which
     is not somewhere this product should be able to publish a page.
 
     Allow-list, so a format nobody has thought about is refused rather than
@@ -308,7 +308,7 @@ def _is_word_document(data: bytes) -> bool:
     archive of anything at all, or a zip containing nothing. The index has to
     name a Word document.
 
-    Reads the central directory only — nothing is decompressed, so a zip that
+    Reads the central directory only, nothing is decompressed, so a zip that
     expands to a terabyte is still just its own size here, and its own size is
     already capped by `app/core/request_limits.py`.
     """
@@ -325,8 +325,8 @@ def clean_file_name(name: str | None) -> str | None:
     """The name the HR uploaded, fit to store and to show back. `None` when
     nothing usable is left of it.
 
-    It is never used as a path — `put()` generates the object's name for exactly
-    that reason — but it arrives looking like one, and the last segment is what
+    It is never used as a path, `put()` generates the object's name for exactly
+    that reason, but it arrives looking like one, and the last segment is what
     a person means by "the file". Split on both separators, because the client
     may be Windows.
 

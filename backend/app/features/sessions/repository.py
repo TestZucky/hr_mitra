@@ -7,7 +7,7 @@ row for a token is what produces the `hr_user_id` every other read is then
 filtered by.
 
 That is safe here, and only here, because the lookup key is 256 bits of secret
-that nothing but the holder of the token can supply — it is the authentication,
+that nothing but the holder of the token can supply, it is the authentication,
 not a query that forgot its owner.
 """
 
@@ -61,7 +61,7 @@ async def delete_expired(db: AsyncSession, now: datetime) -> int:
     one table in the product that only gets bigger. `ix_sessions_expires_at`
     was created for this sweep and has had no other reader since.
 
-    Expired rows are already useless — `identify_caller` refuses them — so this
+    Expired rows are already useless, `identify_caller` refuses them, so this
     signs nobody out who was still signed in. A row revoked by signing out is
     gone at that moment and never reaches here.
 
@@ -71,6 +71,6 @@ async def delete_expired(db: AsyncSession, now: datetime) -> int:
     """
     removed = await db.execute(sql_delete(Session).where(Session.expires_at <= now))
     # `execute` is declared to return `Result`, and a DELETE really returns a
-    # `CursorResult` — the only one of the two that knows how many rows it
+    # `CursorResult`, the only one of the two that knows how many rows it
     # touched. The cast is the narrowing SQLAlchemy's own overloads do not do.
     return cast("CursorResult[Any]", removed).rowcount

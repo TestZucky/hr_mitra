@@ -68,8 +68,8 @@ describe('PrescreenQuestionsCard', () => {
     const parts = screen
       .getAllByRole('heading', { level: 3 })
       .map((heading) => heading.textContent);
-    expect(parts).toEqual(['HR', 'Communication', 'Technical']);
-    const technical = screen.getByRole('heading', { name: 'Technical' }).closest('section');
+    expect(parts).toEqual(['HR', 'Communication', 'Role skills']);
+    const technical = screen.getByRole('heading', { name: 'Role skills' }).closest('section');
     expect(within(technical as HTMLElement).getAllByRole('listitem')).toHaveLength(2);
     expect(screen.getByRole('button', { name: 'Regenerate' })).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Generate questions' })).not.toBeInTheDocument();

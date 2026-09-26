@@ -7,7 +7,7 @@ export const paths = {
   overview: '/overview',
   jobs: '/jobs',
   /** The openings put away. Its own address rather than a filter on the list,
-   * because archiving is not a status — a draft, an open and a closed opening
+   * because archiving is not a status, a draft, an open and a closed opening
    * can each be archived. */
   archivedJobs: '/jobs/archived',
   createJob: '/jobs/new',
@@ -15,8 +15,8 @@ export const paths = {
   candidates: '/candidates',
   jobDetail: (jobId: string) => `/jobs/${jobId}`,
   /** One CV sent to an opening. The id alone, because that is what
-   * `GET /applications/{id}` takes and the opening comes back with the answer
-   * — a second id in the address would be one nothing verifies. */
+   * `GET /applications/{id}` takes and the opening comes back with the answer,
+   * a second id in the address would be one nothing verifies. */
   /** The page a candidate's interview link opens (D21). Public. */
   interview: (token: string) => `/interview/${token}`,
   application: (applicationId: string) => `/applications/${applicationId}`,

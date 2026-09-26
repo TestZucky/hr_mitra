@@ -1,6 +1,6 @@
 ---
 name: implement-task
-description: Implement a feature, ticket, user story or change request end to end with the smallest correct change — understand, explore existing patterns, plan (splitting large work into sub-tasks), implement on a task branch, verify, self-review, ship (commit, push, open the merge request), report. Use this whenever the user asks to implement, build, add, create, wire up, change or extend functionality ("implement this task", "add an endpoint for…", "build the X page", "pick up ticket ABC-123", "make it do Y"), even if they never say the word "task". Not for pure bug fixes (use fix-bug) or for reviewing someone else's change (use review-mr).
+description: Implement a feature, ticket, user story or change request end to end with the smallest correct change, understand, explore existing patterns, plan (splitting large work into sub-tasks), implement on a task branch, verify, self-review, ship (commit, push, open the merge request), report. Use this whenever the user asks to implement, build, add, create, wire up, change or extend functionality ("implement this task", "add an endpoint for…", "build the X page", "pick up ticket ABC-123", "make it do Y"), even if they never say the word "task". Not for pure bug fixes (use fix-bug) or for reviewing someone else's change (use review-mr).
 argument-hint: "[task description, ticket ID or link]"
 ---
 
@@ -8,7 +8,7 @@ argument-hint: "[task description, ticket ID or link]"
 
 The goal is a change a careful senior engineer would be happy to merge: it does
 what was asked, nothing else, fits the codebase it lands in, and has been shown
-to work. Most bad changes fail on "nothing else" — extra abstractions, drive-by
+to work. Most bad changes fail on "nothing else", extra abstractions, drive-by
 refactors and padding tests make a change harder to review and riskier to ship
 than the feature itself.
 
@@ -19,7 +19,7 @@ than the feature itself.
 - Note what is explicitly **out of scope**. If the ticket says "add the
   endpoint", the admin UI for it is out of scope.
 - If a ticket ID or link was given, read it (and its comments) before anything
-  else — the real requirement is often in the discussion, not the title.
+  else, the real requirement is often in the discussion, not the title.
 - Ask a question only when the answer changes what you build and you cannot
   find it in the ticket, the code, or sensible convention. Otherwise choose the
   conventional option, say so in the final report, and keep moving.
@@ -38,11 +38,11 @@ New code should look like it was always there. Before designing anything:
 
 ## 3. Plan the smallest change that fully solves it
 
-Write a short plan (a few bullets, in your reply — not a file) covering: files
+Write a short plan (a few bullets, in your reply, not a file) covering: files
 to touch, new files and why each must exist, data model changes, and how you
 will verify it.
 
-Scope guardrails — do not do these unless the task requires them or the user
+Scope guardrails, do not do these unless the task requires them or the user
 asked:
 
 - Refactor, rename, reformat or "tidy" code you are not otherwise changing.
@@ -62,14 +62,14 @@ as two steps and do the refactor as its own change.
 
 If the plan touches the database, read
 [`../engineering-standards/references/database-changes.md`](../engineering-standards/references/database-changes.md)
-before writing the migration — schema mistakes are the most expensive kind to
+before writing the migration, schema mistakes are the most expensive kind to
 undo.
 
 ### Keep every merge request reviewable
 
 A merge request is reviewed by a person in one sitting, so it covers one slice
 of work and nothing else. **There is no fixed changed-line limit for now** (the
-500-line rule is lifted and will come back later) — size is a judgement call,
+500-line rule is lifted and will come back later), size is a judgement call,
 and a coherent change that runs long beats one cut in a way that leaves half a
 feature that cannot run.
 
@@ -120,7 +120,7 @@ feature that cannot run.
 - No leftovers: no commented-out code, debug prints, TODOs without an owner, or
   unused parameters kept "for later".
 
-## 5. Tests — only the ones that earn their keep
+## 5. Tests, only the ones that earn their keep
 
 Add or update a test when it protects behaviour someone would be upset to see
 break:
@@ -138,11 +138,11 @@ tests that mock everything and assert the mocks were called, or tests added to
 move a coverage number. They cost maintenance forever and catch nothing.
 
 Follow the repo's existing test style and location. If the repo has no tests
-for this kind of code, do not introduce a test framework as a side effect —
+for this kind of code, do not introduce a test framework as a side effect,
 mention it in the report. More detail:
 [`../engineering-standards/references/testing.md`](../engineering-standards/references/testing.md).
 
-## 6. Verify — show that it works
+## 6. Verify, show that it works
 
 Run what the project provides, in this order, and fix what you broke:
 format → lint → typecheck → tests → build. Then exercise the change for real:
@@ -163,7 +163,7 @@ Read `git diff` as if someone else wrote it:
 - Failure paths: what happens on bad input, timeout, empty result, duplicate
   request?
 
-## 8. Ship — commit, push, open the merge request
+## 8. Ship, commit, push, open the merge request
 
 Once verification and self-review pass, ship the change without waiting to be
 asked:
@@ -178,7 +178,7 @@ asked:
    name. Description: the report from step 9 and, for a sub-task, which sub-tasks
    of the parent are done and which remain.
 
-Stop there. **Do not merge** — review and merge belong to the user. If
+Stop there. **Do not merge**, review and merge belong to the user. If
 verification failed or something could not be verified, do not ship a change
 you would not defend: report instead, or open the request as a draft with the
 gap stated at the top. If the user said not to commit or push for this task,
@@ -188,10 +188,10 @@ skip this step.
 
 Keep it short and factual:
 
-- **What changed** — the behaviour, then the key files.
-- **How it was verified** — commands run and their result; anything not
+- **What changed**, the behaviour, then the key files.
+- **How it was verified**, commands run and their result; anything not
   verified.
-- **Decisions and assumptions** — where you picked a default instead of asking.
-- **Noticed, not done** — out-of-scope issues worth a follow-up.
-- **Shipped** — the branch name, the merge request link and its size in
+- **Decisions and assumptions**, where you picked a default instead of asking.
+- **Noticed, not done**, out-of-scope issues worth a follow-up.
+- **Shipped**, the branch name, the merge request link and its size in
   changed lines; for a sub-task, what is left of the parent task.

@@ -1,10 +1,10 @@
 """A CV uploaded without an opening, matched to one on the worker (T35.1).
 
 What is worth protecting is **which opening a CV ends up in, and what happens
-when it fits none** — those decide what the HR sees and are the whole of the
+when it fits none**, those decide what the HR sees and are the whole of the
 feature. The steps run as the task runs them, with the fake model answering
-the one call a CV gets — about the candidate and about every recruiting
-opening's requirements at once — so the match is made from what a real run
+the one call a CV gets, about the candidate and about every recruiting
+opening's requirements at once, so the match is made from what a real run
 would have.
 
 The score itself is `cv_screenings.fit`, tested here directly because the
@@ -82,7 +82,7 @@ async def run_the_steps(db: Any, scope: Scope, store: Any, llm: Any, app_id: UUI
 
 
 def a_reader(*matches: Match) -> FakeLlmClient:
-    """The fake model, reading Priya: Python, FastAPI and PostgreSQL, Pune —
+    """The fake model, reading Priya: Python, FastAPI and PostgreSQL, Pune,
     and, about the requirements, whatever `matches` says."""
     llm = FakeLlmClient()
     llm.script(reading(None, *matches))
@@ -97,7 +97,7 @@ def test_a_cv_goes_to_the_opening_it_fits_best_and_is_screened_there() -> None:
             backend = await an_opening(
                 mine, [requirement("Python"), requirement("FastAPI"), requirement("PostgreSQL")]
             )
-            # Newer, so it would win a tie — and fits worse, so it must not.
+            # Newer, so it would win a tie, and fits worse, so it must not.
             await an_opening(mine, [requirement("Python"), requirement("Kubernetes")])
             application = await a_cv_without_an_opening(mine, store)
 
@@ -275,7 +275,7 @@ def test_every_recruiting_opening_is_judged_in_the_one_call() -> None:
     recruiting opening are numbered in one run, and the model's answers place
     the CV: here the rules can settle nothing (Kafka and Spark are not parsed
     skills), so the only thing that can pick the data opening is the model's
-    quote for Spark — requirement 1, the first of the second opening."""
+    quote for Spark, requirement 1, the first of the second opening."""
     store = InMemoryObjectStore()
     llm = a_reader(Match(index=1, verdict=MatchVerdict.MATCHED, evidence="Spark jobs on EMR"))
 
@@ -283,7 +283,7 @@ def test_every_recruiting_opening_is_judged_in_the_one_call() -> None:
         async with worker_session() as (db, mine, _):
             data = await an_opening(mine, [requirement("Spark")], title="Data")
             await asyncio.sleep(0.002)
-            # Newer, so listed first — which is why Spark is number 1.
+            # Newer, so listed first, which is why Spark is number 1.
             await an_opening(mine, [requirement("Kafka")], title="Streaming")
             application = await a_cv_without_an_opening(mine, store)
 
@@ -349,7 +349,7 @@ def test_a_required_match_counts_double_a_preferred_one() -> None:
 
 
 def test_a_model_match_with_a_quote_counts_toward_the_fit() -> None:
-    """What the rules cannot settle, the model's quoted answer can — the same
+    """What the rules cannot settle, the model's quoted answer can, the same
     thing the screening would count as matched. Without a quote it is
     uncertain, and uncertain scores nothing."""
     kubernetes = requirement("Kubernetes")

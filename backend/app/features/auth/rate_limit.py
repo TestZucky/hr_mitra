@@ -10,7 +10,7 @@ reasoning are in backend/README.md under Rate limiting.
 screening retries needed the same mechanism. What stayed here is what is
 specific to signing in: which keys, how many, and the wording of a refusal that
 must not say whether an address exists. These three are counted on one
-dimension each — an address that is not signed in has no account to count
+dimension each, an address that is not signed in has no account to count
 against, and resending is per account because the caller is already known.
 """
 
@@ -29,23 +29,23 @@ WINDOW = timedelta(minutes=5)
 
 # Signing up is limited by **attempts**, not failures: every one of them costs
 # an Argon2 hash whether the address was free or not, and a script working
-# through a list of addresses succeeds every time — there is no failure to
+# through a list of addresses succeeds every time, there is no failure to
 # count.
 #
 # How many is configuration (`SIGNUP_MAX_ATTEMPTS`), unlike the login limit:
 # inside compose every request from the host arrives from the Docker bridge, so
 # in dev one developer testing the form spends the allowance for the machine.
-# The window is not configurable — an hour is an hour either way.
+# The window is not configurable, an hour is an hour either way.
 SIGNUP_WINDOW = timedelta(hours=1)
 
 # Resending is limited **per account**, not per address: the caller is signed
-# in, so there is nobody to enumerate — what this stops is this API being used
+# in, so there is nobody to enumerate, what this stops is this API being used
 # to send somebody a message every few seconds. Three is more than anyone needs
 # to find an email that is already in their inbox.
 MAX_RESENDS = 3
 RESEND_WINDOW = timedelta(hours=1)
 
-# Asking for the link **without** being signed in — the state somebody is left
+# Asking for the link **without** being signed in, the state somebody is left
 # in when sign-in is refused for an unconfirmed address (T06.4c). There is no
 # account to count against until the address is looked up, and the answer is
 # the same 202 whether or not one is found, so the caller is what is counted.

@@ -3,7 +3,7 @@ import type { User } from '@/types';
 
 /** What an HR may change about themselves. A field left out is left alone;
  * `companyName: null` clears it, which is how somebody says they no longer have
- * one. The email is not here — it is the login, and moving it would have to
+ * one. The email is not here, it is the login, and moving it would have to
  * prove the new address first. */
 export interface ProfileChanges {
   name?: string;
@@ -17,7 +17,7 @@ export interface ProfileChanges {
  * shell can redraw the name from the reply rather than asking again.
  *
  * Rejects with `ApiError`: 422 carrying `fieldErrors` for a name that was
- * emptied, and 401 when the session has gone — which the client handles in one
+ * emptied, and 401 when the session has gone, which the client handles in one
  * place, so this screen does not.
  */
 export function updateProfile(changes: ProfileChanges): Promise<User> {

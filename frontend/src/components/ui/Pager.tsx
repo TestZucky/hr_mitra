@@ -4,7 +4,7 @@ import { Button } from './Button';
 /**
  * "Showing 26–50 of 124" and the two buttons either side of it.
  *
- * `total` only when it is known for exactly this list — the whole of an
+ * `total` only when it is known for exactly this list, the whole of an
  * opening, unfiltered. A count of something else beside a filtered page would
  * be a number that does not add up.
  */

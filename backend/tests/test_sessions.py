@@ -112,7 +112,7 @@ def test_an_expired_session_stops_working() -> None:
 
 
 def test_a_session_lasts_the_lifetime_it_was_given() -> None:
-    """A wrong unit here — seconds for days — would sign everyone out
+    """A wrong unit here, seconds for days, would sign everyone out
     constantly or never, and nothing else would notice."""
 
     async def check() -> None:

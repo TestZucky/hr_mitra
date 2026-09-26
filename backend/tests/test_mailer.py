@@ -83,7 +83,7 @@ def test_the_factory_builds_what_the_setting_names(monkeypatch: pytest.MonkeyPat
 
 
 def test_the_dev_mailer_writes_the_code_and_not_the_address() -> None:
-    """The rule against personal data in logs has no dev exemption — and a dev
+    """The rule against personal data in logs has no dev exemption, and a dev
     log is the one most likely to be pasted into a chat."""
     # No app here to have done it at startup, and `capture_logs` needs the
     # handler that call installs.
@@ -99,7 +99,7 @@ def test_the_dev_mailer_writes_the_code_and_not_the_address() -> None:
 
 def test_signing_up_hands_a_code_to_the_mailer() -> None:
     """End to end through the wiring `create_app` does, rather than through a
-    mailer a test constructed — that wiring is the part that can be missing."""
+    mailer a test constructed, that wiring is the part that can be missing."""
 
     async def check() -> None:
         async with committing_api() as (client, _):
@@ -143,7 +143,7 @@ def test_the_dev_stack_has_no_way_to_send() -> None:
     }
 
     # Every service that says anything about email says the same thing.
-    assert configured, "no service configures EMAIL_PROVIDER — has it been renamed?"
+    assert configured, "no service configures EMAIL_PROVIDER, has it been renamed?"
     for name, environment in configured.items():
         assert environment["EMAIL_PROVIDER"] == "log", name
         assert "RESEND_API_KEY" not in environment, name
