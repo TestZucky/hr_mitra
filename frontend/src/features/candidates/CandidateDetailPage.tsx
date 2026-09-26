@@ -1,15 +1,16 @@
-import { FileWarning, Loader, SearchX, TriangleAlert } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { FileWarning, Loader, RotateCw, SearchX, TriangleAlert } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
 import { BackButton } from '@/components/ui/BackButton';
 import { Button } from '@/components/ui/Button';
 import { buttonStyles } from '@/components/ui/buttonStyles';
 import { Card } from '@/components/ui/Card';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { ApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { paths } from '@/routes/paths';
 import type { ApplicationDetail } from '@/types';
-import { NO_OPENING } from './api';
+import { NO_OPENING, retryScreening } from './api';
 import { CandidateProfileCard } from './components/CandidateProfileCard';
 import { DecisionPanel } from './components/DecisionPanel';
 import { DownloadCvButton } from './components/DownloadCvButton';
@@ -162,7 +163,11 @@ export function CandidateDetailPage() {
       />
 
       {application.status === 'FAILED' ? (
-        <UnreadableCvCard reason={application.failureReason} />
+        <UnreadableCvCard
+          applicationId={application.id}
+          reason={application.failureReason}
+          onRetried={state.refresh}
+        />
       ) : (
         <>
           <ScreeningSummaryCard screening={application.screening} />
@@ -274,7 +279,37 @@ function RefreshLink({ onClick }: { onClick: () => void }) {
  * worker's reason is written for the HR to act on — "the PDF has no text in
  * it" — so it is the whole of what this says.
  */
-function UnreadableCvCard({ reason }: { reason: string | null }) {
+/**
+ * A CV the AI analysis could not finish, and the way to run it again. **Always
+ * offered**: the reason may be the file (no text in it) or may have passed
+ * (the model not answering), and the HR is the one who can tell — a retry that
+ * fails the same way says so again, which costs one click.
+ */
+function UnreadableCvCard({
+  applicationId,
+  reason,
+  onRetried,
+}: {
+  applicationId: string;
+  reason: string | null;
+  onRetried: () => void;
+}) {
+  const [retrying, setRetrying] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const retry = () => {
+    setRetrying(true);
+    setError(null);
+    retryScreening(applicationId)
+      // Asked again rather than applied: the answer is the list's summary, and
+      // the page reads the whole candidate — whose polling picks up from here.
+      .then(onRetried)
+      .catch((cause: unknown) =>
+        setError(cause instanceof ApiError ? cause.message : 'Something went wrong.'),
+      )
+      .finally(() => setRetrying(false));
+  };
+
   return (
     <Card className="mb-4 p-6 text-center">
       <FileWarning size={24} strokeWidth={1.5} className="mx-auto mb-2 text-review" />
@@ -285,6 +320,19 @@ function UnreadableCvCard({ reason }: { reason: string | null }) {
       <p className="mt-2 text-[12px] text-ink-subtle">
         The file is still here — download it below and read it yourself.
       </p>
+      <Button className="mt-4" onClick={retry} disabled={retrying}>
+        {retrying ? (
+          <Loader size={14} strokeWidth={2} className="animate-spin" />
+        ) : (
+          <RotateCw size={14} strokeWidth={2} />
+        )}
+        Retry AI analysis
+      </Button>
+      {error && (
+        <p role="alert" className="mt-2 text-[12px] text-reject">
+          {error}
+        </p>
+      )}
     </Card>
   );
 }
