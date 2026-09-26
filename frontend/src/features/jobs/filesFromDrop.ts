@@ -78,14 +78,3 @@ async function collect(entry: FileSystemEntry, into: File[], insideFolder: boole
     for (const child of batch) await collect(child, into, true);
   }
 }
-
-/**
- * The CVs out of a folder chosen with the picker.
- *
- * `webkitdirectory` hands over everything under the folder, `.DS_Store` and
- * all, flat — so this is the same filter the walk above applies, in the one
- * other place a folder can arrive.
- */
-export function cvsFromFolder(files: File[]): File[] {
-  return files.filter((file) => looksLikeCv(file.name));
-}

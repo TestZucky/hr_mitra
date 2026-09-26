@@ -45,6 +45,17 @@ describe('CvUploadCard', () => {
     expect(uploadCvs).not.toHaveBeenCalled();
   });
 
+  it('offers no folder picker, so the browser never asks whether to trust the site', () => {
+    // A `webkitdirectory` input makes Chrome ask "Upload N files to this
+    // site? Only do this if you trust the site." Dragging a folder in, or
+    // select-all in the file dialog, asks nothing.
+    const { container } = render(<CvUploadCard jobId="job-1" jobStatus="OPEN" />);
+
+    expect(container.querySelector('input[webkitdirectory]')).toBeNull();
+    expect(screen.queryByRole('button', { name: /folder/i })).not.toBeInTheDocument();
+    expect(screen.getByText(/Whole folder\? Open it in Choose files and press/)).toBeVisible();
+  });
+
   it('says what became of each file, in the words the server sent', async () => {
     uploadCvs.mockResolvedValue({
       accepted: [{ index: 0, fileName: 'priya.pdf', applicationId: 'a1', status: 'UPLOADED' }],

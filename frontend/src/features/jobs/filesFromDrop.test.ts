@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cvsFromFolder, filesFromDrop } from './filesFromDrop';
+import { filesFromDrop } from './filesFromDrop';
 
 /**
  * Dropping a folder of CVs.
@@ -116,13 +116,5 @@ describe('filesFromDrop', () => {
 
     // Dropping files keeps working; only folders find nothing.
     expect((await filesFromDrop(transfer)).map((file) => file.name)).toEqual(['aarav.pdf']);
-  });
-});
-
-describe('cvsFromFolder', () => {
-  it('keeps the CVs and drops everything else the folder held', () => {
-    const picked = [A_CV('aarav.pdf'), new File([], '.DS_Store'), new File([], 'notes.txt')];
-
-    expect(cvsFromFolder(picked).map((file) => file.name)).toEqual(['aarav.pdf']);
   });
 });
