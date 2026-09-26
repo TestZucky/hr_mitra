@@ -329,7 +329,11 @@ export function JobDetailPage() {
             <ListNote applications={applications} stats={stats} />
           </div>
 
-          <CandidatesTable applications={applications.applications} isFiltered={isFiltered} />
+          <CandidatesTable
+            applications={applications.applications}
+            isFiltered={isFiltered}
+            bar={job?.minMatchPercent}
+          />
 
           {applications.hasMore && (
             <div className="mt-4 flex justify-center">

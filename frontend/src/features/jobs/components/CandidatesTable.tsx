@@ -27,6 +27,12 @@ import type { ApplicationSummary, CandidateSummary } from '@/types';
  * opening. Every one of them, including a CV nothing could read: the page is
  * where the reason for that is written out, and a row that refused to open
  * would be the one the HR most wants to look at.
+ *
+ * **The verdict carries its reason, and the % its bar**, because the two are
+ * separate answers (D17) and side by side they can look contradictory: a
+ * REJECT at 62% is a hard rule that failed, a REVIEW at 47% is a CV that left
+ * something open. A REJECT shows no % at all — nothing about it reads the %,
+ * so a ring there would only invite the question.
  */
 
 // "Match" beside "Screening": the % (T39.3, D17) reads as a detail of the
@@ -51,6 +57,9 @@ type CandidatesTableProps = {
    * things — nothing sent yet, or nothing matching — and only one of them is
    * solved by uploading a CV. */
   isFiltered?: boolean;
+  /** The opening's strictness bar (T39.2), to mark the rows under it. Only on
+   * one opening's list: across openings every row has its own. */
+  bar?: number;
 } & (
   | { applications: ApplicationSummary[]; withOpening?: false }
   /** Rows from across openings, with a column saying which one each is in. */
@@ -58,7 +67,7 @@ type CandidatesTableProps = {
 );
 
 export function CandidatesTable(props: CandidatesTableProps) {
-  const { applications, isFiltered = false } = props;
+  const { applications, isFiltered = false, bar } = props;
   const navigate = useNavigate();
   const headers = props.withOpening ? HEADERS_WITH_OPENING : HEADERS;
 
@@ -116,7 +125,7 @@ export function CandidatesTable(props: CandidatesTableProps) {
             {application.candidatePhoneNumber ?? <Unknown />}
           </TableCell>
           <TableCell label="Match">
-            <MatchRing percent={application.matchPercent} />
+            <Match application={application} bar={bar} />
           </TableCell>
           <TableCell label="Screening">
             <Screening application={application} />
@@ -133,14 +142,47 @@ function Unknown() {
   return <span className="text-ink-subtle">—</span>;
 }
 
+/** Whether a person has decided, which is what the row shows once they have. */
+function decidedByHr(
+  application: ApplicationSummary,
+): application is ApplicationSummary & { status: 'SHORTLISTED' | 'REJECTED' } {
+  return application.status === 'SHORTLISTED' || application.status === 'REJECTED';
+}
+
+function Match({ application, bar }: { application: ApplicationSummary; bar?: number }) {
+  if (application.decision === 'REJECT' && !decidedByHr(application)) return <Unknown />;
+
+  const { matchPercent } = application;
+  const below = bar !== undefined && matchPercent !== null && matchPercent < bar;
+  return (
+    <div className="flex items-center gap-2">
+      <MatchRing percent={matchPercent} />
+      {below && <span className="text-[12px] text-ink-muted">Below your {bar}% bar</span>}
+    </div>
+  );
+}
+
 function Screening({ application }: { application: ApplicationSummary }) {
   // **The HR's verdict replaces the engine's** (T19.4). Once a person has
   // decided, that is what the row is about, and the engine's advice beside it
   // read as a second, competing status.
-  if (application.status === 'SHORTLISTED' || application.status === 'REJECTED') {
+  if (decidedByHr(application)) {
     return <Badge status={application.status} />;
   }
-  if (application.decision !== null) return <Badge status={application.decision} />;
+  if (application.decision !== null) {
+    return (
+      <div className="flex max-w-[320px] flex-col items-start gap-1">
+        <Badge status={application.decision} />
+        {/* Clamped so a long REVIEW does not stretch the row; the whole
+            sentence is on hover and on the candidate's page. */}
+        {application.reason !== null && (
+          <p title={application.reason} className="line-clamp-2 text-[12px] text-ink-muted">
+            {application.reason}
+          </p>
+        )}
+      </div>
+    );
+  }
 
   const processing = application.status === 'PROCESSING';
   return (

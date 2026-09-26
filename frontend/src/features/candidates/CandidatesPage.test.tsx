@@ -33,6 +33,7 @@ function candidate(overrides: Partial<CandidateSummary> = {}): CandidateSummary 
     candidateEmail: 'priya@example.test',
     candidatePhoneNumber: null,
     decision: 'PASS',
+    reason: null,
     matchPercent: null,
     job: { id: 'job-1', title: 'Senior Backend Engineer' },
     ...overrides,

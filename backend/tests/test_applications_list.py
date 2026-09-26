@@ -260,6 +260,7 @@ def test_an_unscreened_cv_reports_no_decision() -> None:
             item = (await _list(client, job_id)).json()["items"][0]
 
             assert item["decision"] is None
+            assert item["reason"] is None
             assert item["matchPercent"] is None
             assert item["failureReason"] is None
             assert item["candidateName"] is None
@@ -298,6 +299,9 @@ def test_the_latest_screening_is_the_decision_that_stands() -> None:
             item = (await _list(client, job_id)).json()["items"][0]
 
             assert item["decision"] == ScreeningDecision.PASS
+            # With its own reason, not the superseded one's: the list explains
+            # the verdict it shows.
+            assert item["reason"] == f"decided {ScreeningDecision.PASS}"
             # The % travels with the decision it belongs to (T39.1).
             assert item["matchPercent"] == 90
 
