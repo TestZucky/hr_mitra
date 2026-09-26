@@ -1,10 +1,11 @@
-import { TriangleAlert } from 'lucide-react';
+import { Activity, ExternalLink, TriangleAlert } from 'lucide-react';
 import { Navigate, useSearchParams } from 'react-router';
 import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { FilterTabs } from '@/components/ui/FilterTabs';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { useAuth } from '@/features/auth/useAuth';
+import { healthDashboardUrl } from '@/lib/env';
 import { paths } from '@/routes/paths';
 import type { AdminOverview } from '@/types';
 import { CvsPerDayChart } from './components/CvsPerDayChart';
@@ -41,7 +42,7 @@ function OwnerDashboard() {
     <div className="p-4 sm:p-6 lg:p-10">
       <PageHeader title="Admin" subtitle="The whole product, across every HR. Counts only." />
       {/* A flex row, so the track is as wide as its two tabs rather than the page. */}
-      <div className="mb-6 flex">
+      <div className="mb-6 flex flex-wrap items-center gap-2">
         <FilterTabs
           label="Admin section"
           options={TABS}
@@ -50,6 +51,22 @@ function OwnerDashboard() {
           // the overview, and coming back should not find them still set.
           onChange={(value) => setParams(value === 'Queue' ? { tab: 'queue' } : {})}
         />
+        {/* Beside the tabs, not one of them: it is Grafana, in a new tab, and
+            a tab that navigated away would not behave like the two it sits
+            with. Absent where no dashboard is configured. */}
+        {healthDashboardUrl && (
+          <a
+            href={healthDashboardUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex min-h-9 items-center gap-1.5 rounded-control px-3 text-[13px] font-medium text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink"
+          >
+            <Activity size={14} strokeWidth={2} aria-hidden className="text-primary" />
+            Product health
+            <ExternalLink size={12} strokeWidth={2} aria-hidden className="text-ink-subtle" />
+            <span className="sr-only">(opens Grafana in a new tab)</span>
+          </a>
+        )}
       </div>
       {tab === 'Queue' ? <QueueTab /> : <OverviewTab />}
     </div>

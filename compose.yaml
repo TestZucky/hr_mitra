@@ -90,6 +90,10 @@ services:
       # to a scripted client. The fake one is for the test suite only.
       LLM_PROVIDER: ${LLM_PROVIDER:-openai}
       OPENAI_MODEL: ${OPENAI_MODEL:-gpt-5.4-mini}
+      # What that model charges, so each call's cost is logged and counted for
+      # the dashboard's spend. Blank means unpriced: no cost, not a cost of 0.
+      OPENAI_INPUT_PRICE_PER_MTOK: ${OPENAI_INPUT_PRICE_PER_MTOK:-}
+      OPENAI_OUTPUT_PRICE_PER_MTOK: ${OPENAI_OUTPUT_PRICE_PER_MTOK:-}
       # How many CVs an HR may upload before paying (D10). The same number dev
       # and prod use — it is the product's offer, not a local convenience — and
       # here so a pilot can be given a different one without a release.
@@ -158,6 +162,8 @@ services:
       # reach a model is one where no CV is ever screened by one.
       LLM_PROVIDER: ${LLM_PROVIDER:-openai}
       OPENAI_MODEL: ${OPENAI_MODEL:-gpt-5.4-mini}
+      OPENAI_INPUT_PRICE_PER_MTOK: ${OPENAI_INPUT_PRICE_PER_MTOK:-}
+      OPENAI_OUTPUT_PRICE_PER_MTOK: ${OPENAI_OUTPUT_PRICE_PER_MTOK:-}
       # **On the worker rather than the API**, because the worker is what runs
       # the purge (T30.1) — the API never reads it, and the scheduler only
       # names the task. Overridable so a short value can be set to watch the

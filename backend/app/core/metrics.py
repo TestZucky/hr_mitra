@@ -88,6 +88,15 @@ llm_tokens = Counter(
     ("model", "direction"),
 )
 
+# What the log line already says each call cost, summed. **Only priced calls**:
+# with no price configured nothing is added, so the dashboard shows no spend
+# rather than a spend of zero.
+llm_cost = Counter(
+    "llm_cost_usd_total",
+    "What model calls cost, in US dollars, by model. Only calls with a price set.",
+    ("model",),
+)
+
 
 task_run_record_failures = Counter(
     "task_run_record_failures_total",
@@ -151,15 +160,18 @@ def record_llm_call(
     seconds: float,
     input_tokens: int | None = None,
     output_tokens: int | None = None,
+    cost_usd: float | None = None,
 ) -> None:
-    """One model call. Tokens are counted only when the provider sent them: a
-    missing `usage` block must cost a number, never a wrong one."""
+    """One model call. Tokens and cost are counted only when there are any: a
+    missing `usage` block or price must cost a number, never a wrong one."""
     llm_calls.labels(model=model, outcome=outcome).inc()
     llm_call_duration.labels(model=model).observe(seconds)
     if input_tokens:
         llm_tokens.labels(model=model, direction="input").inc(input_tokens)
     if output_tokens:
         llm_tokens.labels(model=model, direction="output").inc(output_tokens)
+    if cost_usd:
+        llm_cost.labels(model=model).inc(cost_usd)
 
 
 def record_task_run_failure(stage: str) -> None:

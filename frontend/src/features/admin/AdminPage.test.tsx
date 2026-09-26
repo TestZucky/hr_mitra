@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthContext, type AuthContextValue } from '@/features/auth/authContext';
+import type * as Env from '@/lib/env';
 import { paths } from '@/routes/paths';
 import type { AdminHrUser, AdminOverview, QueueTaskRun, User } from '@/types';
 import { AdminPage } from './AdminPage';
@@ -20,6 +21,11 @@ const { fetchOverview, fetchHrUsers, fetchQueueNow, fetchQueueTasks } = vi.hoist
   fetchQueueTasks: vi.fn(),
 }));
 vi.mock('./api', () => ({ fetchOverview, fetchHrUsers, fetchQueueNow, fetchQueueTasks }));
+// The dashboard's address is compiled in per environment; the test's own build has none.
+vi.mock('@/lib/env', async (importOriginal) => ({
+  ...(await importOriginal<typeof Env>()),
+  healthDashboardUrl: 'http://localhost:13001/d/hr-mitra',
+}));
 
 const OWNER: User = {
   name: 'Asha Menon',
@@ -110,6 +116,17 @@ beforeEach(() => {
 });
 
 describe('AdminPage', () => {
+  it('links to the Grafana dashboard beside the tabs, in a new tab', async () => {
+    renderPage(OWNER);
+
+    const link = await screen.findByRole('link', { name: /product health/i });
+    expect(link).toHaveAttribute('href', 'http://localhost:13001/d/hr-mitra');
+    // Away from the app, so it must not replace it — and must not hand
+    // Grafana a handle on this window.
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+  });
+
   it('sends an HR who is not an owner to the jobs list without asking the API', async () => {
     renderPage({ ...OWNER, isOwner: false });
 

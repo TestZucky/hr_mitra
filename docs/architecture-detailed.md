@@ -283,7 +283,8 @@ there is little of it left.
 
 The price per CV isn't worked out here: check gpt-5.4-mini's per-token price on
 OpenAI's pricing page, or set `OPENAI_INPUT_PRICE_PER_MTOK` and
-`OPENAI_OUTPUT_PRICE_PER_MTOK` and every call logs its own cost. A JD is one
+`OPENAI_OUTPUT_PRICE_PER_MTOK` in `.env` and every call logs its own cost,
+and Grafana's "Model spend" and "Cost per CV" cards add it up. A JD is one
 short call (about 1.5k tokens in, 600 out); pre-screening questions are one
 call per candidate the HR asks about.
 

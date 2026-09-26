@@ -1,10 +1,10 @@
 # Is the product working right now?
 
-One screen, seven panels, in the order somebody actually asks the question
-(T28.3). Each panel names the query behind it, so this is buildable against any
-Prometheus-compatible backend and checkable against the metrics the product
-publishes — `backend/tests/test_alerts.py` asserts every metric named here
-exists.
+One screen: eight cards at a glance, then seven panels in the order somebody
+actually asks the question (T28.3). Each panel names the query behind it, so
+this is buildable against any Prometheus-compatible backend and checkable
+against the metrics the product publishes — `backend/tests/test_alerts.py`
+asserts every metric named here exists.
 
 **Built, locally, as `ops/grafana/dashboards/hr-mitra.json`** — `make up` starts
 Prometheus and Grafana with the stack, and the dashboard is at
@@ -14,6 +14,35 @@ the explanation; the JSON is the same queries drawn, and
 pairs two measures in different units (a count and an age, a rate and a p95),
 they are two panels side by side rather than one chart with two y-axes. Prod's
 panels are T27.2's, on Google Managed Prometheus, from the same queries.
+
+## At a glance
+
+```promql
+sum(increase(llm_cost_usd_total[$__range]))
+sum(increase(llm_cost_usd_total[$__range])) / sum(increase(worker_tasks_total{task="screen_application",outcome="succeeded"}[$__range]))
+sum(increase(worker_tasks_total{task="screen_application",outcome="succeeded"}[$__range])) or vector(0)
+sum(increase(worker_task_duration_seconds_sum{task="screen_application"}[$__range])) / sum(increase(worker_task_duration_seconds_count{task="screen_application"}[$__range]))
+sum(increase(llm_call_duration_seconds_sum[$__range])) / sum(increase(llm_call_duration_seconds_count[$__range]))
+sum(increase(http_request_duration_seconds_sum[$__range])) / sum(increase(http_request_duration_seconds_count[$__range]))
+sum(increase(http_requests_total{status=~"5.."}[$__range]) or vector(0)) / sum(increase(http_requests_total[$__range]))
+sum(screening_backlog) or vector(0)
+```
+
+Eight cards across the top, in this order: model spend, cost per CV, CVs
+screened, average time per CV, average model call, average API response, the
+share of API errors, and CVs waiting now. Each is **over the time range picked
+at the top of the dashboard** (`$__range`), except the last, which is this
+moment. They answer "how is it going?" in one look; the sections below are
+where to go when a card looks wrong.
+
+Averages here, where the sections below use the p95: a card is a summary, and
+the p95 is what finds the one slow request an average hides.
+
+**Spend needs prices.** `llm_cost_usd_total` only counts calls with
+`OPENAI_INPUT_PRICE_PER_MTOK` and `OPENAI_OUTPUT_PRICE_PER_MTOK` set; without
+them the spend and cost-per-CV cards say so instead of showing $0, which would
+read as free. Counters restart with the process, and `increase()` accounts
+for that, so a restart inside the range does not lose the spend before it.
 
 ## 1. Are requests being answered?
 
