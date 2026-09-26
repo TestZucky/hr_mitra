@@ -20,7 +20,7 @@ from app.features.applications.service import (
     Stats,
 )
 from app.features.auth.resource import MAX_EMAIL_LENGTH
-from app.features.cv_screenings.model import CvScreening
+from app.features.cv_screenings.service import Standing
 
 # A page nobody asked to size. Twenty fills a screen and matches `GET /jobs`;
 # the ceiling is what stops `?limit=100000` from being a way to ask the
@@ -158,8 +158,8 @@ class ApplicationSummary(BaseModel):
     candidate_email: str | None
     candidate_phone_number: str | None
 
-    # The latest screening's verdict — PASS, REJECT or REVIEW — or null when
-    # nothing has screened this CV yet, which is every row until T17. The
+    # The latest screening's verdict against the opening's bar (D22) — PASS,
+    # REJECT or REVIEW — or null when nothing has screened this CV yet. The
     # evidence behind it is not here: a list shows the verdict, and what matched
     # or was missing is the detail page's (T19) and T14.5's.
     decision: str | None
@@ -172,7 +172,7 @@ class ApplicationSummary(BaseModel):
     match_percent: int | None
 
     @classmethod
-    def of(cls, application: Application, screening: CvScreening | None) -> "ApplicationSummary":
+    def of(cls, application: Application, standing: Standing | None) -> "ApplicationSummary":
         return cls(
             id=application.id,
             cv_file_name=application.cv_file_name,
@@ -181,9 +181,9 @@ class ApplicationSummary(BaseModel):
             candidate_name=application.candidate_name,
             candidate_email=application.candidate_email,
             candidate_phone_number=application.candidate_phone_number,
-            decision=screening.decision if screening else None,
-            reason=screening.reason if screening else None,
-            match_percent=screening.match_percent if screening else None,
+            decision=standing.decision if standing else None,
+            reason=standing.reason if standing else None,
+            match_percent=standing.screening.match_percent if standing else None,
         )
 
 
@@ -221,8 +221,6 @@ class ApplicationStats(BaseModel):
     review: int
     rejected: int
     pending: int
-    # Those at or above the opening's strictness bar, never a REJECT (T39.2).
-    meets_bar: int
 
     @classmethod
     def of(cls, stats: Stats) -> "ApplicationStats":
@@ -232,7 +230,6 @@ class ApplicationStats(BaseModel):
             review=stats.review,
             rejected=stats.rejected,
             pending=stats.pending,
-            meets_bar=stats.meets_bar,
         )
 
 
@@ -254,9 +251,12 @@ class ScreenedRequirement(BaseModel):
 class ScreeningResponse(BaseModel):
     """One run of the screening engine, as the page reads it.
 
-    **The % is arithmetic, not a judgement** (D17). The TDD rejected a score
-    as a summary of a judgement nobody can check; this one is worked out from
-    the lists beside it, by weights anyone can check, and decides nothing.
+    **The % is arithmetic, not a judgement** (D17): worked out from the lists
+    beside it, by weights anyone can check. **The decision is the % against
+    the opening's bar** (D22) — at or above it PASS, a few points under it
+    REVIEW, further under REJECT — except where a hard rule failed, which is
+    REJECT at any %. It is worked out as the page is read, so it follows the
+    bar, and `reason` is the sentence for the decision shown.
     """
 
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
@@ -276,14 +276,15 @@ class ScreeningResponse(BaseModel):
     created_at: datetime
 
     @classmethod
-    def of(cls, screening: CvScreening) -> "ScreeningResponse":
+    def of(cls, standing: Standing) -> "ScreeningResponse":
+        screening = standing.screening
         return cls(
             id=screening.id,
-            decision=screening.decision,
+            decision=standing.decision,
             matched_requirements=_items(screening.matched_requirements),
             missing_requirements=_items(screening.missing_requirements),
             uncertain_requirements=_items(screening.uncertain_requirements),
-            reason=screening.reason,
+            reason=standing.reason,
             match_percent=screening.match_percent,
             model_name=screening.model_name,
             prompt_version=screening.prompt_version,

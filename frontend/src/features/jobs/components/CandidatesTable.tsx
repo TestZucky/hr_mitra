@@ -28,11 +28,10 @@ import type { ApplicationSummary, CandidateSummary } from '@/types';
  * where the reason for that is written out, and a row that refused to open
  * would be the one the HR most wants to look at.
  *
- * **The verdict carries its reason, and the % its bar**, because the two are
- * separate answers (D17) and side by side they can look contradictory: a
- * REJECT at 62% is a hard rule that failed, a REVIEW at 47% is a CV that left
- * something open. A REJECT shows no % at all — nothing about it reads the %,
- * so a ring there would only invite the question.
+ * **The verdict is the % against the opening's bar** (D22), and carries its
+ * reason: which side of the bar, and what the CV left open. A REJECT shows no
+ * % at all — it may be a hard rule that failed at 62%, and a ring there would
+ * only invite the question the reason already answers.
  */
 
 // "Match" beside "Screening": the % (T39.3, D17) reads as a detail of the
@@ -57,9 +56,6 @@ type CandidatesTableProps = {
    * things — nothing sent yet, or nothing matching — and only one of them is
    * solved by uploading a CV. */
   isFiltered?: boolean;
-  /** The opening's strictness bar (T39.2), to mark the rows under it. Only on
-   * one opening's list: across openings every row has its own. */
-  bar?: number;
 } & (
   | { applications: ApplicationSummary[]; withOpening?: false }
   /** Rows from across openings, with a column saying which one each is in. */
@@ -67,7 +63,7 @@ type CandidatesTableProps = {
 );
 
 export function CandidatesTable(props: CandidatesTableProps) {
-  const { applications, isFiltered = false, bar } = props;
+  const { applications, isFiltered = false } = props;
   const navigate = useNavigate();
   const headers = props.withOpening ? HEADERS_WITH_OPENING : HEADERS;
 
@@ -125,7 +121,7 @@ export function CandidatesTable(props: CandidatesTableProps) {
             {application.candidatePhoneNumber ?? <Unknown />}
           </TableCell>
           <TableCell label="Match">
-            <Match application={application} bar={bar} />
+            <Match application={application} />
           </TableCell>
           <TableCell label="Screening">
             <Screening application={application} />
@@ -149,17 +145,9 @@ function decidedByHr(
   return application.status === 'SHORTLISTED' || application.status === 'REJECTED';
 }
 
-function Match({ application, bar }: { application: ApplicationSummary; bar?: number }) {
+function Match({ application }: { application: ApplicationSummary }) {
   if (application.decision === 'REJECT' && !decidedByHr(application)) return <Unknown />;
-
-  const { matchPercent } = application;
-  const below = bar !== undefined && matchPercent !== null && matchPercent < bar;
-  return (
-    <div className="flex items-center gap-2">
-      <MatchRing percent={matchPercent} />
-      {below && <span className="text-[12px] text-ink-muted">Below your {bar}% bar</span>}
-    </div>
-  );
+  return <MatchRing percent={application.matchPercent} />;
 }
 
 function Screening({ application }: { application: ApplicationSummary }) {

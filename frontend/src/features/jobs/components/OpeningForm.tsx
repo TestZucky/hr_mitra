@@ -399,7 +399,7 @@ export function OpeningForm({
           flat={flat}
           className={flat ? 'mt-7' : 'mt-5'}
           title="How closely should candidates match?"
-          note="The match % a candidate needs for you to count them as meeting this role."
+          note="At or above it a candidate passes; up to 5 points under, you decide; further under, they are rejected."
         >
           <MatchBarField
             value={form.minMatchPercent}

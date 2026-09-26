@@ -81,9 +81,6 @@ function useFilterParams() {
   const decision = SCREENING_STATUS_FILTERS.find((option) => option === params.get('decision'));
   const status = params.get('status') ?? '';
   const sort = params.get('sort') === 'oldest' ? 'oldest' : 'newest';
-  // Only candidates meeting the opening's bar (T39.3). Any value but "1" is
-  // off, like every other parameter here that the page does not recognise.
-  const meetsBar = params.get('bar') === '1';
 
   const set = (key: string, value: string) => {
     const next = new URLSearchParams(params);
@@ -99,7 +96,6 @@ function useFilterParams() {
     decision: decision ?? ('All' as ScreeningFilter),
     status: status in APPLICATION_STATUS_FILTERS ? status : '',
     sort: sort as keyof typeof APPLICATION_SORTS,
-    meetsBar,
     set,
   };
 }
@@ -112,10 +108,9 @@ export function JobDetailPage() {
     decision: NARROWING_BY_FILTER[filters.decision],
     status: (filters.status || undefined) as ApplicationStatus | undefined,
     sort: filters.sort,
-    meetsBar: filters.meetsBar,
   });
   // Asked again when the rows change and when the bar moves: moving it
-  // changes the "meets the bar" count without changing a single row.
+  // re-labels candidates (D22) without changing a single row.
   const stats = useApplicationStats(jobId, `${applications.revision}:${job?.minMatchPercent}`);
 
   // Opened by the create flow's navigation, once: a reload or a link to this
@@ -125,7 +120,7 @@ export function JobDetailPage() {
     (location.state as { review?: boolean } | null)?.review === true,
   );
 
-  const isFiltered = filters.decision !== 'All' || filters.status !== '' || filters.meetsBar;
+  const isFiltered = filters.decision !== 'All' || filters.status !== '';
   const archived = job?.archivedAt != null;
 
   if (status === 'loading') {
@@ -282,9 +277,6 @@ export function JobDetailPage() {
                 />
                 <MatchBarFilter
                   job={job}
-                  meetingCount={stats?.meetsBar ?? null}
-                  active={filters.meetsBar}
-                  onToggle={(active) => filters.set('bar', active ? '1' : '')}
                   onChanged={(saved) => {
                     apply(saved);
                     applications.refresh();
@@ -329,11 +321,7 @@ export function JobDetailPage() {
             <ListNote applications={applications} stats={stats} />
           </div>
 
-          <CandidatesTable
-            applications={applications.applications}
-            isFiltered={isFiltered}
-            bar={job?.minMatchPercent}
-          />
+          <CandidatesTable applications={applications.applications} isFiltered={isFiltered} />
 
           {applications.hasMore && (
             <div className="mt-4 flex justify-center">

@@ -35,7 +35,6 @@ from app.features.applications.resource import (
     UploadResult,
 )
 from app.features.applications.service import Filters, Narrowing
-from app.features.cv_screenings import service as cv_screenings
 
 # A sub-resource of the opening, which is what the repo's convention for a file
 # is (T09.2) and what `docs/database-schema.md` describes. Its own router rather
@@ -138,7 +137,6 @@ async def list_applications(
     decision: Narrowing | None = None,
     application_status: Annotated[ApplicationStatus | None, Query(alias="status")] = None,
     search: Annotated[str | None, Query(max_length=MAX_SEARCH_LENGTH)] = None,
-    meets_bar: Annotated[bool, Query(alias="meetsBar")] = False,
     sort: SortOrder = SortOrder.NEWEST,
 ) -> ApplicationPage:
     """The CVs sent to one of the caller's openings, newest first.
@@ -172,9 +170,7 @@ async def list_applications(
         job_id,
         after=cursor,
         limit=limit,
-        filters=Filters(
-            decision=decision, status=application_status, search=search, meets_bar=meets_bar
-        ),
+        filters=Filters(decision=decision, status=application_status, search=search),
         oldest_first=sort is SortOrder.OLDEST,
     )
     return ApplicationPage(
@@ -240,7 +236,6 @@ async def list_candidates(
     decision: Narrowing | None = None,
     application_status: Annotated[ApplicationStatus | None, Query(alias="status")] = None,
     search: Annotated[str | None, Query(max_length=MAX_SEARCH_LENGTH)] = None,
-    meets_bar: Annotated[bool, Query(alias="meetsBar")] = False,
     sort: SortOrder = SortOrder.NEWEST,
 ) -> CandidatePageResponse:
     """Every candidate of the caller's, across every opening, newest first (T37).
@@ -258,9 +253,7 @@ async def list_candidates(
         opening=opening,
         after=cursor,
         limit=limit,
-        filters=Filters(
-            decision=decision, status=application_status, search=search, meets_bar=meets_bar
-        ),
+        filters=Filters(decision=decision, status=application_status, search=search),
         oldest_first=sort is SortOrder.OLDEST,
     )
     return CandidatePageResponse.of(page)
@@ -297,8 +290,8 @@ async def retry_screening(
     )
     # The decision on it is still the *previous* one until the worker writes a
     # new row, which is the truth and is what the list would show anyway.
-    screenings = await cv_screenings.latest_screenings_of(scope, [application.id])
-    return ApplicationSummary.of(application, screenings.get(application.id))
+    standings = await service.standings_of(scope, [application])
+    return ApplicationSummary.of(application, standings.get(application.id))
 
 
 @application_router.get("/{application_id}", responses=problems(401, 404, 422))

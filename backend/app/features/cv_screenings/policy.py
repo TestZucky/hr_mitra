@@ -21,7 +21,12 @@ example a PASS with AWS missing.
 
 **The match % is worked out here too, after the verdict and from the same
 outcomes** (T39.1, D17), so it can be checked against the lists on the page and
-cannot move the decision: nothing that decides reads it.
+cannot move the decision stored here: nothing that decides reads it.
+
+**What the HR is shown is that decision against their bar** (D22,
+`against_bar` at the bottom): the % decides PASS, REVIEW or REJECT, except that
+a REJECT from a failed rule stands. It is worked out when a list is read, never
+stored, so the bar can move without screening anybody again.
 
 When in doubt the answer is REVIEW, and the shape of this module is what makes
 that true rather than aspirational: `PASS` needs every required item positively
@@ -29,6 +34,7 @@ matched *with evidence*, and everything that is not a match or a proven
 shortfall falls through to a person.
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from typing import Any
 
@@ -42,6 +48,13 @@ REQUIRED = "REQUIRED"
 # unsettled earns half: "cannot tell" is not "does not have", and scoring it
 # as nothing would make a thin CV read as a failing one — the mistake T17
 # exists to avoid, in a number instead of a verdict.
+# D22 (2026-09-26): **the HR's bar decides what the list says**, not only what
+# it shows. At or above it is PASS; up to this many points under it is REVIEW,
+# the grey area a person decides; further under is REJECT. The one thing the %
+# cannot overrule is a failed hard rule — a REJECT from arithmetic, like two
+# years against a minimum of four, stays a REJECT at any %.
+REVIEW_BAND = 5
+
 REQUIRED_WEIGHT = 2
 PREFERRED_WEIGHT = 1
 CREDIT = {MatchVerdict.MATCHED: 1.0, MatchVerdict.UNCERTAIN: 0.5, MatchVerdict.MISSING: 0.0}
@@ -261,3 +274,70 @@ def _list(labels: list[str]) -> str:
     if len(labels) == 1:
         return labels[0]
     return f"{', '.join(labels[:-1])} or {labels[-1]}"
+
+
+def against_bar(decision: str, match_percent: int | None, bar: int | None) -> ScreeningDecision:
+    """What a screening stands as against its opening's bar (D22).
+
+    `decision` is what this module decided when the CV was screened; the bar is
+    read now, so moving it re-labels every candidate at once and screens nobody
+    again. With no % (an opening with no requirements, a screening from before
+    T39) or no bar (a CV in no opening) there is nothing to compare, and the
+    screening's own decision stands. `cv_screenings.repository.standing` is the
+    same rule in SQL, for the lists that filter and count by it.
+    """
+    if decision == ScreeningDecision.REJECT:
+        return ScreeningDecision.REJECT
+    if match_percent is None or bar is None:
+        return ScreeningDecision(decision)
+    if match_percent >= bar:
+        return ScreeningDecision.PASS
+    if match_percent >= bar - REVIEW_BAND:
+        return ScreeningDecision.REVIEW
+    return ScreeningDecision.REJECT
+
+
+def reason_against_bar(
+    *,
+    decision: str,
+    reason: str,
+    match_percent: int | None,
+    bar: int | None,
+    missing: Sequence[dict[str, Any]],
+    uncertain: Sequence[dict[str, Any]],
+) -> str:
+    """The sentence behind `against_bar`'s answer.
+
+    A failed rule keeps the rule's own sentence, which says exactly what failed;
+    so does a screening with nothing to compare. Otherwise the verdict is the
+    bar's, so the sentence is too — with what the CV did not show, which is what
+    a person deciding a REVIEW needs to look for.
+    """
+    verdict = against_bar(decision, match_percent, bar)
+    if decision == ScreeningDecision.REJECT or match_percent is None or bar is None:
+        return reason
+
+    if verdict == ScreeningDecision.PASS:
+        said = f"{match_percent}% match, at or above your {bar}% bar."
+    elif verdict == ScreeningDecision.REVIEW:
+        said = (
+            f"{match_percent}% match, within {REVIEW_BAND} points under your {bar}% bar, "
+            "so it is yours to decide."
+        )
+    else:
+        return f"{match_percent}% match, more than {REVIEW_BAND} points under your {bar}% bar."
+
+    gaps = [
+        f"not shown: {_few(missing)}" if missing else "",
+        f"unclear: {_few(uncertain)}" if uncertain else "",
+    ]
+    written = "; ".join(gap for gap in gaps if gap)
+    return f"{said} {written[0].upper()}{written[1:]}." if written else said
+
+
+def _few(items: Sequence[dict[str, Any]], shown: int = 3) -> str:
+    """The first few labels, and how many more — a list row has one line."""
+    labels = [str(item.get("label", "")) for item in items if item.get("label")]
+    if len(labels) <= shown:
+        return ", ".join(labels)
+    return f"{', '.join(labels[:shown])} and {len(labels) - shown} more"

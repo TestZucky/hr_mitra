@@ -135,6 +135,12 @@ def bars(scope: Scope) -> Select[tuple[UUID, int]]:
     return select(Job.id, Job.min_match_percent).where(Job.hr_user_id == scope.hr_user_id)
 
 
+def every_bar() -> Select[tuple[UUID, int]]:
+    """Every opening's bar, every HR's — **deliberately not scoped**, for the
+    owner's counts (T41), which name nobody."""
+    return select(Job.id, Job.min_match_percent)
+
+
 async def status_counts(db: AsyncSession) -> list[tuple[str, int, int]]:
     """Each status, how many openings are in it, and how many of those are
     archived — every HR's, in one grouped query.

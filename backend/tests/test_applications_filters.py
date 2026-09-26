@@ -25,12 +25,14 @@ from uuid import UUID
 
 import pytest
 from httpx import AsyncClient, Response
-from sqlalchemy import func, select
+from sqlalchemy import Integer, String, column, func, select, values
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.documents import PDF_TYPE
 from app.features.applications.model import Application, ApplicationStatus
 from app.features.cv_screenings.model import CvScreening, ScreeningDecision
+from app.features.cv_screenings.policy import against_bar
+from app.features.cv_screenings.repository import _standing
 from app.features.hr_users.model import HrUser
 from tests.database import PHRASE, committing_api, post_open_job, prepare_test_database, register_hr
 
@@ -394,7 +396,7 @@ def test_an_unknown_filter_value_is_refused_rather_than_ignored() -> None:
 def test_the_stats_count_the_opening_not_the_page() -> None:
     """The number this story exists for. They were counted in the browser from
     one page (T14.4), which held only while the free allowance was smaller than
-    a page."""
+    a page. Counted as each CV stands against the bar (D22)."""
 
     async def check() -> None:
         async with committing_api() as (client, db):
@@ -414,22 +416,24 @@ def test_the_stats_count_the_opening_not_the_page() -> None:
             response = await client.get(f"/jobs/{job_id}/applications/stats")
 
             assert response.status_code == HTTPStatus.OK
+            # Against the default bar of 60: a (80) and c (90) pass, b (50) is
+            # more than five points under it, d is not screened yet.
             assert response.json() == {
                 "total": 4,
                 "passed": 2,
-                "review": 1,
-                "rejected": 0,
+                "review": 0,
+                "rejected": 1,
                 "pending": 1,
-                # a (80) and c (90) against the default bar of 60 (T39.2).
-                "meetsBar": 2,
             }
 
     asyncio.run(check())
 
 
-def test_meeting_the_bar_is_at_or_above_it_and_never_a_rejection() -> None:
-    """T39.2, D17. The bar is a filter over the %, with one exception the
-    filter cannot argue with: a REJECT stands whatever its %."""
+def test_the_bar_decides_the_verdict_except_for_a_failed_rule() -> None:
+    """D22. At or above the bar is PASS, up to five points under it REVIEW,
+    further under REJECT — and a REJECT from a failed hard rule stands at any
+    %. (No % at all is `test_decision_policy`'s: five CVs is the free
+    allowance a test HR has.)"""
 
     async def check() -> None:
         async with committing_api() as (client, db):
@@ -438,38 +442,36 @@ def test_meeting_the_bar_is_at_or_above_it_and_never_a_rejection() -> None:
             assert (
                 await client.patch(f"/jobs/{job_id}", json={"minMatchPercent": 70})
             ).status_code == HTTPStatus.OK
-            uploaded = await _upload(
-                client,
-                job_id,
-                [
-                    "exactly.pdf",
-                    "above.pdf",
-                    "below.pdf",
-                    "rejected.pdf",
-                    "no-percent.pdf",
-                ],
-            )
-            for name, decision, percent in [
+            screened = [
                 ("exactly.pdf", ScreeningDecision.PASS, 70),
                 ("above.pdf", ScreeningDecision.REVIEW, 90),
-                ("below.pdf", ScreeningDecision.PASS, 69),
-                ("rejected.pdf", ScreeningDecision.REJECT, 95),
-                # Screened before T39: no %, so nothing to compare.
-                ("no-percent.pdf", ScreeningDecision.PASS, None),
-            ]:
+                ("edge-of-grey.pdf", ScreeningDecision.PASS, 65),
+                ("under-grey.pdf", ScreeningDecision.PASS, 64),
+                ("failed-a-rule.pdf", ScreeningDecision.REJECT, 95),
+            ]
+            uploaded = await _upload(client, job_id, [name for name, _, _ in screened])
+            for name, decision, percent in screened:
                 await _screen(db, hr_user_id, uploaded[name], decision, match_percent=percent)
 
-            assert sorted(await _names(client, job_id, "?meetsBar=true")) == [
+            assert sorted(await _names(client, job_id, "?decision=PASS")) == [
                 "above.pdf",
                 "exactly.pdf",
+            ]
+            assert sorted(await _names(client, job_id, "?decision=REVIEW")) == [
+                "edge-of-grey.pdf",
+            ]
+            assert sorted(await _names(client, job_id, "?decision=REJECT")) == [
+                "failed-a-rule.pdf",
+                "under-grey.pdf",
             ]
 
     asyncio.run(check())
 
 
-def test_changing_the_bar_changes_the_list_and_nothing_else() -> None:
-    """ "Updating the % will just be a filter change": no screening is written
-    or rewritten, and the same CV moves in and out of the list."""
+def test_moving_the_bar_re_labels_the_cv_and_writes_nothing() -> None:
+    """The verdict is worked out as the list is read, so the same CV moves
+    from PASS to REVIEW to REJECT as the bar rises — and no screening is
+    written or rewritten on the way."""
 
     async def check() -> None:
         async with committing_api() as (client, db):
@@ -480,19 +482,22 @@ def test_changing_the_bar_changes_the_list_and_nothing_else() -> None:
                 db, hr_user_id, uploaded["priya.pdf"], ScreeningDecision.PASS, match_percent=65
             )
 
-            assert await _names(client, job_id, "?meetsBar=true") == ["priya.pdf"]
+            async def verdict() -> str:
+                return str((await _list(client, job_id)).json()["items"][0]["decision"])
 
+            assert await verdict() == ScreeningDecision.PASS
+            await client.patch(f"/jobs/{job_id}", json={"minMatchPercent": 68})
+            assert await verdict() == ScreeningDecision.REVIEW
             await client.patch(f"/jobs/{job_id}", json={"minMatchPercent": 80})
-
-            assert await _names(client, job_id, "?meetsBar=true") == []
+            assert await verdict() == ScreeningDecision.REJECT
             assert await db.scalar(select(func.count()).select_from(CvScreening)) == 1
 
     asyncio.run(check())
 
 
 def test_every_cv_is_held_to_its_own_opening_s_bar() -> None:
-    """Across openings (T37), each row meets or misses its own opening's bar —
-    never another's. The same 60% clears a lenient opening and not a strict
+    """Across openings (T37), each row stands against its own opening's bar —
+    never another's. The same 60% passes a lenient opening and not a strict
     one."""
 
     async def check() -> None:
@@ -512,7 +517,7 @@ def test_every_cv_is_held_to_its_own_opening_s_bar() -> None:
                     db, hr_user_id, uploaded[name], ScreeningDecision.PASS, match_percent=60
                 )
 
-            response = await client.get("/applications?meetsBar=true")
+            response = await client.get("/applications?decision=PASS")
 
             assert [item["cvFileName"] for item in response.json()["items"]] == ["lenient.pdf"]
 
@@ -520,8 +525,9 @@ def test_every_cv_is_held_to_its_own_opening_s_bar() -> None:
 
 
 def test_another_hr_s_screening_cannot_lift_a_cv_over_the_bar() -> None:
-    """The % half of the filter is a subquery built outside `Scope`, like the
-    decision one — so, like that one, it must only ever see the caller's rows."""
+    """The verdict is a subquery built outside `Scope`, so it must only ever
+    see the caller's rows — a newer screening under another HR's id, at 100%,
+    decides nothing here."""
 
     async def check() -> None:
         async with committing_api() as (client, db):
@@ -544,7 +550,8 @@ def test_another_hr_s_screening_cannot_lift_a_cv_over_the_bar() -> None:
             )
             await db.commit()
 
-            assert await _names(client, job_id, "?meetsBar=true") == []
+            assert await _names(client, job_id, "?decision=PASS") == []
+            assert await _names(client, job_id, "?decision=REJECT") == ["priya.pdf"]
 
     asyncio.run(check())
 
@@ -632,5 +639,34 @@ def test_an_empty_backlog_is_reported_as_zero_rather_than_left_out() -> None:
             states = {stuck.state: stuck.waiting for stuck in await repository.backlog(db)}
 
             assert states == {ApplicationStatus.UPLOADED: 0, ApplicationStatus.PROCESSING: 0}
+
+    asyncio.run(check())
+
+
+def test_the_lists_and_the_rows_apply_the_same_rule() -> None:
+    """The tabs and counts filter by the verdict in SQL; each row is labelled
+    by it in Python (`policy.against_bar`). Two copies of one rule, so every
+    case — each side of each edge, a failed rule, no %, no bar — is run
+    through both and compared."""
+    cases = [
+        (decision, percent, bar)
+        for decision in ScreeningDecision
+        for percent in (None, 0, 54, 55, 59, 60, 61, 100)
+        for bar in (None, 0, 3, 60, 100)
+    ]
+
+    async def check() -> None:
+        async with committing_api() as (_, db):
+            rows = values(
+                column("decision", String),
+                column("match_percent", Integer),
+                column("min_match_percent", Integer),
+                name="cases",
+            ).data([(decision.value, percent, bar) for decision, percent, bar in cases])
+            in_sql = (await db.execute(select(_standing(rows, rows.c.min_match_percent)))).scalars()
+
+            assert list(in_sql) == [
+                against_bar(decision, percent, bar).value for decision, percent, bar in cases
+            ]
 
     asyncio.run(check())

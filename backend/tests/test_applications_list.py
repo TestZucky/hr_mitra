@@ -299,9 +299,9 @@ def test_the_latest_screening_is_the_decision_that_stands() -> None:
             item = (await _list(client, job_id)).json()["items"][0]
 
             assert item["decision"] == ScreeningDecision.PASS
-            # With its own reason, not the superseded one's: the list explains
-            # the verdict it shows.
-            assert item["reason"] == f"decided {ScreeningDecision.PASS}"
+            # With the reason for the verdict it shows, from the screening that
+            # stands — against the opening's bar (D22).
+            assert item["reason"] == "90% match, at or above your 60% bar."
             # The % travels with the decision it belongs to (T39.1).
             assert item["matchPercent"] == 90
 

@@ -18,9 +18,17 @@ first example a PASS *with AWS missing*.
 
 from typing import Any
 
+import pytest
+
 from app.features.cv_screenings.matching import MatchVerdict, Resolved
 from app.features.cv_screenings.model import ScreeningDecision
-from app.features.cv_screenings.policy import Outcome, combine, decide
+from app.features.cv_screenings.policy import (
+    Outcome,
+    against_bar,
+    combine,
+    decide,
+    reason_against_bar,
+)
 from app.features.cv_screenings.rules import Checked, Verdict
 
 
@@ -327,3 +335,64 @@ class TestTheTddWorkedExamples:
         assert decided.decision == ScreeningDecision.REVIEW
         assert [item.label for item in decided.uncertain] == ["4 years experience"]
         assert "4 years experience" in decided.reason
+
+
+# --- Against the HR's bar (D22) -------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("decision", "percent", "bar", "expected"),
+    [
+        (ScreeningDecision.PASS, 60, 60, ScreeningDecision.PASS),
+        (ScreeningDecision.REVIEW, 95, 60, ScreeningDecision.PASS),
+        (ScreeningDecision.PASS, 59, 60, ScreeningDecision.REVIEW),
+        (ScreeningDecision.PASS, 55, 60, ScreeningDecision.REVIEW),
+        (ScreeningDecision.PASS, 54, 60, ScreeningDecision.REJECT),
+        # A failed hard rule is REJECT at any %.
+        (ScreeningDecision.REJECT, 99, 60, ScreeningDecision.REJECT),
+        # Nothing to compare: the screening's own decision stands.
+        (ScreeningDecision.REVIEW, None, 60, ScreeningDecision.REVIEW),
+        (ScreeningDecision.PASS, 30, None, ScreeningDecision.PASS),
+        # A bar under five has no grey area below zero to fall into.
+        (ScreeningDecision.PASS, 0, 3, ScreeningDecision.REVIEW),
+    ],
+)
+def test_the_bar_decides_what_the_list_says(
+    decision: ScreeningDecision, percent: int | None, bar: int | None, expected: ScreeningDecision
+) -> None:
+    assert against_bar(decision, percent, bar) == expected
+
+
+def test_a_grey_area_reason_names_what_the_cv_left_open() -> None:
+    """A REVIEW is a person's to decide, so the sentence says what to look for
+    rather than only the arithmetic."""
+    reason = reason_against_bar(
+        decision=ScreeningDecision.PASS,
+        reason="engine's own sentence",
+        match_percent=57,
+        bar=60,
+        missing=[{"label": "Mumbai"}],
+        uncertain=[{"label": "SEO"}, {"label": "WordPress"}],
+    )
+
+    assert reason == (
+        "57% match, within 5 points under your 60% bar, so it is yours to decide. "
+        "Not shown: Mumbai; unclear: SEO, WordPress."
+    )
+
+
+def test_a_failed_rule_keeps_the_rule_s_own_sentence() -> None:
+    """It says exactly what failed, which "62% match" would hide."""
+    said = "The CV shows 0.67 years of experience. This opening asks for a minimum of 2."
+
+    assert (
+        reason_against_bar(
+            decision=ScreeningDecision.REJECT,
+            reason=said,
+            match_percent=62,
+            bar=50,
+            missing=[],
+            uncertain=[],
+        )
+        == said
+    )

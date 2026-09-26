@@ -9,6 +9,7 @@ from typing import Any, Literal
 from uuid import UUID
 
 from redis.asyncio import Redis
+from sqlalchemy import Select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -32,7 +33,7 @@ from app.features.applications.screening import application_labels
 from app.features.audit_logs import service as audit_logs
 from app.features.cv_screenings import matching
 from app.features.cv_screenings import service as cv_screenings
-from app.features.cv_screenings.model import CvScreening, ScreeningDecision
+from app.features.cv_screenings.model import ScreeningDecision
 from app.features.hr_users import service as hr_users
 from app.features.jobs import service as jobs
 from app.features.jobs.model import Job, JobStatus
@@ -156,8 +157,9 @@ class ApplicationDetail:
     application: Application
     # `None` for a CV that matched no opening (T35.1).
     job: Job | None
-    # Newest first, so the one that stands is `[0]`.
-    screenings: Sequence[CvScreening]
+    # Newest first, so the one that stands is `[0]` — each against the
+    # opening's bar as it is now (D22).
+    screenings: Sequence[cv_screenings.Standing]
 
 
 @dataclass(frozen=True)
@@ -339,9 +341,6 @@ class Filters:
     status: ApplicationStatus | None = None
     # One term over the candidate, the file name and the parsed skills.
     search: str | None = None
-    # Only candidates at or above their opening's strictness bar, never a
-    # REJECT (T39.2, D17).
-    meets_bar: bool = False
 
     def criteria(self, scope: Scope) -> list[Any]:
         """As predicates on `applications`.
@@ -355,17 +354,22 @@ class Filters:
         if self.decision is Narrowing.PENDING:
             found.append(repository.not_in(cv_screenings.screened(scope)))
         elif self.decision is not None:
+            # As it stands against each row's own opening's bar (D22), which
+            # is why the bars go in: `cv_screenings` owns the rule, and this
+            # feature knows which opening each CV is in.
             found.append(
                 repository.last_decided(
-                    cv_screenings.decided(scope, ScreeningDecision(self.decision))
+                    cv_screenings.standing_as(
+                        scope,
+                        repository.bar_of_each(scope, jobs.bars(scope)),
+                        ScreeningDecision(self.decision),
+                    )
                 )
             )
         if self.status is not None:
             found.append(repository.with_status(self.status))
         if self.search:
             found.append(repository.matching_text(self.search))
-        if self.meets_bar:
-            found.append(repository.meeting_bar(cv_screenings.scored(scope), jobs.bars(scope)))
         return found
 
 
@@ -389,8 +393,6 @@ class Stats:
     review: int
     rejected: int
     pending: int
-    # How many meet the opening's strictness bar (T39.2).
-    meets_bar: int
 
 
 async def list_page(
@@ -401,7 +403,7 @@ async def list_page(
     limit: int,
     filters: Filters | None = None,
     oldest_first: bool = False,
-) -> tuple[Sequence[Application], dict[UUID, CvScreening], UUID | None]:
+) -> tuple[Sequence[Application], dict[UUID, cv_screenings.Standing], UUID | None]:
     """A page of one opening's applications, what each was last decided to be,
     and the cursor for the next page.
 
@@ -446,7 +448,7 @@ class CandidatePage:
     to be, the opening each is in, and the cursor for the next page."""
 
     applications: Sequence[Application]
-    screenings: dict[UUID, CvScreening]
+    screenings: dict[UUID, cv_screenings.Standing]
     # Keyed by job id. A row with no opening has none here, which is what it
     # means.
     openings: dict[UUID, Job]
@@ -501,7 +503,7 @@ async def _page(
     limit: int,
     filters: Filters | None,
     oldest_first: bool,
-) -> tuple[Sequence[Application], dict[UUID, CvScreening], UUID | None]:
+) -> tuple[Sequence[Application], dict[UUID, cv_screenings.Standing], UUID | None]:
     """One page under these predicates and filters, its decisions, and the
     cursor for the next.
 
@@ -519,20 +521,47 @@ async def _page(
     )
     page = found[:limit]
     next_cursor = page[-1].id if len(found) > limit else None
+    return page, await standings_of(scope, page), next_cursor
+
+
+def bar_of_every_application() -> Select[tuple[UUID, int]]:
+    """Every application's bar across every HR (D22), for the owner's counts
+    (T41) — unscoped, and naming nobody."""
+    return repository.bar_of_each(None, jobs.every_bar())
+
+
+async def standings_of(
+    scope: Scope, applications: Sequence[Application]
+) -> dict[UUID, cv_screenings.Standing]:
+    """The screening that stands for each of these, against its own opening's
+    bar (D22) — keyed by application, and absent for one never screened. Two
+    queries whatever the page holds: the screenings, and the openings' bars."""
     screenings = await cv_screenings.latest_screenings_of(
-        scope, [application.id for application in page]
+        scope, [application.id for application in applications]
     )
-    return page, screenings, next_cursor
+    openings = await jobs.by_ids(
+        scope, {application.job_id for application in applications if application.job_id}
+    )
+    return {
+        application.id: cv_screenings.stand(
+            screenings[application.id],
+            openings[application.job_id].min_match_percent
+            if application.job_id in openings
+            else None,
+        )
+        for application in applications
+        if application.id in screenings
+    }
 
 
 async def stats(scope: Scope, job_id: UUID) -> Stats:
     """How this opening's CVs are doing, counted in the database.
 
-    Six counts rather than one grouped query. A single statement would need a
+    Five counts rather than one grouped query. A single statement would need a
     join `Scope` does not build, and `Scope` building every statement itself is
-    what makes the owner filter impossible to leave off — six scoped counts of
+    what makes the owner filter impossible to leave off — five scoped counts of
     an indexed column is a cheap price for not opening that door. They are also
-    six counts an HR reads once per page, not per row.
+    five counts an HR reads once per page, not per row.
 
     Raises `NotFoundError` for an opening that is not the caller's, like the
     list it sits above.
@@ -540,9 +569,9 @@ async def stats(scope: Scope, job_id: UUID) -> Stats:
     await jobs.get(scope, job_id)
     mine = repository.of_job(job_id)
 
-    async def counted(narrowing: Narrowing | None = None, *, meets_bar: bool = False) -> int:
+    async def counted(narrowing: Narrowing | None = None) -> int:
         return await repository.count_matching(
-            scope, mine, *Filters(decision=narrowing, meets_bar=meets_bar).criteria(scope)
+            scope, mine, *Filters(decision=narrowing).criteria(scope)
         )
 
     return Stats(
@@ -551,7 +580,6 @@ async def stats(scope: Scope, job_id: UUID) -> Stats:
         review=await counted(Narrowing.REVIEW),
         rejected=await counted(Narrowing.REJECT),
         pending=await counted(Narrowing.PENDING),
-        meets_bar=await counted(meets_bar=True),
     )
 
 
@@ -1317,11 +1345,15 @@ async def detail(scope: Scope, application_id: UUID) -> ApplicationDetail:
     if application is None:
         raise NotFoundError("No such application.")
 
+    # Through the jobs service, not a query of its table.
+    job = await jobs.get(scope, application.job_id) if application.job_id else None
     return ApplicationDetail(
         application=application,
-        # Through the jobs service, not a query of its table.
-        job=await jobs.get(scope, application.job_id) if application.job_id else None,
-        screenings=await cv_screenings.history_of(scope, application.id),
+        job=job,
+        screenings=[
+            cv_screenings.stand(screening, job.min_match_percent if job else None)
+            for screening in await cv_screenings.history_of(scope, application.id)
+        ],
     )
 
 

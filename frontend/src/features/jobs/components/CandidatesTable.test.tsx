@@ -132,7 +132,6 @@ describe('CandidatesTable', () => {
   it('explains each verdict, so a % beside it never reads as a contradiction', () => {
     renderTable(
       <CandidatesTable
-        bar={50}
         applications={[
           application({
             id: 'a',
@@ -147,8 +146,8 @@ describe('CandidatesTable', () => {
             candidateName: 'Sanket Patil',
             status: 'SCREENED',
             decision: 'REVIEW',
-            reason: 'A person should decide this one: the CV does not show Mumbai.',
-            matchPercent: 47,
+            reason: '57% match, within 5 points under your 60% bar, so it is yours to decide.',
+            matchPercent: 57,
           }),
           application({
             id: 'c',
@@ -168,13 +167,10 @@ describe('CandidatesTable', () => {
     expect(within(rejected).queryByRole('img')).not.toBeInTheDocument();
     expect(within(rejected).getByText(/0\.67 years of experience/)).toBeVisible();
 
-    // Under the bar is a filter, not a verdict: still REVIEW, and marked.
+    // The grey area says which side of the bar it is on, and whose call it is.
     const review = row('Sanket Patil');
-    expect(within(review).getByRole('img', { name: '47% match' })).toBeInTheDocument();
-    expect(within(review).getByText('Below your 50% bar')).toBeVisible();
-    expect(within(review).getByText(/does not show Mumbai/)).toBeVisible();
-
-    expect(within(row('Ishita Mehta')).queryByText(/Below your/)).not.toBeInTheDocument();
+    expect(within(review).getByRole('img', { name: '57% match' })).toBeInTheDocument();
+    expect(within(review).getByText(/yours to decide/)).toBeVisible();
   });
 
   it('keeps the % of a CV the engine rejected once the HR has shortlisted it', () => {
