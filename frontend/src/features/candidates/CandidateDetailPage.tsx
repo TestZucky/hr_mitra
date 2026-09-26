@@ -13,6 +13,7 @@ import { paths } from '@/routes/paths';
 import type { ApplicationDetail } from '@/types';
 import { NO_OPENING, retryScreening } from './api';
 import { CandidateHeader, FromTheCvCard } from './components/CandidateProfileCard';
+import { ContactButton, ContactCard } from './components/ContactCard';
 import { DecisionPanel } from './components/DecisionPanel';
 import { DownloadCvButton } from './components/DownloadCvButton';
 import { InterviewCard } from './components/InterviewCard';
@@ -168,7 +169,10 @@ export function CandidateDetailPage() {
       <CandidateHeader
         application={application}
         actions={
-          <DownloadCvButton applicationId={application.id} fileName={application.cvFileName} />
+          <div className="flex items-start gap-2">
+            <DownloadCvButton applicationId={application.id} fileName={application.cvFileName} />
+            <ContactButton application={application} />
+          </div>
         }
       />
 
@@ -202,6 +206,7 @@ export function CandidateDetailPage() {
             {hasInterview && (
               <InterviewDigestCard state={interview} onOpen={() => setTab('telephonic')} />
             )}
+            <ContactCard application={application} />
             <FromTheCvCard application={application} />
           </div>
         </div>

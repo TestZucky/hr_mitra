@@ -11,7 +11,6 @@ import {
 } from 'lucide-react';
 import { Link, useNavigate } from 'react-router';
 import { Avatar } from '@/components/ui/Avatar';
-import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { buttonStyles } from '@/components/ui/buttonStyles';
 import { Card } from '@/components/ui/Card';
@@ -22,6 +21,7 @@ import { useJobsStats } from '@/features/jobs/useJobsStats';
 import { cn } from '@/lib/cn';
 import { paths } from '@/routes/paths';
 import type { CandidateSummary } from '@/types';
+import { activityOf } from './activity';
 import {
   ATTENTION_QUERIES,
   COUNT_LIMIT,
@@ -110,11 +110,11 @@ export function OverviewPage() {
           <section aria-labelledby="recent">
             <SectionHeading
               id="recent"
-              title="Recent candidates"
+              title="Recent activity"
               to={paths.candidates}
               link="View all"
             />
-            <RecentCandidates candidates={overview.recent} />
+            <RecentActivity candidates={overview.recent} />
           </section>
         </div>
       )}
@@ -250,10 +250,7 @@ function Attention({ overview }: { overview: Overview }) {
               </div>
               <Link
                 to={item.to}
-                className={cn(
-                  buttonStyles({ variant: index === 0 ? 'primary' : 'success', size: 'sm' }),
-                  'mt-4 self-start',
-                )}
+                className={cn(buttonStyles({ variant: 'primary', size: 'sm' }), 'mt-4 self-start')}
               >
                 {item.action} <ArrowRight size={13} strokeWidth={2} aria-hidden />
               </Link>
@@ -265,25 +262,18 @@ function Attention({ overview }: { overview: Overview }) {
   );
 }
 
-/** Where a candidate has got to, as the list's badge says it (D23). */
-function stageOf(candidate: CandidateSummary) {
-  if (
-    candidate.status === 'TELEPHONIC_ROUND' ||
-    candidate.status === 'SHORTLISTED' ||
-    candidate.status === 'REJECTED'
-  ) {
-    return candidate.status;
-  }
-  return candidate.decision ?? 'Pending';
-}
-
-function RecentCandidates({ candidates }: { candidates: CandidateSummary[] }) {
+/**
+ * The latest candidates as a feed: who, what last happened to them, and for
+ * which opening. The avatar carries the event's icon, so the column can be
+ * scanned by kind without reading a word.
+ */
+function RecentActivity({ candidates }: { candidates: CandidateSummary[] }) {
   const navigate = useNavigate();
 
   if (candidates.length === 0) {
     return (
       <Card className="p-5 text-[13px] text-ink-muted">
-        No candidates yet. CVs you add on the jobs page show up here.
+        Nothing yet. CVs you add on the jobs page show up here as they are screened.
       </Card>
     );
   }
@@ -292,6 +282,7 @@ function RecentCandidates({ candidates }: { candidates: CandidateSummary[] }) {
     <Card className="divide-y divide-line-soft overflow-hidden">
       {candidates.map((candidate) => {
         const name = candidate.candidateName ?? candidate.cvFileName;
+        const { icon: Icon, text, tone } = activityOf(candidate);
         return (
           <button
             key={candidate.id}
@@ -299,14 +290,25 @@ function RecentCandidates({ candidates }: { candidates: CandidateSummary[] }) {
             onClick={() => navigate(paths.application(candidate.id))}
             className="flex w-full cursor-pointer items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-surface-muted sm:px-5"
           >
-            <Avatar name={name} />
+            <span className="relative shrink-0">
+              <Avatar name={name} size="md" />
+              <span
+                aria-hidden
+                className={cn(
+                  'absolute -right-1 -bottom-1 flex size-[18px] items-center justify-center rounded-full ring-2 ring-surface',
+                  tone,
+                )}
+              >
+                <Icon size={10} strokeWidth={2.25} />
+              </span>
+            </span>
             <div className="min-w-0 flex-1">
               <div className="truncate text-[13.5px] font-medium text-ink">{name}</div>
-              <div className="truncate text-[12px] text-ink-muted">
-                {candidate.job?.title ?? "Didn't match any opening"}
-              </div>
+              <div className="truncate text-[12px] text-ink-muted">{text}</div>
             </div>
-            <Badge status={stageOf(candidate)} />
+            <span className="max-w-[40%] truncate text-right text-[12px] text-ink-subtle max-sm:hidden">
+              {candidate.job?.title ?? "Didn't match any opening"}
+            </span>
             <ChevronRight size={16} strokeWidth={1.75} aria-hidden className="text-ink-faint" />
           </button>
         );

@@ -3,26 +3,23 @@ import { Link } from 'react-router';
 import { Badge } from '@/components/ui/Badge';
 import { ProgressBar } from '@/components/ui/ProgressBar';
 import { cn } from '@/lib/cn';
-import { getInitials } from '@/lib/format';
 import { paths } from '@/routes/paths';
 import type { ApplicationStats, Job } from '@/types';
+import { jobIconFor } from '../jobIcon';
 
-const TILES = ['bg-avatar-1', 'bg-avatar-2', 'bg-avatar-3', 'bg-avatar-4', 'bg-avatar-5'] as const;
-
-/** The opening's initials on a tile, its colour picked from the title so the
- * same opening looks the same on every screen. */
+/** A picture of the kind of role, from its title — see `jobIconFor`. */
 export function JobIcon({ title, className }: { title: string; className?: string }) {
-  const sum = [...title].reduce((total, char) => total + char.charCodeAt(0), 0);
+  const { icon: Icon, tile } = jobIconFor(title);
   return (
     <span
       aria-hidden
       className={cn(
-        'flex size-10 shrink-0 items-center justify-center rounded-control text-[13px] font-semibold text-ink-body',
-        TILES[sum % TILES.length],
+        'flex size-10 shrink-0 items-center justify-center rounded-control text-ink-body',
+        tile,
         className,
       )}
     >
-      {getInitials(title)}
+      <Icon size={19} strokeWidth={1.75} />
     </span>
   );
 }
