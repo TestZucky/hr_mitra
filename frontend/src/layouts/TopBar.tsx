@@ -53,14 +53,14 @@ export function TopBar() {
         </Link>
 
         {/* The sidebar's links, for the widths that have no sidebar. */}
-        <nav aria-label="Main" className="ml-1 flex min-w-0 items-center gap-0.5 sm:ml-4 lg:hidden">
+        <nav aria-label="Main" className="flex min-w-0 items-center sm:ml-4 sm:gap-0.5 lg:hidden">
           {MAIN_NAV.map(({ to, label }) => (
             <NavLink
               key={to}
               to={to}
               className={({ isActive }) =>
                 cn(
-                  'rounded-control px-2.5 py-1.5 text-[13px] font-medium transition-colors touch:min-h-11 touch:py-3',
+                  'rounded-control px-2.5 py-1.5 text-[13px] font-medium whitespace-nowrap transition-colors max-sm:px-[7px] touch:min-h-11 touch:py-3',
                   isActive
                     ? 'bg-surface text-ink shadow-xs'
                     : 'text-ink-muted hover:bg-surface-hover hover:text-ink',
