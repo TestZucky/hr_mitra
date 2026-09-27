@@ -7,10 +7,10 @@ import { HeroBackdrop } from './HeroBackdrop';
 const REASSURANCES = ['Free to use', 'No credit card required', 'Start in minutes'];
 
 const CHORES = [
-  'Understand the JD, technically',
-  'Read hundreds of CVs, one by one',
-  'Understand every candidate',
-  'Pre-screen each of them',
+  'Understand what the JD actually requires',
+  'Go through hundreds of CVs, one by one',
+  'Figure out which candidates are a real fit',
+  'Pre-screen every candidate before the interview',
 ];
 
 /*
@@ -21,7 +21,7 @@ const CHORES = [
  */
 const FIRST_CHORE_AT = 900;
 const DROP_MS = 550;
-const READ_MS = 1800;
+const READ_MS = 1200;
 const STRIKE_MS = 500;
 const CHORE_STEP = DROP_MS + READ_MS + STRIKE_MS + 150;
 const PITCH_AT = FIRST_CHORE_AT + CHORES.length * CHORE_STEP;
@@ -67,7 +67,7 @@ export function Hero() {
                   style={{ animationDelay: `${arrivesAt}ms` }}
                 >
                   <s
-                    className="animate-strike bg-linear-to-r from-ink-strong to-ink-strong [box-decoration-break:clone] bg-[length:100%_4px] bg-[position:0_54%] bg-no-repeat text-[26px] leading-[1.15] font-extrabold tracking-[-0.8px] text-ink-subtle uppercase no-underline motion-reduce:animate-none sm:text-[34px] lg:text-[36px] xl:text-[40px]"
+                    className="animate-strike bg-linear-to-r from-ink-subtle to-ink-subtle [box-decoration-break:clone] bg-[length:100%_2px] bg-[position:0_60%] bg-no-repeat text-[26px] leading-[1.2] font-semibold tracking-[-0.6px] text-ink-subtle no-underline motion-reduce:animate-none sm:text-[30px] lg:text-[32px] xl:text-[36px]"
                     style={{ animationDelay: `${arrivesAt + DROP_MS + READ_MS}ms` }}
                   >
                     {chore}
@@ -88,9 +88,9 @@ export function Hero() {
           </h1>
 
           <p className="mx-auto mt-6 max-w-[52ch] text-[16px] leading-[1.7] text-pretty text-ink-muted lg:mx-0 lg:text-[17px]">
-            HR Mitra reads every CV against what your opening actually asks for, and gives you a
-            shortlist with the evidence behind each decision. Then an AI phone screen with every
-            candidate who passes.
+            HR Mitra reads every CV against what your opening actually requires and gives you a
+            shortlist with the evidence behind every decision. Then, an AI phone screen helps you
+            pre-screen every candidate who makes the cut.
           </p>
 
           <div className="mt-8 flex flex-wrap items-center justify-center gap-3 lg:justify-start">

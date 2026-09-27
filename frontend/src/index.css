@@ -288,7 +288,7 @@ body:has(dialog[open]) {
    and, cloned per line box, still cross out an item that wraps. */
 @keyframes strike {
   from {
-    background-size: 0% 4px;
+    background-size: 0% 2px;
     color: var(--color-ink-strong);
   }
 }
