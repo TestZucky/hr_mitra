@@ -183,6 +183,12 @@ class Settings(BaseSettings):
     # guess that every environment inherited and the provider then rejected.
     email_from: str | None = None
 
+    # Where a report, a rating or a message from the contact page is emailed,
+    # as well as being kept in `feedback`. **Unset is nobody**, which is local:
+    # a laptop keeps the row and sends nothing. Dev and prod name the product
+    # owner's inbox.
+    feedback_inbox: str | None = None
+
     # Which LLM client is wired in at startup. `fake` answers from a script and
     # calls nothing, which is right for dev and test and refused in prod below.
     # `openai` is the real one (D5) and needs `OPENAI_API_KEY` above and

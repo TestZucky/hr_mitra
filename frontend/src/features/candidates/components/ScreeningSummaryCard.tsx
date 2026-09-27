@@ -1,6 +1,7 @@
 import { Check, CircleHelp, Clock, X, type LucideIcon } from 'lucide-react';
 import { Card } from '@/components/ui/Card';
 import { Revealable } from '@/components/ui/Revealable';
+import { ReportButton } from '@/features/feedback/ReportButton';
 import { cn } from '@/lib/cn';
 import type { ScreenedRequirement, Screening } from '@/types';
 
@@ -35,7 +36,14 @@ import type { ScreenedRequirement, Screening } from '@/types';
  * then the CV's own words under it. What an HR does with this page is scan it.
  */
 
-export function ScreeningSummaryCard({ screening }: { screening: Screening | null }) {
+export function ScreeningSummaryCard({
+  screening,
+  applicationId,
+}: {
+  screening: Screening | null;
+  /** Offers a report on the screening when given. */
+  applicationId?: string;
+}) {
   if (screening === null) {
     return (
       <Card className="mb-4 p-8 text-center">
@@ -63,6 +71,11 @@ export function ScreeningSummaryCard({ screening }: { screening: Screening | nul
           item, a sentence restating them was a third copy of the same answer.
           The heading stays for a screen reader, which navigates by them. */}
       <h2 className="sr-only">Requirements</h2>
+      {applicationId && (
+        <div className="-mt-2 mb-2 flex justify-end">
+          <ReportButton topic="CV_SCREENING" subjectId={applicationId} />
+        </div>
+      )}
       <div className="grid gap-5 sm:grid-cols-2 sm:gap-6">
         <Column
           title="Met"

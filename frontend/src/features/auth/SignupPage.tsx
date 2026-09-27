@@ -188,6 +188,17 @@ export function SignupPage() {
               <Button type="submit" size="lg" disabled={isSubmitting}>
                 {isSubmitting ? 'Creating account…' : 'Create account'}
               </Button>
+              <p className="text-center text-[12px] leading-[1.6] text-ink-muted">
+                By creating an account you agree to our{' '}
+                <Link to={paths.terms} className="text-primary hover:underline">
+                  Terms
+                </Link>{' '}
+                and{' '}
+                <Link to={paths.privacy} className="text-primary hover:underline">
+                  Privacy Policy
+                </Link>
+                .
+              </p>
             </form>
           </Card>
         )}

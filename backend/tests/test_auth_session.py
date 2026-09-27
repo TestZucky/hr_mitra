@@ -166,3 +166,38 @@ def test_an_expired_session_stops_being_a_caller() -> None:
             assert (await client.get("/auth/me")).status_code == HTTPStatus.UNAUTHORIZED
 
     asyncio.run(check())
+
+
+@pytest.mark.parametrize(
+    "cookie", [None, "not-a-real-token"], ids=["no cookie", "a made-up cookie"]
+)
+def test_the_session_check_answers_nobody_without_a_401(cookie: str | None) -> None:
+    """What the app asks on every load, the landing page included: a visitor
+    who is not signed in is a 200 with no user, not a refusal."""
+
+    async def check() -> None:
+        async with api() as (client, db):
+            await register_hr(db, EMAIL, PHRASE)
+            if cookie is not None:
+                client.cookies.set(SESSION_COOKIE, cookie)
+
+            response = await client.get("/auth/session")
+
+            assert response.status_code == HTTPStatus.OK
+            assert response.json() == {"user": None}
+
+    asyncio.run(check())
+
+
+def test_the_session_check_names_the_signed_in_caller() -> None:
+    async def check() -> None:
+        async with api() as (client, db):
+            await register_hr(db, EMAIL, PHRASE)
+            await _sign_in(client)
+
+            response = await client.get("/auth/session")
+
+            assert response.status_code == HTTPStatus.OK
+            assert response.json()["user"]["email"] == EMAIL
+
+    asyncio.run(check())

@@ -127,6 +127,18 @@ export function fetchCurrentUser(signal?: AbortSignal): Promise<User> {
 }
 
 /**
+ * The signed-in HR, or `null` when nobody is: what the app asks on load.
+ *
+ * `GET /auth/session` rather than `/auth/me`, because a visitor on the landing
+ * page who has never signed in is not a 401 and should not be a red line in the
+ * network tab on every public page.
+ */
+export async function fetchSession(signal?: AbortSignal): Promise<User | null> {
+  const session = await request<{ user: User | null }>('/auth/session', { signal });
+  return session.user;
+}
+
+/**
  * End the session on the server and give the cookie back.
  *
  * A 204 whether or not the cookie meant anything, so this has no failure worth

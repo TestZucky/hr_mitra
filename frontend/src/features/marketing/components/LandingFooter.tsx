@@ -1,4 +1,11 @@
-const LINKS = ['Privacy', 'Terms', 'Contact'];
+import { Link } from 'react-router';
+import { paths } from '@/routes/paths';
+
+const LINKS = [
+  { label: 'Privacy', to: paths.privacy },
+  { label: 'Terms', to: paths.terms },
+  { label: 'Contact', to: paths.contact },
+];
 
 export function LandingFooter() {
   return (
@@ -11,17 +18,16 @@ export function LandingFooter() {
       </div>
 
       <nav className="flex gap-6">
-        {LINKS.map((label) => (
-          /* Not yet pages of their own; the anchors keep the shape of the
-             footer honest until they are. Colours are a step brighter than the
-             design, which is unreadable on this background. */
-          <a
+        {LINKS.map(({ label, to }) => (
+          /* Colours are a step brighter than the design, which is unreadable
+             on this background. */
+          <Link
             key={label}
-            href="#"
+            to={to}
             className="text-[12px] text-ink-muted transition-colors hover:text-white"
           >
             {label}
-          </a>
+          </Link>
         ))}
       </nav>
 

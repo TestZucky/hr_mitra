@@ -271,6 +271,9 @@ class BrokenMailer:
     async def send_interview_result(self, **_: str) -> None:
         raise MailerError("the provider refused the send with HTTP 500")
 
+    async def send_feedback(self, **_: str | None) -> None:
+        raise MailerError("the provider refused the send with HTTP 500")
+
 
 def test_a_failed_send_is_logged_and_the_answer_does_not_change() -> None:
     """The code goes after the response, so that how long the answer takes

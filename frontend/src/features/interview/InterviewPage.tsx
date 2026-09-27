@@ -9,12 +9,14 @@ import {
   TriangleAlert,
 } from 'lucide-react';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { useParams } from 'react-router';
+import { Link, useParams } from 'react-router';
 import { BrandMark } from '@/components/ui/BrandMark';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
+import { CallTroubleButton } from '@/features/feedback/CallTroubleButton';
 import { ApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
+import { paths } from '@/routes/paths';
 import type { PublicInterview, StartedInterview } from '@/types';
 import { fetchPublicInterview, sendRecording, startInterview } from './api';
 import { clock } from './callRules';
@@ -114,6 +116,15 @@ export function InterviewPage() {
       <div className="flex min-h-dvh flex-col items-center bg-canvas px-4 py-8 sm:py-14">
         <BrandMark className="mb-8" />
         <div className="w-full max-w-[520px]">{body}</div>
+        <div className="mt-6 flex flex-wrap items-center justify-center gap-x-5 gap-y-1">
+          <CallTroubleButton token={token} />
+          <Link
+            to={paths.privacy}
+            className="text-[13px] text-ink-muted underline-offset-2 hover:text-ink hover:underline"
+          >
+            Privacy
+          </Link>
+        </div>
       </div>
     )
   );

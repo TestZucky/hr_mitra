@@ -1,4 +1,13 @@
-import { ChartColumn, ChevronDown, LogOut, Menu as MenuIcon, UserCog, X } from 'lucide-react';
+import {
+  ChartColumn,
+  ChevronDown,
+  Flag,
+  LifeBuoy,
+  LogOut,
+  Menu as MenuIcon,
+  UserCog,
+  X,
+} from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { BrandMark } from '@/components/ui/BrandMark';
@@ -6,6 +15,7 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { Dialog } from '@/components/ui/Dialog';
 import { MENU_ITEM, Menu, MenuSeparator } from '@/components/ui/Menu';
 import { useAuth } from '@/features/auth/useAuth';
+import { ReportDialog } from '@/features/feedback/ReportButton';
 import { cn } from '@/lib/cn';
 import { getInitials } from '@/lib/format';
 import { paths } from '@/routes/paths';
@@ -25,6 +35,7 @@ export function TopBar() {
   const [confirmingSignOut, setConfirmingSignOut] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [reporting, setReporting] = useState(false);
 
   const signOut = async () => {
     setSigningOut(true);
@@ -135,6 +146,26 @@ export function TopBar() {
                 <button
                   type="button"
                   role="menuitem"
+                  className={MENU_ITEM}
+                  onClick={() => {
+                    close();
+                    setReporting(true);
+                  }}
+                >
+                  <Flag size={15} strokeWidth={1.75} /> Report a problem
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className={MENU_ITEM}
+                  onClick={open(paths.contact, close)}
+                >
+                  <LifeBuoy size={15} strokeWidth={1.75} /> Contact us
+                </button>
+                <MenuSeparator />
+                <button
+                  type="button"
+                  role="menuitem"
                   className={cn(MENU_ITEM, 'text-reject hover:bg-reject-tint')}
                   onClick={() => {
                     close();
@@ -177,6 +208,8 @@ export function TopBar() {
         </div>
         <MainNav onNavigate={() => setMenuOpen(false)} />
       </Dialog>
+
+      {reporting && <ReportDialog topic="GENERAL" onClose={() => setReporting(false)} />}
 
       <ConfirmDialog
         open={confirmingSignOut}

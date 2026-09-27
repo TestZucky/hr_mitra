@@ -374,6 +374,14 @@ async def _usable(db: AsyncSession, token: str) -> Interview:
     return interview
 
 
+async def id_for_link(db: AsyncSession, token: str) -> UUID | None:
+    """The interview a link opens, in any state, or `None`. For a candidate's
+    report from the link's page, which names the interview by its id rather
+    than keeping the token, the candidate's only credential."""
+    interview = await repository.by_token_hash(db, _hash(token))
+    return None if interview is None else interview.id
+
+
 async def public_view(
     db: AsyncSession, client: Redis, settings: Settings, ip: str, token: str
 ) -> PublicInterview:

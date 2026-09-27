@@ -5,6 +5,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Card } from '@/components/ui/Card';
 import { LabeledValue } from '@/components/ui/LabeledValue';
 import { MatchRing } from '@/components/ui/MatchRing';
+import { ReportButton } from '@/features/feedback/ReportButton';
 import { cn } from '@/lib/cn';
 import { paths } from '@/routes/paths';
 import type { ApplicationDetail } from '@/types';
@@ -124,7 +125,10 @@ export function FromTheCvCard({
 
   return (
     <Card className={cn('p-4 sm:p-5', className)}>
-      <h2 className="mb-3 text-[13.5px] font-semibold text-ink">From the CV</h2>
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <h2 className="text-[13.5px] font-semibold text-ink">From the CV</h2>
+        <ReportButton topic="CV_EXTRACTION" subjectId={application.id} className="-my-1" />
+      </div>
       <dl className="grid grid-cols-2 gap-4">
         {details.map(([label, value]) => (
           <LabeledValue

@@ -118,9 +118,15 @@ AUDITED: dict[tuple[str, str], str] = {
     ("POST", "/interviews/{token}/recording"): INTERVIEW_COMPLETED,
 }
 
-# Nothing yet. An entry here needs a reason a reviewer would accept, "it
-# changes nothing a person could be asked about later", and not "we forgot".
-EXEMPT: dict[tuple[str, str], str] = {}
+# An entry here needs a reason a reviewer would accept, "it changes nothing a
+# person could be asked about later", and not "we forgot".
+EXEMPT: dict[tuple[str, str], str] = {
+    # Telling us something changes none of the HR's openings, candidates or
+    # account, and the `feedback` row it writes is its own record.
+    ("POST", "/feedback/reports"): "a message to us, kept in `feedback`",
+    ("POST", "/feedback/ratings"): "a rating, kept in `feedback`",
+    ("POST", "/feedback/contact"): "a message to us, from anybody, kept in `feedback`",
+}
 
 # Reads that are recorded anyway, because the thing read is a file of somebody's
 # personal data and who opened it is the question an erasure request asks

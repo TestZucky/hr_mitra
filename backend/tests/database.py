@@ -212,6 +212,8 @@ class Inbox:
         # results sent to HRs, as (to, result).
         self.interview_links: list[str] = []
         self.interview_results: list[tuple[str, str]] = []
+        # What reached the feedback inbox, as (to, subject, text, reply_to).
+        self.feedback: list[tuple[str, str, str, str | None]] = []
 
     async def send_verification_code(self, *, email: str, code: str, minutes: int) -> None:
         self.verification_codes.append(code)
@@ -249,6 +251,11 @@ class Inbox:
     ) -> None:
         self.interview_results.append((email, result))
 
+    async def send_feedback(
+        self, *, inbox: str, subject: str, text: str, reply_to: str | None
+    ) -> None:
+        self.feedback.append((inbox, subject, text, reply_to))
+
 
 async def sign_in(client: AsyncClient, inbox: Inbox, email: str) -> None:
     """Sign in as anybody: an HR is in after the password, an owner (D22) after
@@ -270,6 +277,7 @@ async def api(
     owner_emails: frozenset[str] = frozenset(),
     routers: Sequence[APIRouter] = (),
     mailer: Mailer | None = None,
+    feedback_inbox: str | None = None,
 ) -> AsyncIterator[tuple[AsyncClient, AsyncSession]]:
     """The real application, over a transaction that is rolled back.
 
@@ -295,7 +303,7 @@ async def api(
     Pass `owner_emails` to name an owner (D19), and `routers` to mount routes
     only a test needs, a probe behind a dependency that guards nothing yet.
     Pass `mailer`, an `Inbox`, to read what was sent, such as an owner's
-    sign-in code.
+    sign-in code, and `feedback_inbox` to have reports emailed to it.
     """
     engine = create_async_engine(TEST_DATABASE_URL)
     try:
@@ -309,7 +317,11 @@ async def api(
                     join_transaction_mode="create_savepoint",
                 )
 
-            app = create_app(_settings().model_copy(update={"owner_emails": owner_emails}))
+            app = create_app(
+                _settings().model_copy(
+                    update={"owner_emails": owner_emails, "feedback_inbox": feedback_inbox}
+                )
+            )
             for router in routers:
                 app.include_router(router)
             if mailer is not None:

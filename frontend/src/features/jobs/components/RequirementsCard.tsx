@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { Card, CardHeader } from '@/components/ui/Card';
 import { Input, NumberField, Select } from '@/components/ui/FormControls';
+import { ReportButton } from '@/features/feedback/ReportButton';
 import { ApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import type { JobStatus, Necessity, Requirement, RequirementKind } from '@/types';
@@ -165,11 +166,16 @@ export function RequirementsCard({
     <Card className={cn('mb-5', className)}>
       <CardHeader className="flex items-center justify-between gap-3">
         <span className="min-w-0">Job summary</span>
-        {drafts === null && status === 'ready' && editable && (
-          <Button variant="ghost" size="sm" onClick={startEditing}>
-            <Pencil size={12} strokeWidth={2} />
-            {answer?.requirements.length ? 'Edit' : 'Write them'}
-          </Button>
+        {drafts === null && status === 'ready' && (
+          <span className="flex items-center gap-1">
+            <ReportButton topic="JOB_EXTRACTION" subjectId={jobId} />
+            {editable && (
+              <Button variant="ghost" size="sm" onClick={startEditing}>
+                <Pencil size={12} strokeWidth={2} />
+                {answer?.requirements.length ? 'Edit' : 'Write them'}
+              </Button>
+            )}
+          </span>
         )}
       </CardHeader>
 
