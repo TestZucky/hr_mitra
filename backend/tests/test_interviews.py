@@ -422,6 +422,50 @@ def test_sending_recordings_is_rate_limited_per_address(monkeypatch: pytest.Monk
     asyncio.run(check())
 
 
+def test_a_made_up_link_is_refused_before_its_upload_is_parsed() -> None:
+    """A body that is not even valid multipart gets the link's 404, not a
+    parsing error: the link is checked before the upload is read at all."""
+
+    async def check() -> None:
+        async with committing_api() as (client, _db):
+            answer = await client.post(
+                "/interviews/not-a-real-token/recording",
+                content=b"this is not multipart at all",
+                headers={"Content-Type": "multipart/form-data; boundary=nothing"},
+            )
+
+            assert answer.status_code == HTTPStatus.NOT_FOUND
+
+    asyncio.run(check())
+
+
+def test_starts_at_once_cannot_pass_the_attempt_cap() -> None:
+    """Each start mints a paid session; the count is read, checked and raised
+    under a lock, so parallel starts on the last attempt get one between them."""
+
+    async def check() -> None:
+        inbox = Inbox()
+        async with committing_api(mailer=inbox) as (client, db):
+            hr_user_id, application_id = await _in_telephonic_round(client, db)
+            await _invite(db, hr_user_id, application_id, inbox)
+            interview = (await db.scalars(select(Interview))).one()
+            interview.attempts = service.MAX_ATTEMPTS - 1
+            await db.commit()
+            token = _token(inbox)
+
+            answers = await asyncio.gather(
+                *(
+                    client.post(f"/interviews/{token}/start", json={"consent": True})
+                    for _ in range(3)
+                )
+            )
+
+            codes = sorted(answer.status_code for answer in answers)
+            assert codes == [HTTPStatus.OK, HTTPStatus.CONFLICT, HTTPStatus.CONFLICT]
+
+    asyncio.run(check())
+
+
 def test_a_resend_replaces_the_link() -> None:
     async def check() -> None:
         inbox = Inbox()

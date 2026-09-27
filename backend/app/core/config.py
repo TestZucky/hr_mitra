@@ -21,10 +21,6 @@ DEV_SECRET_KEY = "local-dev-only-not-a-real-secret-key"  # noqa: S105 - the publ
 # `openssl rand -hex 32` gives sixty-four characters.
 MIN_PROD_METRICS_TOKEN_LENGTH = 32
 
-# Networks that mean "everybody". Trusting one of them believes `X-Real-IP`
-# from any caller, which is the same as not checking at all.
-_EVERY_ADDRESS = {ip_network("0.0.0.0/0"), ip_network("::/0")}
-
 
 class AppEnv(StrEnum):
     """Which deployment this process is.
@@ -442,10 +438,18 @@ def prod_violations(settings: Settings) -> list[str]:
             "TRUSTED_PROXY_CIDRS is empty, so every rate limit counts the proxy in front rather "
             "than the caller, and one busy user locks out everybody"
         )
-    elif any(ip_network(cidr) in _EVERY_ADDRESS for cidr in settings.trusted_proxy_cidrs):
+    elif public := [
+        cidr
+        for cidr in settings.trusted_proxy_cidrs
+        if not (ip_network(cidr).is_private or ip_network(cidr).is_loopback)
+    ]:
+        # The proxy in front is the web container, on the compose network: a
+        # public range there is somebody on the internet being believed about
+        # their own address, `0.0.0.0/0` or split into halves to get past a
+        # check for it.
         problems.append(
-            "TRUSTED_PROXY_CIDRS trusts every address, so any caller can choose the address "
-            "its rate limits are counted against"
+            f"TRUSTED_PROXY_CIDRS trusts {', '.join(public)}, which is not a private network, "
+            "so a caller there can choose the address its rate limits are counted against"
         )
     if settings.log_level == "DEBUG":
         problems.append("LOG_LEVEL is DEBUG, which puts detail meant for a developer in the logs")
