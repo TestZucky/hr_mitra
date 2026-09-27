@@ -12,27 +12,30 @@ const MAX_RESUMES = 500;
  * choice, because a calculator that flatters the product is worth nothing to
  * the person reading it.
  *
- * Read at 6 minutes a CV, the middle of the 5–7 a careful screen takes. One in
- * ten makes the shortlist, 10 calls out of 100 CVs. Screening calls
- * are costed at 5 minutes each, the worst case for a short screen, and the
- * manual side pays that per call because someone has to dial and sit through
- * every one of them.
+ * Read at 6 minutes a CV, the middle of the 5 to 7 a careful screen takes. One
+ * in ten is worth a call, 10 calls out of 100 CVs. A manual phone screen is
+ * costed at 10 minutes, dialling, talking and writing it down, with the
+ * no-shows and the call-backs left out.
  *
  * Our side: 5 minutes to set the role up and upload, matching the "under 5
- * minutes" promise in How It Works; nothing for the calls, which run without
- * anyone watching; 2 minutes a candidate at the end, reading a ranked verdict
- * with its evidence and the call summary rather than reconstructing an opinion
- * from notes.
+ * minutes" promise in How It Works. One CV in ten lands in the grey band just
+ * under the bar (D23), a verdict only the HR can settle, at 2 minutes each
+ * with the evidence already laid out. The calls are the AI voice interview
+ * (D21): sent, held, scored and moved without anyone watching, so the HR's
+ * part is a minute reading each digest. Then 2 minutes a candidate to decide.
  *
- * At 100 CVs this lands on ~11h against ~25m, which is where the "10+ hours"
- * and "30 minutes" on the two roads in [[Difference]] come from. Change a
+ * At 100 CVs this lands on ~12h against ~55m, which is where the "12+ hours"
+ * and "Under an hour" on the two roads in [[Difference]] come from. Change a
  * number here and those claims have to change with it.
  */
 const MINUTES_PER_RESUME = 6;
 const SHORTLIST_SHARE = 0.1;
-const MINUTES_PER_CALL = 5;
+const MINUTES_PER_CALL = 10;
 const MANUAL_DECISION_MINUTES = 3;
 const SETUP_MINUTES = 5;
+const GREY_BAND_SHARE = 0.1;
+const GREY_BAND_MINUTES = 2;
+const DIGEST_MINUTES = 1;
 const REVIEW_MINUTES = 2;
 
 function formatMinutes(minutes: number): string {
@@ -49,23 +52,16 @@ export function TimeCalculator() {
   // The funnel, stage by stage rather than one lump: the reading is only the
   // part people already know about. It is summed rather than shown, the stage
   // table that used to sit here buried the one number the reader came for.
-  //
-  // **Only the stages the product actually changes count as saved.** Calling
-  // is still the HR's own time until phone screening ships.
   const STAGES = [
     {
       name: 'Read every CV against the opening',
       manual: resumes * MINUTES_PER_RESUME,
-      mitra: SETUP_MINUTES,
+      mitra: SETUP_MINUTES + Math.round(resumes * GREY_BAND_SHARE) * GREY_BAND_MINUTES,
     },
     {
-      // **Costed as unchanged, because the product does not do it yet.**
-      // Phone screening is coming soon, and counting its hours as saved would
-      // make this number a promise rather than a measurement, the one figure
-      // the reader came for is the one least worth overstating.
       name: 'Phone screen the shortlist',
       manual: shortlisted * MINUTES_PER_CALL,
-      mitra: shortlisted * MINUTES_PER_CALL,
+      mitra: shortlisted * DIGEST_MINUTES,
     },
     {
       name: 'Compare and decide',
@@ -142,7 +138,9 @@ export function TimeCalculator() {
                 <div className="text-[28px] leading-none font-bold tracking-[-1.5px] text-primary tabular-nums md:text-[36px]">
                   {formatMinutes(mitraMinutes)}
                 </div>
-                <div className="mt-1.5 text-[12px] text-primary/75">setup and final review</div>
+                <div className="mt-1.5 text-[12px] text-primary/75">
+                  setup, reviews and decisions
+                </div>
               </div>
             </div>
 

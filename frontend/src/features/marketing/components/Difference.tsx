@@ -145,7 +145,7 @@ export function Difference() {
             <div className="mb-5 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
               <span className={`${EYEBROW} text-white/55`}>The old way</span>
               <span className="text-[15px] font-bold tracking-[-0.4px] text-reject-line tabular-nums md:text-[17px]">
-                10+ hours
+                12+ hours
               </span>
             </div>
 
@@ -199,7 +199,7 @@ export function Difference() {
             <div className="mb-5 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
               <span className={`${EYEBROW} text-primary-soft`}>With HR Mitra</span>
               <span className="text-[15px] font-bold tracking-[-0.4px] text-primary-soft tabular-nums md:text-[17px]">
-                30 minutes
+                Under an hour
               </span>
             </div>
 
