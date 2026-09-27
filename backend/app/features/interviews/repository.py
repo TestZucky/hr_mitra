@@ -39,6 +39,12 @@ async def latest_for(scope: Scope, application_id: UUID) -> Interview | None:
     return found[0] if found else None
 
 
+async def calls_sent(scope: Scope) -> int:
+    """How many AI phone screens the caller has sent, for the free plan's
+    limit. A link replaced by a resend is not counted: the new one is."""
+    return await scope.count(Interview, Interview.status != InterviewStatus.CANCELLED)
+
+
 async def get(scope: Scope, interview_id: UUID) -> Interview | None:
     return await scope.first(Interview, Interview.id == interview_id)
 

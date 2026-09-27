@@ -241,6 +241,17 @@ class Settings(BaseSettings):
     # customer, and a change to it should not need a release.
     free_cv_allowance: int = Field(default=25, ge=0)
 
+    # How many openings an HR may create on the free plan, counted over every
+    # opening they have ever made, so archiving one does not free a slot. A
+    # commercial number, like the CV allowance, for the same reason.
+    free_job_allowance: int = Field(default=5, ge=0)
+
+    # How many candidates an HR may send the AI phone screen (D21) on the free
+    # plan. A call costs about thirty CV screenings, so it has its own limit.
+    # Past it the candidate still reaches the telephonic round, and the HR
+    # calls them instead of the AI.
+    free_interview_allowance: int = Field(default=5, ge=0)
+
     # How long a candidate's CV and parsed data are kept before the purge
     # forgets them (T30.1). **The row survives**, what goes is the file and
     # the fields that say who the person was, so the HR keeps the record that a

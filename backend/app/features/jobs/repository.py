@@ -95,6 +95,11 @@ async def recruiting(scope: Scope) -> Sequence[Job]:
     )
 
 
+async def count_for_caller(scope: Scope) -> int:
+    """Every opening the caller has made, archived and closed ones included."""
+    return await scope.count(Job)
+
+
 async def insert(
     scope: Scope,
     *,

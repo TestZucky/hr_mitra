@@ -1,6 +1,7 @@
 # Cost reduction plan
 
-Status: **planned, not started** (recorded 2026-09-27). Nothing here is built.
+Status: recorded 2026-09-27. **PR 1 (free plan limits) is built**; the VM
+deployment (PR 2) and billing (T33) are not.
 
 The goal is to run HR Mitra cheaply until there is real usage, without
 rewriting anything, and to move back to managed services when revenue
@@ -74,7 +75,7 @@ free plan caps it separately.
 The app is already built for managed services, so moving back later needs no
 rewrite. The first thing to move when revenue allows is Postgres to Cloud SQL.
 
-## PR 1: free plan limits
+## PR 1: free plan limits (built)
 
 | Change | Detail |
 | --- | --- |

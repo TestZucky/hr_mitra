@@ -224,10 +224,10 @@ D21) is built **last**, and only if the pilot says to.
 - **Epic 4, all of it.** T43–T48 (T21–T26 are dropped, D21). Nothing in the
   release depends on any of them, and the pilot is what decides whether they
   are ever built (D6 stays deferred).
-- **T33 · Billing.** Release 1 ships on the **free allowance** (D10: 500 CVs in
-  prod, 25 in dev — raised from 25 on 2026-09-24 while nothing is charged).
-  Pricing is not decided, and a price set before real HRs have used the product
-  is a guess; the release is what produces the evidence to set it from. T33
+- **T33 · Billing.** Release 1 ships on the **free plan**: 50 CVs, 5 openings
+  and 5 AI phone screens per account (decided 2026-09-27, replacing D10's 500
+  CVs; see `cost-reduction-plan.md`), 25 CVs in dev. The paid price is ₹20 per
+  CV; billing itself is built after the release. T33
   follows the release rather than blocking it — which does mean **no revenue on
   day one**, and that is the trade being made.
 - **The landing page's score bar and phone-screen copy**, which advertise things

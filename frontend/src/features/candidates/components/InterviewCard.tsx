@@ -52,8 +52,9 @@ export function InterviewCard({
       )}
       {status === 'ready' && interview === null && (
         <p className="text-[13px] text-ink-muted">
-          No interview link has been sent. One goes out when the candidate reaches the telephonic
-          round.
+          No AI interview link has been sent. One goes out when a candidate reaches the telephonic
+          round, if they have an email address and your free AI phone screens are not used up (5 on
+          the free plan). Until then, call the candidate yourself, then move them on or reject them.
         </p>
       )}
       {status === 'ready' && interview !== null && (

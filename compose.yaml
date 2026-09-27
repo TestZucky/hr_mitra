@@ -105,6 +105,9 @@ services:
       # and prod use, it is the product's offer, not a local convenience, and
       # here so a pilot can be given a different one without a release.
       FREE_CV_ALLOWANCE: ${FREE_CV_ALLOWANCE:-25}
+      # The free plan's other two limits: openings, and AI phone screens.
+      FREE_JOB_ALLOWANCE: ${FREE_JOB_ALLOWANCE:-5}
+      FREE_INTERVIEW_ALLOWANCE: ${FREE_INTERVIEW_ALLOWANCE:-5}
       # Generous on purpose: every request from the host arrives here from the
       # Docker bridge, so one developer testing the signup form would otherwise
       # spend the whole machine's allowance. Prod uses five.
@@ -178,6 +181,9 @@ services:
       OPENAI_TRANSCRIPTION_MODEL: ${OPENAI_TRANSCRIPTION_MODEL:-whisper-1}
       INTERVIEW_LINK_DAYS: ${INTERVIEW_LINK_DAYS:-10}
       INTERVIEW_MAX_SECONDS: ${INTERVIEW_MAX_SECONDS:-300}
+      # The worker sends the interview link after a screening, so it applies
+      # the free plan's AI phone screen limit too.
+      FREE_INTERVIEW_ALLOWANCE: ${FREE_INTERVIEW_ALLOWANCE:-5}
       # **On the worker rather than the API**, because the worker is what runs
       # the purge (T30.1), the API never reads it, and the scheduler only
       # names the task. Overridable so a short value can be set to watch the

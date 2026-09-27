@@ -54,6 +54,11 @@ os.environ.update(
         # generous value would make it pass without proving anything. Every
         # other module here uploads fewer than this.
         "FREE_CV_ALLOWANCE": "5",
+        # Pinned high: the paging tests open more than a page of openings for
+        # one HR. The test of the limit itself lowers it for its own app.
+        "FREE_JOB_ALLOWANCE": "100",
+        # The free plan's own number; no module sends more than this.
+        "FREE_INTERVIEW_ALLOWANCE": "5",
         # `prod` is the default, and its guards would refuse a suite that turns
         # docs on or raises the log level. The tests that do exercise those
         # guards set APP_ENV themselves with `monkeypatch`, which still works,

@@ -265,8 +265,9 @@ OpenAI's rate limit, which is why it's four and not taskiq's default of 100.
 There's only ever **one scheduler**. Two would fire the nightly purge twice.
 
 **Rate limits** (per account, per hour): 20 CV upload batches, 30 JD uploads,
-10 screening retries, 30 sets of pre-screening questions. Each HR also gets a free CV allowance: **500 in prod** (nothing is
-charged yet), 25 in dev so the limit is easy to test.
+10 screening retries, 30 sets of pre-screening questions. The free plan
+(2026-09-27) gives each HR **50 CVs, 5 openings and 5 AI phone screens** in
+prod; dev keeps 25 CVs so the limit is easy to test. Nothing is charged yet.
 
 ## What it costs
 
