@@ -53,6 +53,16 @@ async def revoke(db: AsyncSession, token_hash: bytes, revoked_at: datetime) -> N
     )
 
 
+async def revoke_all_for(
+    db: AsyncSession, hr_user_id: UUID, revoked_at: datetime, *, keep: bytes | None = None
+) -> None:
+    """End every live session of this HR, except the one hashed as `keep`."""
+    condition = [Session.hr_user_id == hr_user_id, Session.revoked_at.is_(None)]
+    if keep is not None:
+        condition.append(Session.token_hash != keep)
+    await db.execute(update(Session).where(*condition).values(revoked_at=revoked_at))
+
+
 async def delete_expired(db: AsyncSession, now: datetime) -> int:
     """Remove every session that has already run out, and say how many.
 

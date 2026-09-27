@@ -21,6 +21,9 @@ from app.features.auth.resource import (
     CurrentUser,
     LoginChallenge,
     LoginRequest,
+    PasswordChange,
+    PasswordResetConfirmation,
+    PasswordResetRequest,
     PasswordRules,
     ProfileChanges,
     RegisterRequest,
@@ -308,3 +311,70 @@ async def logout(db: Session, request: Request, response: Response) -> None:
         getattr(request.state, "hr_user_id", None),
     )
     clear_session_cookie(response)
+
+
+@router.post(
+    "/password-reset",
+    status_code=status.HTTP_202_ACCEPTED,
+    response_class=Response,
+    responses=problems(422, 429, 503),
+)
+async def request_password_reset(
+    db: Session,
+    client: RedisClient,
+    mailer: Annotated[Mailer, Depends(mailer_of)],
+    request: Request,
+    body: PasswordResetRequest,
+) -> Response:
+    """ "Forgot password?": email a six-digit reset code to this address.
+
+    **202 for every address**, with no body: saying whether it has an account
+    would make this a way to ask who has one. The code goes after the
+    response, so how long this takes says nothing either.
+    """
+    await service.request_password_reset(
+        db, client, mailer, after_commit(request), client_ip(request), body.email
+    )
+    return Response(status_code=status.HTTP_202_ACCEPTED)
+
+
+@router.post(
+    "/password-reset/confirm",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=problems(422, 429, 503),
+)
+async def confirm_password_reset(
+    db: Session, client: RedisClient, request: Request, body: PasswordResetConfirmation
+) -> None:
+    """Set a new password with the emailed reset code, and **sign the account
+    out everywhere**. No session is opened: the page signs in with the new
+    password, which also takes an owner through their second step.
+    **422 `INVALID_CODE`** for every way the code can fail, counted like a
+    wrong password.
+    """
+    await service.reset_password(
+        db, client, client_ip(request), body.email, body.code, body.password
+    )
+
+
+@router.post("/password", status_code=status.HTTP_204_NO_CONTENT, responses=problems(401, 422, 429))
+async def change_password(
+    db: Session,
+    client: RedisClient,
+    hr_user_id: CallerId,
+    request: Request,
+    body: PasswordChange,
+) -> None:
+    """Change the signed-in HR's password. The current one is required, and
+    **every other session is ended**; this one stays. 422 with a
+    `currentPassword` field error when the current password is wrong.
+    """
+    await service.change_password(
+        db,
+        client,
+        client_ip(request),
+        hr_user_id,
+        session_token(request),
+        body.current_password,
+        body.new_password,
+    )

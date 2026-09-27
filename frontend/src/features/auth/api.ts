@@ -156,3 +156,28 @@ export async function resendVerification(email?: string): Promise<void> {
     ...(email ? { body: { email } } : {}),
   });
 }
+
+/**
+ * "Forgot password?": email a six-digit reset code to this address.
+ *
+ * **202 for every address**, whether or not it has an account, so this cannot
+ * be used to ask who has one. Rejects with 429 when asked too often.
+ */
+export async function requestPasswordReset(email: string): Promise<void> {
+  await request<void>('/auth/password-reset', { method: 'POST', body: { email } });
+}
+
+/**
+ * Set a new password with the emailed reset code. The account is signed out
+ * everywhere, and no session is opened: sign in with the new password next.
+ *
+ * Rejects with `ApiError` 422 `INVALID_CODE` for every way the code can fail,
+ * 422 with a `password` field error for one that breaks the rules, and 429
+ * after too many wrong codes.
+ */
+export async function resetPassword(email: string, code: string, password: string): Promise<void> {
+  await request<void>('/auth/password-reset/confirm', {
+    method: 'POST',
+    body: { email, code, password },
+  });
+}

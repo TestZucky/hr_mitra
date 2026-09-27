@@ -24,7 +24,7 @@ from app.core.errors import (
 )
 from app.core.mailer import Mailer, MailerError
 from app.features.audit_logs import service as audit_logs
-from app.features.auth import lockout, rate_limit, sign_in_code, verification_code
+from app.features.auth import lockout, rate_limit, reset_code, sign_in_code, verification_code
 from app.features.hr_users import service as hr_users
 from app.features.hr_users.passwords import hash_password, verify_password
 from app.features.sessions import service as sessions
@@ -65,6 +65,13 @@ SIGNUP_STARTED = "auth.signup_started"
 VERIFIED = "auth.verified"
 VERIFICATION_RESENT = "auth.verification_resent"
 PROFILE_UPDATED = "auth.profile_updated"
+# Somebody asked to reset the password of an account that exists. Recorded
+# against it, which is how its owner could later see that somebody tried.
+PASSWORD_RESET_REQUESTED = "auth.password_reset_requested"  # noqa: S105 - an event name, not a credential
+# A new password set from a reset code; every session was ended with it.
+PASSWORD_RESET = "auth.password_reset"  # noqa: S105 - an event name, not a credential
+# A signed-in HR changed their own password; their other sessions were ended.
+PASSWORD_CHANGED = "auth.password_changed"  # noqa: S105 - an event name, not a credential
 # An owner's password was right and their code has gone out (T41a, D22).
 SIGN_IN_CODE_SENT = "auth.sign_in_code_sent"
 # A code that was wrong, expired, used, or for a challenge that never existed.
@@ -520,3 +527,114 @@ async def verify(
     await verification_code.clear_pending(client, email)
     await audit_logs.record(db, action=VERIFIED, hr_user_id=hr_user_id, ip_address=ip)
     logger.info("address verified", extra={"event": VERIFIED, "hrUserId": str(hr_user_id)})
+
+
+_WRONG_PASSWORD = "That is not your current password."  # noqa: S105 - a message, not a credential
+
+
+async def request_password_reset(
+    db: AsyncSession,
+    client: Redis,
+    mailer: Mailer,
+    later: BackgroundTasks,
+    ip: str,
+    email: str,
+) -> None:
+    """Email a reset code to this address, if it has an account.
+
+    **202 for every address, in about the same time**: an unknown one is
+    looked up and dropped; a known one gets a code stored and recorded, a few
+    quick writes, and the slow part, the email, goes after the response. Saying which
+    would make "Forgot password?" a way to ask who has an account here. An
+    account that was never confirmed is sent one too: the code proves the
+    address, which is what confirming it would have done.
+    """
+    await rate_limit.guard_reset_request(client, ip)
+    await rate_limit.record_reset_request(client, ip)
+    credentials = await hr_users.credentials_for(db, email)
+    if credentials is None:
+        return
+    if not await rate_limit.may_email(client, email):
+        logger.info(
+            "password reset code not sent, the address is over its allowance",
+            extra={"event": "auth.address_email_limited", "hrUserId": str(credentials.hr_user_id)},
+        )
+        return
+
+    code = await reset_code.issue(client, email)
+    await audit_logs.record(
+        db, action=PASSWORD_RESET_REQUESTED, hr_user_id=credentials.hr_user_id, ip_address=ip
+    )
+    minutes = int(reset_code.LIFETIME.total_seconds() // 60)
+    later.add_task(
+        _deliver,
+        lambda: mailer.send_password_reset_code(email=email, code=code, minutes=minutes),
+        "auth.password_reset_email_failed",
+    )
+    logger.info(
+        "password reset code sent",
+        extra={"event": PASSWORD_RESET_REQUESTED, "hrUserId": str(credentials.hr_user_id)},
+    )
+
+
+async def reset_password(
+    db: AsyncSession, client: Redis, ip: str, email: str, code: str, password: str
+) -> None:
+    """Set a new password from the emailed reset code, and **end every session
+    of the account**, wherever it is open: whoever knew the old password may
+    have one.
+
+    Also lifts a lockout and confirms the address, since the code proved both
+    who reads it and that they are not the one guessing. **One refusal for
+    every failure**, counted against the caller like a wrong password.
+    """
+    await rate_limit.guard(client, ip)
+    credentials = await hr_users.credentials_for(db, email)
+    accepted = await reset_code.redeem(client, email, code)
+    if credentials is None or not accepted:
+        await rate_limit.record_failure(client, ip)
+        raise UnprocessableError(_BAD_CODE, code="INVALID_CODE")
+
+    hr_user_id = credentials.hr_user_id
+    await hr_users.set_password(db, hr_user_id, hash_password(password))
+    await hr_users.mark_verified(db, hr_user_id)
+    await lockout.clear(client, hr_user_id)
+    await sessions.revoke_all(db, hr_user_id)
+    await audit_logs.record(db, action=PASSWORD_RESET, hr_user_id=hr_user_id, ip_address=ip)
+    logger.info("password reset", extra={"event": PASSWORD_RESET, "hrUserId": str(hr_user_id)})
+
+
+async def change_password(
+    db: AsyncSession,
+    client: Redis,
+    ip: str,
+    hr_user_id: UUID,
+    token: str | None,
+    current_password: str,
+    new_password: str,
+) -> None:
+    """Change a signed-in HR's password, after checking the current one.
+
+    The current password is asked for so that a session left open on somebody
+    else's screen is not enough to take the account. A wrong one counts
+    against the caller like a wrong sign-in, since it is the same guess.
+    **Every other session is ended**; this one stays, so the person is not
+    signed out of the page they are on.
+    """
+    await rate_limit.guard(client, ip)
+    profile = await hr_users.profile_for(db, hr_user_id)
+    if profile is None:
+        raise UnauthenticatedError(_SIGN_IN)
+    credentials = await hr_users.credentials_for(db, profile.email)
+    stored = credentials.password_hash if credentials else None
+    if not verify_password(stored or _NO_SUCH_PASSWORD, current_password):
+        await rate_limit.record_failure(client, ip)
+        raise UnprocessableError(
+            _WRONG_PASSWORD,
+            errors=[{"field": "currentPassword", "message": _WRONG_PASSWORD}],
+        )
+
+    await hr_users.set_password(db, hr_user_id, hash_password(new_password))
+    await sessions.revoke_all(db, hr_user_id, except_token=token)
+    await audit_logs.record(db, action=PASSWORD_CHANGED, hr_user_id=hr_user_id, ip_address=ip)
+    logger.info("password changed", extra={"event": PASSWORD_CHANGED, "hrUserId": str(hr_user_id)})
