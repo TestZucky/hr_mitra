@@ -18,18 +18,27 @@ import time by whatever imported this, including the API, which never runs it.
 
 import logging
 from collections.abc import Awaitable, Callable
+from typing import Any
 from uuid import UUID
 
+from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
-from taskiq import TaskiqMessage, TaskiqMiddleware, TaskiqResult
+from taskiq import AsyncBroker, TaskiqMessage, TaskiqMiddleware, TaskiqResult
+from taskiq.kicker import AsyncKicker
 
 from app.core.llm import LlmClient
 from app.core.ownership import Scope
-from app.core.queue import MAX_ATTEMPTS
+from app.core.queue import depth as queue_depth
+from app.core.queue import out_of_attempts, trace_labels
 from app.core.storage import ObjectStore
 from app.features.applications import repository as applications
 from app.features.applications import service
-from app.features.applications.screening import APPLICATION_ID_LABEL, HR_USER_ID_LABEL
+from app.features.applications.screening import (
+    APPLICATION_ID_LABEL,
+    HR_USER_ID_LABEL,
+    SCREENING_TASK,
+    application_labels,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -86,12 +95,57 @@ def screen_application_task(
         # After the screening has committed, so a link is only ever sent about
         # a decision that stands, and in a transaction of its own, so an email
         # that fails cannot take the screening with it.
+        #
+        # **A failure here retries this whole task, and that is the invite's
+        # retry.** The two steps above find the row already decided and return
+        # without a model call, so a second attempt only asks for the link
+        # again, and `invite_if_due` sends at most one. Should the attempts run
+        # out, `mark_failed` leaves a decided row alone, so the screening
+        # stands either way.
         if after_screening is not None:
             async with session_factory() as session:
                 await after_screening(session, Scope(session, owner), application)
                 await session.commit()
 
     return screen_application
+
+
+def requeue_stranded_task(
+    session_factory: async_sessionmaker[AsyncSession], broker: AsyncBroker, redis: Redis
+) -> Callable[[], Awaitable[None]]:
+    """Build the sweep that sends a CV whose screening was never queued.
+
+    **Only while the queue is empty.** A CV at UPLOADED behind a busy or
+    stopped worker still has its message coming, and sending a second one
+    could let two workers screen it at once, two model calls. With nothing
+    waiting, nothing scheduled and nothing held but this sweep's own message,
+    no message about any CV exists, so every old UPLOADED row is one whose
+    message was lost, and the screening's own claim makes sending it safe.
+    A busy queue is left for a later sweep.
+    """
+
+    async def requeue_stranded() -> None:
+        now = await queue_depth(redis)
+        if now.waiting != 0 or now.scheduled_retries != 0 or now.held > 1:
+            return
+
+        async with session_factory() as session:
+            stranded = await service.stranded_uploads(session)
+        for application_id, hr_user_id in stranded:
+            # What `service._queue_screening` sends, so the task and its
+            # failure middleware cannot tell the two apart.
+            labels = application_labels(application_id=application_id, hr_user_id=hr_user_id)
+            kicker: AsyncKicker[Any, Any] = AsyncKicker(
+                SCREENING_TASK, broker, {**labels, **trace_labels()}
+            )
+            await kicker.kiq(application_id=str(application_id), hr_user_id=str(hr_user_id))
+        if stranded:
+            logger.warning(
+                "sent CVs whose screening was never queued",
+                extra={"event": "application.requeued", "applications": len(stranded)},
+            )
+
+    return requeue_stranded
 
 
 class FailApplicationMiddleware(TaskiqMiddleware):
@@ -114,20 +168,14 @@ class FailApplicationMiddleware(TaskiqMiddleware):
     ) -> None:
         """Called for every failed attempt, so most of the time this does nothing.
 
-        The arithmetic matches `SmartRetryMiddleware`'s exactly, it counts the
-        attempt that just failed and compares against the same label, because
-        the two must agree on which failure was the last one. Read from the
-        message rather than shared with that middleware, so the order they are
-        registered in cannot change the answer.
+        Which failure is the last one is `out_of_attempts`, read from the
+        message rather than shared with the retry middleware, so the order they
+        are registered in cannot change the answer.
         """
         identifiers = _identifiers(message)
-        if identifiers is None:
+        if identifiers is None or not out_of_attempts(message):
             return
-
         attempts = int(message.labels.get("_retries", 0)) + 1
-        allowed = int(message.labels.get("max_retries", MAX_ATTEMPTS))
-        if attempts < allowed:
-            return
 
         application_id, hr_user_id = identifiers
         async with self._session_factory() as session:
@@ -142,7 +190,9 @@ class FailApplicationMiddleware(TaskiqMiddleware):
                 "applicationId": str(application_id),
                 "queueTask": message.task_name,
                 "attempts": attempts,
-                "found": failed is not None,
+                # False for a row that is gone, and for one already decided,
+                # where what gave up was the interview link after it.
+                "markedFailed": failed is not None,
                 "cause": type(exception).__name__,
             },
         )

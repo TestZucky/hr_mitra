@@ -22,6 +22,7 @@ from taskiq import TaskiqMessage, TaskiqResult
 
 from app.core.documents import PDF_TYPE
 from app.core.metrics import task_run_record_failures
+from app.core.queue import MAX_ATTEMPTS
 from app.features.applications.screening import SCREENING_TASK
 from app.features.retention.tasks import PURGE_TASK
 from app.features.task_runs import service
@@ -138,7 +139,9 @@ def test_a_task_that_succeeds_on_its_second_attempt() -> None:
 def test_the_last_failure_is_final() -> None:
     async def check() -> None:
         async with recording() as (middleware, db, hr_user_id):
-            last = _message(SCREENING_TASK, {"hr_user_id": str(hr_user_id)}, retries=2)
+            last = _message(
+                SCREENING_TASK, {"hr_user_id": str(hr_user_id)}, retries=MAX_ATTEMPTS - 1
+            )
             await middleware.pre_execute(last)
             await middleware.on_error(last, _result(failed=True), ValueError("quotes the CV"))
             # Called for a failure too, after `on_error`; it must not undo it.
@@ -147,7 +150,7 @@ def test_the_last_failure_is_final() -> None:
             failed = await _row(db)
             assert (failed.state, failed.attempt, failed.error_type) == (
                 TaskState.FAILED,
-                3,
+                MAX_ATTEMPTS,
                 "ValueError",
             )
             assert failed.finished_at is not None

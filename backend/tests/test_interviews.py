@@ -10,6 +10,8 @@ clear fail rejected, anything else left for the HR, emailed every time).
 
 import asyncio
 import json
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from http import HTTPStatus
 from typing import Any
@@ -18,19 +20,22 @@ from uuid import UUID
 import pytest
 from httpx import AsyncClient
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from taskiq import TaskiqMessage, TaskiqResult
 
 from app.core.config import Settings
 from app.core.documents import PDF_TYPE
 from app.core.llm import FakeLlmClient
 from app.core.ownership import Scope
+from app.core.queue import MAX_ATTEMPTS
 from app.core.storage import InMemoryObjectStore
 from app.core.voice import FakeVoiceClient, Segment
 from app.features.applications.model import Application, ApplicationStatus
 from app.features.hr_users.model import HrUser
-from app.features.interviews import assessment, script, service
+from app.features.interviews import assessment, script, service, tasks
 from app.features.interviews.assessment import Assessment, MarkedAnswer
 from app.features.interviews.model import Interview, InterviewResult, InterviewStatus
+from app.features.interviews.names import INTERVIEW_LABEL, SCORE_TASK
 from tests.database import (
     PHRASE,
     TEST_DATABASE_URL,
@@ -485,11 +490,7 @@ async def _score(
 ) -> FakeLlmClient:
     """Scores the interview; `call` is what the call's own recording says,
     the same as the candidate's unless a test says otherwise."""
-    voice = FakeVoiceClient()
-    voice.segments = [
-        Segment(3.0, 8.0, "I write buyer guides for finance teams."),
-        Segment(11.0, 14.0, "I like the fintech audience."),
-    ]
+    voice = _voice()
     if call is not None:
         voice.segments_of["call"] = call
     llm = FakeLlmClient()
@@ -499,6 +500,25 @@ async def _score(
     )
     await db.commit()
     return llm
+
+
+def _voice() -> FakeVoiceClient:
+    voice = FakeVoiceClient()
+    voice.segments = [
+        Segment(3.0, 8.0, "I write buyer guides for finance teams."),
+        Segment(11.0, 14.0, "I like the fintech audience."),
+    ]
+    return voice
+
+
+@asynccontextmanager
+async def _worker_sessions() -> AsyncIterator[async_sessionmaker[AsyncSession]]:
+    """Sessions of their own, as the worker has, over the committing database."""
+    engine = create_async_engine(TEST_DATABASE_URL)
+    try:
+        yield async_sessionmaker(engine, expire_on_commit=False)
+    finally:
+        await engine.dispose()
 
 
 def test_a_recording_the_call_does_not_bear_out_goes_to_the_hr() -> None:
@@ -655,5 +675,122 @@ def test_the_hr_decides_out_of_the_round_only_once_the_interview_has_a_result() 
             await db.commit()
 
             assert (await decide("SHORTLISTED")).status_code == HTTPStatus.OK
+
+    asyncio.run(check())
+
+
+def test_the_candidate_recording_is_deleted_only_once_the_score_has_committed() -> None:
+    """Deleted inside the score, a failure before the commit left the row
+    naming a file that was gone, and every retry then failed reading it."""
+
+    async def check() -> None:
+        store = InMemoryObjectStore()
+        async with committing_api(object_store=store) as (client, db):
+            hr_user_id, _, interview_id = await _completed(client, db, store)
+            interview = await db.get(Interview, interview_id)
+            assert interview is not None and interview.microphone_uri is not None
+            microphone = interview.microphone_uri
+            llm = FakeLlmClient()
+            llm.script(_marks(*(8,) * 6), _marks(*(8,) * 6))
+
+            finished_with = await service.score(
+                db, Scope(db, hr_user_id), store, _voice(), llm, Inbox(), _settings(), interview_id
+            )
+            assert finished_with == microphone
+            assert microphone in store.objects
+            # The commit that never happened.
+            await db.rollback()
+
+            async with _worker_sessions() as sessions:
+                score = tasks.score_task(sessions, store, _voice(), llm, Inbox(), _settings())
+                await score(str(interview_id), str(hr_user_id))
+
+            assert microphone not in store.objects
+            db.expire_all()
+            scored = await db.get(Interview, interview_id)
+            assert scored is not None and scored.result == InterviewResult.PASS
+
+    asyncio.run(check())
+
+
+def test_a_recording_missing_from_the_bucket_is_left_to_the_hr() -> None:
+    """No retry brings a file back, so the HR decides from what is there."""
+
+    async def check() -> None:
+        store = InMemoryObjectStore()
+        async with committing_api(object_store=store) as (client, db):
+            hr_user_id, application_id, interview_id = await _completed(client, db, store)
+            interview = await db.get(Interview, interview_id)
+            assert interview is not None and interview.microphone_uri is not None
+            await store.delete(name=interview.microphone_uri)
+            inbox = Inbox()
+
+            await service.score(
+                db,
+                Scope(db, hr_user_id),
+                store,
+                _voice(),
+                FakeLlmClient(),
+                inbox,
+                _settings(),
+                interview_id,
+            )
+            await db.commit()
+
+            db.expire_all()
+            interview = await db.get(Interview, interview_id)
+            application = await db.get(Application, application_id)
+            assert interview is not None and application is not None
+            assert interview.result == InterviewResult.UNSURE
+            assert interview.summary == service.UNSCORED_SUMMARY
+            assert application.status == ApplicationStatus.TELEPHONIC_ROUND
+            assert inbox.interview_results == [(EMAIL, "Needs your decision")]
+
+    asyncio.run(check())
+
+
+def test_a_call_that_could_not_be_scored_no_longer_holds_up_the_hr() -> None:
+    """With the model down for every attempt, the call stayed COMPLETED with
+    no result for good, and the HR's decision answered 409 INTERVIEW_PENDING
+    for ever. The last failure now hands it to the HR, and moves nobody."""
+
+    async def check() -> None:
+        store = InMemoryObjectStore()
+        async with (
+            committing_api(object_store=store) as (client, db),
+            _worker_sessions() as sessions,
+        ):
+            hr_user_id, application_id, interview_id = await _completed(client, db, store)
+            inbox = Inbox()
+            middleware = tasks.UnscoredInterviewMiddleware(sessions, inbox, _settings())
+
+            async def fail(attempt: int) -> None:
+                message = TaskiqMessage(
+                    task_id="t",
+                    task_name=SCORE_TASK,
+                    labels={INTERVIEW_LABEL: str(interview_id), "_retries": str(attempt - 1)},
+                    args=[],
+                    kwargs={"interview_id": str(interview_id), "hr_user_id": str(hr_user_id)},
+                )
+                result = TaskiqResult(is_err=True, return_value=None, execution_time=0.0)
+                await middleware.on_error(message, result, RuntimeError("the model timed out"))
+
+            await fail(attempt=1)
+            db.expire_all()
+            waiting = await db.get(Interview, interview_id)
+            assert waiting is not None and waiting.result is None
+
+            await fail(attempt=MAX_ATTEMPTS)
+
+            db.expire_all()
+            interview = await db.get(Interview, interview_id)
+            application = await db.get(Application, application_id)
+            assert interview is not None and application is not None
+            assert interview.result == InterviewResult.UNSURE
+            assert interview.summary == service.UNSCORED_SUMMARY
+            assert application.status == ApplicationStatus.TELEPHONIC_ROUND
+            assert inbox.interview_results == [(EMAIL, "Needs your decision")]
+            read = (await client.get(f"/applications/{application_id}/interview")).json()
+            assert read["awaitingResult"] is False
 
     asyncio.run(check())

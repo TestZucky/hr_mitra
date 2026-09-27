@@ -39,10 +39,15 @@ from app.core.queue import (
     create_schedule_source,
     retry_middleware,
 )
+from app.core.redis import create_redis_client
 from app.core.storage import create_object_store
 from app.core.voice import create_voice_client
-from app.features.applications.screening import SCREENING_TASK
-from app.features.applications.tasks import FailApplicationMiddleware, screen_application_task
+from app.features.applications.screening import REQUEUE_TASK, SCREENING_TASK
+from app.features.applications.tasks import (
+    FailApplicationMiddleware,
+    requeue_stranded_task,
+    screen_application_task,
+)
 from app.features.interviews import service as interviews
 from app.features.interviews import tasks as interview_tasks
 from app.features.interviews.names import INVITE_TASK, SCORE_TASK
@@ -97,6 +102,11 @@ def build_broker() -> AsyncBroker:
     # engine: it connects on first use, not now.
     store = create_object_store(settings)
 
+    # The interview (D21): emails from the worker too, and the voice client
+    # for transcribing a completed call. Built before the middlewares, since
+    # the one that gives up on a score emails the HR.
+    mailer = create_mailer(settings)
+
     # Order matters only in that both must see the same message: retries are
     # scheduled by the first, and the second records the failure once there are
     # none left. Each reads the attempt count off the message rather than from
@@ -117,15 +127,14 @@ def build_broker() -> AsyncBroker:
         # nothing**, the schedules pile up in Redis unread.
         retry_middleware(create_schedule_source(redis_url)),
         FailApplicationMiddleware(session_factory),
+        # The same for a call the model could not score: the HR decides.
+        interview_tasks.UnscoredInterviewMiddleware(session_factory, mailer, settings),
     )
 
     broker.register_task(extract_requirements_task(session_factory, llm), task_name=EXTRACTION_TASK)
     # **The task every upload has been queuing since T14.1.** Until this line
     # existed the worker logged "task not found" once per CV and every
     # application sat at UPLOADED.
-    # The interview (D21): emails from the worker too, and the voice client
-    # for transcribing a completed call.
-    mailer = create_mailer(settings)
     voice = create_voice_client(settings)
 
     async def invite_if_passed(session: AsyncSession, scope: Scope, application_id: UUID) -> None:
@@ -148,8 +157,16 @@ def build_broker() -> AsyncBroker:
     broker.register_task(
         purge_task(session_factory, store, settings.retention_days), task_name=PURGE_TASK
     )
+    # The second, every few minutes: a CV whose screening was never queued.
+    # Reads the queue's depth, so it has a Redis client of its own.
+    broker.register_task(
+        requeue_stranded_task(session_factory, broker, create_redis_client(redis_url)),
+        task_name=REQUEUE_TASK,
+    )
     # At zero before any task runs, so the first one after a restart counts.
-    start_task_series((EXTRACTION_TASK, SCREENING_TASK, PURGE_TASK, INVITE_TASK, SCORE_TASK))
+    start_task_series(
+        (EXTRACTION_TASK, SCREENING_TASK, PURGE_TASK, INVITE_TASK, SCORE_TASK, REQUEUE_TASK)
+    )
 
     # The same line the API writes, for the same reason: it is the fastest way
     # to catch a deploy that took the wrong configuration.

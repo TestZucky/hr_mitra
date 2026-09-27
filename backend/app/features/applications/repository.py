@@ -80,9 +80,16 @@ async def mark_failed(scope: Scope, application_id: UUID, reason: str) -> Applic
     Returns `None` when there is no such application of the caller's, a task
     can outlive the row it was about, and a failure to record a failure is not
     worth raising over.
+
+    **Only a CV still in flight is failed.** The screening task goes on past
+    the decision, to send a passing candidate their interview link, so it can
+    run out of retries on a row that is already SCREENED or in the telephonic
+    round. Failing that row would replace a decision with "could not read this
+    CV", so anything past UPLOADED and PROCESSING is left as it is, and `None`
+    says nothing was failed.
     """
     application = await get_by_id(scope, application_id)
-    if application is None:
+    if application is None or application.status not in UNFINISHED:
         return None
 
     application.status = ApplicationStatus.FAILED
@@ -336,6 +343,30 @@ async def backlog(db: AsyncSession) -> list[Stuck]:
     # that simply stops being reported keeps its last value in most systems,
     # which is how a backlog that cleared goes on paging somebody.
     return [Stuck(state, *found.get(state, (0, 0.0))) for state in UNFINISHED]
+
+
+async def stranded(db: AsyncSession, older_than: timedelta, limit: int) -> list[tuple[UUID, UUID]]:
+    """CVs still UPLOADED this long after they last changed, as `(id, owner)`.
+
+    **Deliberately not scoped**, like `backlog` above: the sweep that reads
+    this is a fact about the pipeline, not an action on anybody's behalf, and
+    nothing reachable from a request calls it. Ids and owners only, which is
+    what a task about each one is sent with.
+
+    `updated_at` rather than `created_at`, so a CV the HR asked to screen again
+    counts from that moment. The age is the database's own clock, as in
+    `backlog`.
+    """
+    rows = await db.execute(
+        select(Application.id, Application.hr_user_id)
+        .where(
+            Application.status == ApplicationStatus.UPLOADED,
+            Application.updated_at < func.now() - older_than,
+        )
+        .order_by(Application.updated_at)
+        .limit(limit)
+    )
+    return [(application_id, hr_user_id) for application_id, hr_user_id in rows.all()]
 
 
 async def due_for_purge(db: AsyncSession, cutoff: datetime, limit: int) -> Sequence[Application]:

@@ -3,7 +3,7 @@
 import logging
 from collections.abc import Awaitable, Callable, Collection, Sequence
 from dataclasses import dataclass, replace
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from enum import StrEnum
 from typing import Any, Literal
 from uuid import UUID
@@ -11,7 +11,7 @@ from uuid import UUID
 from redis.asyncio import Redis
 from sqlalchemy import Select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core import documents, rate_limit
 from app.core.documents import IncomingFile, UnreadableDocument
@@ -22,7 +22,7 @@ from app.core.errors import (
     ServiceUnavailableError,
     UnprocessableError,
 )
-from app.core.llm import LlmClient, LlmError, load_prompt
+from app.core.llm import LlmClient, LlmError, ModelUnavailableError, load_prompt
 from app.core.ownership import Scope
 from app.core.queue import TaskQueue
 from app.core.storage import ObjectNotFound, ObjectStore
@@ -198,6 +198,7 @@ async def upload_cvs(
     client: Redis,
     store: ObjectStore,
     queue: TaskQueue,
+    claims: async_sessionmaker[AsyncSession],
     ip: str,
     job_id: UUID | None,
     *,
@@ -286,7 +287,7 @@ async def upload_cvs(
     # costs nothing, the same order as the login guard, and the reason it works.
     await rate_limit.guard(client, limits.CV_UPLOAD, hr_user_id=scope.hr_user_id, ip=ip)
 
-    await _claim_allowance(db, scope, len(files), free_cv_allowance)
+    await _claim_allowance(db, claims, scope, len(files), free_cv_allowance)
 
     accepted: list[Accepted] = []
     rejected: list[Rejected] = []
@@ -294,16 +295,23 @@ async def upload_cvs(
     # batch are caught before the second reaches the database.
     seen: set[str] = set()
 
-    for index, file in enumerate(files):
-        outcome = await _take_one(db, scope, store, queue, ip, job_id, index, file, seen)
-        if isinstance(outcome, Rejected):
-            rejected.append(outcome)
-        else:
-            accepted.append(outcome)
+    try:
+        for index, file in enumerate(files):
+            outcome = await _take_one(db, scope, store, queue, ip, job_id, index, file, seen)
+            if isinstance(outcome, Rejected):
+                rejected.append(outcome)
+            else:
+                accepted.append(outcome)
+    except BaseException:
+        # The claim has already committed and this request's rows are about to
+        # roll back, so none of the batch was used. BaseException, so a
+        # cancelled request gives it back too.
+        await _give_back(claims, scope, len(files))
+        raise
     # The batch was claimed whole, so the allowance is refused before a byte is
     # stored; what was turned away, a duplicate or a file that is not a CV,
     # uses none of it.
-    await hr_users.release(db, scope.hr_user_id, Usage.CVS, len(rejected))
+    await _give_back(claims, scope, len(rejected))
 
     # Counts and ids only. A CV's filename is usually the candidate's own name,
     # which is not something logs are allowed to hold.
@@ -696,20 +704,37 @@ async def _take_one(
     return Accepted(index, application)
 
 
-async def _claim_allowance(db: AsyncSession, scope: Scope, arriving: int, allowance: int) -> None:
+async def _claim_allowance(
+    db: AsyncSession,
+    claims: async_sessionmaker[AsyncSession],
+    scope: Scope,
+    arriving: int,
+    allowance: int,
+) -> None:
     """Take the batch out of the free allowance (D10), or refuse it.
 
     **Claimed, not counted.** Counting the rows let erasing a candidate hand
     their CVs back, and two uploads at once both saw the same count; the claim
-    is a counter that only goes up, and it holds the HR's row until this
-    request commits, so a second upload waits and then sees the first.
+    is a counter that only goes up, and a second upload that claims at the
+    same moment waits for the first and then sees its number.
+
+    **In a transaction of its own, committed at once.** The claim locks the
+    person's usage row, and in the request's own transaction that lock was held
+    for the whole upload, a hundred files put in the bucket one by one, tens
+    of seconds, longer than the statement timeout. A second upload by the same
+    person, or the worker claiming an interview for them, waited on it and
+    failed. Committed here, the lock lasts one statement; what the batch does
+    not use is given back by `_give_back` in the same way.
 
     **The whole batch is refused, not the part that fits.** Screening sixty of a
     hundred CVs and stopping is a decision the HR did not make and cannot see
     themselves making, the number left is in the message instead, so they can
     send that many.
     """
-    if await hr_users.claim(db, scope.hr_user_id, Usage.CVS, arriving, allowance):
+    async with claims() as session:
+        claimed = await hr_users.claim(session, scope.hr_user_id, Usage.CVS, arriving, allowance)
+        await session.commit()
+    if claimed:
         return
 
     used = await hr_users.used(db, scope.hr_user_id, Usage.CVS)
@@ -717,6 +742,16 @@ async def _claim_allowance(db: AsyncSession, scope: Scope, arriving: int, allowa
     raise ForbiddenError(
         _allowance_message(arriving, remaining, allowance), code="FREE_ALLOWANCE_EXHAUSTED"
     )
+
+
+async def _give_back(claims: async_sessionmaker[AsyncSession], scope: Scope, amount: int) -> None:
+    """Return part of a committed claim that the batch did not use, committed
+    at once for the reason the claim is."""
+    if amount <= 0:
+        return
+    async with claims() as session:
+        await hr_users.release(session, scope.hr_user_id, Usage.CVS, amount)
+        await session.commit()
 
 
 def _allowance_message(arriving: int, remaining: int, allowance: int) -> str:
@@ -757,6 +792,23 @@ def _queue_screening(queue: TaskQueue, scope: Scope, application: Application) -
         application_id=str(application.id),
         hr_user_id=str(scope.hr_user_id),
     )
+
+
+# How long a CV may sit at UPLOADED before the sweep sends it again. A healthy
+# queue picks one up in seconds; this is long enough that the message a request
+# published a moment ago is never mistaken for one that was lost.
+STRANDED_AFTER = timedelta(minutes=10)
+
+# The most one sweep sends, so a large backlog is several passes.
+STRANDED_BATCH = 500
+
+
+async def stranded_uploads(db: AsyncSession) -> list[tuple[UUID, UUID]]:
+    """CVs whose screening was never queued, as `(id, owner)`: still UPLOADED
+    after `STRANDED_AFTER`. The upload publishes after its commit, and a
+    publish that fails there is only logged (`TaskQueue`), which left the CV at
+    UPLOADED for good, where neither a retry nor a decision is allowed."""
+    return await repository.stranded(db, STRANDED_AFTER, STRANDED_BATCH)
 
 
 async def extract_cv_text(
@@ -918,12 +970,18 @@ async def screen_cv(db: AsyncSession, scope: Scope, llm: LlmClient, application_
     there; running on it again would pay a model to second-guess a row that has
     already been answered.
 
-    **`LlmError` is not re-raised.** The SDK has already retried what was worth
-    retrying inside that one call (T12.2), and a candidate the model could not
-    read is a thinner screening, not a failed one: the rules still run, every
-    requirement they cannot settle is uncertain, and uncertainty is REVIEW.
-    `PromptNotFoundError` is left to propagate: a prompt missing from the
-    release is not something this application can recover from.
+    **`LlmError` is not re-raised, unless the model is only unavailable.** A
+    model that answered in a shape nobody can use is a thinner screening, not
+    a failed one: the rules still run, every requirement they cannot settle is
+    uncertain, and uncertainty is REVIEW. **`ModelUnavailableError` does
+    propagate**, a timeout, 429 or 5xx the SDK could not ride out: turning an
+    outage into a REVIEW would record a decision about the provider rather
+    than the candidate, so the queue waits and asks again, and a CV the outage
+    outlasts ends FAILED, which the HR can retry. The row stays PROCESSING in
+    between, which the next attempt's claim takes, and the allowance was spent
+    at upload, so a retry costs the HR nothing more. `PromptNotFoundError` is
+    left to propagate: a prompt missing from the release is not something
+    this application can recover from.
     """
     application = await repository.get_by_id(scope, application_id)
     if application is None or application.status != ApplicationStatus.PROCESSING:
@@ -1001,6 +1059,9 @@ async def _read(
                 for job in openings
             ],
         )
+    except ModelUnavailableError:
+        # Not now rather than never: the queue retries the task (`screen_cv`).
+        raise
     except LlmError as exc:
         # The type and nothing else: the message can quote the CV back, which
         # is the candidate's own data.

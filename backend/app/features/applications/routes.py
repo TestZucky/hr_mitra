@@ -5,10 +5,10 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, Query, Request, UploadFile, status
 from redis.asyncio import Redis
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import Settings, app_settings
-from app.core.db import db_session
+from app.core.db import db_session, session_factory
 from app.core.http import client_ip
 from app.core.llm import Llm
 from app.core.openapi import problems
@@ -60,6 +60,9 @@ application_router = APIRouter(prefix="/applications", tags=["applications"])
 candidate_router = APIRouter(prefix="/candidates", tags=["candidates"])
 
 Session = Annotated[AsyncSession, Depends(db_session)]
+# For the free plan's claim, which commits on its own so the lock it takes is
+# not held for the length of an upload (`service._claim_allowance`).
+SessionFactory = Annotated[async_sessionmaker[AsyncSession], Depends(session_factory)]
 RedisClient = Annotated[Redis, Depends(redis_client)]
 AppSettings = Annotated[Settings, Depends(app_settings)]
 
@@ -75,6 +78,7 @@ async def upload_cvs(
     client: RedisClient,
     store: Store,
     queue: Queue,
+    claims: SessionFactory,
     settings: AppSettings,
     request: Request,
     job_id: UUID,
@@ -104,6 +108,7 @@ async def upload_cvs(
         client,
         store,
         queue,
+        claims,
         client_ip(request),
         job_id,
         # `UploadFile` satisfies `IncomingFile`, which is all the service knows
@@ -197,6 +202,7 @@ async def upload_cvs_without_opening(
     client: RedisClient,
     store: Store,
     queue: Queue,
+    claims: SessionFactory,
     settings: AppSettings,
     request: Request,
     files: Annotated[list[UploadFile], File(description="The CVs, PDF or .docx")],
@@ -218,6 +224,7 @@ async def upload_cvs_without_opening(
         client,
         store,
         queue,
+        claims,
         client_ip(request),
         None,
         files=list(files),

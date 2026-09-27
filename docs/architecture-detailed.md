@@ -142,7 +142,7 @@ flowchart TD
     decide["policy.decide<br/>code only"]
     decide --> done["SCREENED<br/>PASS / REVIEW / REJECT"]
 
-    claim -.->|"error: retry,<br/>3 attempts"| q
+    claim -.->|"error: retry,<br/>4 attempts"| q
     claim -.->|out of attempts| failed["FAILED<br/>HR can retry"]
 
     classDef llm fill:#fde68a,stroke:#b45309,color:#000
@@ -202,8 +202,9 @@ Two calls, about 6,000 tokens, roughly two-thirds of a US cent.
   **REVIEW**. A person decides; wording alone never rejects anyone.
 - **The PDF is a scanned image with no text.** Step 2 finds almost nothing, so
   it goes straight to **REVIEW** without calling the model.
-- **OpenAI times out.** The task is retried (3 attempts in total). If they all
-  fail, the row becomes **FAILED** and the HR can hit retry.
+- **OpenAI times out.** The task is retried (4 attempts, spread over about
+  three minutes). If they all fail, the row becomes **FAILED** and the HR can
+  hit retry.
 
 ### A job
 

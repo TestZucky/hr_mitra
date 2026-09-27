@@ -37,7 +37,7 @@ from app.core.errors import ConflictError, ForbiddenError, NotFoundError, Unproc
 from app.core.llm import LlmClient, load_prompt
 from app.core.mailer import Mailer, MailerError
 from app.core.ownership import Scope
-from app.core.storage import ObjectStore
+from app.core.storage import ObjectNotFound, ObjectStore
 from app.core.voice import VoiceClient
 from app.features.applications import service as applications
 from app.features.audit_logs import service as audit_logs
@@ -59,6 +59,7 @@ RESENT = "interview.resent"
 STARTED = "interview.started"
 COMPLETED = "interview.completed"
 SCORED = "interview.scored"
+UNSCORED = "interview.unscored"
 RECORDING_PLAYED = "interview.recording_played"
 ENTITY = "interview"
 
@@ -607,6 +608,10 @@ async def finish(
 # --- The score, on the worker -------------------------------------------------
 
 
+# What the HR reads when the call could not be scored, on the page and in the
+# email.
+UNSCORED_SUMMARY = "The call could not be scored automatically. Listen to the recording and decide."
+
 _RESULT_WORDS = {
     InterviewResult.PASS: "Passed, moved to the physical interview",
     InterviewResult.UNSURE: "Needs your decision",
@@ -623,29 +628,53 @@ async def score(
     mailer: Mailer,
     settings: Settings,
     interview_id: UUID,
-) -> None:
+) -> str | None:
     """Transcribe, mark, decide, move, tell the HR. **Once**: a redelivered task
     finds the result already written and stops. A failure part-way raises, so
-    the queue retries it, nothing is moved until the marks are in."""
+    the queue retries it, nothing is moved until the marks are in.
+
+    Returns the candidate-only recording, which the score no longer needs, for
+    the caller to delete **once this has committed**. Deleted here, a failure
+    after it left the row naming a file that was gone, and every retry then
+    failed on reading it.
+    """
     interview = await repository.get(scope, interview_id)
     if interview is None or interview.result is not None or interview.microphone_uri is None:
-        return
+        return None
 
     extension = RECORDING_TYPES.get(interview.recording_content_type or "", "webm")
-    spoken = await _transcribed(store, voice, interview.microphone_uri, f"microphone.{extension}")
+    try:
+        spoken = await _transcribed(
+            store, voice, interview.microphone_uri, f"microphone.{extension}"
+        )
+        # The call's recording is transcribed too, only to check the
+        # candidate's own against it: what is marked has to be what the HR can
+        # play.
+        doubt = None
+        if interview.recording_uri is not None:
+            doubt = assessment.doubts_about(
+                spoken,
+                await _transcribed(store, voice, interview.recording_uri, f"call.{extension}"),
+                call_seconds=_call_seconds(interview),
+                max_seconds=settings.interview_max_seconds,
+            )
+    except ObjectNotFound:
+        # No retry brings a file back, so the HR decides now rather than after
+        # every attempt has failed on it.
+        logger.error(
+            "an interview's recording is not in the bucket",
+            extra={
+                "event": UNSCORED,
+                "hrUserId": str(scope.hr_user_id),
+                "interviewId": str(interview.id),
+                "cause": "object_missing",
+            },
+        )
+        await _leave_to_the_hr(db, scope, mailer, settings, interview)
+        return None
     heard = assessment.split_by_question(
         spoken, interview.question_marks or [], list(interview.questions)
     )
-    # The call's recording is transcribed too, only to check the candidate's
-    # own against it: what is marked has to be what the HR can play.
-    doubt = None
-    if interview.recording_uri is not None:
-        doubt = assessment.doubts_about(
-            spoken,
-            await _transcribed(store, voice, interview.recording_uri, f"call.{extension}"),
-            call_seconds=_call_seconds(interview),
-            max_seconds=settings.interview_max_seconds,
-        )
 
     subject = await applications.interview_subject(db, scope, interview.application_id)
     job_title = subject.job_title if subject else "the role"
@@ -681,7 +710,7 @@ async def score(
     interview.result = result
     interview.scored_at = _now()
     # The candidate-only track has done its job; the call's recording stays.
-    await store.delete(name=interview.microphone_uri)
+    finished_with = interview.microphone_uri
     interview.microphone_uri = None
     await db.flush()
 
@@ -701,6 +730,43 @@ async def score(
         },
     )
     await _tell_the_hr(db, scope, mailer, settings, interview, subject, result)
+    return finished_with
+
+
+async def give_up_scoring(
+    db: AsyncSession, scope: Scope, mailer: Mailer, settings: Settings, interview_id: UUID
+) -> None:
+    """The score task has run out of retries: hand this interview to the HR.
+
+    Without it the call stayed COMPLETED with no result for good, and
+    `awaiting_result` held the HR's own decision behind it (409
+    `INTERVIEW_PENDING`) with nothing left that would ever lift it. Nobody is
+    moved: the HR has the recording and decides. A result already written, by
+    an attempt that got further than this one knew, is left alone."""
+    interview = await repository.get(scope, interview_id)
+    if interview is None or interview.result is not None:
+        return
+    logger.warning(
+        "an interview could not be scored",
+        extra={
+            "event": UNSCORED,
+            "hrUserId": str(scope.hr_user_id),
+            "interviewId": str(interview.id),
+            "cause": "retries_exhausted",
+        },
+    )
+    await _leave_to_the_hr(db, scope, mailer, settings, interview)
+
+
+async def _leave_to_the_hr(
+    db: AsyncSession, scope: Scope, mailer: Mailer, settings: Settings, interview: Interview
+) -> None:
+    """Needs your decision, with no marks, and the HR told so as usual."""
+    interview.result = InterviewResult.UNSURE
+    interview.summary = UNSCORED_SUMMARY
+    await db.flush()
+    subject = await applications.interview_subject(db, scope, interview.application_id)
+    await _tell_the_hr(db, scope, mailer, settings, interview, subject, InterviewResult.UNSURE)
 
 
 async def _transcribed(

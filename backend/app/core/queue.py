@@ -54,19 +54,23 @@ STREAM_NAME = "hr-mitra:tasks"
 # to exactly one of them and stay pending until it is acknowledged.
 CONSUMER_GROUP = "hr-mitra-workers"
 
-# Three attempts in total, not three retries on top of the first. Bounded
+# Four attempts in total, not four retries on top of the first. Bounded
 # because the failures worth retrying are the transient ones, a model that
 # timed out, a database that was briefly away, and a CV that fails for a
-# reason that will not change should reach the HR as FAILED quickly rather
-# than after twenty minutes of hope.
-MAX_ATTEMPTS = 3
+# reason that will not change should reach the HR as FAILED within minutes
+# rather than after an hour of hope.
+MAX_ATTEMPTS = 4
 
-# The wait before the first retry. Long enough for a blip to pass, short enough
-# that an HR watching the screen sees it resolve.
-RETRY_DELAY_SECONDS = 5
+# The wait before the first retry; each one after waits this much longer
+# (30s, 60s, 90s). **Sized to outlast a model outage, not a blip**: the SDK
+# already rides out a blip inside one call (`app/core/llm.py`), so what reaches
+# the queue is a provider that has been down for a while. Three minutes of
+# waiting in all, where the five seconds this used to be spent every attempt
+# inside the same twenty seconds of the outage.
+RETRY_DELAY_SECONDS = 30
 
 # The ceiling on that wait once it starts growing.
-MAX_RETRY_DELAY_SECONDS = 60
+MAX_RETRY_DELAY_SECONDS = 300
 
 # How long a message may sit unacknowledged before another worker claims it.
 # **This is the recovery window**: a worker killed mid-task never acknowledges
@@ -195,12 +199,24 @@ def retry_middleware(schedule_source: ScheduleSource) -> SmartRetryMiddleware:
         default_retry_label=True,
         default_delay=RETRY_DELAY_SECONDS,
         use_jitter=True,
-        # taskiq's name for it; the growth is `delay * attempt`, so 5s then 10s
-        # rather than a doubling. Capped below either way.
+        # taskiq's name for it; the growth is `delay * attempt`, so 30s then
+        # 60s rather than a doubling. Capped below either way.
         use_delay_exponent=True,
         max_delay_exponent=MAX_RETRY_DELAY_SECONDS,
         schedule_source=schedule_source,
     )
+
+
+def out_of_attempts(message: TaskiqMessage) -> bool:
+    """Whether the attempt that just failed was this task's last.
+
+    For a middleware that turns the last failure into something a person can
+    see. The arithmetic is `SmartRetryMiddleware`'s exactly, the attempt that
+    just failed counted against the same label, because the two must agree on
+    which failure was the last one.
+    """
+    attempts = int(message.labels.get("_retries", 0)) + 1
+    return attempts >= int(message.labels.get("max_retries", MAX_ATTEMPTS))
 
 
 class ReclaimingStreamBroker(RedisStreamBroker):
