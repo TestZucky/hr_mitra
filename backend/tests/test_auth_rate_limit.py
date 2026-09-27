@@ -28,8 +28,8 @@ def database() -> None:
     prepare_test_database()
 
 
-async def _login(client: AsyncClient, password: str) -> Response:
-    return await client.post("/auth/login", json={"email": EMAIL, "password": password})
+async def _login(client: AsyncClient, password: str, email: str = EMAIL) -> Response:
+    return await client.post("/auth/login", json={"email": email, "password": password})
 
 
 async def _sessions(db: AsyncSession) -> int:
@@ -55,14 +55,16 @@ def test_enough_wrong_passwords_from_one_address_stop_being_answered() -> None:
 
 
 def test_the_last_attempt_inside_the_allowance_still_works() -> None:
-    """The boundary, in the direction that matters: someone who has mistyped
-    their password nine times must still be able to get in on the tenth."""
+    """The boundary, in the direction that matters: an office that has sent
+    nine wrong passwords must still be able to get in on the tenth. The nine
+    are for another account, since five at one account from one address is
+    that account's lockout (`test_auth_lockout.py`)."""
 
     async def check() -> None:
         async with api() as (client, db):
             await register_hr(db, EMAIL, PHRASE)
             for _ in range(MAX_FAILURES - 1):
-                await _login(client, "wrong")
+                await _login(client, "wrong", "someone.else@northwind.test")
 
             response = await _login(client, PHRASE)
 

@@ -370,12 +370,13 @@ async def committing_api(
     mailer: Mailer | None = None,
     llm: LlmClient | None = None,
     voice: VoiceClient | None = None,
+    behind_proxy: bool = False,
 ) -> AsyncIterator[tuple[AsyncClient, AsyncSession]]:
     """`api()`, but the writes are real, and the tables are emptied afterwards.
 
     For the few things that are *about* a write outliving the request that made
-    it, a lockout is set while a login is being refused, so it is written in a
-    session of its own and committed. The rolled-back harness cannot show that
+    it, a failed sign-in is recorded while the login is being refused, so it is
+    written in a session of its own and committed. The rolled-back harness cannot show that
     working: everything there shares one connection, so the second session
     nests inside the first one's savepoint and the request's rollback discards
     it. Bound to separate connections, which is what production does, it
@@ -395,11 +396,20 @@ async def committing_api(
     nothing here reaches the emulator, `test_storage.py` is the only module that
     should depend on it being up. Pass `object_store` and keep the reference when
     the test needs to read back what the request stored.
+
+    Pass `behind_proxy` to trust the test client as a proxy, so a request can
+    say which address it comes from with `X-Real-IP`, for what is counted per
+    address.
     """
     engine = create_async_engine(TEST_DATABASE_URL)
     try:
         app = create_app(
-            Settings(app_env=AppEnv.TEST, database_url=TEST_DATABASE_URL, redis_url=TEST_REDIS_URL)
+            Settings(
+                app_env=AppEnv.TEST,
+                database_url=TEST_DATABASE_URL,
+                redis_url=TEST_REDIS_URL,
+                trusted_proxy_cidrs=["127.0.0.1/32"] if behind_proxy else [],
+            )
         )
         app.state.db_session_factory = async_sessionmaker(engine, expire_on_commit=False)
         redis = await emptied_redis()

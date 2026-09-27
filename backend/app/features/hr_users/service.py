@@ -25,14 +25,13 @@ class Credentials(NamedTuple):
     identity provider (D4). That is not a login failure to report differently,
     it is simply a password that will never match.
 
-    `locked_until` and `email_verified` come along because the caller needs
-    them in the same breath; fetching either separately would be a second query
-    for a column already read.
+    `email_verified` comes along because the caller needs it in the same
+    breath; fetching it separately would be a second query for a column
+    already read.
     """
 
     hr_user_id: UUID
     password_hash: str | None
-    locked_until: datetime | None
     # Signing in is refused until the address is confirmed (D4), so this is
     # part of what it takes to decide a login rather than something looked up
     # afterwards.
@@ -49,7 +48,6 @@ async def credentials_for(db: AsyncSession, email: str) -> Credentials | None:
     return Credentials(
         hr_user.id,
         hr_user.password_hash,
-        hr_user.locked_until,
         hr_user.email_verified_at is not None,
     )
 
@@ -104,15 +102,6 @@ async def update_profile(
     """
     hr_user = await repository.apply_profile_changes(db, hr_user_id, changes)
     return None if hr_user is None else _profile_of(hr_user)
-
-
-async def lock(db: AsyncSession, hr_user_id: UUID, until: datetime) -> None:
-    """Refuse this account's password until `until`, whatever it is.
-
-    The decision that it should be locked belongs to `auth`; keeping the write
-    here is what stops another feature reaching into this one's table.
-    """
-    await repository.set_locked_until(db, hr_user_id, until)
 
 
 async def create(
