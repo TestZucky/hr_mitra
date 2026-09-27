@@ -207,6 +207,7 @@ class Inbox:
         self.sign_in_codes: list[str] = []
         # Addresses told they already have an account, instead of a code.
         self.account_exists: list[str] = []
+        self.reset_codes: list[str] = []
         # The interview's two (D21): the links sent to candidates, and the
         # results sent to HRs, as (to, result).
         self.interview_links: list[str] = []
@@ -220,6 +221,9 @@ class Inbox:
 
     async def send_account_exists(self, *, email: str) -> None:
         self.account_exists.append(email)
+
+    async def send_password_reset_code(self, *, email: str, code: str, minutes: int) -> None:
+        self.reset_codes.append(code)
 
     async def send_interview_invite(
         self,

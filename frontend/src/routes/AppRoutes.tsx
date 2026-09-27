@@ -1,5 +1,6 @@
 import { Navigate, Route, Routes } from 'react-router';
 import { AdminPage } from '@/features/admin/AdminPage';
+import { ForgotPasswordPage } from '@/features/auth/ForgotPasswordPage';
 import { LoginPage } from '@/features/auth/LoginPage';
 import { RequireAuth } from '@/features/auth/RequireAuth';
 import { InterviewPage } from '@/features/interview/InterviewPage';
@@ -22,6 +23,7 @@ export function AppRoutes() {
       <Route path={paths.landing} element={<LandingPage />} />
       <Route path={paths.login} element={<LoginPage />} />
       <Route path={paths.signup} element={<SignupPage />} />
+      <Route path={paths.forgotPassword} element={<ForgotPasswordPage />} />
       {/* Public: the link's token is the candidate's only credential (D21). */}
       <Route path={paths.interview(':token')} element={<InterviewPage />} />
 

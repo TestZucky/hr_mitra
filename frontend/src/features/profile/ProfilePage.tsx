@@ -10,6 +10,7 @@ import { useAuth } from '@/features/auth/useAuth';
 import { ApiError } from '@/lib/api';
 import { paths } from '@/routes/paths';
 import { updateProfile } from './api';
+import { ChangePassword } from './ChangePassword';
 import { OwnerTools } from './OwnerTools';
 
 /**
@@ -180,6 +181,8 @@ export function ProfilePage() {
           )}
         </div>
       </form>
+
+      <ChangePassword />
 
       {/* Here rather than on the jobs list: the archive is somewhere an HR
           goes occasionally, to undo something, and the list is the screen

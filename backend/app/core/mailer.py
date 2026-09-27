@@ -87,6 +87,30 @@ CODE_HTML_BODY = """<!doctype html>
 """
 
 
+RESET_SUBJECT = "Your HR Mitra password reset code"
+
+# No link, for the reason the other codes have none, and the same warning as
+# the sign-in code: somebody who did not ask for this should know.
+RESET_TEXT_BODY = """Your HR Mitra password reset code is {code}
+
+Type it on the "Forgot password" page to choose a new password. It is good for
+{minutes} minutes and can be used once. If you did not ask to reset your
+password, ignore this email: your password has not changed.
+"""
+
+RESET_HTML_BODY = """<!doctype html>
+<html>
+  <body style="margin: 0; padding: 24px; font-family: system-ui, sans-serif; color: #18181b;">
+    <p style="margin: 0 0 16px;">Your HR Mitra password reset code is</p>
+    <p style="margin: 0 0 16px; font-size: 28px; font-weight: 600; letter-spacing: 4px;">{code}</p>
+    <p style="margin: 0; color: #52525b;">Type it on the "Forgot password" page to choose a new
+      password. It is good for {minutes} minutes and can be used once. If you did not ask to
+      reset your password, ignore this email: your password has not changed.</p>
+  </body>
+</html>
+"""
+
+
 EXISTS_SUBJECT = "You already have an HR Mitra account"
 
 # Sent instead of a code when somebody signs up with an address that already
@@ -192,6 +216,8 @@ class Mailer(Protocol):
 
     async def send_account_exists(self, *, email: str) -> None: ...
 
+    async def send_password_reset_code(self, *, email: str, code: str, minutes: int) -> None: ...
+
     async def send_interview_invite(
         self,
         *,
@@ -239,6 +265,12 @@ class LoggingMailer:
 
     async def send_account_exists(self, *, email: str) -> None:
         logger.info("account-exists notice not sent", extra={"event": "auth.account_exists"})
+
+    async def send_password_reset_code(self, *, email: str, code: str, minutes: int) -> None:
+        logger.info(
+            "password reset code not sent",
+            extra={"event": "auth.password_reset_code", "code": code},
+        )
 
     async def send_interview_invite(
         self,
@@ -305,6 +337,15 @@ class ResendMailer:
     async def send_account_exists(self, *, email: str) -> None:
         await self._send(
             "account_exists", email, EXISTS_SUBJECT, EXISTS_TEXT_BODY, EXISTS_HTML_BODY
+        )
+
+    async def send_password_reset_code(self, *, email: str, code: str, minutes: int) -> None:
+        await self._send(
+            "password_reset",
+            email,
+            RESET_SUBJECT,
+            RESET_TEXT_BODY.format(code=code, minutes=minutes),
+            RESET_HTML_BODY.format(code=code, minutes=minutes),
         )
 
     async def send_interview_invite(

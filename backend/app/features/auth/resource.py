@@ -180,6 +180,44 @@ class VerifyRequest(BaseModel):
         return company_or_none(company_name)
 
 
+class PasswordResetRequest(BaseModel):
+    """The address to send a reset code to. Nothing else: the answer is 202
+    whoever it belongs to."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    email: str = Field(min_length=1, max_length=MAX_EMAIL_LENGTH)
+
+
+class PasswordResetConfirmation(BaseModel):
+    """The address, the reset code emailed to it, and the new password."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    email: str = Field(min_length=1, max_length=MAX_EMAIL_LENGTH)
+    code: str = Field(pattern=r"^\d{6}$")
+    password: str = Field(min_length=1, max_length=MAX_PASSWORD_LENGTH)
+
+    @field_validator("password")
+    @classmethod
+    def _meets_the_rules(cls, password: str) -> str:
+        return new_password(password)
+
+
+class PasswordChange(BaseModel):
+    """A signed-in HR's current password, and the one to replace it with."""
+
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True, extra="forbid")
+
+    current_password: str = Field(min_length=1, max_length=MAX_PASSWORD_LENGTH)
+    new_password: str = Field(min_length=1, max_length=MAX_PASSWORD_LENGTH)
+
+    @field_validator("new_password")
+    @classmethod
+    def _meets_the_rules(cls, password: str) -> str:
+        return new_password(password)
+
+
 class LoginRequest(BaseModel):
     """`extra="forbid"`: a field nobody reads is a field somebody thinks works."""
 

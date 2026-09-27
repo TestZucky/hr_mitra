@@ -95,6 +95,41 @@ sequenceDiagram
   confirms them: the password sent with the code replaces the one they were
   made with.
 
+## Forgot password, and changing it
+
+```mermaid
+sequenceDiagram
+    actor HR
+    participant API as api
+    participant R as Redis
+    participant DB as PostgreSQL
+    participant M as Resend / log
+
+    HR->>API: POST /auth/password-reset (email)
+    API->>R: rate limit for this caller
+    API->>DB: does the address have an account?
+    API->>R: if so, store a reset code, hashed, 15 minutes
+    API-->>HR: 202, whatever the answer
+    API->>M: send the code, if there was one (after the response)
+    HR->>API: POST /auth/password-reset/confirm (email, code, new password)
+    API->>R: rate limit, then check and delete the code
+    API->>DB: new password, lock lifted, address confirmed, every session ended
+    API-->>HR: 204
+    HR->>API: POST /auth/login with the new password
+```
+
+- **202 for every address**, and the code goes after the response, so "Forgot
+  password?" cannot be used to ask who has an account.
+- **A reset ends every session** the account had: whoever knew the old
+  password may have one open. It also lifts a lockout, so an HR locked out by
+  somebody guessing can always get back in.
+- Reset codes live in their own key space: a signup code can never reset a
+  password, or the other way round.
+- **Changing a password** (`POST /auth/password`, signed in) needs the current
+  one, so a session left open on somebody else's screen is not enough. A wrong
+  one counts like a wrong sign-in. Every other session is ended; this one
+  stays.
+
 ## Signing in as an owner
 
 Everybody else signs in with the password alone. An address on `OWNER_EMAILS`

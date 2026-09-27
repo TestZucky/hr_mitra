@@ -3,6 +3,8 @@ export const paths = {
   landing: '/',
   login: '/login',
   signup: '/signup',
+  /** "Forgot password?": a code by email, then a new password. Public. */
+  forgotPassword: '/forgot-password',
   /** Home once signed in: what needs the HR, and how each opening is doing. */
   overview: '/overview',
   jobs: '/jobs',

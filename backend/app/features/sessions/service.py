@@ -67,6 +67,19 @@ async def authenticate(db: AsyncSession, token: str) -> UUID | None:
     return session.hr_user_id
 
 
+async def revoke_all(
+    db: AsyncSession, hr_user_id: UUID, *, except_token: str | None = None
+) -> None:
+    """End every session of this HR, on every device, except `except_token`'s.
+
+    For a password that has just changed: whoever knew the old one may have a
+    session open, and a new password that leaves it working has changed
+    nothing for them.
+    """
+    keep = _hash(except_token) if except_token else None
+    await repository.revoke_all_for(db, hr_user_id, datetime.now(UTC), keep=keep)
+
+
 async def revoke(db: AsyncSession, token: str) -> None:
     """End a session, server-side. What signing out actually does.
 

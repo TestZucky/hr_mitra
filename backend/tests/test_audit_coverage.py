@@ -38,10 +38,13 @@ from app.features.applications.service import (
 from app.features.audit_logs.model import AuditLog
 from app.features.auth.resource import SESSION_COOKIE
 from app.features.auth.service import (
+    PASSWORD_CHANGED,
+    PASSWORD_RESET,
+    PASSWORD_RESET_REQUESTED,
     PROFILE_UPDATED,
     SIGNED_IN,
     SIGNED_OUT,
-    SIGNED_UP,
+    SIGNUP_DUPLICATE,
     VERIFICATION_RESENT,
     VERIFIED,
 )
@@ -81,7 +84,11 @@ A_JOB: dict[str, Any] = {
 # Every endpoint that changes something, and the action it writes. The point of
 # spelling out the path is that a new one has to be added here on purpose.
 AUDITED: dict[tuple[str, str], str] = {
-    ("POST", "/auth/register"): SIGNED_UP,
+    # Nothing to record for an address nobody has: there is no account until
+    # the code comes back. A taken address is recorded against its owner.
+    ("POST", "/auth/register"): SIGNUP_DUPLICATE,
+    # The confirmation is what makes the account (D4, revised 2026-09-27), and
+    # records `auth.signed_up` before this.
     ("POST", "/auth/verify"): VERIFIED,
     ("POST", "/auth/resend-verification"): VERIFICATION_RESENT,
     ("POST", "/auth/login"): SIGNED_IN,
@@ -89,6 +96,9 @@ AUDITED: dict[tuple[str, str], str] = {
     ("POST", "/auth/login/code"): SIGNED_IN,
     ("POST", "/auth/logout"): SIGNED_OUT,
     ("PATCH", "/auth/me"): PROFILE_UPDATED,
+    ("POST", "/auth/password"): PASSWORD_CHANGED,
+    ("POST", "/auth/password-reset"): PASSWORD_RESET_REQUESTED,
+    ("POST", "/auth/password-reset/confirm"): PASSWORD_RESET,
     ("POST", "/jobs"): JOB_CREATED,
     ("PATCH", "/jobs/{job_id}"): JOB_UPDATED,
     ("POST", "/jobs/{job_id}/archive"): JOB_ARCHIVED,

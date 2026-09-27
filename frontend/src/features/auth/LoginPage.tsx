@@ -147,13 +147,21 @@ export function LoginPage() {
                   and three. */}
               <PasswordField
                 label="Password"
-                className="mb-7"
+                className="mb-2"
                 autoComplete="current-password"
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
                 placeholder="Your password"
                 required
               />
+              <div className="mb-6 text-right">
+                <Link
+                  to={paths.forgotPassword}
+                  className="text-[13px] font-medium text-primary hover:underline"
+                >
+                  Forgot password?
+                </Link>
+              </div>
               {error && (
                 <p
                   // `alert`, so a screen reader announces it when it appears,

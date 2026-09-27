@@ -23,3 +23,18 @@ export interface ProfileChanges {
 export function updateProfile(changes: ProfileChanges): Promise<User> {
   return request<User>('/auth/me', { method: 'PATCH', body: changes });
 }
+
+/**
+ * Change the signed-in HR's password. Every other session is signed out; this
+ * one stays.
+ *
+ * Rejects with `ApiError` 422 carrying a `currentPassword` field error when
+ * the current password is wrong, or a `newPassword` one for a new password
+ * that breaks the rules.
+ */
+export async function changePassword(currentPassword: string, newPassword: string): Promise<void> {
+  await request<void>('/auth/password', {
+    method: 'POST',
+    body: { currentPassword, newPassword },
+  });
+}

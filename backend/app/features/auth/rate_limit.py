@@ -76,6 +76,10 @@ def _address_key(email: str) -> str:
     return f"auth:emails:{hashlib.sha256(email.strip().lower().encode()).hexdigest()}"
 
 
+def _reset_request_key(ip: str) -> str:
+    return f"auth:reset-requests:ip:{ip}"
+
+
 def _anonymous_resend_key(ip: str) -> str:
     return f"verification:resends:ip:{ip}"
 
@@ -159,3 +163,22 @@ async def guard_anonymous_resend(client: Redis, ip: str) -> None:
 async def record_anonymous_resend(client: Redis, ip: str) -> None:
     """Count one request, whether or not the address turned out to exist."""
     await count(client, _anonymous_resend_key(ip), EMAILS_WINDOW)
+
+
+async def guard_reset_request(client: Redis, ip: str) -> None:
+    """Refuse before an address is looked up, for the reason
+    `guard_anonymous_resend` does: counted on the caller, never the address.
+    The same allowance, since it is the same kind of request."""
+    await check(
+        client,
+        _reset_request_key(ip),
+        MAX_ANONYMOUS_RESENDS,
+        "auth.reset_rate_limited",
+        refused=_REFUSED,
+        unavailable=_CANNOT_CHECK,
+    )
+
+
+async def record_reset_request(client: Redis, ip: str) -> None:
+    """Count one request, whether or not the address turned out to exist."""
+    await count(client, _reset_request_key(ip), EMAILS_WINDOW)
