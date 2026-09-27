@@ -220,6 +220,10 @@ class Settings(BaseSettings):
     openai_realtime_model: str = "gpt-realtime-2.1-mini"
     openai_realtime_voice: str = "marin"
     openai_transcription_model: str = "whisper-1"
+    # What the line into a live call transcribes the candidate with (D21), as
+    # OpenAI hears them; the interview is scored from this. A realtime
+    # transcription model, which `whisper-1` for recordings is not always.
+    openai_call_transcription_model: str = "gpt-4o-mini-transcribe"
 
     # How long an interview link lasts if nobody completes it, and how long one
     # attempt may run (D21): the link is used up only by a completed interview.

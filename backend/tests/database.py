@@ -45,6 +45,7 @@ from app.core.storage import InMemoryObjectStore, ObjectStore
 from app.core.voice import VoiceClient
 from app.features.hr_users import repository as hr_users
 from app.features.hr_users.passwords import hash_password
+from app.features.interviews.listener import CallListeners
 from app.main import create_app
 
 # The password every test in this suite signs in with.
@@ -422,6 +423,8 @@ async def committing_api(
             app.state.llm = llm
         if voice is not None:
             app.state.voice = voice
+        # Built on whatever voice client and sessions the test left in place.
+        app.state.call_listeners = CallListeners(app.state.voice, app.state.db_session_factory)
 
         async with (
             AsyncClient(transport=ASGITransport(app=app), base_url="https://testserver") as client,
@@ -430,6 +433,7 @@ async def committing_api(
             try:
                 yield client, db
             finally:
+                await app.state.call_listeners.close()
                 await db.rollback()
                 await db.execute(
                     text(f"TRUNCATE {', '.join(Base.metadata.tables)} RESTART IDENTITY CASCADE")

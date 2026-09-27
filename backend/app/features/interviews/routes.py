@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.datastructures import UploadFile
 
 from app.core.config import Settings, app_settings
-from app.core.db import db_session
+from app.core.db import after_commit, db_session
 from app.core.errors import UnprocessableError
 from app.core.http import client_ip
 from app.core.mailer import MailerDep
@@ -19,8 +19,11 @@ from app.core.redis import redis_client
 from app.core.storage import Store
 from app.core.voice import Voice
 from app.features.interviews import names, service
+from app.features.interviews.listener import Listeners
 from app.features.interviews.resource import (
     AllowanceResponse,
+    CallRequest,
+    CallResponse,
     InterviewResponse,
     PublicInterviewResponse,
     StartRequest,
@@ -107,18 +110,41 @@ async def get_public_interview(
 async def start_interview(
     db: Session,
     client: RedisClient,
-    voice: Voice,
     settings: AppSettings,
     request: Request,
     token: str,
     body: StartRequest,
 ) -> StartResponse:
-    """Consent, and a session for one attempt. Every attempt starts from the
-    first question; the link is used up only by a completed interview."""
+    """Consent, and the script for one attempt. Every attempt starts from the
+    first question; the link is used up only by a completed interview. The
+    call itself is opened by `POST /{token}/call`."""
     if not body.consent:
         raise UnprocessableError("The interview needs your consent to start.")
-    started = await service.start(db, client, voice, settings, client_ip(request), token)
+    started = await service.start(db, client, settings, client_ip(request), token)
     return StartResponse.of(started)
+
+
+@public_router.post("/{token}/call", responses=problems(404, 409, 422, 429, 503))
+async def open_interview_call(
+    db: Session,
+    client: RedisClient,
+    voice: Voice,
+    settings: AppSettings,
+    listeners: Listeners,
+    request: Request,
+    token: str,
+    body: CallRequest,
+) -> CallResponse:
+    """The page's WebRTC offer in, OpenAI's answer out: **the server opens the
+    call**, with its own key, once per started attempt, and then listens to it
+    (`listener.py`), which is what the interview is scored from. 409 for an
+    attempt that is not started or already connected."""
+    opened = await service.open_call(
+        db, client, voice, settings, client_ip(request), token, body.sdp
+    )
+    # After the commit, so the row naming the call is there to store onto.
+    after_commit(request).add_task(listeners.listen, opened)
+    return CallResponse(answer_sdp=opened.answer_sdp)
 
 
 # Written out, since the body is read by hand below rather than declared.

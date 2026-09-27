@@ -56,8 +56,9 @@ export interface CallApi {
 
 type Recording = { call: Blob; microphone: Blob; questionMarks: number[] };
 type Send = (recording: Recording) => Promise<void>;
-
-const REALTIME_CALLS = 'https://api.openai.com/v1/realtime/calls';
+/** Hands the page's WebRTC offer to our server, which opens the call with its
+ * own key and returns OpenAI's answer. The page never holds a key. */
+type OpenCall = (offerSdp: string) => Promise<string>;
 // If the goodbye's end never arrives, the line closes anyway after this.
 const GOODBYE_FALLBACK_MS = 10_000;
 // How long a dropped connection may take to come back before the call is paused.
@@ -76,7 +77,11 @@ interface RealtimeEvent {
   };
 }
 
-export function useInterviewCall(started: StartedInterview, send: Send): CallApi {
+export function useInterviewCall(
+  started: StartedInterview,
+  send: Send,
+  openCall: OpenCall,
+): CallApi {
   const [state, setState] = useState<CallState>({
     phase: 'connecting',
     secondsLeft: started.maxSeconds,
@@ -262,7 +267,13 @@ export function useInterviewCall(started: StartedInterview, send: Send): CallApi
         held.replying = true;
         sendEvent({
           type: 'response.create',
-          response: { instructions: turn.instructions, tool_choice: turn.mayEnd ? 'auto' : 'none' },
+          response: {
+            instructions: turn.instructions,
+            tool_choice: turn.mayEnd ? 'auto' : 'none',
+            ...(turn.question === undefined
+              ? {}
+              : { metadata: { step: 'question', index: String(turn.question) } }),
+          },
         });
       };
       const nextTurn = () => {
@@ -384,16 +395,8 @@ export function useInterviewCall(started: StartedInterview, send: Send): CallApi
 
       const offer = await pc.createOffer();
       await pc.setLocalDescription(offer);
-      const answer = await fetch(`${REALTIME_CALLS}?model=${encodeURIComponent(started.model)}`, {
-        method: 'POST',
-        body: offer.sdp,
-        headers: {
-          Authorization: `Bearer ${started.clientSecret}`,
-          'Content-Type': 'application/sdp',
-        },
-      });
-      if (!answer.ok) throw new Error(`realtime ${answer.status}`);
-      await pc.setRemoteDescription({ type: 'answer', sdp: await answer.text() });
+      const answer = await openCall(offer.sdp ?? '');
+      await pc.setRemoteDescription({ type: 'answer', sdp: answer });
     };
 
     connect().catch(() => {

@@ -466,8 +466,8 @@ export interface PublicInterview {
 /** One attempt's session: a short-lived secret for the browser to open the
  * call with, and the questions it hands the interviewer one at a time. */
 export interface StartedInterview {
-  clientSecret: string;
-  model: string;
+  /** Which attempt this is: a page that starts again is a new call. */
+  attempt: number;
   questions: string[];
   maxSeconds: number;
   /** The first thing said, word for word. */

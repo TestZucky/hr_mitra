@@ -35,6 +35,7 @@ from app.features.audit_logs.routes import router as audit_router
 from app.features.auth.routes import identify_caller
 from app.features.auth.routes import router as auth_router
 from app.features.feedback.routes import router as feedback_router
+from app.features.interviews.listener import CallListeners
 from app.features.interviews.routes import allowance_router as interview_allowance_router
 from app.features.interviews.routes import public_router as public_interview_router
 from app.features.interviews.routes import router as interview_router
@@ -66,6 +67,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     # dies with its subject reports nothing at the moment it matters most.
     async with watching(app.state.db_session_factory):
         yield
+    # Any call still being listened to is cut and stored as LOST, so its
+    # result goes to the HR rather than waiting on a line that is gone.
+    await app.state.call_listeners.close()
     # Runs after in-flight requests have drained, so no session is cut short
     # and nothing is still trying to enqueue.
     #
@@ -148,10 +152,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     llm: LlmClient = create_llm_client(settings)
     app.state.llm = llm
 
-    # The candidate's interview (D21): minting a session a browser can open,
-    # and nothing else, the call itself never passes through here.
+    # The candidate's interview (D21): opening the call from the browser's
+    # offer, and the server's own line into each call while it lasts
+    # (`interviews/listener.py`). The audio itself never passes through here.
     voice: VoiceClient = create_voice_client(settings)
     app.state.voice = voice
+    app.state.call_listeners = CallListeners(voice, app.state.db_session_factory)
 
     # The published schema must describe the errors this API actually sends,
     # not FastAPI's defaults, see `app/core/openapi.py`.

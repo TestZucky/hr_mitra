@@ -41,6 +41,10 @@ export interface Turn {
   instructions: string;
   /** Only the reply after "is this a good time?" may end the call. */
   mayEnd: boolean;
+  /** The question this reply asks, by position, told to the server's own line
+   * into the call so it can place what the candidate says next under it. Only
+   * placement: the server marks every answer on everything that was said. */
+  question?: number;
 }
 
 // Every reply's own instructions replace the session's, so each carries the
@@ -331,6 +335,7 @@ export class InterviewFlow {
     return {
       instructions: `${VOICE} ${HOLD} If they said now is not a good time, tell them warmly they can open the same link again later, then call end_interview with reason "not_a_good_time". If they asked you anything unrelated to this interview, say kindly you can only talk about the interview, and ask again if now is a good time. Otherwise say something brief and natural, and ask: "${question}"`,
       mayEnd: true,
+      question: 0,
     };
   }
 
@@ -340,6 +345,7 @@ export class InterviewFlow {
     return {
       instructions: `${VOICE} Your last question was: "${previous}". Now look at their reply. ${OFF_TOPIC} If they asked you to repeat it, repeat it more simply. If their answer was unclear, ask one short follow-up about it. In those cases stop there. ${HOLD} ${ROLE_QUESTION} Otherwise: ${REACT} Then ask: "${question}"`,
       mayEnd: false,
+      question: index,
     };
   }
 

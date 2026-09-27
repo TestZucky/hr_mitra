@@ -126,6 +126,9 @@ EXEMPT: dict[tuple[str, str], str] = {
     ("POST", "/feedback/reports"): "a message to us, kept in `feedback`",
     ("POST", "/feedback/ratings"): "a rating, kept in `feedback`",
     ("POST", "/feedback/contact"): "a message to us, from anybody, kept in `feedback`",
+    # The call for an attempt `start` already recorded, once per start; the
+    # call and what the server heard of it are kept on the interview row.
+    ("POST", "/interviews/{token}/call"): "the call for an audited start, kept on the interview",
 }
 
 # Reads that are recorded anyway, because the thing read is a file of somebody's

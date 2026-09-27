@@ -43,6 +43,9 @@ describe('InterviewFlow', () => {
 
     const second = flow.candidateSpoke();
     expect(second?.mayEnd).toBe(false);
+    // Each question's reply says which it asks, for the server's line into
+    // the call to place the answer under; the greeting and opening say none.
+    expect([opening?.question, first?.question, second?.question]).toEqual([undefined, 0, 1]);
     through(flow, `Thank you. ${SCRIPT.questions[1]}`, 9000);
 
     // Salary answered: the budget note, in its own reply.
