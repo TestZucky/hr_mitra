@@ -8,6 +8,7 @@ the rule.
 """
 
 from dataclasses import dataclass
+from typing import Any
 
 from pydantic import BaseModel, Field
 
@@ -22,17 +23,6 @@ PROMPT_VERSION = "v2"
 # everything between is the HR's to decide.
 PASS_AVERAGE = 7.0
 FAIL_AVERAGE = 4.0
-
-# How far the candidate's own recording may run past the call it came from,
-# for the upload's own delay and a clock that is not the server's.
-RECORDING_GRACE_SECONDS = 30
-
-# What share of the candidate's words must also be heard on the call's
-# recording. Loose: the call is both voices, mixed, and transcribed apart, so
-# the two never agree word for word. A recording made somewhere else agrees
-# with the call on almost nothing.
-MIN_SHARED_WORDS = 0.5
-MIN_WORDS_TO_COMPARE = 8
 
 
 class MarkedAnswer(BaseModel):
@@ -137,40 +127,25 @@ def _quoted(mark: MarkedAnswer, everything: str) -> bool:
     return bool(mark.quote and mark.quote.strip() and mark.quote.strip() in everything)
 
 
-def doubts_about(
-    microphone: list[tuple[float, float, str]],
-    call: list[tuple[float, float, str]],
-    *,
-    call_seconds: float,
-    max_seconds: int,
-) -> str | None:
-    """Why the candidate's recording may not be the call, or None.
-
-    **The browser uploads both recordings**, and only the candidate's own is
-    marked, so a recording made elsewhere, read answers or a synthetic voice,
-    could be scored in place of the call. Two things a real one cannot fail:
-    the candidate cannot have spoken for longer than the call lasted, and what
-    they said must be heard on the call's recording too, which is the one the
-    HR plays. A doubt does not fail anybody; it hands the decision to the HR,
-    with the reason.
-    """
-    spoken_until = max((end for _, end, _ in microphone), default=0.0)
-    if spoken_until > min(call_seconds, max_seconds) + RECORDING_GRACE_SECONDS:
-        return "The candidate's recording runs longer than the call did."
-    theirs = _words(" ".join(text for _, _, text in microphone))
-    if len(theirs) < MIN_WORDS_TO_COMPARE:
-        return None
-    heard_on_call = set(_words(" ".join(text for _, _, text in call)))
-    shared = sum(1 for word in theirs if word in heard_on_call) / len(theirs)
-    if shared < MIN_SHARED_WORDS:
-        return "What was marked is not what can be heard on the call's recording."
-    return None
-
-
-def _words(text: str) -> list[str]:
-    """Words long enough to mean something, in lower case, punctuation gone."""
-    cleaned = "".join(character.lower() if character.isalnum() else " " for character in text)
-    return [word for word in cleaned.split() if len(word) >= 3]
+def from_the_call(heard: list[dict[str, Any]], asked: list[str]) -> list[Heard]:
+    """What the server heard on the call, as answers: every stretch the
+    candidate spoke after a question was asked, under that question. Speech
+    before the first question (the greeting) is nobody's answer, as in
+    `split_by_question`."""
+    parts: list[list[dict[str, Any]]] = [[] for _ in asked]
+    for item in heard:
+        question = item.get("question")
+        if isinstance(question, int) and 0 <= question < len(asked) and item.get("text"):
+            parts[question].append(item)
+    return [
+        Heard(
+            question=question,
+            answer=" ".join(str(part["text"]) for part in items).strip(),
+            start_ms=items[0].get("startMs") if items else None,
+            end_ms=items[-1].get("endMs") if items else None,
+        )
+        for question, items in zip(asked, parts, strict=True)
+    ]
 
 
 def split_by_question(

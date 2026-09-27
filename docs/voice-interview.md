@@ -94,7 +94,7 @@ sequenceDiagram
     C->>API: upload call + microphone recordings, question timings
     API->>API: status COMPLETED (link used up)
     API->>W: queue score task
-    W->>OAI: transcribe the microphone track
+    W->>W: take what the server heard (or, if it did not hear it all, the upload, and leave it to the HR)
     W->>OAI: one call: mark each answer 0 to 10, with quotes
     W->>W: code decides PASS / UNSURE / FAIL
     W->>W: PASS to physical interview, FAIL rejected, UNSURE stays
@@ -124,9 +124,11 @@ on, so the model cannot skip, reorder or invent a question.
 
 ```mermaid
 flowchart TD
-    A["Microphone-only recording"] --> B["Transcribe on our server<br/>(never a transcript the browser sends)"]
-    B --> C["Split into answers by the<br/>question timings from the page"]
-    C --> D["One model call: per question<br/>answered?, score 0-10, reason, quote"]
+    H{"Did our server hear<br/>the whole call?"} -->|"yes (HEARD to the end)"| A["What OpenAI heard on the live call,<br/>each stretch under the question asked before it"]
+    H -->|"no (LOST, TAMPERED, closed early)"| B["Transcribe the uploaded recording,<br/>for the HR to read only"]
+    B --> D2["One model call: marks for the HR"]
+    D2 --> U2["UNSURE, always<br/>HR decides, told why"]
+    A --> D["One model call: per question<br/>answered?, score 0-10, reason, quote"]
     D --> E["Drop any quote the candidate never said"]
     E --> F{"All questions answered<br/>and average at least 7?"}
     F -->|yes| P["PASS<br/>moved to physical interview"]
