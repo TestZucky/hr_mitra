@@ -25,8 +25,15 @@ const READ_MS = 1200;
 const STRIKE_MS = 500;
 const CHORE_STEP = DROP_MS + READ_MS + STRIKE_MS + 150;
 const PITCH_AT = FIRST_CHORE_AT + CHORES.length * CHORE_STEP;
+/* The pitch's four parts slide in from the left one after another. */
+const PITCH_STEP = 140;
 
 const DROP_IN = 'animate-drop-in motion-reduce:animate-none';
+const ENTER_LEFT = 'animate-enter-left motion-reduce:animate-none';
+
+function pitchPart(order: number) {
+  return { animationDelay: `${PITCH_AT + order * PITCH_STEP}ms` };
+}
 
 /**
  * The first screen: what an HR team spends its days on, crossed out on the
@@ -78,22 +85,37 @@ export function Hero() {
           </ul>
         </div>
 
-        <div
-          className={cn(DROP_IN, 'text-center lg:text-left')}
-          style={{ animationDelay: `${PITCH_AT}ms` }}
-        >
-          <h1 className="text-[34px] leading-[1.08] font-bold tracking-[-1.4px] text-balance text-ink-strong sm:text-[44px] md:text-[50px] md:tracking-[-2.4px]">
+        <div className="text-center lg:text-left">
+          <h1
+            style={pitchPart(0)}
+            className={cn(
+              ENTER_LEFT,
+              'text-[34px] leading-[1.08] font-bold tracking-[-1.4px] text-balance text-ink-strong sm:text-[44px] md:text-[50px] md:tracking-[-2.4px]',
+            )}
+          >
             Your HR team has better things to do than{' '}
             <span className="text-primary">read 200 resumes.</span>
           </h1>
 
-          <p className="mx-auto mt-6 max-w-[52ch] text-[16px] leading-[1.7] text-pretty text-ink-muted lg:mx-0 lg:text-[17px]">
+          <p
+            style={pitchPart(1)}
+            className={cn(
+              ENTER_LEFT,
+              'mx-auto mt-6 max-w-[52ch] text-[16px] leading-[1.7] text-pretty text-ink-muted lg:mx-0 lg:text-[17px]',
+            )}
+          >
             HR Mitra reads every CV against what your opening actually requires and gives you a
             shortlist with the evidence behind every decision. Then, an AI phone screen helps you
             pre-screen every candidate who makes the cut.
           </p>
 
-          <div className="mt-8 flex flex-wrap items-center justify-center gap-3 lg:justify-start">
+          <div
+            style={pitchPart(2)}
+            className={cn(
+              ENTER_LEFT,
+              'mt-8 flex flex-wrap items-center justify-center gap-3 lg:justify-start',
+            )}
+          >
             <CtaButton />
             <a
               href="#how-it-works"
@@ -106,7 +128,13 @@ export function Hero() {
             </a>
           </div>
 
-          <ul className="mt-7 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 lg:justify-start">
+          <ul
+            style={pitchPart(3)}
+            className={cn(
+              ENTER_LEFT,
+              'mt-7 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 lg:justify-start',
+            )}
+          >
             {REASSURANCES.map((reassurance) => (
               <li
                 key={reassurance}

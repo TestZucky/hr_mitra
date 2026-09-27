@@ -217,6 +217,7 @@ body:has(dialog[open]) {
   --animate-sheen: sheen 4.5s ease-in-out infinite;
   --animate-cue: cue 2.4s ease-in-out infinite;
   --animate-drop-in: drop-in 0.55s var(--ease-reveal) both;
+  --animate-enter-left: enter-left 0.7s var(--ease-reveal) both;
   --animate-strike: strike 0.5s cubic-bezier(0.65, 0, 0.35, 1) both;
   --animate-lane-manual: lane-manual 12s linear infinite;
   --animate-lane-mitra: lane-mitra 6s cubic-bezier(0.55, 0, 0.1, 1) infinite;
@@ -277,6 +278,18 @@ body:has(dialog[open]) {
   from {
     opacity: 0;
     transform: translateY(-18px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* The pitch, arriving once the chores are all crossed out. */
+@keyframes enter-left {
+  from {
+    opacity: 0;
+    transform: translateX(-48px);
   }
   to {
     opacity: 1;
