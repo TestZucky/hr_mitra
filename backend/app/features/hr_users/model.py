@@ -1,7 +1,7 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import text
+from sqlalchemy import String, text
 from sqlalchemy.dialects.postgresql import CITEXT
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -42,10 +42,32 @@ class HrUser(TimestampMixin, Base):
     # that nothing running still reads it from can drop it.
     locked_until: Mapped[datetime | None]
 
-    # What the free plan has been used for (D10). **Counters that only go up**:
-    # the allowance was once counted from the rows, and erasing a candidate
-    # deletes theirs, so upload, erase and upload again was a free plan
-    # without end. Claimed through `hr_users.service.claim`, never set.
+    # Whose free plan this account spends: the address in one form, hashed
+    # (`email_key.py`). Not unique, on purpose: two addresses for one inbox
+    # are two accounts on one plan.
+    email_key: Mapped[str] = mapped_column(String(64), index=True)
+
+    # No longer read or written: usage moved to `FreePlanUsage`, which a
+    # deleted account does not take with it. Kept until a release that nothing
+    # running still writes them from can drop them.
+    cvs_used: Mapped[int] = mapped_column(server_default=text("0"))
+    jobs_used: Mapped[int] = mapped_column(server_default=text("0"))
+    ai_calls_used: Mapped[int] = mapped_column(server_default=text("0"))
+
+
+class FreePlanUsage(TimestampMixin, Base):
+    """What one person has used of the free plan (D10), by `email_key`.
+
+    **Counters that only go up**, and **not owned by an account**: erasing a
+    candidate, deleting the account and signing up again, or a second address
+    for the same inbox all land on this row, with the numbers already on it.
+    Claimed through `hr_users.service.claim`, never set. Holds no address,
+    only its hash.
+    """
+
+    __tablename__ = "free_plan_usage"
+
+    email_key: Mapped[str] = mapped_column(String(64), primary_key=True)
     cvs_used: Mapped[int] = mapped_column(server_default=text("0"))
     jobs_used: Mapped[int] = mapped_column(server_default=text("0"))
     ai_calls_used: Mapped[int] = mapped_column(server_default=text("0"))

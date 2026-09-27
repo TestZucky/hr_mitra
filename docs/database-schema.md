@@ -73,6 +73,7 @@ erDiagram
     HR_USERS ||--o{ INTERVIEWS : "owns"
     HR_USERS ||--o{ AUDIT_LOGS : "acts in"
     HR_USERS |o--o{ FEEDBACK : "tells us"
+    FREE_PLAN_USAGE ||--o{ HR_USERS : "spent by, by email_key"
 
     JOBS ||--o{ APPLICATIONS : "receives"
 
@@ -87,6 +88,16 @@ erDiagram
         text password_hash "argon2id, null for an SSO-only HR"
         timestamptz email_verified_at "null until verified, open signup needs it"
         timestamptz locked_until "T06.3, null when not locked"
+        varchar email_key "indexed, the hashed normal form of email, whose free plan"
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    FREE_PLAN_USAGE {
+        varchar email_key PK "sha256 of the normalised address, never the address"
+        int cvs_used "only goes up"
+        int jobs_used "only goes up"
+        int ai_calls_used "only goes up"
         timestamptz created_at
         timestamptz updated_at
     }
@@ -201,6 +212,7 @@ erDiagram
 | `interviews` | Many per application: an expired or cancelled link, then a new invite. |
 | `audit_logs` | Many per everything. Append-only. |
 | `feedback` | Many reports and ratings per HR, and contact messages from nobody in particular. |
+| `free_plan_usage` | One plan per person, spent by any account whose address is theirs (`name+x@`, Gmail's dots, or the same address signed up again). Not owned by an account, so deleting one leaves it; holds a hash, not the address (2026-09-28). |
 
 ### The job detail columns (T08.1a)
 
