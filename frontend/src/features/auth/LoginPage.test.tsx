@@ -233,7 +233,10 @@ describe('LoginPage', () => {
     await user.click(screen.getByRole('button', { name: 'Confirm' }));
 
     await waitFor(() => expect(login).toHaveBeenCalledTimes(2));
-    expect(verifyEmail).toHaveBeenCalledWith('asha@northwind.test', '042917');
+    // With the password just typed: it is the one the account keeps.
+    expect(verifyEmail).toHaveBeenCalledWith('asha@northwind.test', '042917', {
+      password: 'the-right-password',
+    });
     expect(login).toHaveBeenLastCalledWith('asha@northwind.test', 'the-right-password');
   });
 

@@ -6,7 +6,8 @@ import { ConfirmEmailCode } from './ConfirmEmailCode';
 
 /**
  * The code screen shared by signup and sign-in (D4, revised). What earns a
- * test: only the digits are sent, with the address; the next step runs only
+ * test: only the digits are sent, with the address and the account's details
+ * (the account is made from them, D4 revised 2026-09-27); the next step runs only
  * once the code is accepted; a refusal says so and clears the box; and a new
  * code is one click away and says the old one is dead.
  */
@@ -23,6 +24,7 @@ function renderScreen() {
   render(
     <ConfirmEmailCode
       email="asha@northwind.test"
+      details={{ password: 'Typed-at-signup-1', name: 'Asha Menon' }}
       title="Check your inbox"
       intro="A code is on its way."
       onConfirmed={onConfirmed}
@@ -39,7 +41,7 @@ beforeEach(() => {
 });
 
 describe('ConfirmEmailCode', () => {
-  it('sends the digits with the address, then moves on', async () => {
+  it('sends the digits with the address and the details, then moves on', async () => {
     verifyEmail.mockResolvedValue(undefined);
     renderScreen();
     const user = userEvent.setup();
@@ -47,7 +49,10 @@ describe('ConfirmEmailCode', () => {
     await user.type(screen.getByLabelText(/confirmation code/i), '04 29-17');
     await user.click(screen.getByRole('button', { name: 'Confirm' }));
 
-    expect(verifyEmail).toHaveBeenCalledWith('asha@northwind.test', '042917');
+    expect(verifyEmail).toHaveBeenCalledWith('asha@northwind.test', '042917', {
+      password: 'Typed-at-signup-1',
+      name: 'Asha Menon',
+    });
     expect(onConfirmed).toHaveBeenCalledOnce();
   });
 

@@ -1,13 +1,14 @@
-"""`POST /auth/register` end to end.
+"""Signing up end to end: `POST /auth/register`, then the code, then the account.
 
-The thing these mostly protect is a negative: that the endpoint never says
-whether an address already has an account. For a hiring product that leak is
-not abstract, it tells you who is hiring.
+Two negatives are what these mostly protect. **Signing up never says whether an
+address already has an account**, which for a hiring product tells you who is
+hiring. And **nobody can claim an address they do not read** (D4, revised
+2026-09-27): the account is made only when the code comes back, with the
+password sent alongside it, so an unconfirmed signup can never be handed to
+somebody by the address's real owner confirming it.
 """
 
 import asyncio
-import time
-from datetime import UTC, datetime
 from http import HTTPStatus
 
 import pytest
@@ -16,14 +17,20 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
+from app.core.logs import configure_logging
 from app.core.mailer import MailerError
 from app.features.audit_logs.model import AuditLog
-from app.features.auth.service import SIGNED_UP, SIGNUP_DUPLICATE
+from app.features.auth.rate_limit import MAX_EMAILS_PER_ADDRESS
+from app.features.auth.service import SIGNED_UP, SIGNUP_DUPLICATE, VERIFIED
 from app.features.hr_users.model import HrUser
 from app.features.hr_users.passwords import MIN_PASSWORD_LENGTH, PASSWORD_RULES
-from tests.database import PHRASE, committing_api, prepare_test_database, register_hr
+from tests.conftest import capture_logs, log_lines
+from tests.database import PHRASE, Inbox, committing_api, prepare_test_database, register_hr
 
 EMAIL = "asha@northwind.test"
+# Somebody else's password, for the one who signs up with an address they do
+# not read. Built rather than spelled, so ruff does not read it as a secret.
+OTHER_PHRASE = PHRASE[::-1] + "Z"
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -39,6 +46,9 @@ class BrokenMailer:
         raise MailerError("the provider refused the send with HTTP 500")
 
     async def send_sign_in_code(self, *, email: str, code: str, minutes: int) -> None:
+        raise MailerError("the provider refused the send with HTTP 500")
+
+    async def send_account_exists(self, *, email: str) -> None:
         raise MailerError("the provider refused the send with HTTP 500")
 
     async def send_interview_invite(self, **_: str) -> None:
@@ -60,13 +70,28 @@ async def _register(
     return await client.post("/auth/register", json=body)
 
 
-async def _verify(db: AsyncSession, email: str) -> None:
-    """Confirm the address as typing the code does, so the account can
-    sign in, which is what most of these then go on to check."""
-    db.expire_all()
-    hr_user = (await db.scalars(select(HrUser).where(HrUser.email == email))).one()
-    hr_user.email_verified_at = datetime.now(UTC)
-    await db.commit()
+async def _confirm(
+    client: AsyncClient,
+    code: str,
+    *,
+    email: str = EMAIL,
+    password: str = PHRASE,
+    company_name: str | None = None,
+) -> Response:
+    """Type the code, as the page does, with the details from the form."""
+    body: dict[str, object] = {
+        "email": email,
+        "code": code,
+        "password": password,
+        "name": "Asha Menon",
+    }
+    if company_name is not None:
+        body["companyName"] = company_name
+    return await client.post("/auth/verify", json=body)
+
+
+async def _sign_in(client: AsyncClient, password: str = PHRASE) -> Response:
+    return await client.post("/auth/login", json={"email": EMAIL, "password": password})
 
 
 async def _count(db: AsyncSession, model: type[HrUser] | type[AuditLog]) -> int:
@@ -74,77 +99,103 @@ async def _count(db: AsyncSession, model: type[HrUser] | type[AuditLog]) -> int:
     return (await db.scalars(select(func.count()).select_from(model))).one()
 
 
-def test_registering_creates_an_account_that_can_sign_in() -> None:
-    """The point of the endpoint, and the proof that the password was stored
-    in a form `verify_password` accepts rather than merely stored."""
+def test_signing_up_and_confirming_makes_an_account_that_can_sign_in() -> None:
+    """The point of the flow, and the proof that the password was stored in a
+    form `verify_password` accepts rather than merely stored."""
 
     async def check() -> None:
-        async with committing_api() as (client, db):
+        inbox = Inbox()
+        async with committing_api(mailer=inbox) as (client, db):
             assert (await _register(client)).status_code == HTTPStatus.ACCEPTED
+            [code] = inbox.verification_codes
+
+            assert (await _confirm(client, code)).status_code == HTTPStatus.NO_CONTENT
 
             assert await _count(db, HrUser) == 1
-            await _verify(db, EMAIL)
-            signed_in = await client.post("/auth/login", json={"email": EMAIL, "password": PHRASE})
-            assert signed_in.status_code == HTTPStatus.NO_CONTENT
+            assert (await _sign_in(client)).status_code == HTTPStatus.NO_CONTENT
+
+    asyncio.run(check())
+
+
+def test_signing_up_alone_makes_no_account() -> None:
+    """Until the code comes back there is nothing to claim, and a signup that
+    is never confirmed leaves nothing behind."""
+
+    async def check() -> None:
+        inbox = Inbox()
+        async with committing_api(mailer=inbox) as (client, db):
+            await _register(client)
+
+            assert await _count(db, HrUser) == 0
+            assert (await _sign_in(client)).status_code == HTTPStatus.UNAUTHORIZED
+
+    asyncio.run(check())
+
+
+def test_an_address_cannot_be_claimed_by_somebody_who_does_not_read_it() -> None:
+    """**The takeover this flow was changed to stop** (found 2026-09-27).
+
+    Before, the account was made at signup with the first password anybody
+    typed. Somebody could sign up with an address that was not theirs, and
+    when its real owner then confirmed the address, the account, and the
+    confirmation, were the other person's: the owner's password was refused
+    and theirs was let in. Now the password is the one sent with the code.
+    """
+
+    async def check() -> None:
+        inbox = Inbox()
+        async with committing_api(mailer=inbox) as (client, _):
+            # Somebody who does not read the address signs up with it first.
+            await _register(client, password=OTHER_PHRASE)
+            # Its owner signs up, and types the code their inbox received.
+            await _register(client)
+            confirmed = await _confirm(client, inbox.verification_codes[-1])
+            assert confirmed.status_code == HTTPStatus.NO_CONTENT
+
+            assert (await _sign_in(client)).status_code == HTTPStatus.NO_CONTENT
+            assert (await _sign_in(client, OTHER_PHRASE)).status_code == HTTPStatus.UNAUTHORIZED
 
     asyncio.run(check())
 
 
 def test_a_taken_address_answers_exactly_as_a_free_one_does() -> None:
-    """The enumeration leak this endpoint exists to not have."""
+    """The enumeration leak this endpoint exists to not have. Its owner is sent
+    a note instead of a code, which is where they find out."""
 
     async def check() -> None:
-        async with committing_api() as (client, db):
+        inbox = Inbox()
+        async with committing_api(mailer=inbox) as (client, db):
             await register_hr(db, EMAIL, PHRASE)
             await db.commit()
 
-            response = await _register(client)
+            taken = await _register(client)
+            free = await _register(client, email="someone.else@northwind.test")
 
-            assert response.status_code == HTTPStatus.ACCEPTED
-            assert response.content == b""
+            assert taken.status_code == free.status_code == HTTPStatus.ACCEPTED
+            assert taken.content == free.content == b""
+            assert inbox.account_exists == [EMAIL]
+            assert len(inbox.verification_codes) == 1
             # And no second account, whatever the answer says.
             assert await _count(db, HrUser) == 1
 
     asyncio.run(check())
 
 
-def test_a_taken_address_costs_the_same_work_as_a_free_one() -> None:
-    """The timing half of the same rule: hashing happens before the address is
-    looked at, so a quick answer cannot mean 'already registered'."""
+def test_a_confirmed_signup_and_a_duplicate_both_leave_a_trail() -> None:
+    """The duplicate is recorded against the account it names, which is how
+    its owner could later be told somebody tried."""
 
     async def check() -> None:
-        async with committing_api() as (client, db):
-            await register_hr(db, EMAIL, PHRASE)
-            await db.commit()
-
-            started = time.perf_counter()
+        inbox = Inbox()
+        async with committing_api(mailer=inbox) as (client, db):
             await _register(client)
-            taken = time.perf_counter() - started
-
-            started = time.perf_counter()
-            await _register(client, email="someone.else@northwind.test")
-            free = time.perf_counter() - started
-
-            # Both hash a password, so neither can be an order of magnitude
-            # quicker than the other. A floor comparison rather than an exact
-            # one, because scheduler noise is not a bug.
-            assert taken > free / 4
-
-    asyncio.run(check())
-
-
-def test_both_outcomes_leave_a_trail_and_the_duplicate_names_the_owner() -> None:
-    """Which is how the real owner can later be told somebody tried."""
-
-    async def check() -> None:
-        async with committing_api() as (client, db):
-            await _register(client)
-            await _register(client)  # same address again
+            await _confirm(client, inbox.verification_codes[-1])
+            await _register(client)  # the same address, now taken
 
             db.expire_all()
             entries = (await db.scalars(select(AuditLog).order_by(AuditLog.id))).all()
-            assert [entry.action for entry in entries] == [SIGNED_UP, SIGNUP_DUPLICATE]
-            assert entries[1].hr_user_id == entries[0].hr_user_id
+            assert [entry.action for entry in entries] == [SIGNED_UP, VERIFIED, SIGNUP_DUPLICATE]
+            assert entries[2].hr_user_id == entries[0].hr_user_id
 
     asyncio.run(check())
 
@@ -161,7 +212,8 @@ def test_signing_up_too_often_from_one_address_is_refused() -> None:
     addresses never fails, so there would be nothing to count."""
 
     async def check() -> None:
-        async with committing_api() as (client, db):
+        inbox = Inbox()
+        async with committing_api(mailer=inbox) as (client, _):
             for i in range(_max_attempts()):
                 response = await _register(client, email=f"hr{i}@northwind.test")
                 assert response.status_code == HTTPStatus.ACCEPTED
@@ -170,7 +222,26 @@ def test_signing_up_too_often_from_one_address_is_refused() -> None:
 
             assert refused.status_code == HTTPStatus.TOO_MANY_REQUESTS
             assert int(refused.headers["retry-after"]) > 0
-            assert await _count(db, HrUser) == _max_attempts()
+            assert len(inbox.verification_codes) == _max_attempts()
+
+    asyncio.run(check())
+
+
+def test_one_address_is_not_sent_more_than_its_allowance() -> None:
+    """Per address, so the product cannot be pointed at one inbox, and silent,
+    so going over it says nothing about whether the address has an account."""
+
+    async def check() -> None:
+        inbox = Inbox()
+        async with committing_api(mailer=inbox) as (client, _):
+            # Signing up once and then asking again, which is how one inbox
+            # would be flooded without tripping the per-network signup limit.
+            await _register(client)
+            for _ in range(MAX_EMAILS_PER_ADDRESS + 1):
+                resent = await client.post("/auth/resend-verification", json={"email": EMAIL})
+                assert resent.status_code == HTTPStatus.ACCEPTED
+
+            assert len(inbox.verification_codes) == MAX_EMAILS_PER_ADDRESS
 
     asyncio.run(check())
 
@@ -194,44 +265,19 @@ def test_signing_up_too_often_from_one_address_is_refused() -> None:
         "unknown field",
     ],
 )
-def test_a_malformed_request_creates_nothing(body: dict[str, object]) -> None:
-    """The unknown field matters most here: silently ignoring `role` would let
-    a client believe it had asked for something (D10 removed roles)."""
+def test_a_malformed_request_sends_nothing(body: dict[str, object]) -> None:
+    """Checked at signup, not only when the code comes back, so the form hears
+    about a weak password before the code step. The unknown field matters most
+    here: silently ignoring `role` would let a client believe it had asked for
+    something (D10 removed roles)."""
 
     async def check() -> None:
-        async with committing_api() as (client, db):
+        inbox = Inbox()
+        async with committing_api(mailer=inbox) as (client, _):
             response = await client.post("/auth/register", json=body)
 
             assert response.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
-            assert await _count(db, HrUser) == 0
-
-    asyncio.run(check())
-
-
-def test_a_new_account_starts_unverified_and_cannot_sign_in_yet() -> None:
-    """D4: an open signup has to treat the address as a claim, and T06.4c makes
-    proving it the price of the first sign-in.
-
-    The refusal says so, `EMAIL_NOT_VERIFIED` rather than the one message
-    every other failure gets, because it is only reachable by somebody who
-    already typed the right password, so it gives nothing away.
-    """
-
-    async def check() -> None:
-        async with committing_api() as (client, db):
-            await _register(client)
-
-            db.expire_all()
-            hr_user = (await db.scalars(select(HrUser))).one()
-            assert hr_user.email_verified_at is None
-
-            refused = await client.post("/auth/login", json={"email": EMAIL, "password": PHRASE})
-            assert refused.status_code == HTTPStatus.FORBIDDEN
-            assert refused.json()["code"] == "EMAIL_NOT_VERIFIED"
-
-            await _verify(db, EMAIL)
-            signed_in = await client.post("/auth/login", json={"email": EMAIL, "password": PHRASE})
-            assert signed_in.status_code == HTTPStatus.NO_CONTENT
+            assert inbox.verification_codes == []
 
     asyncio.run(check())
 
@@ -241,21 +287,20 @@ def test_the_company_is_optional_and_kept_when_it_is_given() -> None:
     required, because nothing about screening a CV needs to know it."""
 
     async def check() -> None:
-        async with committing_api() as (client, db):
-            assert (await _register(client, company_name="Northwind")).status_code == (
-                HTTPStatus.ACCEPTED
-            )
-            assert (
-                await _register(client, email="no.company@northwind.test")
-            ).status_code == HTTPStatus.ACCEPTED
+        inbox = Inbox()
+        async with committing_api(mailer=inbox) as (client, db):
+            await _register(client, company_name="Northwind")
+            await _confirm(client, inbox.verification_codes[-1], company_name="Northwind")
+            other = "no.company@northwind.test"
+            await _register(client, email=other)
+            await _confirm(client, inbox.verification_codes[-1], email=other)
 
             db.expire_all()
             by_email = {
                 hr_user.email: hr_user.company_name
                 for hr_user in (await db.scalars(select(HrUser))).all()
             }
-            assert by_email[EMAIL] == "Northwind"
-            assert by_email["no.company@northwind.test"] is None
+            assert by_email == {EMAIL: "Northwind", other: None}
 
     asyncio.run(check())
 
@@ -265,8 +310,10 @@ def test_a_blank_company_is_nobody_rather_than_a_company_called_nothing() -> Non
     not answer."""
 
     async def check() -> None:
-        async with committing_api() as (client, db):
+        inbox = Inbox()
+        async with committing_api(mailer=inbox) as (client, db):
             await _register(client, company_name="   ")
+            await _confirm(client, inbox.verification_codes[-1], company_name="   ")
 
             db.expire_all()
             assert (await db.scalars(select(HrUser))).one().company_name is None
@@ -274,31 +321,23 @@ def test_a_blank_company_is_nobody_rather_than_a_company_called_nothing() -> Non
     asyncio.run(check())
 
 
-def test_a_provider_outage_does_not_cost_somebody_their_account() -> None:
-    """**The decision T34.2 made, and the reason it is not the obvious one.**
-
-    Letting a failed send reach the request would roll the whole signup back,
-    and the person on the form would be told to try again, against a provider
-    that is still down, having lost the account they just made. They can sign
-    ask for a new code from the same screen, which is a click. So the account
-    is kept, the answer is the same 202 as ever, and the trail says they
-    signed up, because they did.
-    """
+def test_a_provider_outage_is_logged_and_the_answer_does_not_change() -> None:
+    """The email goes after the response, so the answer cannot depend on it:
+    a slow or failing provider must not say which kind of email was being
+    sent. The failure is logged, counted and paged on instead, and "Send a new
+    code" is on the person's screen."""
 
     async def check() -> None:
         async with committing_api(mailer=BrokenMailer()) as (client, db):
+            configure_logging("INFO")
+            output = capture_logs()
+
             response = await _register(client)
 
             assert response.status_code == HTTPStatus.ACCEPTED
-            assert await _count(db, HrUser) == 1
-            assert await _count(db, AuditLog) == 1
-
-            # And it is a real account, not a husk: the recovery path is asking
-            # for a new code from the same screen, which needs no
-            # session. It is honest about the provider still being down,
-            # unlike the signup, there is nothing here to lose by failing.
-            again = await client.post("/auth/resend-verification", json={"email": EMAIL})
-            assert again.status_code == HTTPStatus.SERVICE_UNAVAILABLE
+            assert await _count(db, HrUser) == 0
+            events = [line.get("event") for line in log_lines(output)]
+            assert "auth.verification_email_failed" in events
 
     asyncio.run(check())
 

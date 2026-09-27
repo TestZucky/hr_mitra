@@ -1,10 +1,11 @@
-"""Confirming an address with the code emailed to it (D4, revised 2026-09-25).
+"""Confirming an address with the code emailed to it (D4, revised 2026-09-27).
 
-What is worth protecting: the code a signup sends confirms that account and
-lets it sign in; it works once; a wrong code confirms nothing, and a handful
-of them end it; a new code replaces the old; an address nobody has is refused
-in exactly the words a wrong code is; and wrong codes count against the caller
-like wrong passwords.
+What is worth protecting: the code a signup sends makes the account, with the
+password sent alongside it, and lets it sign in; it works once; a wrong code
+confirms nothing, and a handful of them end it; a new code replaces the old;
+an address nobody has is refused in exactly the words a wrong code is; wrong
+codes count against the caller like wrong passwords; and an account made
+before the change and never confirmed goes to whoever confirms it.
 """
 
 import asyncio
@@ -20,9 +21,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.features.audit_logs.model import AuditLog
 from app.features.auth.one_time_code import MAX_ATTEMPTS
 from app.features.auth.rate_limit import MAX_FAILURES
-from app.features.auth.service import VERIFIED
+from app.features.auth.service import SIGNED_UP, VERIFIED
 from app.features.hr_users.model import HrUser
-from tests.database import PHRASE, Inbox, committing_api, prepare_test_database
+from tests.database import PHRASE, Inbox, committing_api, prepare_test_database, register_hr
 
 EMAIL = "asha@northwind.test"
 
@@ -40,8 +41,13 @@ async def _register(client: AsyncClient) -> None:
     assert response.status_code == HTTPStatus.ACCEPTED
 
 
-async def _verify(client: AsyncClient, code: str, email: str = EMAIL) -> Any:
-    return await client.post("/auth/verify", json={"email": email, "code": code})
+async def _verify(
+    client: AsyncClient, code: str, email: str = EMAIL, password: str = PHRASE
+) -> Any:
+    return await client.post(
+        "/auth/verify",
+        json={"email": email, "code": code, "password": password, "name": "Asha Menon"},
+    )
 
 
 async def _verified_at(db: AsyncSession) -> datetime | None:
@@ -53,7 +59,7 @@ def _wrong(code: str) -> str:
     return f"{(int(code) + 1) % 1_000_000:06d}"
 
 
-def test_the_code_a_signup_sends_confirms_that_account() -> None:
+def test_the_code_a_signup_sends_makes_the_account() -> None:
     async def check() -> None:
         inbox = Inbox()
         async with committing_api(mailer=inbox) as (client, db):
@@ -66,9 +72,9 @@ def test_the_code_a_signup_sends_confirms_that_account() -> None:
             assert await _verified_at(db) is not None
             signed_in = await client.post("/auth/login", json={"email": EMAIL, "password": PHRASE})
             assert signed_in.status_code == HTTPStatus.NO_CONTENT
-            trail = (await db.scalars(select(AuditLog).where(AuditLog.action == VERIFIED))).all()
-            assert len(trail) == 1
-            assert trail[0].ip_address is not None
+            trail = (await db.scalars(select(AuditLog).order_by(AuditLog.id))).all()
+            assert [entry.action for entry in trail[:2]] == [SIGNED_UP, VERIFIED]
+            assert all(entry.ip_address for entry in trail)
 
     asyncio.run(check())
 
@@ -100,9 +106,10 @@ def test_wrong_codes_confirm_nothing_and_enough_of_them_end_the_code() -> None:
                 wrong = await _verify(client, _wrong(right))
                 assert wrong.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
 
-            # The right code, too late: it is gone.
+            # The right code, too late: it is gone, and no account was made.
             assert (await _verify(client, right)).status_code == HTTPStatus.UNPROCESSABLE_ENTITY
-            assert await _verified_at(db) is None
+            db.expire_all()
+            assert (await db.scalars(select(HrUser))).first() is None
 
     asyncio.run(check())
 
@@ -152,5 +159,53 @@ def test_guessing_codes_is_limited_like_guessing_passwords() -> None:
             limited = await _verify(client, "000000", email="nobody@nowhere.test")
 
             assert limited.status_code == HTTPStatus.TOO_MANY_REQUESTS
+
+    asyncio.run(check())
+
+
+def test_a_weak_password_is_refused_without_spending_the_code() -> None:
+    """Checked before the code is: a typo in the password should not cost the
+    person their code."""
+
+    async def check() -> None:
+        inbox = Inbox()
+        async with committing_api(mailer=inbox) as (client, _):
+            await _register(client)
+            code = inbox.verification_codes[-1]
+
+            # Not spelled inline: ruff reads a literal there as a credential.
+            too_short = "short"
+            weak = await _verify(client, code, password=too_short)
+            assert weak.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
+            assert weak.json()["errors"][0]["field"] == "password"
+
+            assert (await _verify(client, code)).status_code == HTTPStatus.NO_CONTENT
+
+    asyncio.run(check())
+
+
+def test_an_old_unconfirmed_account_goes_to_whoever_confirms_it() -> None:
+    """Accounts made before 2026-09-27 were created at signup, with whatever
+    password was typed, and some were never confirmed. Confirming one proves
+    who reads the address, so it takes the password sent with the code, and
+    the one it was made with stops working."""
+
+    async def check() -> None:
+        inbox = Inbox()
+        async with committing_api(mailer=inbox) as (client, db):
+            claimed = PHRASE[::-1] + "Z"
+            await register_hr(db, EMAIL, claimed, verified=False)
+            await db.commit()
+
+            resent = await client.post("/auth/resend-verification", json={"email": EMAIL})
+            assert resent.status_code == HTTPStatus.ACCEPTED
+            assert (await _verify(client, inbox.verification_codes[-1])).status_code == (
+                HTTPStatus.NO_CONTENT
+            )
+
+            owner = await client.post("/auth/login", json={"email": EMAIL, "password": PHRASE})
+            other = await client.post("/auth/login", json={"email": EMAIL, "password": claimed})
+            assert owner.status_code == HTTPStatus.NO_CONTENT
+            assert other.status_code == HTTPStatus.UNAUTHORIZED
 
     asyncio.run(check())

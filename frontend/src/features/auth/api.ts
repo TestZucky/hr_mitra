@@ -26,12 +26,13 @@ export function fetchPasswordRules(signal?: AbortSignal): Promise<{ rules: strin
 }
 
 /**
- * Register an HR.
+ * Start signing up: a code goes to the address, or, if it already has an
+ * account, a note telling its owner so.
  *
- * **202 whether or not an account was created, with no body.** Telling the
- * caller that an address is taken is telling them who has an account here, so
- * the answer is the same either way and the person finds out by email. Nothing
- * that calls this may claim an account was made.
+ * **No account exists until the code comes back** to `verifyEmail`, with the
+ * password, so only whoever reads the address can set it (D4, revised
+ * 2026-09-27). 202 with no body either way: telling the caller that an address
+ * is taken is telling them who has an account here.
  *
  * Rejects with 422 for a password or address the API will not take, the
  * password's message names every rule it failed, not the first, and 429 when
@@ -51,15 +52,30 @@ export interface Registration {
 }
 
 /**
- * Confirm an address with the six-digit code emailed to it (D4, revised).
+ * What goes with a confirmation code: the password the account is made with,
+ * and, from the signup form, the name and company.
+ */
+export interface AccountDetails {
+  password: string;
+  name?: string;
+  companyName?: string;
+}
+
+/**
+ * Confirm an address with the six-digit code emailed to it, which is what
+ * makes the account, with `details` (D4, revised 2026-09-27).
  *
  * Not authenticated: having the code is the proof being collected. Rejects
  * with `ApiError` **422 `INVALID_CODE`** for every way of failing, wrong,
  * expired, used, or an address nobody has, in one message, and 429 after too
  * many wrong codes from this address.
  */
-export async function verifyEmail(email: string, code: string): Promise<void> {
-  await request<void>('/auth/verify', { method: 'POST', body: { email, code } });
+export async function verifyEmail(
+  email: string,
+  code: string,
+  details: AccountDetails,
+): Promise<void> {
+  await request<void>('/auth/verify', { method: 'POST', body: { email, code, ...details } });
 }
 
 /**

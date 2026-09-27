@@ -89,6 +89,16 @@ async def set_locked_until(db: AsyncSession, hr_user_id: UUID, until: datetime) 
     )
 
 
+async def set_password_hash(db: AsyncSession, hr_user_id: UUID, password_hash: str) -> None:
+    """A new password, and any lock lifted with it: the person setting it has
+    just proven they read the account's email, which a lock exists to wait for."""
+    await db.execute(
+        update(HrUser)
+        .where(HrUser.id == hr_user_id)
+        .values(password_hash=password_hash, locked_until=None)
+    )
+
+
 async def set_email_verified_at(db: AsyncSession, hr_user_id: UUID, at: datetime) -> None:
     """Only when it is not already set, so the timestamp records the first
     confirmation rather than the most recent click."""
