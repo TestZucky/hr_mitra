@@ -49,6 +49,7 @@ export function useCandidates({
   opening,
   decision,
   status,
+  interview,
   search,
   sort,
 }: CandidateQuery): CandidateList {
@@ -57,7 +58,9 @@ export function useCandidates({
   // A typed word is one request, not one per keystroke.
   const debouncedSearch = useDebounced(search ?? '', SEARCH_DEBOUNCE_MS);
   // Previous / Next, starting over whenever a filter changes (see `usePageTrail`).
-  const trail = usePageTrail(JSON.stringify([opening, decision, status, debouncedSearch, sort]));
+  const trail = usePageTrail(
+    JSON.stringify([opening, decision, status, interview, debouncedSearch, sort]),
+  );
   // Spelled out field by field so the question only changes when a filter
   // does, not whenever the caller builds a new object.
   const question = useMemo<Question>(
@@ -66,6 +69,7 @@ export function useCandidates({
         opening,
         decision,
         status,
+        interview,
         search: debouncedSearch || undefined,
         sort,
         limit: CANDIDATES_PAGE_SIZE,
@@ -73,7 +77,7 @@ export function useCandidates({
       },
       attempt,
     }),
-    [opening, decision, status, debouncedSearch, sort, trail.cursor, attempt],
+    [opening, decision, status, interview, debouncedSearch, sort, trail.cursor, attempt],
   );
 
   useEffect(() => {

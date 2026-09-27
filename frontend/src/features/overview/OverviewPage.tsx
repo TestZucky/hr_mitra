@@ -1,7 +1,9 @@
 import {
   ArrowRight,
   ChevronRight,
+  FileWarning,
   Phone,
+  PhoneMissed,
   Plus,
   Sparkles,
   TriangleAlert,
@@ -22,22 +24,14 @@ import { cn } from '@/lib/cn';
 import { paths } from '@/routes/paths';
 import type { CandidateSummary } from '@/types';
 import { activityOf } from './activity';
-import {
-  ATTENTION_QUERIES,
-  COUNT_LIMIT,
-  useOverview,
-  type Overview,
-  type Tally,
-} from './useOverview';
+import { ATTENTION_QUERIES, useOverview, type Overview } from './useOverview';
 
 /**
  * Home once signed in: what is waiting on the HR, how each open opening is
  * doing, and who arrived last.
  *
- * **Only what the API already says.** No activity feed with times, nothing
- * records when a candidate moved, and no per-opening count of the telephonic
- * round; the cards and the list below are built from the endpoints the other
- * screens use.
+ * The attention counts are the API's own, exact and across every opening; the
+ * cards and the list below are built from the endpoints the other screens use.
  */
 export function OverviewPage() {
   const { user } = useAuth();
@@ -156,21 +150,23 @@ function SectionHeading({
 }
 
 interface AttentionItem {
-  tally: Tally;
+  count: number;
   icon: LucideIcon;
-  /** The sentence, given the count as it is to be printed. */
-  title: (count: string, one: boolean) => string;
+  /** The sentence, given whether the count is one. */
+  title: (count: number, one: boolean) => string;
   detail: string;
   to: string;
   action: string;
 }
 
-/** One column per card, so two cards share the row instead of leaving a third
- * of it empty. Written out because Tailwind only sees whole class names. */
+/** Enough columns for every card on one or two rows, and no empty third of a
+ * row for two. Written out because Tailwind only sees whole class names. */
 const COLUMNS: Record<number, string> = {
   1: 'md:grid-cols-1',
   2: 'md:grid-cols-2',
   3: 'md:grid-cols-3',
+  4: 'md:grid-cols-2',
+  5: 'md:grid-cols-2 lg:grid-cols-3',
 };
 
 /** Where each card's button goes: the candidates list, narrowed the same way
@@ -180,15 +176,25 @@ function candidatesWith(query: Record<string, string>): string {
 }
 
 /**
- * The three piles that are waiting on somebody: a REVIEW verdict only the HR
- * can settle, candidates out with an AI voice interview, and those ready for
- * the physical interview. A pile of none is left out, so the heading's count
- * and the cards under it always agree.
+ * The piles that wait on the HR and nobody else, most pressing first. A
+ * candidate still waiting to take the voice interview is not one: nothing
+ * needs doing until the call is scored or the link runs out. A pile of none
+ * is left out, so the heading's count and the cards under it always agree.
  */
 function Attention({ overview }: { overview: Overview }) {
+  const { attention } = overview;
   const piles: AttentionItem[] = [
     {
-      tally: overview.toReview,
+      count: attention.interviewsToDecide,
+      icon: Phone,
+      title: (count, one) =>
+        `${count} interview${one ? '' : 's'} need${one ? 's' : ''} your decision`,
+      detail: 'The AI voice interview could not decide. Listen and choose.',
+      to: candidatesWith(ATTENTION_QUERIES.interviewsToDecide),
+      action: 'Decide',
+    },
+    {
+      count: attention.toReview,
       icon: UserSearch,
       title: (count, one) =>
         `${count} candidate${one ? '' : 's'} need${one ? 's' : ''} your review`,
@@ -197,23 +203,31 @@ function Attention({ overview }: { overview: Overview }) {
       action: 'Review candidates',
     },
     {
-      tally: overview.inTelephonicRound,
-      icon: Phone,
-      title: (count) => `${count} in the telephonic round`,
-      detail: 'AI voice interview link sent. Results land on their page.',
-      to: candidatesWith(ATTENTION_QUERIES.inTelephonicRound),
+      count: attention.expiredInterviews,
+      icon: PhoneMissed,
+      title: (count, one) => `${count} interview link${one ? '' : 's'} expired`,
+      detail: 'The candidate never finished the call. Resend the link or decide.',
+      to: candidatesWith(ATTENTION_QUERIES.expiredInterviews),
       action: 'See candidates',
     },
     {
-      tally: overview.inPhysicalInterview,
+      count: attention.unreadable,
+      icon: FileWarning,
+      title: (count, one) => `${count} CV${one ? '' : 's'} could not be read`,
+      detail: 'Try the AI analysis again from the candidate page.',
+      to: candidatesWith(ATTENTION_QUERIES.unreadable),
+      action: 'See CVs',
+    },
+    {
+      count: attention.physicalInterview,
       icon: UserCheck,
       title: (count) => `${count} ready for a physical interview`,
       detail: 'Passed every round. Time to schedule them in.',
-      to: candidatesWith(ATTENTION_QUERIES.inPhysicalInterview),
+      to: candidatesWith(ATTENTION_QUERIES.physicalInterview),
       action: 'See candidates',
     },
   ];
-  const items = piles.filter((item) => item.tally.count > 0);
+  const items = piles.filter((item) => item.count > 0);
 
   if (items.length === 0) {
     return (
@@ -239,7 +253,6 @@ function Attention({ overview }: { overview: Overview }) {
       <ul className={cn('grid gap-3', COLUMNS[items.length])}>
         {items.map((item, index) => {
           const Icon = item.icon;
-          const count = item.tally.more ? `${COUNT_LIMIT}+` : String(item.tally.count);
           return (
             <li
               key={item.action + index}
@@ -251,7 +264,7 @@ function Attention({ overview }: { overview: Overview }) {
                 </span>
                 <div className="min-w-0">
                   <p className="text-[13.5px] font-semibold text-ink">
-                    {item.title(count, item.tally.count === 1 && !item.tally.more)}
+                    {item.title(item.count, item.count === 1)}
                   </p>
                   <p className="mt-0.5 text-[12px] leading-[1.5] text-ink-muted">{item.detail}</p>
                 </div>

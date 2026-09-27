@@ -15,9 +15,15 @@ import {
   SCREENING_STATUS_FILTERS,
   type ScreeningFilter,
 } from '@/features/jobs/constants';
-import type { ApplicationStatus, JobBrief } from '@/types';
+import type { ApplicationStatus, InterviewNarrowing, JobBrief } from '@/types';
 import { NO_OPENING } from './api';
 import { CANDIDATES_PAGE_SIZE, useCandidates } from './useCandidates';
+
+/** The interview filters the overview links to, as their chips say them. */
+const INTERVIEW_FILTERS: Record<InterviewNarrowing, string> = {
+  UNSURE: 'Interview needs your decision',
+  EXPIRED: 'Interview link expired',
+};
 
 /**
  * Every candidate, across every opening (T37).
@@ -42,13 +48,17 @@ export function CandidatesPage() {
     'All') as ScreeningFilter;
   const search = params.get('search') ?? '';
   const opening = params.get('opening') ?? '';
-  // Only ever arrives in a link, the overview's "in the telephonic round",
+  // Only ever arrives in a link, from one of the overview's cards,
   // so it has a chip to clear rather than a control of its own.
   const stage = params.get('status') ?? '';
   const stageLabel =
     stage !== '' && stage in APPLICATION_STATUS_FILTERS
       ? APPLICATION_STATUS_FILTERS[stage as ApplicationStatus]
       : null;
+  // The same: only the overview's interview cards link here with one.
+  const interview = params.get('interview') ?? '';
+  const interviewLabel =
+    interview in INTERVIEW_FILTERS ? INTERVIEW_FILTERS[interview as InterviewNarrowing] : null;
 
   const set = (key: string, value: string) => {
     const next = new URLSearchParams(params);
@@ -63,10 +73,15 @@ export function CandidatesPage() {
     opening: opening || undefined,
     decision: NARROWING_BY_FILTER[decision],
     status: stageLabel ? (stage as ApplicationStatus) : undefined,
+    interview: interviewLabel ? (interview as InterviewNarrowing) : undefined,
     search: search.trim() || undefined,
   });
   const isFiltered =
-    decision !== 'All' || search.trim() !== '' || opening !== '' || stageLabel !== null;
+    decision !== 'All' ||
+    search.trim() !== '' ||
+    opening !== '' ||
+    stageLabel !== null ||
+    interviewLabel !== null;
 
   return (
     <div className="p-4 sm:p-6 lg:p-10">
@@ -107,14 +122,14 @@ export function CandidatesPage() {
             <option value={NO_OPENING}>Didn&apos;t match any opening</option>
           </Select>
           {stageLabel && (
-            <button
-              type="button"
-              onClick={() => set('status', '')}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-primary-line bg-primary-tint px-3 py-1 text-[12px] font-medium text-primary hover:bg-primary-soft touch:min-h-11"
-            >
-              {stageLabel}
-              <X size={12} strokeWidth={2.25} aria-label="Clear stage" />
-            </button>
+            <FilterChip label={stageLabel} clear="Clear stage" onClear={() => set('status', '')} />
+          )}
+          {interviewLabel && (
+            <FilterChip
+              label={interviewLabel}
+              clear="Clear interview filter"
+              onClear={() => set('interview', '')}
+            />
           )}
         </div>
         <FilterTabs
@@ -192,4 +207,26 @@ function useOpeningOptions(): JobBrief[] {
   }, []);
 
   return openings;
+}
+
+/** A filter that only arrives in a link, with the one control it needs. */
+function FilterChip({
+  label,
+  clear,
+  onClear,
+}: {
+  label: string;
+  clear: string;
+  onClear: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClear}
+      className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-primary-line bg-primary-tint px-3 py-1 text-[12px] font-medium text-primary hover:bg-primary-soft touch:min-h-11"
+    >
+      {label}
+      <X size={12} strokeWidth={2.25} aria-label={clear} />
+    </button>
+  );
 }

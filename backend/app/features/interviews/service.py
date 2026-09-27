@@ -24,9 +24,11 @@ import secrets
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from enum import StrEnum
 from uuid import UUID
 
 from redis.asyncio import Redis
+from sqlalchemy import Select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import rate_limit
@@ -103,6 +105,22 @@ def state_of(interview: Interview) -> str:
     """INVITED, COMPLETED, CANCELLED, or EXPIRED, which is INVITED past its
     date and is worked out rather than written."""
     return "EXPIRED" if _expired(interview) else interview.status
+
+
+class Narrowing(StrEnum):
+    """What a candidate list may be narrowed to on the interview: a call scored
+    UNSURE that waits for the HR, or a link that ran out unused."""
+
+    UNSURE = "UNSURE"
+    EXPIRED = "EXPIRED"
+
+
+def narrowed_to(scope: Scope, narrowing: Narrowing) -> Select[tuple[UUID]]:
+    """The applications at this point of the interview, as a subquery for
+    `applications` to filter and count its own list with."""
+    if narrowing is Narrowing.UNSURE:
+        return repository.unsure_undecided(scope)
+    return repository.expired_unused(scope, _now())
 
 
 def _first_name(full_name: str | None) -> str | None:

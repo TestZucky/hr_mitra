@@ -370,6 +370,10 @@ class Filters:
     status: ApplicationStatus | None = None
     # One term over the candidate, the file name and the parsed skills.
     search: str | None = None
+    # Where the interview is (D21), as a subquery from `interviews`, which owns
+    # what "unsure" and "expired" mean. Only a candidate still in the
+    # telephonic round: one the HR has moved since has been decided.
+    interviewed: Select[tuple[UUID]] | None = None
 
     def criteria(self, scope: Scope) -> list[Any]:
         """As predicates on `applications`.
@@ -404,6 +408,9 @@ class Filters:
             found.append(repository.with_status(self.status))
         if self.search:
             found.append(repository.matching_text(self.search))
+        if self.interviewed is not None:
+            found.append(repository.named_by(self.interviewed))
+            found.append(repository.with_status(ApplicationStatus.TELEPHONIC_ROUND))
         return found
 
 
@@ -1827,3 +1834,35 @@ async def cvs_per_hr(db: AsyncSession, hr_user_ids: Collection[UUID]) -> dict[UU
 async def failure_reasons(db: AsyncSession, application_ids: Collection[UUID]) -> dict[UUID, str]:
     """Why each of these CVs failed, in the words the HR saw. For the owner (T42)."""
     return await repository.failure_reasons(db, application_ids) if application_ids else {}
+
+
+@dataclass(frozen=True, slots=True)
+class Attention:
+    """What is waiting on the HR across every opening, for the overview."""
+
+    to_review: int
+    interviews_to_decide: int
+    expired_interviews: int
+    physical_interview: int
+    unreadable: int
+
+
+async def attention(
+    scope: Scope, *, unsure: Select[tuple[UUID]], expired: Select[tuple[UUID]]
+) -> Attention:
+    """Counted in the database, one scoped count each, for the reason `stats`
+    is. `unsure` and `expired` are the interview subqueries, which
+    `interviews` builds and this feature cannot import."""
+
+    async def counted(filters: Filters) -> int:
+        return await repository.count_matching(scope, *filters.criteria(scope))
+
+    return Attention(
+        to_review=await counted(
+            Filters(decision=Narrowing.REVIEW, status=ApplicationStatus.SCREENED)
+        ),
+        interviews_to_decide=await counted(Filters(interviewed=unsure)),
+        expired_interviews=await counted(Filters(interviewed=expired)),
+        physical_interview=await counted(Filters(status=ApplicationStatus.SHORTLISTED)),
+        unreadable=await counted(Filters(status=ApplicationStatus.FAILED)),
+    )

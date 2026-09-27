@@ -116,6 +116,24 @@ describe('CandidatesPage', () => {
     expect(screen.getByLabelText('Filter candidates by opening')).toHaveValue('none');
   });
 
+  it('reads the interview filter out of an overview link, with a chip to clear it', async () => {
+    renderPage('?interview=UNSURE');
+
+    await vi.waitFor(() =>
+      expect(fetchCandidates).toHaveBeenCalledWith(
+        expect.objectContaining({ interview: 'UNSURE' }),
+        expect.any(AbortSignal),
+      ),
+    );
+    await userEvent.click(screen.getByRole('button', { name: /interview needs your decision/i }));
+    await vi.waitFor(() =>
+      expect(fetchCandidates).toHaveBeenLastCalledWith(
+        expect.objectContaining({ interview: undefined }),
+        expect.any(AbortSignal),
+      ),
+    );
+  });
+
   it('offers search, opening and screening decision, and nothing else', async () => {
     renderPage();
     await screen.findByLabelText('Filter candidates by opening');

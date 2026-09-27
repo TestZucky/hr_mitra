@@ -26,6 +26,7 @@ from app.features.applications.resource import (
     ApplicationPage,
     ApplicationStats,
     ApplicationSummary,
+    AttentionCounts,
     CandidateErasure,
     CandidatePageResponse,
     CvDownload,
@@ -37,6 +38,7 @@ from app.features.applications.resource import (
 from app.features.applications.service import Filters, HrVerdict, Narrowing
 from app.features.interviews import service as interviews
 from app.features.interviews.names import queue_interview_invite
+from app.features.interviews.service import Narrowing as InterviewNarrowing
 
 # A sub-resource of the opening, which is what the repo's convention for a file
 # is (T09.2) and what `docs/database-schema.md` describes. Its own router rather
@@ -238,6 +240,7 @@ async def list_candidates(
     decision: Narrowing | None = None,
     application_status: Annotated[ApplicationStatus | None, Query(alias="status")] = None,
     search: Annotated[str | None, Query(max_length=MAX_SEARCH_LENGTH)] = None,
+    interview: InterviewNarrowing | None = None,
     sort: SortOrder = SortOrder.NEWEST,
 ) -> CandidatePageResponse:
     """Every candidate of the caller's, across every opening, newest first (T37).
@@ -246,7 +249,8 @@ async def list_candidates(
     jobs list that matched none (T35.1). `opening` narrows to one opening (404
     if it is not the caller's) or to `none`; `decision`, `status`, `search`
     and `sort` are an opening's own list's, and combine with it and each other
-    by AND.
+    by AND. `interview` narrows to the telephonic round's UNSURE calls or its
+    expired links.
 
     Not audited, like every list: an HR looking at their own dashboard.
     """
@@ -255,10 +259,32 @@ async def list_candidates(
         opening=opening,
         after=cursor,
         limit=limit,
-        filters=Filters(decision=decision, status=application_status, search=search),
+        filters=Filters(
+            decision=decision,
+            status=application_status,
+            search=search,
+            interviewed=interviews.narrowed_to(scope, interview) if interview else None,
+        ),
         oldest_first=sort is SortOrder.OLDEST,
     )
     return CandidatePageResponse.of(page)
+
+
+@application_router.get("/attention", responses=problems(401))
+async def attention(scope: CallerScope) -> AttentionCounts:
+    """What is waiting on the HR across every opening, for the overview.
+
+    **Exact, and each the size of a list**: every count is what
+    `GET /applications` answers under the same filter, so a card and the list
+    it links to agree. Not audited, like the lists.
+    """
+    return AttentionCounts.of(
+        await service.attention(
+            scope,
+            unsure=interviews.narrowed_to(scope, InterviewNarrowing.UNSURE),
+            expired=interviews.narrowed_to(scope, InterviewNarrowing.EXPIRED),
+        )
+    )
 
 
 @application_router.post(

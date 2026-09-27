@@ -1,31 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { asApiError } from '@/features/admin/useAdminOverview';
-import { fetchCandidates, type CandidateQuery } from '@/features/candidates/api';
+import { fetchAttention, fetchCandidates, type CandidateQuery } from '@/features/candidates/api';
 import { fetchJobs } from '@/features/jobs/api';
 import type { ApiError } from '@/lib/api';
-import type { CandidateSummary, Job } from '@/types';
+import type { AttentionCounts, CandidateSummary, Job } from '@/types';
 
-/**
- * Everything on the overview, from endpoints that already exist.
- *
- * **The attention counts are pages, counted.** Nothing on the API counts
- * candidates by stage across openings, so each is one page of up to
- * `COUNT_LIMIT` rows under that stage's filter, exact below it, and said as
- * "100+" at it, which is the honest version of a number the page does not have.
- */
-export const COUNT_LIMIT = 100;
-
-/** How many of each: `more` when the page was full and there is another. */
-export interface Tally {
-  count: number;
-  more: boolean;
-}
-
+/** Everything on the overview, in one round of requests. */
 export interface Overview {
-  /** REVIEW verdicts nobody has decided on yet. */
-  toReview: Tally;
-  inTelephonicRound: Tally;
-  inPhysicalInterview: Tally;
+  /** What is waiting on the HR, counted by the API across every opening. */
+  attention: AttentionCounts;
   openJobs: Job[];
   recent: CandidateSummary[];
 }
@@ -41,11 +24,15 @@ export interface OverviewState {
 const JOB_CARDS = 3;
 const RECENT_ROWS = 5;
 
+/** The candidates list each count is the size of, which is where its card
+ * links: the API counts with the same filters. */
 export const ATTENTION_QUERIES = {
   toReview: { status: 'SCREENED', decision: 'REVIEW' },
-  inTelephonicRound: { status: 'TELEPHONIC_ROUND' },
-  inPhysicalInterview: { status: 'SHORTLISTED' },
-} as const satisfies Record<string, CandidateQuery>;
+  interviewsToDecide: { interview: 'UNSURE' },
+  expiredInterviews: { interview: 'EXPIRED' },
+  physicalInterview: { status: 'SHORTLISTED' },
+  unreadable: { status: 'FAILED' },
+} as const satisfies Record<keyof AttentionCounts, CandidateQuery>;
 
 export function useOverview(): OverviewState {
   const [attempt, setAttempt] = useState(0);
@@ -59,29 +46,15 @@ export function useOverview(): OverviewState {
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
-    const tally = (query: CandidateQuery) =>
-      fetchCandidates({ ...query, limit: COUNT_LIMIT }, signal).then((page): Tally => ({
-        count: page.items.length,
-        more: page.nextCursor !== null,
-      }));
-
     Promise.all([
-      tally(ATTENTION_QUERIES.toReview),
-      tally(ATTENTION_QUERIES.inTelephonicRound),
-      tally(ATTENTION_QUERIES.inPhysicalInterview),
+      fetchAttention(signal),
       fetchJobs({ status: 'OPEN', limit: JOB_CARDS }, signal),
       fetchCandidates({ limit: RECENT_ROWS }, signal),
     ])
-      .then(([toReview, inTelephonicRound, inPhysicalInterview, jobs, recent]) =>
+      .then(([attention, jobs, recent]) =>
         setAnswer({
           question,
-          overview: {
-            toReview,
-            inTelephonicRound,
-            inPhysicalInterview,
-            openJobs: jobs.items,
-            recent: recent.items,
-          },
+          overview: { attention, openJobs: jobs.items, recent: recent.items },
           error: null,
         }),
       )

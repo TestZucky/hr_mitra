@@ -187,6 +187,11 @@ def last_decided(decided: Select[tuple[UUID]]) -> ColumnExpressionArgument[bool]
     return Application.id.in_(decided)
 
 
+def named_by(subquery: Select[tuple[UUID]]) -> ColumnExpressionArgument[bool]:
+    """Applications in the set another feature's subquery names."""
+    return Application.id.in_(subquery)
+
+
 def bar_of_each(scope: Scope | None, bars: Select[tuple[UUID, int]]) -> Select[tuple[UUID, int]]:
     """Each application in an opening, with that opening's bar (D23), as a
     subquery. `bars` is each opening's, from `jobs`; an application in no

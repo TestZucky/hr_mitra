@@ -129,6 +129,23 @@ export interface ApplicationStats {
   pending: number;
 }
 
+/** Where a candidate's interview is, as the candidates list is narrowed by
+ * it: a call scored UNSURE that waits for the HR, or a link that ran out
+ * before a completed call. Both only in the telephonic round. */
+export type InterviewNarrowing = 'UNSURE' | 'EXPIRED';
+
+/**
+ * What is waiting on the HR across every opening, for the overview. Exact,
+ * and each the size of the candidates list under the same filter.
+ */
+export interface AttentionCounts {
+  toReview: number;
+  interviewsToDecide: number;
+  expiredInterviews: number;
+  physicalInterview: number;
+  unreadable: number;
+}
+
 /**
  * One requirement the engine looked at, and what it found (T17).
  *
