@@ -50,6 +50,9 @@ Dev: **$0** on GCP (local only), plus the small OpenAI dev key.
 | Pre-screen questions for one candidate | ~$0.006 (estimate) |
 | One completed 5-minute AI phone screen (realtime mini, whisper, one scoring call) | ~$0.14 (≈ ₹12), likely range $0.08 to $0.25; to be measured on real calls |
 
+How the plans are counted, when a week ends and what happens to work under
+way: [`docs/plans-and-credits.md`](../../docs/plans-and-credits.md).
+
 ### Why Weekly Boost has limits, not "unlimited"
 
 An unlimited week at ₹299 could cost more than it earns: 300 CVs (about ₹105)
