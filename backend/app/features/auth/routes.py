@@ -200,6 +200,7 @@ async def login_code(
 
 async def identify_caller(request: Request, db: Session) -> None:
     """Turn the session cookie into `request.state.hr_user_id`, or leave it unset.
+    `request.state.second_factor` comes with it, for `/admin` (D22).
 
     Everything downstream, `CallerId`, `CallerScope` and so every owned query,
     reads that one attribute, which is why this is the only place a cookie
@@ -218,9 +219,10 @@ async def identify_caller(request: Request, db: Session) -> None:
     token = session_token(request)
     if token is None:
         return
-    hr_user_id = await sessions.authenticate(db, token)
-    if hr_user_id is not None:
-        request.state.hr_user_id = hr_user_id
+    caller = await sessions.authenticate(db, token)
+    if caller is not None:
+        request.state.hr_user_id = caller.hr_user_id
+        request.state.second_factor = caller.second_factor
 
 
 @router.get("/me", responses=problems(401))

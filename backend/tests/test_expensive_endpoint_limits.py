@@ -28,7 +28,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.documents import PDF_TYPE
 from app.core.errors import TooManyRequestsError
-from app.core.rate_limit import Limit, guard, record
+from app.core.rate_limit import Limit, guard
 from app.features.applications.model import Application, ApplicationStatus
 from app.features.applications.rate_limit import SCREENING_RETRY
 from app.features.audit_logs.model import AuditLog
@@ -175,7 +175,6 @@ def test_a_second_account_on_one_machine_still_runs_into_a_wall() -> None:
         # The first account spends its own allowance exactly.
         for _ in range(limit.per_account):
             await guard(client, limit, hr_user_id=first, ip=ip)
-            await record(client, limit, hr_user_id=first, ip=ip)
 
         with pytest.raises(TooManyRequestsError):
             await guard(client, limit, hr_user_id=first, ip=ip)
@@ -183,7 +182,6 @@ def test_a_second_account_on_one_machine_still_runs_into_a_wall() -> None:
         # A brand new account starts clean, and gets exactly one request before
         # the machine's own counter, already at two, reaches three.
         await guard(client, limit, hr_user_id=second, ip=ip)
-        await record(client, limit, hr_user_id=second, ip=ip)
 
         with pytest.raises(TooManyRequestsError):
             await guard(client, limit, hr_user_id=second, ip=ip)
@@ -204,11 +202,37 @@ def test_one_account_moving_between_machines_is_still_bounded() -> None:
 
         for index in range(limit.per_account):
             await guard(client, limit, hr_user_id=hr_user_id, ip=f"198.51.100.{index}")
-            await record(client, limit, hr_user_id=hr_user_id, ip=f"198.51.100.{index}")
 
         with pytest.raises(TooManyRequestsError):
             await guard(client, limit, hr_user_id=hr_user_id, ip="198.51.100.200")
 
+        await client.aclose()
+
+    asyncio.run(check())
+
+
+def test_a_burst_sent_at_once_gets_no_more_than_the_limit() -> None:
+    """**The race the counter used to lose.** Checked in one call and counted
+    in another, every request of a burst read the same count and all got
+    through. Claimed in one step, exactly the allowance does, however many
+    arrive together, and the IP is not charged for the ones refused."""
+
+    async def check() -> None:
+        client = await emptied_redis()
+        limit = Limit(name="test-burst", per_account=3, per_ip=99, window=timedelta(minutes=5))
+        hr_user_id = uuid4()
+
+        async def one() -> bool:
+            try:
+                await guard(client, limit, hr_user_id=hr_user_id, ip="198.51.100.1")
+            except TooManyRequestsError:
+                return False
+            return True
+
+        let_through = await asyncio.gather(*(one() for _ in range(10)))
+
+        assert sum(let_through) == limit.per_account
+        assert await client.get("test-burst:ip:198.51.100.1") == str(limit.per_account)
         await client.aclose()
 
     asyncio.run(check())

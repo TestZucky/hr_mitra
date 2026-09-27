@@ -1,7 +1,7 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import LargeBinary, func
+from sqlalchemy import LargeBinary, false, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base, Owned, uuid7
@@ -39,3 +39,10 @@ class Session(Owned, Base):
     # Null while the session is live. Kept rather than deleted so that "when
     # did this session end" is answerable after the fact.
     revoked_at: Mapped[datetime | None]
+
+    # Whether this session was opened through the emailed code as well as the
+    # password (D22). **`/admin` asks for it**, rather than trusting that any
+    # session belonging to an owner's address came that way: a session opened
+    # before the address was on `OWNER_EMAILS`, or by any path added later,
+    # would otherwise carry an owner's reach on a password alone.
+    second_factor: Mapped[bool] = mapped_column(server_default=false())

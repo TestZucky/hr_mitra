@@ -113,7 +113,8 @@ sequenceDiagram
     API->>M: send the code, if there was one (after the response)
     HR->>API: POST /auth/password-reset/confirm (email, code, new password)
     API->>R: rate limit, then check and delete the code
-    API->>DB: new password, lock lifted, address confirmed, every session ended
+    API->>R: lift this address's lock on the account
+    API->>DB: new password, address confirmed, every session ended
     API-->>HR: 204
     HR->>API: POST /auth/login with the new password
 ```
@@ -121,8 +122,13 @@ sequenceDiagram
 - **202 for every address**, and the code goes after the response, so "Forgot
   password?" cannot be used to ask who has an account.
 - **A reset ends every session** the account had: whoever knew the old
-  password may have one open. It also lifts a lockout, so an HR locked out by
-  somebody guessing can always get back in.
+  password may have one open. It also lifts the account's lock for the
+  address it came from, so an HR who locked themselves out by mistyping can
+  always get back in.
+- **A lockout is per account and address.** Five wrong passwords for one
+  account from one address keep that address out of it for fifteen minutes;
+  the HR signing in from anywhere else is not affected, so a stranger who
+  knows the address cannot keep its HR out.
 - Reset codes live in their own key space: a signup code can never reset a
   password, or the other way round.
 - **Changing a password** (`POST /auth/password`, signed in) needs the current
@@ -152,9 +158,15 @@ sequenceDiagram
     M-->>O: "Your sign-in code is 381204"
     O->>API: POST /auth/login/code (challengeId, code)
     API->>R: rate limit, then check and delete the code
-    API->>DB: start the session, record it
+    API->>DB: start the session, marked as through the code, record it
     API-->>O: 204 + session cookie
 ```
+
+**`/admin` asks the session, not just the address.** A session is marked when
+it is opened through the code (`sessions.second_factor`), and `/admin` answers
+only a session so marked, so a password alone never reads across HRs, whatever
+way the session came about. An owner whose session predates the mark signs in
+again.
 
 ## The life of a code
 
@@ -180,7 +192,8 @@ them apart would say whether an account exists.
 | Concern | What happens | Why it is fine |
 | --- | --- | --- |
 | More traffic | Add API instances | Nothing is in an instance's memory; every step reads the shared Redis and PostgreSQL |
-| Two instances, one code | Both try to accept it | Acceptance is Redis deleting the key; only the request whose delete removed it wins, so a code opens one session, never two |
+| Two instances, one code | Both try to accept it | Checking, comparing, counting and deleting are one Redis script, so a code opens one session, never two |
+| Guesses sent all at once | A burst of wrong codes or passwords | Each is counted as it is checked, in one Redis step, so a burst gets no more tries than the same guesses one at a time |
 | Codes piling up | They expire on their own | Every key carries a TTL; there is no sweep job and nothing to clean. At well under a kilobyte a code, a hundred thousand live at once is a few tens of megabytes (an estimate) |
 | Cost per request | A handful of Redis commands and one or two indexed queries | No step scans a table; the expensive one, Argon2 on the password, happens once per sign-in and is rate-limited before it runs |
 | Guessing a code | 5 tries per code, and every wrong one counts against the caller's address | Six digits and five tries is a one-in-two-hundred-thousand chance; getting another code costs a password (sign-in) or a resend limited per caller and per address (signup) |

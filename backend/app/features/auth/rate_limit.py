@@ -15,12 +15,14 @@ for how many messages it is sent.
 """
 
 import hashlib
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from datetime import timedelta
 
 from redis.asyncio import Redis
 
 from app.core.errors import TooManyRequestsError
-from app.core.rate_limit import check, count
+from app.core.rate_limit import give_back, take
 
 # Ten wrong passwords from one address in five minutes is already nobody
 # typing. Generous for a person who has forgotten which password they used,
@@ -84,33 +86,51 @@ def _anonymous_resend_key(ip: str) -> str:
     return f"verification:resends:ip:{ip}"
 
 
-async def guard(client: Redis, ip: str) -> None:
-    """Refuse before a password is checked, so a blocked address costs no Argon2."""
-    await check(
-        client,
-        _login_key(ip),
-        MAX_FAILURES,
-        "auth.rate_limited",
-        refused=_REFUSED,
-        unavailable=_CANNOT_CHECK,
-    )
+async def _take(client: Redis, key: str, quota: int, window: timedelta, event: str) -> None:
+    await take(client, key, quota, window, event, refused=_REFUSED, unavailable=_CANNOT_CHECK)
 
 
-async def record_failure(client: Redis, ip: str) -> None:
-    """Count one wrong password against the address it came from."""
-    await count(client, _login_key(ip), WINDOW)
+class Guess:
+    """One password or code being checked, and whether it turned out wrong."""
+
+    def __init__(self) -> None:
+        self.was_wrong = False
+
+    def wrong(self) -> None:
+        """Keep this guess counted against the address it came from."""
+        self.was_wrong = True
+
+
+@asynccontextmanager
+async def guess(client: Redis, ip: str) -> AsyncIterator[Guess]:
+    """Count one guess from `ip`, or refuse it, before a password is checked,
+    so a blocked address costs no Argon2. **Only a guess marked `wrong()`
+    stays counted**; any other way out of the block hands its place back.
+
+    **Counted before, not after.** Checking the count and adding to it once
+    the password had failed let a burst of wrong passwords sent together all
+    find the address under its limit and all be checked. Claiming the place
+    first means no more than `MAX_FAILURES` guesses from one address are ever
+    being checked in a window, however many arrive at once, while a right
+    password still costs the address nothing.
+    """
+    await _take(client, _login_key(ip), MAX_FAILURES, WINDOW, "auth.rate_limited")
+    attempt = Guess()
+    try:
+        yield attempt
+    finally:
+        if not attempt.was_wrong:
+            await give_back(client, _login_key(ip))
 
 
 async def guard_signup(client: Redis, ip: str, max_attempts: int) -> None:
-    """Refuse before an account is made, so a blocked address costs no Argon2."""
-    await check(
-        client,
-        _signup_key(ip),
-        max_attempts,
-        "auth.signup_rate_limited",
-        refused=_REFUSED,
-        unavailable=_CANNOT_CHECK,
-    )
+    """Count one signup attempt, or refuse it, before anything else is done.
+
+    Counted **before** the outcome is known, and regardless of it: counting
+    only successes would let someone probe addresses for free, and that is the
+    same enumeration the silent response exists to prevent.
+    """
+    await _take(client, _signup_key(ip), max_attempts, SIGNUP_WINDOW, "auth.signup_rate_limited")
 
 
 async def may_email(client: Redis, email: str) -> bool:
@@ -119,66 +139,43 @@ async def may_email(client: Redis, email: str) -> bool:
     way, because a refusal here that the caller could see would be a way to ask
     about the address."""
     try:
-        await check(
+        await _take(
             client,
             _address_key(email),
             MAX_EMAILS_PER_ADDRESS,
+            EMAILS_WINDOW,
             "auth.address_email_limited",
-            refused=_REFUSED,
-            unavailable=_CANNOT_CHECK,
         )
     except TooManyRequestsError:
         return False
-    await count(client, _address_key(email), EMAILS_WINDOW)
     return True
 
 
-async def record_signup(client: Redis, ip: str) -> None:
-    """Count one signup attempt, taken address or not.
-
-    Counted **before** the outcome is known, and regardless of it: counting
-    only successes would let someone probe addresses for free, and that is the
-    same enumeration the silent response exists to prevent.
-    """
-    await count(client, _signup_key(ip), SIGNUP_WINDOW)
-
-
 async def guard_anonymous_resend(client: Redis, ip: str) -> None:
-    """Refuse before an address is even looked up.
+    """Count one request, or refuse it, before an address is even looked up,
+    so it is counted whether or not the address turns out to exist.
 
     Keyed on the caller rather than on what they typed: counting per address
     would make "is this one limited yet?" a way to ask whether it has an
     account, which is the whole thing the 202 exists to hide.
     """
-    await check(
+    await _take(
         client,
         _anonymous_resend_key(ip),
         MAX_ANONYMOUS_RESENDS,
+        EMAILS_WINDOW,
         "auth.resend_rate_limited",
-        refused=_REFUSED,
-        unavailable=_CANNOT_CHECK,
     )
-
-
-async def record_anonymous_resend(client: Redis, ip: str) -> None:
-    """Count one request, whether or not the address turned out to exist."""
-    await count(client, _anonymous_resend_key(ip), EMAILS_WINDOW)
 
 
 async def guard_reset_request(client: Redis, ip: str) -> None:
-    """Refuse before an address is looked up, for the reason
-    `guard_anonymous_resend` does: counted on the caller, never the address.
-    The same allowance, since it is the same kind of request."""
-    await check(
+    """Count one request, or refuse it, before an address is looked up, for
+    the reason `guard_anonymous_resend` does: counted on the caller, never the
+    address. The same allowance, since it is the same kind of request."""
+    await _take(
         client,
         _reset_request_key(ip),
         MAX_ANONYMOUS_RESENDS,
+        EMAILS_WINDOW,
         "auth.reset_rate_limited",
-        refused=_REFUSED,
-        unavailable=_CANNOT_CHECK,
     )
-
-
-async def record_reset_request(client: Redis, ip: str) -> None:
-    """Count one request, whether or not the address turned out to exist."""
-    await count(client, _reset_request_key(ip), EMAILS_WINDOW)
