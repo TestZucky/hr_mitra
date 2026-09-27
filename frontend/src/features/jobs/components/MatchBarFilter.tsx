@@ -100,6 +100,8 @@ function ChangeBarDialog({
         <p className="mt-0.5 text-[13px] text-ink-muted">
           At or above it they pass; up to {REVIEW_BAND} points under, you decide; further under,
           they are rejected. Every candidate is re-labelled at once, and nobody is screened again.
+          Lowering it moves everyone who now passes on to the telephonic round, including candidates
+          you rejected who have not had an AI call.
         </p>
       </div>
       <div className="p-6">

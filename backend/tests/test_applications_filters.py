@@ -34,6 +34,7 @@ from app.features.cv_screenings.model import CvScreening, ScreeningDecision
 from app.features.cv_screenings.policy import against_bar
 from app.features.cv_screenings.repository import _standing
 from app.features.hr_users.model import HrUser
+from app.features.interviews.model import Interview, InterviewStatus
 from tests.database import PHRASE, committing_api, post_open_job, prepare_test_database, register_hr
 
 EMAIL = "asha@northwind.test"
@@ -518,6 +519,48 @@ def test_lowering_the_bar_moves_whoever_passes_now_and_raising_it_moves_nobody_b
             assert await status() == ApplicationStatus.TELEPHONIC_ROUND
             await client.patch(f"/jobs/{job_id}", json={"minMatchPercent": 90})
             assert await status() == ApplicationStatus.TELEPHONIC_ROUND
+
+    asyncio.run(check())
+
+
+def test_lowering_the_bar_brings_back_a_candidate_the_hr_rejected() -> None:
+    """Decided 2026-09-27: a candidate the HR rejected on their CV, who passes
+    at the lower bar, goes back to the telephonic round. One who was rejected
+    after an AI interview stays rejected: the call, not the bar, was why."""
+
+    async def check() -> None:
+        async with committing_api() as (client, db):
+            hr_user_id = await _sign_in(client, db)
+            job_id = await _a_job(client)
+            uploaded = await _upload(client, job_id, ["rejected.pdf", "after-a-call.pdf"])
+            for name in uploaded:
+                await _screen(
+                    db, hr_user_id, uploaded[name], ScreeningDecision.PASS, match_percent=57
+                )
+                await _parsed(db, uploaded[name], status=ApplicationStatus.REJECTED)
+            db.add(
+                Interview(
+                    hr_user_id=hr_user_id,
+                    application_id=UUID(uploaded["after-a-call.pdf"]),
+                    token_hash="a-completed-interview",  # noqa: S106 - a test row, not a credential
+                    expires_at=NOW + timedelta(days=10),
+                    questions=["What do you do?"],
+                    status=InterviewStatus.COMPLETED,
+                    completed_at=NOW,
+                )
+            )
+            await db.commit()
+
+            await client.patch(f"/jobs/{job_id}", json={"minMatchPercent": 55})
+
+            statuses = {
+                item["cvFileName"]: item["status"]
+                for item in (await _list(client, job_id)).json()["items"]
+            }
+            assert statuses == {
+                "rejected.pdf": ApplicationStatus.TELEPHONIC_ROUND,
+                "after-a-call.pdf": ApplicationStatus.REJECTED,
+            }
 
     asyncio.run(check())
 

@@ -16,6 +16,7 @@ from app.core.queue import Queue
 from app.core.redis import redis_client
 from app.core.storage import Store
 from app.features.applications import service as applications
+from app.features.interviews import service as interviews
 from app.features.interviews.names import queue_interview_invite
 from app.features.jobs import service
 from app.features.jobs.model import JobStatus
@@ -217,7 +218,8 @@ async def update_job(
     was asked to.
 
     **A lower bar moves people** (D23): whoever passes now goes on to the
-    telephonic round, as if they had passed when they were screened. Here
+    telephonic round, as if they had passed when they were screened, including
+    a candidate the HR rejected who never had an AI call (2026-09-27). Here
     rather than in the jobs service because it is the applications feature's
     rule, and that feature already reads this one, not the other way round.
     """
@@ -225,7 +227,13 @@ async def update_job(
     job = await service.update(db, scope, queue, client_ip(request), job_id, changes)
     if "min_match_percent" in changes:
         # Each candidate a lower bar moves on is sent an interview link (D21).
-        for application_id in await applications.advance_passing(db, scope, job.id):
+        moved = await applications.advance_passing(
+            db,
+            scope,
+            job.id,
+            had_a_call=lambda application_id: interviews.had_a_call(scope, application_id),
+        )
+        for application_id in moved:
             queue_interview_invite(queue, scope.hr_user_id, application_id)
     return JobResponse.of(job)
 

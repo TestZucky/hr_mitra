@@ -286,8 +286,10 @@ the bar to 80% and Meena drops into the grey area for the HR to decide.
   analysis* → *AI analysis in progress* → *AI analysis done* (or *Could not be
   read*, with **Retry AI analysis**) → *Telephonic round* → *Moved to physical
   interview*, the last step, or *Rejected*. A PASS moves into the telephonic
-  round by itself — when it is screened, or when the HR lowers the bar so it
-  passes; raising the bar moves nobody back. A REVIEW moves there, or is
+  round by itself: when it is screened, or when the HR lowers the bar so it
+  passes; raising the bar moves nobody back. **Lowering the bar also brings
+  back a candidate the HR rejected** who passes now (2026-09-27), unless they
+  had already had an AI call, since then the call was the reason. A REVIEW moves there, or is
   rejected, when the HR says — and **once moved on it reads as a PASS**, in the
   row, the tabs and the counts, whatever the bar does later. From the
   telephonic round the HR moves them to
