@@ -24,7 +24,7 @@ USD, before 18% GST. About ₹88 to the dollar.
 | Dev environment on GCP | **Dropped.** Dev stays the local compose stack (`make up`), which is what it already is. Own OpenAI key with a small cap (about $10 a month). |
 | Prod hosting | **One e2-medium VM in Mumbai (asia-south1)** running the existing compose stack, instead of Cloud Run + Cloud SQL + Memorystore. |
 | Free plan | **50 CVs, 5 openings, 5 AI phone screens.** |
-| Paid plan (later) | **₹20 per CV.** Billing is not built; until then the free limits simply stop further use, as the CV allowance does today. |
+| Paid plans (later) | Two, decided 2026-09-27. **Weekly Boost: ₹299 for 7 days**, with 300 CVs, 10 openings and 20 AI phone screens. **Pay As You Go: ₹20 per CV**, which includes that candidate's AI phone screen if they pass, and no limit on openings. Billing is not built (T33); until then the free limits simply stop further use, and the landing page shows both as "coming soon". |
 | Shipping | **Two PRs:** free plan limits first, then the VM deployment and plan update. |
 
 ## Cost after the change
@@ -49,6 +49,12 @@ Dev: **$0** on GCP (local only), plus the small OpenAI dev key.
 | One opening's JD read | ~$0.004 |
 | Pre-screen questions for one candidate | ~$0.006 (estimate) |
 | One completed 5-minute AI phone screen (realtime mini, whisper, one scoring call) | ~$0.14 (≈ ₹12), likely range $0.08 to $0.25; to be measured on real calls |
+
+### Why Weekly Boost has limits, not "unlimited"
+
+An unlimited week at ₹299 could cost more than it earns: 300 CVs (about ₹105)
+and 30 AI phone screens (about ₹360) is about ₹465. With the limits, the worst
+week costs about ₹105 + ₹240 = ₹345, and a typical week far less.
 
 ### What that means for pricing
 

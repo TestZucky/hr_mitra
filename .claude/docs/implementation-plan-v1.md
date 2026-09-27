@@ -226,8 +226,10 @@ D21) is built **last**, and only if the pilot says to.
   are ever built (D6 stays deferred).
 - **T33 · Billing.** Release 1 ships on the **free plan**: 50 CVs, 5 openings
   and 5 AI phone screens per account (decided 2026-09-27, replacing D10's 500
-  CVs; see `cost-reduction-plan.md`), 25 CVs in dev. The paid price is ₹20 per
-  CV; billing itself is built after the release. T33
+  CVs; see `cost-reduction-plan.md`), 25 CVs in dev. Two paid plans, decided
+  2026-09-27: Weekly Boost at ₹299 for 7 days (300 CVs, 10 openings, 20 AI
+  phone screens) and Pay As You Go at ₹20 per CV (the AI phone screen included
+  when a candidate passes). Billing itself is built after the release. T33
   follows the release rather than blocking it — which does mean **no revenue on
   day one**, and that is the trade being made.
 - **The landing page's score bar and phone-screen copy**, which advertise things

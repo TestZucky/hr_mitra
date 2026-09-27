@@ -14,7 +14,8 @@ export function FinalCta() {
         {/* `ink-muted`, not the design's fainter grey: that tone on this
             near-black is about 1.9:1, which is not readable. */}
         <p className="mt-4 text-[13px] text-ink-muted">
-          Free: 50 CVs, 5 openings, 5 AI phone screens · Then ₹20 per CV, coming soon
+          Free: 50 CVs, 5 openings, 5 AI phone screens · Weekly Boost ₹299 and ₹20 per CV, coming
+          soon
         </p>
       </div>
     </section>
