@@ -319,7 +319,6 @@ async def update(
         # though they still came from this description.
         job.requirements_status = RequirementsStatus.PENDING
         _queue_extraction(queue, scope, job)
-        await rate_limit.record(client, limits.JD_UPLOAD, hr_user_id=scope.hr_user_id, ip=ip)
 
     await db.flush()
     return job
@@ -401,7 +400,6 @@ async def attach_jd(
     # A JD is read by a model to extract requirements (T13) and, unlike a CV, is
     # not counted against the free allowance, the allowance is per resume.
     await rate_limit.guard(client, limits.JD_UPLOAD, hr_user_id=scope.hr_user_id, ip=ip)
-    await rate_limit.record(client, limits.JD_UPLOAD, hr_user_id=scope.hr_user_id, ip=ip)
 
     # Redundant in the sense that creating the job needed a confirmed address
     # too, and verification is never taken away, but this is the other half of

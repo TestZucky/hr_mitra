@@ -16,9 +16,9 @@ read out a working one either.
 """
 
 import hashlib
-import hmac
 import secrets
 from datetime import timedelta
+from typing import Any
 
 from redis.asyncio import Redis
 from redis.exceptions import RedisError
@@ -70,24 +70,60 @@ async def forget(client: Redis, key: str) -> None:
         raise ServiceUnavailableError(_UNAVAILABLE) from None
 
 
+# **Check, compare, count and delete as one step, inside Redis.** Done as
+# separate round trips, a burst of wrong guesses sent at once all read the
+# same "attempts: 0" and each got its try, far more than `MAX_ATTEMPTS`
+# between them; and a wrong guess whose count landed after the key was deleted
+# brought it back as a hash with no code and no expiry. A script runs with
+# nothing else in between, so neither can happen.
+#
+# The comparison is of two SHA-256 digests, never of the code itself, so how
+# long it takes can say nothing about the six digits. A hash with no `code` is
+# no code at all, and is removed so it cannot linger without an expiry.
+#
+# Replies: `{0}` nothing stored, `{1, fields}` accepted, `{2, fields}` wrong.
+_REDEEM = """
+local stored = redis.call('HGETALL', KEYS[1])
+local code = nil
+for i = 1, #stored, 2 do
+  if stored[i] == 'code' then code = stored[i + 1] end
+end
+if code == nil then
+  redis.call('DEL', KEYS[1])
+  return {0}
+end
+if code == ARGV[1] then
+  redis.call('DEL', KEYS[1])
+  return {1, stored}
+end
+if redis.call('HINCRBY', KEYS[1], 'attempts', 1) >= tonumber(ARGV[2]) then
+  redis.call('DEL', KEYS[1])
+end
+return {2, stored}
+"""
+
+_ACCEPTED = 1
+
+
 async def redeem(client: Redis, key: str, code: str) -> tuple[dict[str, str] | None, bool]:
     """What was stored beside the code (or `None` if nothing was), and whether
     `code` was it.
 
-    **Accepted once**: the key is deleted to accept, and only the request whose
-    delete removed it wins, two tabs sending the same code succeed once, not
-    twice. The last wrong attempt deletes the key.
+    **Accepted once**: the key is deleted in the same step that accepts it, so
+    two tabs sending the same code succeed once, not twice. The last wrong
+    attempt deletes the key, and **however many guesses arrive together, no
+    more than `MAX_ATTEMPTS` of them are ever compared** (`_REDEEM`).
     """
     try:
-        # The client decodes replies to text (`app/core/redis.py`); redis-py's
-        # stubs cannot know that, so it is said here once.
-        stored: dict[str, str] = await client.hgetall(key)  # type: ignore[assignment]
-        if not stored:
-            return None, False
-        if hmac.compare_digest(stored["code"], _digest(code)):
-            return stored, await client.delete(key) == 1
-        if await client.hincrby(key, "attempts", 1) >= MAX_ATTEMPTS:
-            await client.delete(key)
-        return stored, False
+        # The client decodes replies to text (`app/core/redis.py`), and a
+        # script's reply is untyped, so what comes back is said here once.
+        reply: list[Any] = await client.register_script(_REDEEM)(
+            keys=[key], args=[_digest(code), MAX_ATTEMPTS]
+        )
     except RedisError:
         raise ServiceUnavailableError(_UNAVAILABLE) from None
+    if len(reply) == 1:
+        return None, False
+    outcome, flat = reply
+    stored = dict(zip(flat[::2], flat[1::2], strict=True))
+    return stored, outcome == _ACCEPTED

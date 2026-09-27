@@ -150,7 +150,7 @@ class Settings(BaseSettings):
     #
     # **Empty by default, which is nobody**, never everybody. Blank is a value
     # here like everywhere else (T28.2, T34): `OWNER_EMAILS=` names no owner,
-    # and `app/main.py` says so at startup. Kept casefolded, because the
+    # and `app/main.py` says so at startup. Kept lowercased, because the
     # address is compared with what an HR typed at signup.
     owner_emails: Annotated[frozenset[str], NoDecode] = frozenset()
 
@@ -324,12 +324,11 @@ class Settings(BaseSettings):
     @field_validator("owner_emails", mode="before")
     @classmethod
     def _split_owners(cls, value: object) -> object:
-        """`OWNER_EMAILS=a@example.com, B@Example.com`, casefolded, blanks
-        dropped, so a trailing comma is not an owner called nothing."""
+        """`OWNER_EMAILS=a@example.com, B@Example.com`, lowercased the way
+        `citext` compares addresses, blanks dropped, so a trailing comma is not
+        an owner called nothing."""
         if isinstance(value, str):
-            return frozenset(
-                email.strip().casefold() for email in value.split(",") if email.strip()
-            )
+            return frozenset(email.strip().lower() for email in value.split(",") if email.strip())
         return value
 
     @field_validator("cors_allowed_origins", mode="before")

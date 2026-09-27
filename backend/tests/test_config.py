@@ -128,7 +128,7 @@ def test_the_openai_key_is_not_printable(monkeypatch: pytest.MonkeyPatch) -> Non
     ],
     ids=["a list", "empty", "only separators"],
 )
-def test_owner_emails_is_a_casefolded_list(
+def test_owner_emails_is_a_lowercased_list(
     monkeypatch: pytest.MonkeyPatch, value: str, expected: set[str]
 ) -> None:
     monkeypatch.setenv("OWNER_EMAILS", value)

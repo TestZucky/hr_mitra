@@ -108,7 +108,6 @@ async def report(
     await _check_subject(scope, topic, subject_id)
 
     await rate_limit.guard(client, REPORT_LIMIT, hr_user_id=scope.hr_user_id, ip=ip)
-    await rate_limit.record(client, REPORT_LIMIT, hr_user_id=scope.hr_user_id, ip=ip)
 
     feedback = await repository.insert(
         db,
@@ -207,8 +206,7 @@ async def contact(
         raise UnprocessableError("That is not something this form is for.")
 
     key = f"feedback:contact:ip:{ip}"
-    await rate_limit.check(client, key, CONTACT_PER_IP, "feedback_contact")
-    await rate_limit.count(client, key, CONTACT_WINDOW)
+    await rate_limit.take(client, key, CONTACT_PER_IP, CONTACT_WINDOW, "feedback_contact")
 
     subject_id = None
     if interview_token and topic == FeedbackTopic.INTERVIEW_CALL:

@@ -19,7 +19,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.features.admin.routes import require_owner
 from app.features.admin.service import ADMIN_VIEWED
 from app.features.audit_logs.model import AuditLog
+from app.features.auth.resource import SESSION_COOKIE
 from app.features.auth.routes import identify_caller
+from app.features.sessions import service as sessions
 from tests.database import PHRASE, Inbox, api, prepare_test_database, register_hr, sign_in
 
 OWNER = "asha@northwind.test"
@@ -96,6 +98,30 @@ def test_anybody_else_gets_what_an_unknown_path_gets(
             differ = {"instance": None, "traceId": None}
             assert {**refused.json(), **differ} == {**unknown.json(), **differ}
             assert await _admin_reads(db) == []
+
+    asyncio.run(check())
+
+
+def test_an_owner_session_opened_without_the_code_gets_what_an_unknown_path_gets() -> None:
+    """**The address is not enough; the session must have come through the
+    emailed code** (D22). A session opened on the password alone, before the
+    address was on the list, say, reads as nobody's."""
+
+    async def check() -> None:
+        async with api(owner_emails=frozenset({OWNER}), routers=[probe]) as (client, db):
+            owner = await register_hr(db, OWNER, PHRASE)
+            client.cookies.set(SESSION_COOKIE, await sessions.start(db, owner))
+
+            refused = await client.get("/admin/probe")
+            unknown = await client.get("/no-such-page")
+
+            assert refused.status_code == HTTPStatus.NOT_FOUND
+            differ = {"instance": None, "traceId": None}
+            assert {**refused.json(), **differ} == {**unknown.json(), **differ}
+            assert await _admin_reads(db) == []
+
+            client.cookies.set(SESSION_COOKIE, await sessions.start(db, owner, second_factor=True))
+            assert (await client.get("/admin/probe")).status_code == HTTPStatus.OK
 
     asyncio.run(check())
 

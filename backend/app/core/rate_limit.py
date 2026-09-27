@@ -11,11 +11,20 @@ account is free. Per IP alone is not one either, because an account can be
 driven from anywhere. Together they bound both, and the existing per-IP limit
 on signup is what stops the first being escaped cheaply.
 
-**Fails closed on the guard, open on the count.** A request that cannot be
-checked is the one this exists to stop, so an unreachable Redis refuses; a
-request that cannot be *counted* has already earned its answer, and turning a
-counter's outage into a 503 would say otherwise. That asymmetry is T06.3's and
-is kept deliberately.
+**Checked and counted in one step, inside Redis** (`take`). Reading the counter
+first and adding to it later let a burst of requests sent together all read the
+same number and all get through, however low the limit. Now each request claims
+its place in the allowance before it does anything, and a claim past the limit
+is refused. A caller that counts only some outcomes, a wrong password but not a
+right one, claims a place all the same and hands it back (`give_back`) when the
+outcome turns out not to count.
+
+**Fails closed on the claim, open on the giving back.** A request that cannot
+be counted is the one this exists to stop, so an unreachable Redis refuses; a
+place that cannot be handed back leaves the caller one place short, which is
+the safe way round, and turning a counter's outage into a 503 at that point
+would blame the wrong thing. That asymmetry is T06.3's and is kept
+deliberately.
 """
 
 import logging
@@ -35,6 +44,33 @@ REFUSED = "Too many requests. Try again shortly."
 # Said when the counters cannot be read. The same shape of answer as any other
 # outage, and deliberately not the thing the caller asked for.
 CANNOT_CHECK = "This is briefly unavailable. Try again shortly."
+
+# Claim one place in the allowance, or refuse, as one step. The window is set
+# on the first place claimed and never slid forward; a key somehow left without
+# an expiry gets one too. **A refusal claims nothing**, so a caller who keeps
+# knocking does not push their own wait further out.
+#
+# Replies `{1, 0}` when claimed, `{0, ttl}` when refused.
+_TAKE = """
+local used = tonumber(redis.call('GET', KEYS[1]) or '0')
+if used >= tonumber(ARGV[1]) then
+  return {0, redis.call('TTL', KEYS[1])}
+end
+redis.call('INCR', KEYS[1])
+if redis.call('TTL', KEYS[1]) < 0 then
+  redis.call('EXPIRE', KEYS[1], ARGV[2])
+end
+return {1, 0}
+"""
+
+# Hand one place back, never below nothing, and never bringing back a key that
+# has already expired, which would be a counter with no window.
+_GIVE_BACK = """
+if tonumber(redis.call('GET', KEYS[1]) or '0') > 0 then
+  redis.call('DECR', KEYS[1])
+end
+return 0
+"""
 
 
 @dataclass(frozen=True)
@@ -58,31 +94,38 @@ class Limit:
 
 
 async def guard(client: Redis, limit: Limit, *, hr_user_id: UUID, ip: str) -> None:
-    """Refuse before the expensive part, so a blocked caller costs nothing.
+    """Count one request against both dimensions, or refuse it, before the
+    expensive part, so a blocked caller costs nothing. Counted whatever the
+    request goes on to do.
 
     The account is checked first: it is the tighter limit and the one a caller
-    can do something about, so it is the one whose `Retry-After` they get.
+    can do something about, so it is the one whose `Retry-After` they get. A
+    request the IP then refuses hands the account its place back, since it did
+    nothing.
     """
-    await check(client, f"{limit.name}:acct:{hr_user_id}", limit.per_account, limit.name)
-    await check(client, f"{limit.name}:ip:{ip}", limit.per_ip, limit.name)
+    account = f"{limit.name}:acct:{hr_user_id}"
+    await take(client, account, limit.per_account, limit.window, limit.name)
+    try:
+        await take(client, f"{limit.name}:ip:{ip}", limit.per_ip, limit.window, limit.name)
+    except TooManyRequestsError:
+        await give_back(client, account)
+        raise
 
 
-async def record(client: Redis, limit: Limit, *, hr_user_id: UUID, ip: str) -> None:
-    """Count one request against both dimensions, whatever it goes on to do."""
-    await count(client, f"{limit.name}:acct:{hr_user_id}", limit.window)
-    await count(client, f"{limit.name}:ip:{ip}", limit.window)
-
-
-async def check(
+async def take(
     client: Redis,
     key: str,
     quota: int,
+    window: timedelta,
     event: str,
     *,
     refused: str = REFUSED,
     unavailable: str = CANNOT_CHECK,
 ) -> None:
-    """**Fails closed**: an attempt that cannot be counted is the one this
+    """Claim one of `quota` places under `key`, in a window of `window` that
+    starts at the first one, or raise `TooManyRequestsError`.
+
+    **Fails closed**: an attempt that cannot be counted is the one this
     exists to stop, so an unreachable Redis is a 503 rather than a way in.
 
     Both messages are arguments because what a caller should be told depends on
@@ -91,32 +134,29 @@ async def check(
     have quietly reworded it on the way past.
     """
     try:
-        used = await client.get(key)
-        if used is None or int(used) < quota:
-            return
-        retry_after = await client.ttl(key)
+        claimed, retry_after = await client.register_script(_TAKE)(
+            keys=[key], args=[quota, int(window.total_seconds())]
+        )
     except RedisError:
         logger.warning("rate limit unavailable", extra={"event": "rate_limit.unavailable"})
         raise ServiceUnavailableError(unavailable) from None
+    if claimed:
+        return
 
     logger.warning("rate limited", extra={"event": "rate_limit.refused", "limit": event})
-    # A TTL can come back as -1 (no expiry) or -2 (key gone) in the moment
-    # between the two calls; either way the client is told to wait a second
-    # rather than handed a negative number.
-    raise TooManyRequestsError(refused, retry_after=max(retry_after, 1))
+    # A TTL can come back as -1 (no expiry) or -2 (key gone); either way the
+    # client is told to wait a second rather than handed a negative number.
+    raise TooManyRequestsError(refused, retry_after=max(int(retry_after), 1))
 
 
-async def count(client: Redis, key: str, window: timedelta) -> None:
-    """`nx=True` sets the window once, on the first one counted, rather than
-    sliding it forward with every attempt.
+async def give_back(client: Redis, key: str) -> None:
+    """Return a place `take` claimed, for a request that turned out not to be
+    the kind that is counted.
 
-    What cannot be counted is logged and swallowed, for the reason in the
+    What cannot be given back is logged and swallowed, for the reason in the
     module docstring.
     """
     try:
-        async with client.pipeline(transaction=True) as pipe:
-            pipe.incr(key)
-            pipe.expire(key, window, nx=True)
-            await pipe.execute()
+        await client.register_script(_GIVE_BACK)(keys=[key])
     except RedisError:
-        logger.warning("not counted", extra={"event": "rate_limit.unavailable"})
+        logger.warning("not given back", extra={"event": "rate_limit.unavailable"})

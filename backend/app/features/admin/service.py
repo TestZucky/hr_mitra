@@ -32,21 +32,35 @@ ADMIN_VIEWED = "admin.viewed"
 
 
 def is_owner(settings: Settings, email: str) -> bool:
-    """Whether this address is on the list. Casefolded to match how the list
-    was read: an HR's address is kept as they typed it."""
-    return email.casefold() in settings.owner_emails
+    """Whether this address is on the list. Lowercased to match how the list
+    was read: an HR's address is kept as they typed it. `lower()` rather than
+    `casefold()`, because it is what `citext` compares by, so an address is an
+    owner's exactly when the database would call it the same address; casefold
+    would also match, say, `ss` to `ß`, which are two accounts here."""
+    return email.lower() in settings.owner_emails
 
 
 async def owner_viewed(
-    db: AsyncSession, settings: Settings, hr_user_id: UUID, ip_address: str | None
+    db: AsyncSession,
+    settings: Settings,
+    hr_user_id: UUID,
+    ip_address: str | None,
+    *,
+    second_factor: bool,
 ) -> bool:
     """Record an owner's read and say `True`, or say `False` and record nothing.
+
+    **An owner's address is not enough on its own**: the session must have been
+    opened through the emailed code too (`second_factor`, D22), so a password
+    alone never reads across HRs, whichever way the session came about.
 
     A refusal is not written down: it looks like any other unknown path, and a
     row per probe would be a trail somebody else can fill. The read goes in the
     request's own transaction, so a request that fails shows nothing and leaves
     nothing.
     """
+    if not second_factor:
+        return False
     profile = await hr_users.profile_for(db, hr_user_id)
     if profile is None or not is_owner(settings, profile.email):
         return False

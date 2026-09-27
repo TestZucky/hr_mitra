@@ -5,7 +5,7 @@ from datetime import datetime, timedelta
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import func, or_, select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.features.hr_users.model import HrUser
@@ -73,20 +73,6 @@ async def apply_profile_changes(
 
     await db.flush()
     return hr_user
-
-
-async def set_locked_until(db: AsyncSession, hr_user_id: UUID, until: datetime) -> None:
-    """One statement, no read first. `locked_until` is only ever pushed
-    further out, never pulled in, so a lock already running is not shortened by
-    one that arrives late."""
-    await db.execute(
-        update(HrUser)
-        .where(
-            HrUser.id == hr_user_id,
-            or_(HrUser.locked_until.is_(None), HrUser.locked_until < until),
-        )
-        .values(locked_until=until)
-    )
 
 
 async def set_password_hash(db: AsyncSession, hr_user_id: UUID, password_hash: str) -> None:

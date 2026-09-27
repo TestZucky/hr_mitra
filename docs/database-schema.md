@@ -98,6 +98,7 @@ erDiagram
         timestamptz created_at
         timestamptz expires_at "indexed for the purge job"
         timestamptz revoked_at "null while valid"
+        boolean second_factor "opened through the emailed code, what /admin asks for"
     }
 
     JOBS {
@@ -379,8 +380,10 @@ cascades on every owned table, so closing an account still removes everything.
   deletion cannot reduce — and decide prepaid or postpaid then, not now.
 - **Email-verification and password-reset tokens** are signed and stateless; no
   table.
-- **Rate-limit and failed-login counters** live in Redis (T06.3). Only the
-  resulting `locked_until` is persisted, so a lockout survives a restart.
+- **Rate-limit and failed-login counters** live in Redis (T06.3), and so
+  does the lock they lead to, per account and address, so a stranger's
+  guesses never lock the HR out. `hr_users.locked_until` is no longer written
+  or read, and is left for a later release to drop.
 - **The background task queue** is Redis-backed (D2, T11).
 - **Prompts and the evaluation set** (T18) are versioned in the repo; only
   `model_name` and `prompt_version` are stored per screening.

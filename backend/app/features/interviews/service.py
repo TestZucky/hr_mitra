@@ -224,7 +224,6 @@ async def resend(
             _CALL_LIMIT.format(allowance=settings.free_interview_allowance),
             code="FREE_INTERVIEWS_USED",
         )
-    await rate_limit.record(client, INTERVIEW_RESEND, hr_user_id=scope.hr_user_id, ip=ip)
     if live is not None:
         live.status = InterviewStatus.CANCELLED
         # Before the insert: one live link per candidate is a unique index.
@@ -389,8 +388,7 @@ class Started:
 
 
 async def _limit(client: Redis, key: str, quota: int) -> None:
-    await rate_limit.check(client, key, quota, key.split(":")[0])
-    await rate_limit.count(client, key, PUBLIC_WINDOW)
+    await rate_limit.take(client, key, quota, PUBLIC_WINDOW, key.split(":")[0])
 
 
 async def _usable(db: AsyncSession, token: str, *, for_update: bool = False) -> Interview:

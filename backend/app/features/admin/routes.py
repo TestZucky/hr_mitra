@@ -42,14 +42,16 @@ async def require_owner(
 ) -> None:
     """Let an owner through and record the read; **404 for everybody else**.
 
-    Signed out, signed in as an HR, or an account that has gone, all one 404,
+    Signed out, signed in as an HR, an account that has gone, or an owner's
+    address on a session opened without the emailed code, all one 404,
     and **the framework's own**, so it is byte for byte what an unknown path
     gets. A 401, a 403 or even a 404 worded differently would tell whoever
     asked that `/admin` exists, and that is the owner's business alone.
     """
     hr_user_id: UUID | None = getattr(request.state, "hr_user_id", None)
+    second_factor: bool = getattr(request.state, "second_factor", False)
     if hr_user_id is None or not await service.owner_viewed(
-        db, settings, hr_user_id, client_ip(request)
+        db, settings, hr_user_id, client_ip(request), second_factor=second_factor
     ):
         raise HTTPException(status_code=404)
 

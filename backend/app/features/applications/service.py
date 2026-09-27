@@ -285,7 +285,6 @@ async def upload_cvs(
     # Before the allowance and before a byte is stored, so a refused caller
     # costs nothing, the same order as the login guard, and the reason it works.
     await rate_limit.guard(client, limits.CV_UPLOAD, hr_user_id=scope.hr_user_id, ip=ip)
-    await rate_limit.record(client, limits.CV_UPLOAD, hr_user_id=scope.hr_user_id, ip=ip)
 
     await _claim_allowance(db, scope, len(files), free_cv_allowance)
 
@@ -1209,7 +1208,6 @@ async def retry_screening(
     # again was limited by nothing at all while every call spent two model
     # calls. Counted before the row is even read.
     await rate_limit.guard(client, limits.SCREENING_RETRY, hr_user_id=scope.hr_user_id, ip=ip)
-    await rate_limit.record(client, limits.SCREENING_RETRY, hr_user_id=scope.hr_user_id, ip=ip)
 
     if not await hr_users.has_verified_email(db, scope.hr_user_id):
         # Redundant today, uploading the CV needed a confirmed address and
@@ -1287,7 +1285,6 @@ async def write_prescreen_questions(
     """
     # Before the row is read, like every other endpoint that spends.
     await rate_limit.guard(client, limits.PRESCREEN_QUESTIONS, hr_user_id=scope.hr_user_id, ip=ip)
-    await rate_limit.record(client, limits.PRESCREEN_QUESTIONS, hr_user_id=scope.hr_user_id, ip=ip)
 
     if not await hr_users.has_verified_email(db, scope.hr_user_id):
         raise ForbiddenError(_UNVERIFIED_RETRY, code="EMAIL_NOT_VERIFIED")

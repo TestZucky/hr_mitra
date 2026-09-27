@@ -12,8 +12,8 @@ unchanged. The backfill counts what is there now, which is the best that can be
 known of the past (what was erased is gone). `downgrade()` drops the columns.
 
 Revision ID: c3a9e5d17b20
-Revises: 46461078c415
-Create Date: 2026-09-27 23:00:00.000000
+Revises: d024f2bfe11a
+Create Date: 2026-09-27 23:50:00.000000
 
 """
 
@@ -24,7 +24,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "c3a9e5d17b20"
-down_revision: str | Sequence[str] | None = "46461078c415"
+down_revision: str | Sequence[str] | None = "d024f2bfe11a"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
