@@ -11,13 +11,24 @@ import { OverviewPage } from './OverviewPage';
  * of none is left out.
  */
 
-const { fetchAttention, fetchCandidates, fetchJobs, fetchApplicationStats } = vi.hoisted(() => ({
+const {
+  fetchAttention,
+  fetchCandidates,
+  fetchInterviewAllowance,
+  fetchJobs,
+  fetchApplicationStats,
+} = vi.hoisted(() => ({
   fetchAttention: vi.fn(),
+  fetchInterviewAllowance: vi.fn(),
   fetchCandidates: vi.fn(),
   fetchJobs: vi.fn(),
   fetchApplicationStats: vi.fn(),
 }));
-vi.mock('@/features/candidates/api', () => ({ fetchAttention, fetchCandidates }));
+vi.mock('@/features/candidates/api', () => ({
+  fetchAttention,
+  fetchCandidates,
+  fetchInterviewAllowance,
+}));
 vi.mock('@/features/jobs/api', () => ({ fetchJobs, fetchApplicationStats }));
 
 function rows(count: number): CandidateSummary[] {
@@ -58,6 +69,7 @@ beforeEach(() => {
     unreadable: 240,
   });
   fetchCandidates.mockReset().mockResolvedValue({ items: rows(1), nextCursor: null });
+  fetchInterviewAllowance.mockReset().mockResolvedValue({ used: 2, allowance: 5 });
 });
 
 describe('OverviewPage', () => {
@@ -91,5 +103,32 @@ describe('OverviewPage', () => {
     const row = within(feed).getByRole('button', { name: /candidate 0/i });
     expect(row).toHaveTextContent('CV screened · Needs your review');
     expect(row).toHaveTextContent('Data Engineer');
+  });
+
+  it('says when the free AI phone screens are used up, and where to get more', async () => {
+    fetchInterviewAllowance.mockResolvedValue({ used: 5, allowance: 5 });
+    renderPage();
+
+    const notice = await screen.findByRole('status');
+    expect(notice).toHaveTextContent('All 5 free AI phone screens are used');
+    expect(notice).toHaveTextContent(/call them yourself/);
+    expect(screen.getByRole('link', { name: /paid plan/i })).toHaveAttribute(
+      'href',
+      '/contact?topic=BILLING',
+    );
+  });
+
+  it('warns at the last one, and says nothing while there are more', async () => {
+    fetchInterviewAllowance.mockResolvedValue({ used: 4, allowance: 5 });
+    renderPage();
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      '1 of 5 free AI phone screens left',
+    );
+  });
+
+  it('shows no notice while several are left', async () => {
+    renderPage();
+    await screen.findByText(/Candidate 0/);
+    expect(screen.queryByText(/free AI phone screens/)).not.toBeInTheDocument();
   });
 });
