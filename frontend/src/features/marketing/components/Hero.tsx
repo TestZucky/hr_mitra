@@ -7,29 +7,29 @@ import { HeroBackdrop } from './HeroBackdrop';
 const REASSURANCES = ['Free to use', 'No credit card required', 'Start in minutes'];
 
 const CHORES = [
-  'Understand the job requirement, technically',
+  'Understand the JD, technically',
   'Read hundreds of CVs, one by one',
   'Understand every candidate',
   'Pre-screen each of them',
 ];
 
 /*
- * The hero's timeline, in milliseconds. The chores drop in one after another,
- * then are crossed out one after another, and only then does the answer
- * arrive, with everything under it following straight after.
+ * The hero's timeline, in milliseconds. The chores drop in one after another
+ * and the pitch arrives beside them. They then hold, long enough to read all
+ * four and recognise the week in them, before each is crossed out in turn.
  */
-const DROP_START = 200;
-const DROP_STEP = 250;
-const STRIKE_START = DROP_START + CHORES.length * DROP_STEP + 450;
-const STRIKE_STEP = 380;
-const ANSWER_AT = STRIKE_START + CHORES.length * STRIKE_STEP + 250;
-const REST_AT = ANSWER_AT + 300;
+const DROP_START = 150;
+const DROP_STEP = 200;
+const PITCH_AT = 600;
+const STRIKE_START = 3200;
+const STRIKE_STEP = 650;
 
 const DROP_IN = 'animate-drop-in motion-reduce:animate-none';
 
 /**
- * The first screen: what an HR team spends its days on, crossed out, and the
- * sentence that replaces it.
+ * The first screen: what an HR team spends its days on, crossed out on the
+ * left, and the sentence that replaces it on the right. Below `lg` the pitch
+ * stacks under the chores.
  *
  * `-mt-15` and the matching `pt-15` pull the hero up behind the sticky header
  * and push its content back down. The header is transparent until the page
@@ -44,55 +44,64 @@ export function Hero() {
     <section className="relative isolate -mt-15 flex min-h-dvh items-center overflow-hidden px-5 pt-22 pb-16 md:px-8">
       <HeroBackdrop />
 
-      <div className="mx-auto w-full max-w-[860px] text-center">
-        <p
-          className={cn(
-            DROP_IN,
-            'text-[13px] font-semibold tracking-[1.5px] text-primary uppercase',
-          )}
+      <div className="mx-auto grid w-full max-w-[1180px] items-center gap-12 lg:grid-cols-[1.05fr_1fr] lg:gap-14">
+        <div>
+          <p
+            className={cn(
+              DROP_IN,
+              'text-[13px] font-semibold tracking-[1.5px] text-primary uppercase',
+            )}
+          >
+            What&rsquo;s the job of HR?
+          </p>
+
+          <ol className="mt-5 space-y-3.5">
+            {CHORES.map((chore, i) => {
+              const struckAt = { animationDelay: `${STRIKE_START + i * STRIKE_STEP}ms` };
+              return (
+                <li
+                  key={chore}
+                  className={DROP_IN}
+                  style={{ animationDelay: `${DROP_START + i * DROP_STEP}ms` }}
+                >
+                  <div
+                    className="flex animate-retire items-baseline gap-4 rounded-xl border-2 border-line-strong bg-surface-muted/70 px-5 py-4 motion-reduce:animate-none md:px-5 md:py-4"
+                    style={struckAt}
+                  >
+                    <span className="shrink-0 text-[13px] font-semibold text-ink-subtle tabular-nums">
+                      {String(i + 1).padStart(2, '0')}
+                    </span>
+                    <span className="text-balance">
+                      <s
+                        className="animate-strike bg-linear-to-r from-ink-strong to-ink-strong [box-decoration-break:clone] bg-[length:100%_4px] bg-[position:0_52%] bg-no-repeat text-[18px] leading-[1.3] font-extrabold tracking-[-0.3px] text-ink-subtle uppercase no-underline motion-reduce:animate-none sm:text-[22px] lg:text-[21px] xl:text-[24px]"
+                        style={struckAt}
+                      >
+                        {chore}
+                      </s>
+                    </span>
+                  </div>
+                </li>
+              );
+            })}
+          </ol>
+        </div>
+
+        <div
+          className={cn(DROP_IN, 'text-center lg:text-left')}
+          style={{ animationDelay: `${PITCH_AT}ms` }}
         >
-          What&rsquo;s the job of HR?
-        </p>
+          <h1 className="text-[34px] leading-[1.08] font-bold tracking-[-1.4px] text-balance text-ink-strong sm:text-[44px] md:text-[50px] md:tracking-[-2.4px]">
+            Your HR team has better things to do than{' '}
+            <span className="text-primary">read 200 resumes.</span>
+          </h1>
 
-        <ul className="mt-5 space-y-2 md:space-y-2.5">
-          {CHORES.map((chore, i) => (
-            <li
-              key={chore}
-              className={cn(
-                DROP_IN,
-                'text-[21px] leading-[1.3] font-semibold tracking-[-0.4px] text-balance sm:text-[26px] md:text-[30px]',
-              )}
-              style={{ animationDelay: `${DROP_START + i * DROP_STEP}ms` }}
-            >
-              <s
-                className="animate-strike bg-linear-to-r from-ink-subtle to-ink-subtle [box-decoration-break:clone] bg-[length:100%_3px] bg-[position:0_58%] bg-no-repeat text-ink-subtle no-underline motion-reduce:animate-none"
-                style={{ animationDelay: `${STRIKE_START + i * STRIKE_STEP}ms` }}
-              >
-                {chore}
-              </s>
-            </li>
-          ))}
-        </ul>
-
-        <h1
-          className={cn(
-            DROP_IN,
-            'mt-10 text-[34px] leading-[1.08] font-bold tracking-[-1.4px] text-balance text-ink-strong sm:text-[44px] md:text-[54px] md:tracking-[-2.4px]',
-          )}
-          style={{ animationDelay: `${ANSWER_AT}ms` }}
-        >
-          Your HR team has better things to do than{' '}
-          <span className="text-primary">read 200 resumes.</span>
-        </h1>
-
-        <div className={DROP_IN} style={{ animationDelay: `${REST_AT}ms` }}>
-          <p className="mx-auto mt-6 max-w-[56ch] text-[16px] leading-[1.7] text-pretty text-ink-muted lg:text-[17px]">
+          <p className="mx-auto mt-6 max-w-[52ch] text-[16px] leading-[1.7] text-pretty text-ink-muted lg:mx-0 lg:text-[17px]">
             HR Mitra reads every CV against what your opening actually asks for, and gives you a
             shortlist with the evidence behind each decision. Then an AI phone screen with every
             candidate who passes.
           </p>
 
-          <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
+          <div className="mt-8 flex flex-wrap items-center justify-center gap-3 lg:justify-start">
             <CtaButton />
             <a
               href="#how-it-works"
@@ -105,7 +114,7 @@ export function Hero() {
             </a>
           </div>
 
-          <ul className="mt-7 flex flex-wrap items-center justify-center gap-x-5 gap-y-2">
+          <ul className="mt-7 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 lg:justify-start">
             {REASSURANCES.map((reassurance) => (
               <li
                 key={reassurance}
