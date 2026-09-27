@@ -1,5 +1,6 @@
 import { CircleCheck, CircleHelp, CircleX, TriangleAlert } from 'lucide-react';
 import { Card } from '@/components/ui/Card';
+import { ReportButton } from '@/features/feedback/ReportButton';
 import { cn } from '@/lib/cn';
 import type { Screening, ScreeningDecision } from '@/types';
 
@@ -30,10 +31,12 @@ const VERDICT: Record<
 const SHOWN = 5;
 
 export function RecommendationCard({
+  applicationId,
   screening,
   onSeeAll,
   className,
 }: {
+  applicationId: string;
   screening: Screening;
   /** Open the CV screening tab. */
   onSeeAll: () => void;
@@ -51,7 +54,10 @@ export function RecommendationCard({
 
   return (
     <Card className={cn('p-4 sm:p-5', className)}>
-      <h2 className="mb-3 text-[13.5px] font-semibold text-ink">AI recommendation</h2>
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <h2 className="text-[13.5px] font-semibold text-ink">AI recommendation</h2>
+        <ReportButton topic="CV_SCREENING" subjectId={applicationId} className="-my-1" />
+      </div>
 
       {/* **No reason sentence** (T39.5): the two lists below are the reason,
           item by item, and a sentence restating them was a second copy. */}

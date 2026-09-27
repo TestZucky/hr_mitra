@@ -60,6 +60,9 @@ class BrokenMailer:
     async def send_interview_result(self, **_: str) -> None:
         raise MailerError("the provider refused the send with HTTP 500")
 
+    async def send_feedback(self, **_: str | None) -> None:
+        raise MailerError("the provider refused the send with HTTP 500")
+
 
 async def _register(
     client: AsyncClient,

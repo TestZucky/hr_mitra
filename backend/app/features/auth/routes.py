@@ -28,6 +28,7 @@ from app.features.auth.resource import (
     ProfileChanges,
     RegisterRequest,
     ResendVerificationRequest,
+    SessionState,
     SignInCodeRequest,
     VerifyRequest,
     clear_session_cookie,
@@ -231,6 +232,21 @@ async def me(db: Session, settings: AppSettings, hr_user_id: CallerId) -> Curren
         # unreachable; it reads as signed out rather than as a crash anyway.
         raise UnauthenticatedError("Sign in to continue.")
     return CurrentUser.of(profile, is_owner=is_owner(settings, profile.email))
+
+
+@router.get("/session")
+async def current_session(db: Session, settings: AppSettings, request: Request) -> SessionState:
+    """Who is signed in, or `user: null` when nobody is. Never a 401.
+
+    What the app asks on load to restore a session. `GET /auth/me` answers the
+    same question for a caller who must be signed in, and a signed-out visitor
+    on the landing page is not a refusal worth a red line in the network tab.
+    """
+    hr_user_id = getattr(request.state, "hr_user_id", None)
+    profile = None if hr_user_id is None else await hr_users.profile_for(db, hr_user_id)
+    if profile is None:
+        return SessionState(user=None)
+    return SessionState(user=CurrentUser.of(profile, is_owner=is_owner(settings, profile.email)))
 
 
 @router.patch("/me", responses=problems(401, 422))

@@ -2,6 +2,7 @@ import { Loader, Mail, Play, RefreshCw } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
+import { ReportButton } from '@/features/feedback/ReportButton';
 import { ApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import type { Interview, InterviewAnswer } from '@/types';
@@ -40,6 +41,9 @@ export function InterviewCard({
       <div className="mb-3 flex items-center gap-2">
         <h2 className="text-[14px] font-semibold text-ink">Telephonic round</h2>
         <span className="text-[12px] text-ink-subtle">AI voice interview</span>
+        {interview && (
+          <ReportButton topic="INTERVIEW" subjectId={applicationId} className="-my-1 ml-auto" />
+        )}
       </div>
       {status === 'loading' && <p className="text-[13px] text-ink-muted">Loading…</p>}
       {status === 'error' && (

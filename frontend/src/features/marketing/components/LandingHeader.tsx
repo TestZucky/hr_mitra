@@ -5,10 +5,12 @@ import { buttonStyles } from '@/components/ui/buttonStyles';
 import { cn } from '@/lib/cn';
 import { paths } from '@/routes/paths';
 
+// From the root, not bare fragments, so they also work from the privacy,
+// terms and contact pages, which share this header.
 const NAV_LINKS = [
-  { label: 'How It Works', href: '#how-it-works' },
-  { label: 'Pricing', href: '#pricing' },
-  { label: 'Why HR Mitra', href: '#difference' },
+  { label: 'How It Works', href: '/#how-it-works' },
+  { label: 'Pricing', href: '/#pricing' },
+  { label: 'Why HR Mitra', href: '/#difference' },
 ];
 
 /**

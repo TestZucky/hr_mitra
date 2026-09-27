@@ -5,6 +5,10 @@ export const paths = {
   signup: '/signup',
   /** "Forgot password?": a code by email, then a new password. Public. */
   forgotPassword: '/forgot-password',
+  /** The three pages every product owes its users. Public. */
+  privacy: '/privacy',
+  terms: '/terms',
+  contact: '/contact',
   /** Home once signed in: what needs the HR, and how each opening is doing. */
   overview: '/overview',
   jobs: '/jobs',

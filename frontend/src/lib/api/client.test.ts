@@ -230,3 +230,70 @@ describe('onSessionExpired', () => {
     expect(expired).not.toHaveBeenCalled();
   });
 });
+
+describe('request, a GET asked for again before it has answered', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  /** A `fetch` that answers only when told to, and reports whether it was aborted. */
+  function stubPendingFetch() {
+    let answer: (response: Response) => void = () => {};
+    let aborted = false;
+    const fetchMock = vi.fn<typeof fetch>(
+      (_input, init) =>
+        new Promise<Response>((resolve, reject) => {
+          answer = resolve;
+          init?.signal?.addEventListener('abort', () => {
+            aborted = true;
+            reject(new DOMException('aborted', 'AbortError'));
+          });
+        }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    return { fetchMock, answer: (response: Response) => answer(response), aborted: () => aborted };
+  }
+
+  it('is one request, not cancelled, when a remount takes over from an unmount', async () => {
+    // React's development double-mount: effect, cleanup, effect, in one go.
+    // This used to be a cancelled request and a second one in the network tab.
+    const pending = stubPendingFetch();
+    const first = new AbortController();
+    const dropped = request('/jobs', { signal: first.signal });
+    first.abort();
+    const kept = request<{ ok: boolean }>('/jobs', { signal: new AbortController().signal });
+
+    pending.answer(respond({ ok: true }, { contentType: 'application/json' }));
+
+    await expect(kept).resolves.toEqual({ ok: true });
+    await expect(dropped).rejects.toMatchObject({ name: 'AbortError' });
+    expect(pending.fetchMock).toHaveBeenCalledTimes(1);
+    expect(pending.aborted()).toBe(false);
+  });
+
+  it('is still cancelled when the only caller leaves for good', async () => {
+    vi.useFakeTimers();
+    const pending = stubPendingFetch();
+    const caller = new AbortController();
+    const call = request('/jobs', { signal: caller.signal });
+
+    const rejected = expect(call).rejects.toMatchObject({ name: 'AbortError' });
+    caller.abort();
+    await vi.runAllTimersAsync();
+
+    await rejected;
+    expect(pending.aborted()).toBe(true);
+  });
+
+  it('never shares a write', async () => {
+    const fetchMock = stubFetch(respond(undefined, { status: 204 }));
+
+    await Promise.all([
+      request('/jobs', { method: 'POST', body: {} }),
+      request('/jobs', { method: 'POST', body: {} }),
+    ]);
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+});

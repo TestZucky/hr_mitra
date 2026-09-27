@@ -197,6 +197,7 @@ export function CandidateDetailPage() {
               <ScreeningSummaryCard screening={null} />
             ) : (
               <RecommendationCard
+                applicationId={application.id}
                 screening={application.screening}
                 onSeeAll={() => setTab('screening')}
               />
@@ -211,7 +212,9 @@ export function CandidateDetailPage() {
           </div>
         </div>
       )}
-      {tab === 'screening' && <ScreeningSummaryCard screening={application.screening} />}
+      {tab === 'screening' && (
+        <ScreeningSummaryCard screening={application.screening} applicationId={application.id} />
+      )}
       {/* The telephonic round (D21), once the candidate is in it or past it. */}
       {tab === 'telephonic' && <InterviewCard applicationId={application.id} state={interview} />}
       {tab === 'questions' && (

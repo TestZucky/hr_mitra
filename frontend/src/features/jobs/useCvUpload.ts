@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
+import { mayHaveReachedMilestone } from '@/features/feedback/milestones';
 import { ApiError } from '@/lib/api';
 import { uploadCvs } from './api';
 import { MAX_CV_BATCH_BYTES, MAX_CV_BYTES, MAX_CV_FILES } from './constants';
@@ -160,6 +161,7 @@ export function useCvUpload(jobId: string | null): CvUploadState {
       setFiles((current) =>
         current.map((cv) => (outcomes.has(cv.key) ? { ...cv, ...outcomes.get(cv.key) } : cv)),
       );
+      if (result.accepted.length > 0) mayHaveReachedMilestone();
     } catch (cause) {
       const failure = asApiError(cause);
       setError(failure);

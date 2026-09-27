@@ -11,6 +11,9 @@ import { ArchivedJobsPage } from '@/features/jobs/ArchivedJobsPage';
 import { CreateJobPage } from '@/features/jobs/CreateJobPage';
 import { JobDetailPage } from '@/features/jobs/JobDetailPage';
 import { JobsPage } from '@/features/jobs/JobsPage';
+import { ContactPage } from '@/features/legal/ContactPage';
+import { PrivacyPage } from '@/features/legal/PrivacyPage';
+import { TermsPage } from '@/features/legal/TermsPage';
 import { LandingPage } from '@/features/marketing/LandingPage';
 import { OverviewPage } from '@/features/overview/OverviewPage';
 import { ProfilePage } from '@/features/profile/ProfilePage';
@@ -24,6 +27,9 @@ export function AppRoutes() {
       <Route path={paths.login} element={<LoginPage />} />
       <Route path={paths.signup} element={<SignupPage />} />
       <Route path={paths.forgotPassword} element={<ForgotPasswordPage />} />
+      <Route path={paths.privacy} element={<PrivacyPage />} />
+      <Route path={paths.terms} element={<TermsPage />} />
+      <Route path={paths.contact} element={<ContactPage />} />
       {/* Public: the link's token is the candidate's only credential (D21). */}
       <Route path={paths.interview(':token')} element={<InterviewPage />} />
 

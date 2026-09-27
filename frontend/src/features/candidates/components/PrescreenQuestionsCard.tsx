@@ -2,6 +2,7 @@ import { Loader, MessageSquareText, RefreshCw, Sparkles } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
+import { ReportButton } from '@/features/feedback/ReportButton';
 import { ApiError } from '@/lib/api';
 import type { ApplicationDetail, PrescreenQuestion, QuestionCategory } from '@/types';
 import { writePrescreenQuestions } from '../api';
@@ -63,7 +64,10 @@ export function PrescreenQuestionsCard({
         <MessageSquareText size={15} strokeWidth={1.75} aria-hidden className="text-ink-subtle" />
         <h2 className="text-[13px] font-medium text-ink">Pre-screening questions</h2>
         {written && (
-          <Button variant="quiet" size="sm" className="ml-auto" onClick={write} disabled={writing}>
+          <ReportButton topic="PRESCREEN_QUESTIONS" subjectId={applicationId} className="ml-auto" />
+        )}
+        {written && (
+          <Button variant="quiet" size="sm" onClick={write} disabled={writing}>
             {writing ? (
               <Loader size={13} strokeWidth={2} className="animate-spin" />
             ) : (

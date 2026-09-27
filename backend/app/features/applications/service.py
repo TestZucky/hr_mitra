@@ -1407,6 +1407,12 @@ async def detail(scope: Scope, application_id: UUID) -> ApplicationDetail:
     )
 
 
+async def require(scope: Scope, application_id: UUID) -> None:
+    """`NotFoundError` unless this application is the caller's."""
+    if await repository.get_by_id(scope, application_id) is None:
+        raise NotFoundError("No such application.")
+
+
 async def cv_download_url(
     db: AsyncSession, scope: Scope, store: ObjectStore, ip: str, application_id: UUID
 ) -> tuple[str, str]:

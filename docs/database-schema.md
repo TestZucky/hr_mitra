@@ -49,6 +49,7 @@ why, is recorded below so nobody re-adds it by reflex.
 | HR Mitra screens them | `applications` updated; one `cv_screenings` row per run |
 | HR sends an AI interview link (D21) | One `interviews` row per invite |
 | Anything security-relevant happens | `audit_logs` row |
+| HR reports a wrong answer, rates us, or anybody writes in | `feedback` row, emailed to `FEEDBACK_INBOX` |
 
 ## Which story builds what
 
@@ -59,6 +60,7 @@ why, is recorded below so nobody re-adds it by reflex.
 | `applications`, `cv_screenings` | T10 · Schema: applications and screenings |
 | `interviews` | T44 · Schema: interviews (replaces T22, dropped with phone calling — D21) |
 | `task_runs` | T42.1 · Record every task (D20) — operational, not owned by an HR |
+| `feedback` | Reports, milestone ratings and the contact form (2026-09-27), not owned by an HR |
 
 ## Entity relationship diagram
 
@@ -70,6 +72,7 @@ erDiagram
     HR_USERS ||--o{ CV_SCREENINGS : "owns"
     HR_USERS ||--o{ INTERVIEWS : "owns"
     HR_USERS ||--o{ AUDIT_LOGS : "acts in"
+    HR_USERS |o--o{ FEEDBACK : "tells us"
 
     JOBS ||--o{ APPLICATIONS : "receives"
 
@@ -196,6 +199,7 @@ erDiagram
 | `cv_screenings` | Many per application: a retry inserts a new row and history is kept. |
 | `interviews` | Many per application: an expired or cancelled link, then a new invite. |
 | `audit_logs` | Many per everything. Append-only. |
+| `feedback` | Many reports and ratings per HR, and contact messages from nobody in particular. |
 
 ### The job detail columns (T08.1a)
 
@@ -352,6 +356,7 @@ cascades on every owned table, so closing an account still removes everything.
 | `cv_screenings` | `matched_requirements` (quotes CV evidence), `reason` | Personal |
 | `calls` | `to_phone_number`, `transcript`, `summary`, `answers` | Sensitive |
 | `calls` | `recording_uri` (the audio) | Most sensitive |
+| `feedback` | `message`, `contact_name`, `contact_email` | Personal: somebody's own words, which can quote a CV |
 
 `audit_logs.metadata` holds no personal data, so the trail survives a deletion.
 

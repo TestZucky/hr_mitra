@@ -197,6 +197,12 @@ RESULT_HTML_BODY = """<!doctype html>
 """
 
 
+# Somebody's own words, kept as they wrote them: line breaks and all.
+FEEDBACK_HTML_BODY = (
+    '<pre style="font-family: system-ui, sans-serif; white-space: pre-wrap;">{text}</pre>'
+)
+
+
 class MailerError(Exception):
     """An email that did not get sent.
 
@@ -238,6 +244,10 @@ class Mailer(Protocol):
         result: str,
         summary: str,
         link: str,
+    ) -> None: ...
+
+    async def send_feedback(
+        self, *, inbox: str, subject: str, text: str, reply_to: str | None
     ) -> None: ...
 
 
@@ -301,6 +311,12 @@ class LoggingMailer:
             "interview result not sent",
             extra={"event": "interviews.result", "result": result, "link": link},
         )
+
+    async def send_feedback(
+        self, *, inbox: str, subject: str, text: str, reply_to: str | None
+    ) -> None:
+        # The subject only: the body is somebody's own words, and may quote a CV.
+        logger.info("feedback not sent", extra={"event": "feedback.email", "subject": subject})
 
 
 class ResendMailer:
@@ -400,7 +416,24 @@ class ResendMailer:
             RESULT_HTML_BODY.format(**{key: escape(value) for key, value in plain.items()}),
         )
 
-    async def _send(self, kind: str, email: str, subject: str, text: str, html: str) -> None:
+    async def send_feedback(
+        self, *, inbox: str, subject: str, text: str, reply_to: str | None
+    ) -> None:
+        """To the owner's inbox, replying to whoever wrote it when they gave an
+        address, so answering a complaint is pressing Reply."""
+        html = FEEDBACK_HTML_BODY.format(text=escape(text))
+        await self._send("feedback", inbox, subject, text, html, reply_to=reply_to)
+
+    async def _send(
+        self,
+        kind: str,
+        email: str,
+        subject: str,
+        text: str,
+        html: str,
+        *,
+        reply_to: str | None = None,
+    ) -> None:
         """Send it, or raise `MailerError` saying why not.
 
         **The address never reaches a log or a metric**, on either path, nor
@@ -409,10 +442,22 @@ class ResendMailer:
         and a failed send is worth exactly one line saying the provider would
         not take it.
         """
-        body = {"from": self._sender, "to": [email], "subject": subject, "text": text, "html": html}
+        body: dict[str, object] = {
+            "from": self._sender,
+            "to": [email],
+            "subject": subject,
+            "text": text,
+            "html": html,
+        }
+        if reply_to:
+            body["reply_to"] = reply_to
         # Under the feature that sent it, so a log search for either finds its own.
-        feature = "interviews" if kind.startswith("interview") else "auth"
-        event = f"{feature}.{kind}_email_failed"
+        if kind.startswith("interview"):
+            event = f"interviews.{kind}_email_failed"
+        elif kind == "feedback":
+            event = "feedback.email_failed"
+        else:
+            event = f"auth.{kind}_email_failed"
         try:
             response = await self._client.post(RESEND_ENDPOINT, json=body)
             response.raise_for_status()

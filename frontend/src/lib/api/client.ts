@@ -50,7 +50,86 @@ export interface RequestOptions {
  * runtime check of every response is a second copy of it to keep in step. What
  * is validated is the *error* shape, because that is what the UI branches on.
  */
-export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+export function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const { method = 'GET', signal } = options;
+  return method === 'GET' ? sharedGet<T>(path, signal) : send<T>(path, options);
+}
+
+/** A GET on the wire, and how many callers are still waiting for it. */
+interface InFlight {
+  answer: Promise<unknown>;
+  controller: AbortController;
+  callers: number;
+  abortTimer?: ReturnType<typeof setTimeout>;
+}
+
+const inFlight = new Map<string, InFlight>();
+
+/**
+ * One request per path however many callers ask for it at once, **and a caller
+ * that gives up does not cancel it while somebody else still wants it.**
+ *
+ * Without this every screen's first requests showed up twice in the network
+ * tab, the first one red and cancelled: React's development double-mount runs
+ * an effect, its cleanup, and the effect again, so the first fetch was aborted
+ * the moment it started and a second one sent. Here the abort is put off to
+ * the next task, and the remount, which comes before it, joins the request
+ * already running. A caller that really leaves (the screen changed) still
+ * cancels it, a task later, once nobody has joined.
+ *
+ * Only for GET: reading twice is the same as reading once, sending a form
+ * twice is not.
+ */
+function sharedGet<T>(path: string, signal: AbortSignal | undefined): Promise<T> {
+  if (signal?.aborted) return Promise.reject(abortReason(signal));
+
+  let entry = inFlight.get(path);
+  if (!entry) {
+    const controller = new AbortController();
+    const created: InFlight = {
+      controller,
+      callers: 0,
+      answer: send(path, { signal: controller.signal }).finally(() => {
+        if (inFlight.get(path) === created) inFlight.delete(path);
+      }),
+    };
+    inFlight.set(path, created);
+    entry = created;
+  }
+  const shared = entry;
+  shared.callers += 1;
+  clearTimeout(shared.abortTimer);
+
+  return new Promise<T>((resolve, reject) => {
+    const leave = () => {
+      reject(abortReason(signal));
+      shared.callers -= 1;
+      if (shared.callers > 0) return;
+      shared.abortTimer = setTimeout(() => {
+        if (shared.callers > 0) return;
+        if (inFlight.get(path) === shared) inFlight.delete(path);
+        shared.controller.abort();
+      });
+    };
+    signal?.addEventListener('abort', leave, { once: true });
+    shared.answer.then(
+      (value) => {
+        signal?.removeEventListener('abort', leave);
+        resolve(value as T);
+      },
+      (cause: unknown) => {
+        signal?.removeEventListener('abort', leave);
+        reject(cause);
+      },
+    );
+  });
+}
+
+function abortReason(signal: AbortSignal | undefined): unknown {
+  return signal?.reason ?? new DOMException('The operation was aborted.', 'AbortError');
+}
+
+async function send<T>(path: string, options: RequestOptions): Promise<T> {
   const { method = 'GET', body, formData, signal } = options;
 
   let response: Response;

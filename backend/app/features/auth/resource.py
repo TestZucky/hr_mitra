@@ -305,6 +305,17 @@ class CurrentUser(BaseModel):
         )
 
 
+class SessionState(BaseModel):
+    """Whether anybody is signed in, and who.
+
+    `GET /auth/me`'s answer wrapped so that "nobody" is a 200 with `user: null`
+    rather than a 401: the app asks this on every page load, the public ones
+    included, and a visitor who has never signed in is not an error.
+    """
+
+    user: CurrentUser | None
+
+
 class ProfileChanges(BaseModel):
     """What an HR may change about themselves: their name, and their company.
 

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import { onSessionExpired } from '@/lib/api';
 import type { User } from '@/types';
 import { AuthContext, type AuthContextValue, type AuthStatus } from './authContext';
-import { completeSignIn as sendCode, fetchCurrentUser, signIn, signOut } from './api';
+import { completeSignIn as sendCode, fetchCurrentUser, fetchSession, signIn, signOut } from './api';
 
 /**
  * Who is signed in, from the API rather than from a flag in the browser.
@@ -21,15 +21,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const controller = new AbortController();
 
-    fetchCurrentUser(controller.signal)
+    fetchSession(controller.signal)
       .then((restored) => {
         setUser(restored);
-        setStatus('authenticated');
+        setStatus(restored ? 'authenticated' : 'signedOut');
       })
       .catch(() => {
-        // Every failure reads the same way: no session. A 401 is the ordinary
-        // case, and if the API is unreachable the app cannot act signed in
-        // anyway, the screens that then fail will say so with their own error.
+        // Every failure reads the same way: no session. If the API is
+        // unreachable the app cannot act signed in anyway, the screens that
+        // then fail will say so with their own error.
         if (!controller.signal.aborted) setStatus('signedOut');
       });
 
