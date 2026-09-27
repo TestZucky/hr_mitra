@@ -76,6 +76,9 @@ RECORDING_TYPES = {"audio/webm": "webm", "audio/ogg": "ogg", "audio/mp4": "m4a"}
 # The candidate's page, per address: asking what a link is, and starting one.
 LOOKUP_PER_IP = 60
 START_PER_IP = 20
+# Sending the finished call. One per completed interview, and a few more for a
+# connection that dropped mid-upload; past this it is somebody filling a disk.
+RECORDING_PER_IP = 20
 PUBLIC_WINDOW = timedelta(hours=1)
 
 _NO_LINK = "This interview link is not valid."
@@ -530,6 +533,17 @@ def _checked(upload: Upload) -> str:
     if not upload.data or len(upload.data) > MAX_RECORDING_BYTES:
         raise UnprocessableError("The recording is empty or too large.")
     return kind
+
+
+async def admit_recording(db: AsyncSession, client: Redis, ip: str, token: str) -> None:
+    """Whether a recording may be sent for this link at all, asked **before a
+    byte of it is read**. The body is up to two recordings, so a caller with a
+    made-up token or no quota left is refused while that costs nothing.
+
+    `finish` checks the link again, since it is the one that writes.
+    """
+    await _limit(client, f"interview-recording:{ip}", RECORDING_PER_IP)
+    await _usable(db, token)
 
 
 async def finish(

@@ -28,7 +28,7 @@ from app.core.storage import InMemoryObjectStore
 from app.features.audit_logs.model import AuditLog
 from app.features.hr_users.model import HrUser
 from app.features.jobs.model import Job, JobStatus
-from app.features.jobs.service import JD_FOLDER, JD_UPLOADED
+from app.features.jobs.service import JD_FOLDER, JD_UPLOADED, MAX_JD_BYTES
 from tests.database import PHRASE, committing_api, prepare_test_database, register_hr
 
 EMAIL = "asha@northwind.test"
@@ -178,6 +178,26 @@ def test_an_empty_file_says_so_rather_than_being_called_the_wrong_type() -> None
 
             assert response.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
             assert response.json()["code"] == "EMPTY_FILE"
+
+    asyncio.run(check())
+
+
+def test_a_file_over_the_cap_is_refused_and_nothing_is_stored() -> None:
+    """The same cap a CV has. A JD is parsed in the API process, so a file past
+    it must be turned away before the parser, not after."""
+
+    store = InMemoryObjectStore()
+
+    async def check() -> None:
+        async with committing_api(object_store=store) as (client, db):
+            await _sign_in(client, db)
+            job_id = await _a_job(client)
+
+            response = await _upload(client, job_id, content=PDF + b" " * MAX_JD_BYTES)
+
+            assert response.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
+            assert response.json()["code"] == "FILE_TOO_LARGE"
+            assert not store.objects
 
     asyncio.run(check())
 

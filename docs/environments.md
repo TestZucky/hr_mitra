@@ -196,8 +196,11 @@ Two guards, both refusing loudly rather than continuing:
 **It will not boot** with a dev convenience left on. `prod_violations()` in
 `app/core/config.py` is the list — read it there rather than from a copy here,
 which is what it is for. It covers `DOCS_ENABLED`, `LOG_LEVEL=DEBUG`, a missing
-`SENTRY_DSN`, `GIT_SHA` or `METRICS_TOKEN`, a signup limit that is not one, and
-the three providers that have a fake: `EMAIL_PROVIDER=log`, `LLM_PROVIDER=fake`
+`SENTRY_DSN`, `GIT_SHA` or `METRICS_TOKEN` (a blank or short token counts as
+missing), dev's `SECRET_KEY`, a `PUBLIC_BASE_URL` or `CORS_ALLOWED_ORIGINS`
+entry that is not https, a `TRUSTED_PROXY_CIDRS` that is empty or trusts every
+address, a signup limit that is not one, and the three providers that have a
+fake: `EMAIL_PROVIDER=log`, `LLM_PROVIDER=fake`
 and `STORAGE_SIGNER=dev-key`. The process exits non-zero, so an orchestrator
 sees a failed revision and the previous one keeps serving — which is why
 refusing is safer than starting.

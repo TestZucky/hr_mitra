@@ -1,8 +1,16 @@
 from pathlib import Path
 
 import pytest
+from pydantic import SecretStr
 
-from app.core.config import AppEnv, ConfigurationError, Settings, load_settings
+from app.core.config import (
+    DEV_SECRET_KEY,
+    AppEnv,
+    ConfigurationError,
+    Settings,
+    load_settings,
+    prod_violations,
+)
 
 
 def test_invalid_value_fails_naming_the_variable_but_not_the_value(
@@ -59,6 +67,77 @@ def test_prod_refuses_to_boot_with_a_dev_convenience_left_on(
 
     assert "prod" in str(excinfo.value)
     assert expected in str(excinfo.value)
+
+
+def _prod(**overrides: object) -> Settings:
+    """Prod with every value these checks look at set the way a real deploy
+    sets it, so each case below changes one thing and nothing else answers."""
+    values: dict[str, object] = {
+        "app_env": AppEnv.PROD,
+        "metrics_token": SecretStr("m" * 64),
+        "secret_key": "a-real-secret-that-is-long-enough-for-prod",
+        "public_base_url": "https://hr.example",
+        "cors_allowed_origins": ["https://hr.example"],
+        "trusted_proxy_cidrs": ["172.31.71.10/32"],
+    }
+    return Settings(**(values | overrides))  # type: ignore[arg-type]
+
+
+# The variables the cases below are about. Other checks still fire on `_prod()`
+# (a test process has no Sentry DSN and a dev-key signer), so each case looks
+# only for its own variable.
+_CHECKED = (
+    "METRICS_TOKEN",
+    "SECRET_KEY",
+    "PUBLIC_BASE_URL",
+    "CORS_ALLOWED_ORIGINS",
+    "TRUSTED_PROXY",
+)
+
+
+def test_a_real_prod_configuration_passes_these_checks() -> None:
+    problems = prod_violations(_prod())
+
+    assert not [problem for problem in problems if problem.startswith(_CHECKED)]
+
+
+@pytest.mark.parametrize(
+    ("overrides", "expected"),
+    [
+        # Blank is a token anybody can send, the same as none.
+        ({"metrics_token": None}, "METRICS_TOKEN"),
+        ({"metrics_token": SecretStr("   ")}, "METRICS_TOKEN"),
+        ({"metrics_token": SecretStr("hunter2")}, "METRICS_TOKEN"),
+        # Printed in `.env.example` and compose, so it signs nothing.
+        ({"secret_key": DEV_SECRET_KEY}, "SECRET_KEY"),
+        ({"public_base_url": "http://hr.example"}, "PUBLIC_BASE_URL"),
+        (
+            {"cors_allowed_origins": ["https://hr.example", "http://hr.example"]},
+            "CORS_ALLOWED_ORIGINS",
+        ),
+        # Empty counts the proxy; everything believes every caller.
+        ({"trusted_proxy_cidrs": []}, "TRUSTED_PROXY_CIDRS"),
+        ({"trusted_proxy_cidrs": ["10.0.0.0/8", "0.0.0.0/0"]}, "TRUSTED_PROXY_CIDRS"),
+        ({"trusted_proxy_cidrs": ["::/0"]}, "TRUSTED_PROXY_CIDRS"),
+    ],
+    ids=[
+        "no metrics token",
+        "blank metrics token",
+        "short metrics token",
+        "dev secret key",
+        "plain http base url",
+        "plain http origin",
+        "no trusted proxy",
+        "every IPv4 address trusted",
+        "every IPv6 address trusted",
+    ],
+)
+def test_prod_refuses_a_weak_or_insecure_value(overrides: dict[str, object], expected: str) -> None:
+    """Each one boots and works, which is what makes it dangerous: nothing
+    fails until somebody leans on the gap."""
+    problems = prod_violations(_prod(**overrides))
+
+    assert any(problem.startswith(expected) for problem in problems)
 
 
 @pytest.mark.parametrize("app_env", ["dev", "test"])

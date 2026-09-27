@@ -147,9 +147,10 @@ async def upload_jd(
         client_ip(request),
         job_id,
         file_name=file.filename,
-        # Bounded by the request limit, which has already turned away anything
-        # too big to hold, so this reads a file that is known to fit.
-        data=await file.read(),
+        # **One byte past the cap, never the whole file.** Enough for the
+        # service to tell a file over `MAX_JD_BYTES` from one at it, and a
+        # fifty-megabyte body is never held in memory to be refused.
+        data=await file.read(service.MAX_JD_BYTES + 1),
     )
     return JobResponse.of(job)
 

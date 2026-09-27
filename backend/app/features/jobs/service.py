@@ -89,6 +89,11 @@ ENTITY = "job"
 # anything a caller sends, and what prod's lifecycle rules match on (T30).
 JD_FOLDER = "job-descriptions"
 
+# The most one JD may weigh, the same as one CV (`MAX_CV_BYTES`): both are
+# mostly text, and both are parsed in this process, so a file past it is
+# refused before the parser ever opens it.
+MAX_JD_BYTES = 5 * 1024 * 1024
+
 _UNVERIFIED = "Confirm your email address before creating a job."
 _JOB_LIMIT = (
     "You've created all {allowance} openings the free plan includes. "
@@ -97,6 +102,7 @@ _JOB_LIMIT = (
 _UNVERIFIED_UPLOAD = "Confirm your email address before uploading a job description."
 _UNSUPPORTED_FILE = "A job description must be a PDF or a Word (.docx) document."
 _EMPTY_FILE = "That file is empty."
+_FILE_TOO_LARGE = f"A job description must be at most {MAX_JD_BYTES // (1024 * 1024)} MB."
 _NO_JD = "This job has no job description file."
 _CLOSED = "This job is closed."
 _ARCHIVED = "This job is archived. Restore it to make changes."
@@ -388,9 +394,8 @@ async def attach_jd(
 
     Raises `NotFoundError` for a job that is not theirs, `ConflictError` for one
     that is closed, and `UnprocessableError` for a file that is not a PDF or a
-    DOCX. The size was already settled before this was called, a body too large
-    to accept never reaches the application at all
-    (`app/core/request_limits.py`).
+    DOCX or is over `MAX_JD_BYTES`. A body too large to accept at all never
+    reaches the application (`app/core/request_limits.py`).
 
     Everything is checked before anything is written, for the same reason
     `update` is: recording the audit row flushes the session, so a check made
@@ -417,6 +422,12 @@ async def attach_jd(
             _EMPTY_FILE,
             code="EMPTY_FILE",
             errors=[{"field": "file", "message": "is empty"}],
+        )
+    if len(data) > MAX_JD_BYTES:
+        raise UnprocessableError(
+            _FILE_TOO_LARGE,
+            code="FILE_TOO_LARGE",
+            errors=[{"field": "file", "message": "is too large"}],
         )
 
     content_type = documents.document_type(data)

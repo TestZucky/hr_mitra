@@ -81,7 +81,13 @@ RUN apk upgrade --no-cache
 # derived by the entrypoint script below from the values this image was built
 # with, so the policy cannot disagree with the URL the bundle calls.
 ENV PORT=8080 \
-    NGINX_ENVSUBST_FILTER="^(PORT|CSP_CONNECT_SRC|API_UPSTREAM|NGINX_LOCAL_RESOLVERS)$"
+    NGINX_ENVSUBST_FILTER="^(PORT|CSP_CONNECT_SRC|API_UPSTREAM|NGINX_LOCAL_RESOLVERS|REAL_IP_FROM_DIRECTIVES)$"
+
+# The hops whose `X-Forwarded-For` nginx believes (see nginx.conf). The private
+# ranges and loopback by default, where an edge proxy on the same host or
+# network sits; a deployment narrows this to its proxy's own address. Never a
+# public range: from one of those the header is whatever the caller typed.
+ENV REAL_IP_FROM="10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 127.0.0.1"
 
 # The two build arguments the policy is derived from, carried into the runtime
 # stage as environment so the entrypoint can read them. Redeclared because an
@@ -108,6 +114,7 @@ ENV NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1
 # executes the second, and an export from a subprocess would not survive to
 # reach envsubst. `10-` puts it before `20-envsubst-on-templates.sh`.
 COPY --chmod=755 docker-entrypoint.d/10-csp-connect-src.envsh /docker-entrypoint.d/
+COPY --chmod=755 docker-entrypoint.d/11-real-ip-from.envsh /docker-entrypoint.d/
 
 COPY nginx.conf /etc/nginx/templates/default.conf.template
 
