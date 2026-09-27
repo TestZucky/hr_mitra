@@ -115,19 +115,30 @@ async def start_interview(
 
 
 @public_router.post(
-    "/{token}/recording", status_code=status.HTTP_202_ACCEPTED, responses=problems(404, 409, 422)
+    "/{token}/recording",
+    status_code=status.HTTP_202_ACCEPTED,
+    responses=problems(404, 409, 413, 422, 429),
 )
 async def finish_interview(
     db: Session,
+    client: RedisClient,
     store: Store,
     queue: Queue,
+    request: Request,
     token: str,
     call: Annotated[UploadFile, File(description="The whole call, both voices")],
     microphone: Annotated[UploadFile, File(description="The candidate's voice alone")],
     question_marks: Annotated[str, Form(description="JSON: ms into the call each question began")],
 ) -> Response:
     """The completed call. 202: it is kept now and scored on the worker, and
-    the HR is emailed when that is done."""
+    the HR is emailed when that is done.
+
+    413 is listed because a body over the limit is refused before this function
+    exists (`app/core/request_limits.py`); a recording over its own cap is a 422.
+    """
+    # The link and the caller's quota first: the token in the path is the only
+    # credential, so nothing is read for a caller who does not hold a live one.
+    await service.admit_recording(db, client, client_ip(request), token)
     try:
         marks = [int(value) for value in json.loads(question_marks)]
     except (ValueError, TypeError):
@@ -137,8 +148,8 @@ async def finish_interview(
         db,
         store,
         token,
-        call=service.Upload(await call.read(), call.content_type or ""),
-        microphone=service.Upload(await microphone.read(), microphone.content_type or ""),
+        call=await _bounded(call),
+        microphone=await _bounded(microphone),
         question_marks=marks,
     )
     queue.enqueue(
@@ -148,3 +159,11 @@ async def finish_interview(
         hr_user_id=str(interview.hr_user_id),
     )
     return Response(status_code=status.HTTP_202_ACCEPTED)
+
+
+async def _bounded(file: UploadFile) -> service.Upload:
+    """One recording, read to **one byte past the cap and no further**. That is
+    enough for `finish` to refuse a file over `MAX_RECORDING_BYTES`, without a
+    fifty-megabyte part ever being held in memory to find that out."""
+    data = await file.read(service.MAX_RECORDING_BYTES + 1)
+    return service.Upload(data, file.content_type or "")

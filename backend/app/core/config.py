@@ -13,6 +13,18 @@ ASYNC_POSTGRES_SCHEME = "postgresql+asyncpg"
 # configuration has been deployed.
 MAX_PROD_SIGNUP_ATTEMPTS = 20
 
+# The secret every example file and compose ships. Long enough to pass the
+# length check, and printed in the repository, so prod must never run on it.
+DEV_SECRET_KEY = "local-dev-only-not-a-real-secret-key"  # noqa: S105 - the published dev value
+
+# Below this a metrics token is a password somebody picked, not a random one.
+# `openssl rand -hex 32` gives sixty-four characters.
+MIN_PROD_METRICS_TOKEN_LENGTH = 32
+
+# Networks that mean "everybody". Trusting one of them believes `X-Real-IP`
+# from any caller, which is the same as not checking at all.
+_EVERY_ADDRESS = {ip_network("0.0.0.0/0"), ip_network("::/0")}
+
 
 class AppEnv(StrEnum):
     """Which deployment this process is.
@@ -395,10 +407,46 @@ def prod_violations(settings: Settings) -> list[str]:
         problems.append(
             "GIT_SHA is unknown, so errors cannot be grouped by the deploy that caused them"
         )
-    if settings.metrics_token is None:
+    # Blank counts as missing here too: a blank token is one anybody can send.
+    metrics_token = (
+        settings.metrics_token.get_secret_value().strip() if settings.metrics_token else ""
+    )
+    if not metrics_token:
         problems.append(
             "METRICS_TOKEN is not set, which leaves /metrics open to anyone who can reach the "
             "service"
+        )
+    elif len(metrics_token) < MIN_PROD_METRICS_TOKEN_LENGTH:
+        problems.append(
+            f"METRICS_TOKEN is shorter than {MIN_PROD_METRICS_TOKEN_LENGTH} characters, which "
+            "is a password somebody could guess rather than a random token"
+        )
+    if settings.secret_key == DEV_SECRET_KEY:
+        problems.append(
+            "SECRET_KEY is the dev value printed in the repository, so anybody can sign with it"
+        )
+    if not settings.public_base_url.startswith("https://"):
+        problems.append(
+            "PUBLIC_BASE_URL is not https, so every emailed link would send a candidate over "
+            "plain HTTP"
+        )
+    insecure_origins = [
+        origin for origin in settings.cors_allowed_origins if not origin.startswith("https://")
+    ]
+    if insecure_origins:
+        problems.append(
+            f"CORS_ALLOWED_ORIGINS lists {', '.join(insecure_origins)}, which is not https, so a "
+            "page anybody on the network can rewrite may call the API with a session"
+        )
+    if not settings.trusted_proxy_cidrs:
+        problems.append(
+            "TRUSTED_PROXY_CIDRS is empty, so every rate limit counts the proxy in front rather "
+            "than the caller, and one busy user locks out everybody"
+        )
+    elif any(ip_network(cidr) in _EVERY_ADDRESS for cidr in settings.trusted_proxy_cidrs):
+        problems.append(
+            "TRUSTED_PROXY_CIDRS trusts every address, so any caller can choose the address "
+            "its rate limits are counted against"
         )
     if settings.log_level == "DEBUG":
         problems.append("LOG_LEVEL is DEBUG, which puts detail meant for a developer in the logs")

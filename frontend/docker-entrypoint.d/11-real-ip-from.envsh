@@ -1,0 +1,26 @@
+# Which hops in front of this container may say who the caller is.
+#
+# Sourced by nginx's own entrypoint, like `10-csp-connect-src.envsh`, so the
+# export below is in scope when `20-envsubst-on-templates.sh` renders
+# `${REAL_IP_FROM_DIRECTIVES}` into the server block.
+#
+# `REAL_IP_FROM` is a list of addresses or networks, separated by spaces or
+# commas, and each becomes one `set_real_ip_from`: nginx takes one network per
+# directive, which is why this is rendered rather than substituted as it is.
+# **Empty trusts nobody**, and `X-Forwarded-For` is then never believed.
+#
+# **Refused at start-up unless it is only addresses.** The value is spliced into
+# nginx's configuration, so a `;` in it would be a directive of the caller's
+# choosing; a bad address that passes this is left to `nginx -t` to refuse.
+directives=""
+for network in $(printf '%s' "${REAL_IP_FROM:-}" | tr ',' ' '); do
+    case "$network" in
+        *[!0-9A-Fa-f.:/]*)
+            echo "REAL_IP_FROM holds '$network', which is not an address or a network" >&2
+            exit 1
+            ;;
+    esac
+    directives="$directives set_real_ip_from $network;"
+done
+
+export REAL_IP_FROM_DIRECTIVES="$directives"

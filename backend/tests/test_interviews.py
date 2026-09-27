@@ -335,6 +335,59 @@ def test_the_link_is_used_up_only_by_a_completed_call() -> None:
     asyncio.run(check())
 
 
+def test_a_recording_over_the_cap_is_refused_and_nothing_is_kept() -> None:
+    """Read only one byte past the cap, so an oversized part costs a bounded
+    amount of memory, and refused whole rather than truncated and kept."""
+
+    async def check() -> None:
+        store = InMemoryObjectStore()
+        async with committing_api(object_store=store, voice=FakeVoiceClient()) as (client, db):
+            hr_user_id, application_id = await _in_telephonic_round(client, db)
+            inbox = Inbox()
+            await _invite(db, hr_user_id, application_id, inbox)
+            token = _token(inbox)
+            await client.post(f"/interviews/{token}/start", json={"consent": True})
+
+            too_big = b"x" * (service.MAX_RECORDING_BYTES + 1)
+            sent = await client.post(
+                f"/interviews/{token}/recording",
+                files=[
+                    ("call", ("call.webm", too_big, WEBM)),
+                    ("microphone", ("microphone.webm", b"the candidate", WEBM)),
+                ],
+                data={"question_marks": json.dumps([1000])},
+            )
+
+            assert sent.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
+            assert not [name for name in store.objects if name.startswith("interviews/")]
+            db.expire_all()
+            interview = (await db.scalars(select(Interview))).one()
+            assert interview.status == InterviewStatus.INVITED
+
+    asyncio.run(check())
+
+
+def test_sending_recordings_is_rate_limited_per_address(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Counted before the link is looked up, so guessing tokens with a large
+    body spends the caller's quota like any other attempt."""
+    monkeypatch.setattr(service, "RECORDING_PER_IP", 2)
+
+    async def check() -> None:
+        async with committing_api() as (client, _db):
+            answers = [
+                (await client.post("/interviews/not-a-real-token/recording", **_recording([0])))
+                for _ in range(3)
+            ]
+
+            assert [answer.status_code for answer in answers] == [
+                HTTPStatus.NOT_FOUND,
+                HTTPStatus.NOT_FOUND,
+                HTTPStatus.TOO_MANY_REQUESTS,
+            ]
+
+    asyncio.run(check())
+
+
 def test_a_resend_replaces_the_link() -> None:
     async def check() -> None:
         inbox = Inbox()
