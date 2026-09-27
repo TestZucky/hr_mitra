@@ -312,14 +312,17 @@ export function JobDetailPage() {
                       editable={!archived && job.status !== 'CLOSED'}
                     />
                   </div>
-                  <div className="flex flex-wrap items-center gap-2">
+                  {/* On a phone the two dropdowns share one row, half each. */}
+                  <div className="flex flex-wrap items-center gap-2 max-sm:grid max-sm:w-full max-sm:grid-cols-2">
                     {/* Labelled on screen, not only for a screen reader: "Any status" beside
           tabs that are also a kind of status did not say which one it was. This
           is how far the CV has got, or what the HR decided, not what the
           screening concluded. */}
-                    <label className="flex items-center gap-2 text-[12px] font-medium text-ink-muted">
-                      Stage
+                    <label className="flex min-w-0 items-center gap-2 text-[12px] font-medium text-ink-muted">
+                      {/* Said by the dropdown's own first option on a phone. */}
+                      <span className="max-sm:sr-only">Stage</span>
                       <Select
+                        containerClassName="min-w-0 max-sm:flex-1"
                         aria-label="Filter candidates by stage"
                         className="sm:w-auto"
                         value={filters.status}
@@ -333,6 +336,7 @@ export function JobDetailPage() {
                       </Select>
                     </label>
                     <Select
+                      containerClassName="min-w-0"
                       aria-label="Sort candidates"
                       className="sm:w-auto"
                       value={filters.sort}

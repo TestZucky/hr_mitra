@@ -155,6 +155,9 @@ export function CvUploadCard({
         }}
         className={cn(
           'group relative m-3 rounded-control border border-dashed px-6 py-9 text-center transition-colors',
+          // A phone has nothing to drag, so the zone is one row: icon, title
+          // and the button, rather than a box a third of the screen tall.
+          'max-sm:flex max-sm:flex-wrap max-sm:items-center max-sm:gap-3 max-sm:px-4 max-sm:py-4 max-sm:text-left',
           unavailable
             ? 'cursor-not-allowed border-line-strong bg-surface-muted'
             : dragging
@@ -193,27 +196,32 @@ export function CvUploadCard({
 
         <span
           className={cn(
-            'mx-auto mb-4 flex size-12 items-center justify-center rounded-full transition-colors',
+            'mx-auto mb-4 flex size-12 items-center justify-center rounded-full transition-colors max-sm:mx-0 max-sm:mb-0 max-sm:size-10 max-sm:shrink-0',
             dragging ? 'bg-primary-soft text-primary' : 'bg-surface text-ink-subtle shadow-xs',
           )}
         >
           <Upload size={20} strokeWidth={1.75} aria-hidden />
         </span>
-        <div
-          className={cn(
-            'text-[15px] font-semibold tracking-[-0.1px] text-ink',
-            unavailable && 'text-ink-muted',
-          )}
-        >
-          {dragging ? 'Drop them here' : 'Add candidate CVs'}
+        <div className="max-sm:min-w-0 max-sm:flex-1">
+          <div
+            className={cn(
+              'text-[15px] font-semibold tracking-[-0.1px] text-ink max-sm:text-[14px]',
+              unavailable && 'text-ink-muted',
+            )}
+          >
+            {dragging ? 'Drop them here' : 'Add candidate CVs'}
+          </div>
+          {/* One or a hundred: the old wording only ever described the bulk
+              case, which made uploading a single CV feel like the wrong tool. */}
+          <p className="mx-auto mt-1.5 max-w-[380px] text-[13px] leading-[1.6] text-ink-muted max-sm:hidden">
+            Drag in one CV or a whole folder of them. PDF or Word, up to {MAX_CV_FILES} files at a
+            time.
+          </p>
+          <p className="mt-0.5 text-[12px] text-ink-muted sm:hidden">
+            PDF or Word, up to {MAX_CV_FILES} at a time.
+          </p>
         </div>
-        {/* One or a hundred: the old wording only ever described the bulk
-            case, which made uploading a single CV feel like the wrong tool. */}
-        <p className="mx-auto mt-1.5 max-w-[380px] text-[13px] leading-[1.6] text-ink-muted">
-          Drag in one CV or a whole folder of them. PDF or Word, up to {MAX_CV_FILES} files at a
-          time.
-        </p>
-        <div className="mt-5 flex flex-wrap justify-center gap-2.5">
+        <div className="mt-5 flex flex-wrap justify-center gap-2.5 max-sm:mt-0 max-sm:w-full max-sm:justify-stretch max-sm:[&>*]:flex-1">
           <Button
             variant={files.length === 0 ? 'primary' : 'ghost'}
             onClick={() => fileInputRef.current?.click()}
@@ -248,7 +256,7 @@ export function CvUploadCard({
         </div>
         {/* Not on a touchscreen, which has no select-all key and whose picker
             selects many with a tap each. */}
-        <p className="mt-3 text-[12px] text-ink-subtle pointer-coarse:hidden">
+        <p className="mt-3 text-[12px] text-ink-subtle max-sm:hidden pointer-coarse:hidden">
           Whole folder? Open it in Choose files and press{' '}
           <span className="whitespace-nowrap">{SELECT_ALL}</span>.
         </p>

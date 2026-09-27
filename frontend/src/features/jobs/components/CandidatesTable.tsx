@@ -92,7 +92,8 @@ export function CandidatesTable(props: CandidatesTableProps) {
           <TableCell>
             <div className="flex items-center gap-2">
               <Avatar name={application.candidateName ?? application.cvFileName} />
-              <div className="min-w-0">
+              {/* Room on the right for the match, pinned there on a phone. */}
+              <div className="min-w-0 max-md:pr-12">
                 <div className="font-medium break-all">
                   {application.candidateName ?? application.cvFileName}
                 </div>
@@ -112,16 +113,23 @@ export function CandidatesTable(props: CandidatesTableProps) {
               )}
             </TableCell>
           )}
-          <TableCell label="Email" className="break-all text-ink-muted">
+          {/* Email and phone are on the candidate's page. A phone's row is for
+              deciding who to open, and two lines of contact details per
+              candidate halved how many fit on the screen. */}
+          <TableCell label="Email" className="break-all text-ink-muted max-md:hidden!">
             {application.candidateEmail ?? <Unknown />}
           </TableCell>
-          <TableCell label="Phone" className="text-ink-muted">
+          <TableCell label="Phone" className="text-ink-muted max-md:hidden!">
             {application.candidatePhoneNumber ?? <Unknown />}
           </TableCell>
-          <TableCell label="Match">
+          {/* On a phone, pinned beside the name instead of on a row of its
+              own, so a candidate is three lines, not six. */}
+          <TableCell className="max-md:absolute max-md:top-4 max-md:right-5">
             <Match application={application} />
           </TableCell>
-          <TableCell label="Screening">
+          {/* No caption when stacked: under the name, indented to it, the
+              badge and its reason say what they are. */}
+          <TableCell className="max-md:pt-2 max-md:pl-10">
             <Screening application={application} />
           </TableCell>
         </TableRow>

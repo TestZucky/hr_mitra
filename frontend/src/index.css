@@ -448,6 +448,8 @@ body:has(dialog[open]) {
  */
 @theme {
   --animate-lift-in: lift-in 0.35s var(--ease-out-quint) both;
+  /* The phone's menu drawer, in from the left edge it lives against. */
+  --animate-slide-in-left: slide-in-left 0.28s var(--ease-out-quint) both;
   --animate-ascend: ascend 1.6s cubic-bezier(0.4, 0, 0.25, 1) both;
   --animate-trail: trail 1.6s cubic-bezier(0.4, 0, 0.25, 1) both;
   --animate-spark: spark 1s var(--ease-out-quint) both;
@@ -456,6 +458,15 @@ body:has(dialog[open]) {
 
 /* The ordinary entrance: a card or a panel arriving. Six pixels, because the
    point is that it settled rather than that it moved. */
+@keyframes slide-in-left {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: none;
+  }
+}
+
 @keyframes lift-in {
   from {
     opacity: 0;

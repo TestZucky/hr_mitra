@@ -7,9 +7,9 @@ import type { User } from '@/types';
 import { TopBar } from './TopBar';
 
 /**
- * The shell, for what it decides: that there is no nav row at all, that the
- * profile is reached through the account rather than through a tab, and that
- * signing out asks first.
+ * The shell, for what it decides: that the places open from a menu button
+ * rather than a row of tabs, that the profile is reached through the account,
+ * and that signing out asks first.
  */
 
 const A_USER: User = {
@@ -44,11 +44,17 @@ function renderTopBar(user: User = A_USER) {
 }
 
 describe('TopBar', () => {
-  it('links to the overview, the jobs and every candidate', () => {
-    // Candidates has a page of its own now (T37), every candidate across every
-    // opening, so the link it once lost for having nowhere to go is back.
+  it('opens the places from a menu button, and closes once one is chosen', async () => {
+    // A drawer rather than a row of tabs (2026-09-27): three tabs filled a
+    // phone's bar, and a fourth place would not have fitted.
     renderTopBar();
+    const user = userEvent.setup();
+    const button = screen.getByRole('button', { name: 'Open menu' });
+    expect(button).toHaveAttribute('aria-expanded', 'false');
 
+    await user.click(button);
+
+    expect(button).toHaveAttribute('aria-expanded', 'true');
     const nav = screen.getByRole('navigation', { name: 'Main' });
     expect(within(nav).getByRole('link', { name: 'Overview' })).toHaveAttribute(
       'href',
@@ -59,6 +65,9 @@ describe('TopBar', () => {
       'href',
       '/candidates',
     );
+
+    await user.click(within(nav).getByRole('link', { name: 'Jobs' }));
+    expect(button).toHaveAttribute('aria-expanded', 'false');
   });
 
   it('offers the owner dashboard in the account menu to an owner, and to nobody else', async () => {
@@ -76,10 +85,8 @@ describe('TopBar', () => {
   it('keeps the brand mark as the way home, to the overview', () => {
     renderTopBar();
 
-    expect(screen.getByRole('link', { name: /go to overview/i })).toHaveAttribute(
-      'href',
-      '/overview',
-    );
+    const [brand] = screen.getAllByRole('link', { name: /go to overview/i });
+    expect(brand).toHaveAttribute('href', '/overview');
   });
 
   it('reaches the profile through the account, and calls it what it is', async () => {

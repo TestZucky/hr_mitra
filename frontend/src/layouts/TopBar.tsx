@@ -1,27 +1,30 @@
-import { ChartColumn, ChevronDown, LogOut, UserCog } from 'lucide-react';
+import { ChartColumn, ChevronDown, LogOut, Menu as MenuIcon, UserCog, X } from 'lucide-react';
 import { useState } from 'react';
-import { Link, NavLink, useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { BrandMark } from '@/components/ui/BrandMark';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { Dialog } from '@/components/ui/Dialog';
 import { MENU_ITEM, Menu, MenuSeparator } from '@/components/ui/Menu';
 import { useAuth } from '@/features/auth/useAuth';
 import { cn } from '@/lib/cn';
 import { getInitials } from '@/lib/format';
 import { paths } from '@/routes/paths';
-import { MAIN_NAV } from './nav';
+import { MainNav } from './Sidebar';
 
 /**
  * Whose account this is, at the top right of every signed-in page.
  *
- * **On a desktop that is all it holds**: the brand and the three places are in
- * the sidebar. Below `lg` the sidebar is gone and this bar carries them
- * instead, the brand as the way home, and the nav beside it.
+ * **On a desktop that is all it holds**: the brand and the places are in the
+ * sidebar. Below `lg` the sidebar is gone, and this bar holds a menu button
+ * that opens the same list as a drawer, and the brand as the way home. A row
+ * of tabs here fitted three places on a phone and would not fit a fourth.
  */
 export function TopBar() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const [confirmingSignOut, setConfirmingSignOut] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
 
   const signOut = async () => {
     setSigningOut(true);
@@ -41,6 +44,16 @@ export function TopBar() {
   return (
     <header className="sticky top-0 z-20 border-b border-line/70 bg-surface-sunken lg:border-transparent lg:bg-canvas/90 lg:backdrop-blur">
       <div className="flex h-14 items-center gap-2 px-4 sm:px-6 lg:h-16 lg:px-10">
+        <button
+          type="button"
+          aria-label="Open menu"
+          aria-expanded={menuOpen}
+          onClick={() => setMenuOpen(true)}
+          className="-ml-1.5 flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-control text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink lg:hidden touch:size-11"
+        >
+          <MenuIcon size={20} strokeWidth={1.75} aria-hidden />
+        </button>
+
         {/* Not a link to the landing page: inside the product, home is the
             overview, and a brand mark that signs you out of context is a trap
             somebody only falls into once. */}
@@ -49,28 +62,8 @@ export function TopBar() {
           aria-label="HR Mitra, go to overview"
           className="shrink-0 lg:hidden"
         >
-          <BrandMark nameClassName="max-sm:hidden" />
+          <BrandMark />
         </Link>
-
-        {/* The sidebar's links, for the widths that have no sidebar. */}
-        <nav aria-label="Main" className="flex min-w-0 items-center sm:ml-4 sm:gap-0.5 lg:hidden">
-          {MAIN_NAV.map(({ to, label }) => (
-            <NavLink
-              key={to}
-              to={to}
-              className={({ isActive }) =>
-                cn(
-                  'rounded-control px-2.5 py-1.5 text-[13px] font-medium whitespace-nowrap transition-colors max-sm:px-[7px] touch:min-h-11 touch:py-3',
-                  isActive
-                    ? 'bg-surface text-ink shadow-xs'
-                    : 'text-ink-muted hover:bg-surface-hover hover:text-ink',
-                )
-              }
-            >
-              {label}
-            </NavLink>
-          ))}
-        </nav>
 
         {user && (
           <Menu
@@ -90,8 +83,8 @@ export function TopBar() {
                   {getInitials(user.name)}
                 </span>
                 {/* The name labels the button on a phone too, read from it
-                    rather than shown, since a top bar has room for two nav
-                    items and an avatar and not much else. */}
+                    rather than shown, since a phone's bar has room for the
+                    menu, the brand and an avatar and not much else. */}
                 <span className="sr-only">{user.name}</span>
                 <span
                   aria-hidden="true"
@@ -117,9 +110,9 @@ export function TopBar() {
                 </div>
                 <MenuSeparator />
                 {/* Only for an owner (D19), anybody else would be sent back
-                    to the jobs list. In the menu rather than beside Jobs and
-                    Candidates: a third link does not fit a 360px bar, and the
-                    owner's view is a place visited, not worked in. */}
+                    to the jobs list. In the account menu rather than beside
+                    Jobs and Candidates: the owner's view is a place visited,
+                    not worked in. */}
                 {user.isOwner && (
                   <button
                     type="button"
@@ -155,6 +148,35 @@ export function TopBar() {
           </Menu>
         )}
       </div>
+
+      {/* The sidebar's list, for the widths that have no sidebar. A native
+          dialog, so focus is trapped in it, Esc closes it and the page behind
+          cannot be tapped. */}
+      <Dialog
+        open={menuOpen}
+        onClose={() => setMenuOpen(false)}
+        aria-label="Menu"
+        className="inset-y-0 left-0 h-dvh w-[min(82vw,280px)] flex-col border-r border-line/70 bg-surface-sunken p-0 open:flex motion-safe:open:animate-slide-in-left lg:hidden"
+      >
+        <div className="flex h-14 items-center justify-between px-5">
+          <Link
+            to={paths.overview}
+            onClick={() => setMenuOpen(false)}
+            aria-label="HR Mitra, go to overview"
+          >
+            <BrandMark />
+          </Link>
+          <button
+            type="button"
+            aria-label="Close menu"
+            onClick={() => setMenuOpen(false)}
+            className="-mr-1.5 flex size-9 cursor-pointer items-center justify-center rounded-control text-ink-muted hover:bg-surface-hover hover:text-ink touch:size-11"
+          >
+            <X size={18} strokeWidth={1.75} aria-hidden />
+          </button>
+        </div>
+        <MainNav onNavigate={() => setMenuOpen(false)} />
+      </Dialog>
 
       <ConfirmDialog
         open={confirmingSignOut}

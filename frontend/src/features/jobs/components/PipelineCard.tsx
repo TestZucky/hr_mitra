@@ -65,9 +65,11 @@ export function PipelineCard({
         ))}
       </dl>
 
+      {/* Not on a phone: it repeats the counts just above it, and on a narrow
+          screen it was a second box of the same numbers before the list. */}
       <ol
         aria-label="Screening funnel"
-        className="flex flex-1 items-center border-t border-line-soft bg-surface-muted px-5 py-5 sm:px-8"
+        className="flex flex-1 items-center border-t border-line-soft bg-surface-muted px-5 py-5 max-sm:hidden sm:px-8"
       >
         {steps.map((step, index) => {
           const reached = step.value !== null && step.value > 0;
