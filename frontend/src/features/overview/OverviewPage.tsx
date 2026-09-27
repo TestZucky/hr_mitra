@@ -165,6 +165,14 @@ interface AttentionItem {
   action: string;
 }
 
+/** One column per card, so two cards share the row instead of leaving a third
+ * of it empty. Written out because Tailwind only sees whole class names. */
+const COLUMNS: Record<number, string> = {
+  1: 'md:grid-cols-1',
+  2: 'md:grid-cols-2',
+  3: 'md:grid-cols-3',
+};
+
 /** Where each card's button goes: the candidates list, narrowed the same way
  * the count was. */
 function candidatesWith(query: Record<string, string>): string {
@@ -228,7 +236,7 @@ function Attention({ overview }: { overview: Overview }) {
         <Sparkles size={16} strokeWidth={1.75} aria-hidden />
         {items.length === 1 ? '1 thing needs' : `${items.length} things need`} your attention
       </h2>
-      <ul className="grid gap-3 md:grid-cols-3">
+      <ul className={cn('grid gap-3', COLUMNS[items.length])}>
         {items.map((item, index) => {
           const Icon = item.icon;
           const count = item.tally.more ? `${COUNT_LIMIT}+` : String(item.tally.count);
@@ -237,7 +245,7 @@ function Attention({ overview }: { overview: Overview }) {
               key={item.action + index}
               className="flex flex-col rounded-md border border-line/70 bg-surface p-4 shadow-xs"
             >
-              <div className="flex items-start gap-2.5">
+              <div className="mb-4 flex items-start gap-2.5">
                 <span className="flex size-8 shrink-0 items-center justify-center rounded-control bg-primary-tint text-primary">
                   <Icon size={16} strokeWidth={1.75} aria-hidden />
                 </span>
@@ -250,7 +258,12 @@ function Attention({ overview }: { overview: Overview }) {
               </div>
               <Link
                 to={item.to}
-                className={cn(buttonStyles({ variant: 'primary', size: 'sm' }), 'mt-4 self-start')}
+                // `mt-auto`: the buttons line up along the bottom whichever
+                // card's sentence wraps to a second line.
+                className={cn(
+                  buttonStyles({ variant: 'primary', size: 'sm' }),
+                  'mt-auto self-start',
+                )}
               >
                 {item.action} <ArrowRight size={13} strokeWidth={2} aria-hidden />
               </Link>

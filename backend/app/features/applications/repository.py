@@ -177,6 +177,10 @@ def with_status(status: ApplicationStatus) -> ColumnExpressionArgument[bool]:
     return Application.status == status
 
 
+def with_status_in(statuses: Collection[ApplicationStatus]) -> ColumnExpressionArgument[bool]:
+    return Application.status.in_(list(statuses))
+
+
 def last_decided(decided: Select[tuple[UUID]]) -> ColumnExpressionArgument[bool]:
     """Applications in the set this subquery names, built by `cv_screenings`,
     because which screening counts is that feature's rule (T20.1)."""

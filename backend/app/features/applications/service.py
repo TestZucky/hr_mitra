@@ -52,6 +52,8 @@ MOVED_TO_TELEPHONIC_ROUND = "application.moved_to_telephonic_round"
 # A PASS moving itself on (D23): not a person's decision, so not in the audit
 # trail, logged, so the move is still traceable to the screening behind it.
 ADVANCED_ON_PASS = "application.advanced_on_pass"  # noqa: S105 - an event name
+# A candidate the HR had rejected, brought back by a lower bar (2026-09-27).
+REVIVED_BY_BAR = "application.revived_by_bar"
 
 ENTITY = "application"
 
@@ -1448,16 +1450,31 @@ async def cv_download_url(
 
 
 def _advance_if_passing(
-    scope: Scope, application: Application, standing: cv_screenings.Standing
+    scope: Scope,
+    application: Application,
+    standing: cv_screenings.Standing,
+    *,
+    revive: bool = False,
 ) -> bool:
     """A PASS goes straight on to the telephonic round (D23), nobody needs to
-    decide what the bar already has. Only from SCREENED: a candidate a person
-    has already moved is theirs, and the bar moving does not move them back."""
-    if (
-        application.status != ApplicationStatus.SCREENED
-        or standing.decision != ScreeningDecision.PASS
-    ):
+    decide what the bar already has. From SCREENED, and, when `revive` says so,
+    from REJECTED: a lowered bar brings back a candidate the HR rejected on
+    their CV (decided 2026-09-27). Anybody else a person has moved stays where
+    they were put."""
+    movable = application.status == ApplicationStatus.SCREENED or (
+        revive and application.status == ApplicationStatus.REJECTED
+    )
+    if not movable or standing.decision != ScreeningDecision.PASS:
         return False
+    if application.status == ApplicationStatus.REJECTED:
+        logger.info(
+            "a lower bar brought back a rejected candidate",
+            extra={
+                "event": REVIVED_BY_BAR,
+                "hrUserId": str(scope.hr_user_id),
+                "applicationId": str(application.id),
+            },
+        )
     application.status = ApplicationStatus.TELEPHONIC_ROUND
     logger.info(
         "a passing candidate moved on to the telephonic round",
@@ -1471,25 +1488,41 @@ def _advance_if_passing(
     return True
 
 
-async def advance_passing(db: AsyncSession, scope: Scope, job_id: UUID) -> list[UUID]:
+async def advance_passing(
+    db: AsyncSession,
+    scope: Scope,
+    job_id: UUID,
+    *,
+    had_a_call: Callable[[UUID], Awaitable[bool]],
+) -> list[UUID]:
     """Move on every candidate of this opening that passes now and has not
     been moved yet, for when the HR lowers the bar (D23). Raising it moves
     nobody back: whoever is in the telephonic round was put there, by the bar
     then or by a person. Returns the ones that moved, so each can be sent an
-    interview link (D21)."""
+    interview link (D21).
+
+    **A candidate the HR rejected comes back too** when they pass now
+    (decided 2026-09-27): the rejection was about a CV the bar used to hold
+    against them. Not one who `had_a_call`: rejected by the AI interview, or
+    by the HR after hearing it, the reason was the call, and the bar says
+    nothing about that. Asked of the interviews feature, which reads this one.
+    """
     waiting = await repository.all_matching(
         scope,
         repository.of_job(job_id),
-        repository.with_status(ApplicationStatus.SCREENED),
+        repository.with_status_in((ApplicationStatus.SCREENED, ApplicationStatus.REJECTED)),
         *Filters(decision=Narrowing.PASS).criteria(scope),
     )
     standings = await standings_of(scope, waiting)
-    moved = [
-        application.id
-        for application in waiting
-        if application.id in standings
-        and _advance_if_passing(scope, application, standings[application.id])
-    ]
+    moved = []
+    for application in waiting:
+        if application.id not in standings:
+            continue
+        revive = application.status == ApplicationStatus.REJECTED and not await had_a_call(
+            application.id
+        )
+        if _advance_if_passing(scope, application, standings[application.id], revive=revive):
+            moved.append(application.id)
     await db.flush()
     return moved
 

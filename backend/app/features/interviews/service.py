@@ -253,6 +253,12 @@ async def latest_for(scope: Scope, application_id: UUID) -> Interview | None:
     return await repository.latest_for(scope, application_id)
 
 
+async def had_a_call(scope: Scope, application_id: UUID) -> bool:
+    """Whether this candidate ever completed an AI interview."""
+    interview = await repository.latest_for(scope, application_id)
+    return interview is not None and interview.completed_at is not None
+
+
 _AWAITING_RESULT = (
     "The AI interview for this candidate has not finished yet. Decide once its result is in, "
     "or when the link has expired."
