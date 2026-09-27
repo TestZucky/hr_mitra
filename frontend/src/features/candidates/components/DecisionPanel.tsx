@@ -1,12 +1,16 @@
 import { Loader } from 'lucide-react';
 import { useState } from 'react';
+import { Link } from 'react-router';
 import { buttonStyles } from '@/components/ui/buttonStyles';
 import { Card } from '@/components/ui/Card';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { cn } from '@/lib/cn';
 import { ApiError, ErrorCode } from '@/lib/api';
-import type { ApplicationDetail, HrVerdict } from '@/types';
+import { paths } from '@/routes/paths';
+import type { ApplicationDetail, HrVerdict, InterviewAllowance } from '@/types';
 import { decide } from '../api';
 import { nextSteps } from '../nextSteps';
+import { aiPhoneScreensUsedUp } from '../useInterviewAllowance';
 
 /**
  * The next step for a candidate, and only where there is one to take (D23).
@@ -31,6 +35,12 @@ import { nextSteps } from '../nextSteps';
  * that happens the page takes the server's sentence as written and reloads
  * underneath it.
  *
+ * **The free plan's AI phone screens are counted beside the move into the
+ * telephonic round**, and once they are used up the move asks first: the
+ * candidate still gets there, with no AI call, and the HR has to call them.
+ * Saying so before the click, not after, is what makes it a choice and a
+ * reason to ask about a paid plan, rather than a link that silently never went.
+ *
  * **`bare` drops the card and the heading**: it sits in the candidate's own
  * name area, under the badge that says where they are.
  */
@@ -43,6 +53,8 @@ interface DecisionPanelProps {
   /** The AI interview has no result yet: the step out of the telephonic round
    * waits for it (the API refuses it too, `INTERVIEW_PENDING`). */
   awaitingInterview?: boolean;
+  /** The free plan's AI phone screens, null until known. */
+  interviewAllowance?: InterviewAllowance | null;
   /** The application as it stands after a decision, the server sends the whole
    * thing back, so nothing here has to guess what changed. */
   onDecided: (application: ApplicationDetail) => void;
@@ -58,12 +70,16 @@ export function DecisionPanel({
   className,
   bare = false,
   awaitingInterview = false,
+  interviewAllowance = null,
 }: DecisionPanelProps) {
   // Which verdict is in flight, so only the button that was pressed spins.
   const [deciding, setDeciding] = useState<HrVerdict | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [confirmingNoCall, setConfirmingNoCall] = useState(false);
 
   const choices = nextSteps(application);
+  const offersTheRound = choices.some((choice) => choice.verdict === 'TELEPHONIC_ROUND');
+  const usedUp = aiPhoneScreensUsedUp(interviewAllowance);
 
   const choose = (verdict: HrVerdict) => {
     setDeciding(verdict);
@@ -93,7 +109,11 @@ export function DecisionPanel({
               key={choice.verdict}
               type="button"
               className={cn(buttonStyles({ variant: choice.variant }), 'font-medium')}
-              onClick={() => choose(choice.verdict)}
+              onClick={() =>
+                choice.verdict === 'TELEPHONIC_ROUND' && usedUp
+                  ? setConfirmingNoCall(true)
+                  : choose(choice.verdict)
+              }
               // Both, so a second click cannot race the first, and the token
               // the first one sent is stale the moment it lands.
               disabled={deciding !== null}
@@ -108,6 +128,44 @@ export function DecisionPanel({
           );
         })}
       </div>
+
+      {offersTheRound && interviewAllowance !== null && (
+        <p className={cn('mt-2 text-[12px] text-ink-muted', bare && 'text-right')}>
+          {usedUp
+            ? `All ${interviewAllowance.allowance} free AI phone screens used`
+            : `${interviewAllowance.allowance - interviewAllowance.used} of ${interviewAllowance.allowance} free AI phone screens left`}
+        </p>
+      )}
+
+      {offersTheRound && interviewAllowance !== null && (
+        <ConfirmDialog
+          open={confirmingNoCall}
+          title="Your free AI phone screens are used up"
+          confirmLabel="Move without an AI call"
+          confirmVariant="primary"
+          onCancel={() => setConfirmingNoCall(false)}
+          onConfirm={() => {
+            setConfirmingNoCall(false);
+            choose('TELEPHONIC_ROUND');
+          }}
+        >
+          <p>
+            You have sent all {interviewAllowance.allowance} AI phone screens on the free plan.{' '}
+            {application.candidateName ?? 'This candidate'} will move to the telephonic round, but
+            no AI call link will be sent, so you will need to call them yourself.
+          </p>
+          <p className="mt-2">
+            Want more AI phone screens?{' '}
+            <Link
+              to={`${paths.contact}?topic=BILLING`}
+              className="font-medium text-primary underline"
+            >
+              Ask us about a paid plan
+            </Link>
+            .
+          </p>
+        </ConfirmDialog>
+      )}
 
       {error !== null && (
         <p

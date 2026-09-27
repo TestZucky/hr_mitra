@@ -1,8 +1,14 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/lib/api';
-import type { ApplicationDetail, ScreeningDecision, ScreeningRun } from '@/types';
+import type {
+  ApplicationDetail,
+  InterviewAllowance,
+  ScreeningDecision,
+  ScreeningRun,
+} from '@/types';
 import { DecisionPanel } from './DecisionPanel';
 
 /**
@@ -68,6 +74,19 @@ function renderPanel(overrides: Partial<ApplicationDetail> = {}) {
   return { onDecided, onStale };
 }
 
+function renderWithAllowance(interviewAllowance: InterviewAllowance) {
+  render(
+    <MemoryRouter>
+      <DecisionPanel
+        application={application()}
+        onDecided={vi.fn()}
+        onStale={vi.fn()}
+        interviewAllowance={interviewAllowance}
+      />
+    </MemoryRouter>,
+  );
+}
+
 afterEach(() => decide.mockReset());
 
 describe('DecisionPanel', () => {
@@ -98,6 +117,31 @@ describe('DecisionPanel', () => {
 
     expect(screen.getByText('Waiting for the AI interview result')).toBeVisible();
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
+  });
+
+  it('counts the free AI phone screens beside the move into the round', () => {
+    renderWithAllowance({ used: 3, allowance: 5 });
+
+    expect(screen.getByText('2 of 5 free AI phone screens left')).toBeVisible();
+  });
+
+  it('asks before a move that will get no AI call, and moves only once confirmed', async () => {
+    decide.mockResolvedValue(application({ status: 'TELEPHONIC_ROUND' }));
+    renderWithAllowance({ used: 5, allowance: 5 });
+
+    await userEvent.click(screen.getByRole('button', { name: /move to telephonic round/i }));
+
+    // Told before the click lands, not left to find out there is no link.
+    expect(screen.getByText(/no AI call link will be sent/i)).toBeVisible();
+    expect(screen.getByRole('link', { name: /paid plan/i })).toHaveAttribute(
+      'href',
+      '/contact?topic=BILLING',
+    );
+    expect(decide).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole('button', { name: /move without an ai call/i }));
+
+    expect(decide).toHaveBeenCalledWith('app-1', 'TELEPHONIC_ROUND', '2026-09-22T10:00:00Z');
   });
 
   it('offers the physical interview only from the telephonic round', () => {

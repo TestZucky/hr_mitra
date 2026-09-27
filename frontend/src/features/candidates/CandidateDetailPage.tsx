@@ -25,6 +25,7 @@ import { ScreeningSummaryCard } from './components/ScreeningSummaryCard';
 import { nextSteps } from './nextSteps';
 import { useApplication, type ApplicationState } from './useApplication';
 import { useInterview } from './useInterview';
+import { useInterviewAllowance } from './useInterviewAllowance';
 
 /**
  * One candidate, on what the API knows about them.
@@ -45,6 +46,7 @@ export function CandidateDetailPage() {
   // Read here rather than by the interview section alone: the decision
   // buttons wait on its result (D21), and the two must agree.
   const interview = useInterview(applicationId);
+  const interviewAllowance = useInterviewAllowance();
   const [requestedTab, setTab] = useTabParam();
 
   // Only when there is nothing to show. A refresh, after a decision conflict,
@@ -216,7 +218,13 @@ export function CandidateDetailPage() {
         <ScreeningSummaryCard screening={application.screening} applicationId={application.id} />
       )}
       {/* The telephonic round (D21), once the candidate is in it or past it. */}
-      {tab === 'telephonic' && <InterviewCard applicationId={application.id} state={interview} />}
+      {tab === 'telephonic' && (
+        <InterviewCard
+          applicationId={application.id}
+          state={interview}
+          allowance={interviewAllowance}
+        />
+      )}
       {tab === 'questions' && (
         <PrescreenQuestionsCard
           applicationId={application.id}
@@ -234,6 +242,7 @@ export function CandidateDetailPage() {
             application={application}
             onDecided={state.apply}
             onStale={state.refresh}
+            interviewAllowance={interviewAllowance}
             awaitingInterview={
               interview.status !== 'ready' || !!interview.interview?.awaitingResult
             }

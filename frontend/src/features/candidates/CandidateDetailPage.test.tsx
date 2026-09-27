@@ -32,6 +32,7 @@ vi.mock('./api', () => ({
   decide,
   retryScreening,
   fetchInterview,
+  fetchInterviewAllowance: () => Promise.resolve({ used: 0, allowance: 5 }),
   resendInterview: vi.fn(),
   interviewRecordingUrl: () => '',
 }));
