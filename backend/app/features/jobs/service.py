@@ -20,6 +20,7 @@ from app.core.queue import TaskQueue
 from app.core.storage import ObjectStore
 from app.features.audit_logs import service as audit_logs
 from app.features.hr_users import service as hr_users
+from app.features.hr_users.service import Usage
 from app.features.jobs import rate_limit as limits
 from app.features.jobs import repository, requirements
 from app.features.jobs.model import (
@@ -135,7 +136,8 @@ async def create(
     """
     if not await hr_users.has_verified_email(db, scope.hr_user_id):
         raise ForbiddenError(_UNVERIFIED, code="EMAIL_NOT_VERIFIED")
-    if await repository.count_for_caller(scope) >= free_job_allowance:
+    # Claimed rather than counted, so two creates at once cannot both fit.
+    if not await hr_users.claim(db, scope.hr_user_id, Usage.JOBS, 1, free_job_allowance):
         raise ForbiddenError(
             _JOB_LIMIT.format(allowance=free_job_allowance), code="FREE_JOB_LIMIT_REACHED"
         )
@@ -254,6 +256,7 @@ async def list_page(
 async def update(
     db: AsyncSession,
     scope: Scope,
+    client: Redis,
     queue: TaskQueue,
     ip: str,
     job_id: UUID,
@@ -273,7 +276,9 @@ async def update(
 
     A changed description is read again (T13.1): the requirements were taken
     out of the old wording, and leaving them would screen CVs against an
-    opening that no longer says that.
+    opening that no longer says that. **On the same meter as a JD upload**,
+    because it is the same model call, and without one a loop of edits was a
+    way to spend on the model without end. 429 past it.
     """
     job = await get(scope, job_id)
     moving_to = changes.pop("status", None)
@@ -281,6 +286,8 @@ async def update(
 
     if changes or moving_to:
         _must_be_editable(job)
+    if rewritten:
+        await rate_limit.guard(client, limits.JD_UPLOAD, hr_user_id=scope.hr_user_id, ip=ip)
 
     if (
         moving_to is not None
@@ -312,6 +319,7 @@ async def update(
         # though they still came from this description.
         job.requirements_status = RequirementsStatus.PENDING
         _queue_extraction(queue, scope, job)
+        await rate_limit.record(client, limits.JD_UPLOAD, hr_user_id=scope.hr_user_id, ip=ip)
 
     await db.flush()
     return job

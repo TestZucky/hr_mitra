@@ -42,8 +42,10 @@ from app.core.voice import VoiceClient
 from app.features.applications import service as applications
 from app.features.audit_logs import service as audit_logs
 from app.features.hr_users import service as hr_users
+from app.features.hr_users.service import Usage
 from app.features.interviews import assessment, repository, script
 from app.features.interviews.model import Interview, InterviewResult, InterviewStatus
+from app.features.interviews.rate_limit import INTERVIEW_RESEND
 
 logger = logging.getLogger(__name__)
 
@@ -138,12 +140,13 @@ class Allowance:
     allowance: int
 
 
-async def allowance_of(scope: Scope, settings: Settings) -> Allowance:
+async def allowance_of(db: AsyncSession, scope: Scope, settings: Settings) -> Allowance:
     """What the free plan has left, for the page to say so before a move that
-    would reach the telephonic round without a call. Counted the way
-    `invite_if_due` counts, so the two never disagree."""
+    would reach the telephonic round without a call. The counter the invite
+    claims from, so the two never disagree."""
     return Allowance(
-        used=await repository.calls_sent(scope), allowance=settings.free_interview_allowance
+        used=await hr_users.used(db, scope.hr_user_id, Usage.AI_CALLS),
+        allowance=settings.free_interview_allowance,
     )
 
 
@@ -159,7 +162,9 @@ async def invite_if_due(
         return None
     if await repository.live_for(scope, application_id) is not None:
         return None
-    if await repository.calls_sent(scope) >= settings.free_interview_allowance:
+    if not await hr_users.claim(
+        db, scope.hr_user_id, Usage.AI_CALLS, 1, settings.free_interview_allowance
+    ):
         # Not an error: the candidate is in the telephonic round either way,
         # and the candidate page tells the HR to call them.
         logger.info(
@@ -186,13 +191,21 @@ async def invite_if_due(
 async def resend(
     db: AsyncSession,
     scope: Scope,
+    client: Redis,
     mailer: Mailer,
     settings: Settings,
     ip: str,
     application_id: UUID,
 ) -> Interview:
     """A new link for this candidate, from the HR, the old one stops working.
-    For an email that never arrived, or a link that ran out."""
+    For an email that never arrived, or a link that ran out.
+
+    **Replacing a link nobody has opened a call on is free**; anything else
+    is a new AI phone screen and comes out of the allowance. Cancelling a link
+    used to take it out of the count, so a started call could be resent into a
+    fresh one for ever. Rate limited too, since every resend is an email.
+    """
+    await rate_limit.guard(client, INTERVIEW_RESEND, hr_user_id=scope.hr_user_id, ip=ip)
     subject = await applications.interview_subject(db, scope, application_id)
     if subject is None:
         raise NotFoundError("No such application.")
@@ -202,17 +215,19 @@ async def resend(
         raise ConflictError(_NO_EMAIL, code="NO_CANDIDATE_EMAIL")
 
     live = await repository.live_for(scope, application_id)
-    if live is not None:
-        live.status = InterviewStatus.CANCELLED
-        # Before the insert: one live link per candidate is a unique index.
-        await db.flush()
-    # After the old link is cancelled, so replacing a link costs nothing; a
-    # refusal rolls the cancel back with the request.
-    if await repository.calls_sent(scope) >= settings.free_interview_allowance:
+    unused = live is not None and live.started_at is None
+    if not unused and not await hr_users.claim(
+        db, scope.hr_user_id, Usage.AI_CALLS, 1, settings.free_interview_allowance
+    ):
         raise ForbiddenError(
             _CALL_LIMIT.format(allowance=settings.free_interview_allowance),
             code="FREE_INTERVIEWS_USED",
         )
+    await rate_limit.record(client, INTERVIEW_RESEND, hr_user_id=scope.hr_user_id, ip=ip)
+    if live is not None:
+        live.status = InterviewStatus.CANCELLED
+        # Before the insert: one live link per candidate is a unique index.
+        await db.flush()
 
     interview = await _create_and_send(db, scope, mailer, settings, subject)
     await audit_logs.record(
