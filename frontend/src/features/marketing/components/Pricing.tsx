@@ -12,7 +12,7 @@ interface Plan {
   per?: string;
   note: string;
   /** How much of the product the plan includes: the lines that differ between
-   * the two cards, shown first. */
+   * the cards, shown first. */
   allowance: string[];
   action: string;
   /** Whether somebody can actually start on this plan today. **Nothing bills
@@ -24,13 +24,17 @@ interface Plan {
 }
 
 /**
- * Both plans are the same product. How much of it is what separates them, in
+ * Every plan is the same product. How much of it is what separates them, in
  * `allowance`; everything else is this one list, so a capability added here
- * cannot quietly end up on one card and not the other.
+ * cannot quietly end up on one card and not another.
  *
  * The free numbers are the server's (`FREE_CV_ALLOWANCE`, `FREE_JOB_ALLOWANCE`,
- * `FREE_INTERVIEW_ALLOWANCE`, decided 2026-09-27), copied here because this
- * page is public and asks the API nothing.
+ * `FREE_INTERVIEW_ALLOWANCE`), copied here because this page is public and
+ * asks the API nothing. The two paid plans were decided on 2026-09-27 and are
+ * not billed yet (T33): **Weekly Boost** has limits rather than "unlimited",
+ * because an AI phone screen costs about ₹12 and an unlimited week at ₹299
+ * could cost more than it earns; **Pay As You Go** is priced per CV, and the
+ * ₹20 includes that candidate's AI phone screen if they pass.
  */
 const CAPABILITIES = [
   'Bulk CV upload, 100 at a time',
@@ -52,14 +56,27 @@ const PLANS: Plan[] = [
     available: true,
   },
   {
-    name: 'Pay As You Go',
-    price: '₹20',
-    per: '/resume',
-    note: 'Pay only for the CVs you screen. Coming soon.',
-    allowance: ['Unlimited CVs', 'Unlimited job openings', 'Unlimited AI phone screens'],
+    name: 'Weekly Boost',
+    price: '₹299',
+    per: '/week',
+    note: 'For a hiring push. Valid for 7 days. Coming soon.',
+    allowance: ['300 CVs screened', '10 job openings', '20 AI phone screens'],
     action: COMING_SOON,
     available: false,
     featured: true,
+  },
+  {
+    name: 'Pay As You Go',
+    price: '₹20',
+    per: '/CV',
+    note: 'Pay only for the CVs you screen. Coming soon.',
+    allowance: [
+      '₹20 for each CV screened',
+      'AI phone screen free for each pass',
+      'No limit on job openings',
+    ],
+    action: COMING_SOON,
+    available: false,
   },
 ];
 
@@ -69,13 +86,13 @@ function PlanCard({ plan }: { plan: Plan }) {
   return (
     <article
       className={cn(
-        'relative flex flex-col overflow-hidden rounded-[14px] p-7',
+        'relative flex h-full flex-col overflow-hidden rounded-[14px] p-7',
         dark ? 'border border-surface-dark bg-surface-dark' : 'border border-line bg-surface',
       )}
     >
       {dark && (
         <span className="absolute top-3 right-3 rounded-full bg-primary px-2.5 py-[3px] text-[10px] font-bold tracking-[0.4px] text-white">
-          Most popular
+          Best for a hiring push
         </span>
       )}
 
@@ -171,15 +188,17 @@ export function Pricing() {
                 shouldn't be expensive.
               </>
             }
-            lead="Start free with 50 CVs, 5 openings and 5 AI phone screens. Paying per CV is coming soon, and is the only thing you will ever pay for."
+            lead="Start free with 50 CVs, 5 openings and 5 AI phone screens. Weekly Boost and paying per CV are coming soon."
             center
             className="mb-13"
           />
         </Reveal>
 
-        <div className="mx-auto grid max-w-[780px] items-start gap-4 md:grid-cols-2">
+        {/* Stretched, not started: the cards are one height, so their buttons
+            line up whichever has the longest list. */}
+        <div className="mx-auto grid max-w-[1100px] gap-4 md:grid-cols-3">
           {PLANS.map((plan, index) => (
-            <Reveal key={plan.name} delay={index * 110}>
+            <Reveal key={plan.name} delay={index * 110} className="h-full">
               <PlanCard plan={plan} />
             </Reveal>
           ))}
