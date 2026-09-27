@@ -476,7 +476,6 @@ async def start(
     interview.consented_at = interview.consented_at or now
     interview.started_at = now
     interview.attempts += 1
-    await rate_limit.record(client, INTERVIEW_START, hr_user_id=interview.hr_user_id, ip=ip)
     await audit_logs.record(
         db,
         action=STARTED,
