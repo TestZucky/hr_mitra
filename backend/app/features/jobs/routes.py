@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, File, Query, Request, Response, UploadFi
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import Settings, app_settings
 from app.core.db import db_session
 from app.core.http import client_ip
 from app.core.openapi import problems
@@ -35,6 +36,7 @@ router = APIRouter(prefix="/jobs", tags=["jobs"])
 
 Session = Annotated[AsyncSession, Depends(db_session)]
 RedisClient = Annotated[Redis, Depends(redis_client)]
+AppSettings = Annotated[Settings, Depends(app_settings)]
 
 
 @router.post("", status_code=status.HTTP_201_CREATED, responses=problems(401, 403, 422))
@@ -42,6 +44,7 @@ async def create_job(
     db: Session,
     scope: CallerScope,
     queue: Queue,
+    settings: AppSettings,
     request: Request,
     response: Response,
     body: NewJob,
@@ -66,6 +69,7 @@ async def create_job(
         experience=body.experience,
         notice_period=body.notice_period,
         min_match_percent=body.min_match_percent,
+        free_job_allowance=settings.free_job_allowance,
     )
     # The canonical URL of what was just made. `GET` on it arrives with
     # T08.2; the address is the resource's either way.

@@ -1,4 +1,4 @@
-import { Check, Clock } from 'lucide-react';
+import { Check } from 'lucide-react';
 import { Link } from 'react-router';
 import { buttonStyles } from '@/components/ui/buttonStyles';
 import { cn } from '@/lib/cn';
@@ -11,9 +11,9 @@ interface Plan {
   price: string;
   per?: string;
   note: string;
-  /** The one capability that is not on both plans, and which **nobody can buy
-   * yet**: it is built after the first release, and only if the pilot says to. */
-  phoneScreening: boolean;
+  /** How much of the product the plan includes: the lines that differ between
+   * the two cards, shown first. */
+  allowance: string[];
   action: string;
   /** Whether somebody can actually start on this plan today. **Nothing bills
    * yet**, the free allowance is the whole product (D10, T33), so the paid
@@ -24,34 +24,30 @@ interface Plan {
 }
 
 /**
- * Both plans are the same product. Volume and price are what separate them,
- * that lives in `price` and `note`, and the only capability either one lacks
- * is the phone screen. So the list is written once: a capability added here
+ * Both plans are the same product. How much of it is what separates them, in
+ * `allowance`; everything else is this one list, so a capability added here
  * cannot quietly end up on one card and not the other.
+ *
+ * The free numbers are the server's (`FREE_CV_ALLOWANCE`, `FREE_JOB_ALLOWANCE`,
+ * `FREE_INTERVIEW_ALLOWANCE`, decided 2026-09-27), copied here because this
+ * page is public and asks the API nothing.
  */
 const CAPABILITIES = [
-  'Unlimited job requisitions',
-  'Bulk CV upload, 50 at a time',
+  'Bulk CV upload, 100 at a time',
   'AI screening report with evidence',
   'PASS / REVIEW / REJECT shortlist ranking',
-  'Full dashboard access',
   'Candidate pipeline tracking',
   'Email support',
 ];
 
-// **Not yet built, and the page says so.** Calling is the one thing this
-// product advertises that it cannot do: it comes after the first release and
-// only if the pilot says to. A price beside a capability that does not exist is
-// the kind of claim somebody pays for and then writes in about.
-const PHONE_SCREENING = 'AI phone screening calls';
 const COMING_SOON = 'Coming soon';
 
 const PLANS: Plan[] = [
   {
     name: 'Free',
     price: '₹0',
-    note: 'Free to use, no card required',
-    phoneScreening: false,
+    note: 'To try it on real openings. No card required.',
+    allowance: ['50 CVs screened', '5 job openings', '5 AI phone screens'],
     action: 'Start Free',
     available: true,
   },
@@ -59,22 +55,13 @@ const PLANS: Plan[] = [
     name: 'Pay As You Go',
     price: '₹20',
     per: '/resume',
-    note: 'AI phone screening, coming soon. No commitment.',
-    phoneScreening: true,
+    note: 'Pay only for the CVs you screen. Coming soon.',
+    allowance: ['Unlimited CVs', 'Unlimited job openings', 'Unlimited AI phone screens'],
     action: COMING_SOON,
     available: false,
     featured: true,
   },
 ];
-
-function featuresOf(plan: Plan) {
-  return [
-    ...CAPABILITIES.map((label) => ({ label, included: true, soon: false })),
-    // On the paid plan it is marked as coming, not as included: a tick beside
-    // it would be this page saying the product does something it does not.
-    { label: PHONE_SCREENING, included: plan.phoneScreening, soon: plan.phoneScreening },
-  ];
-}
 
 function PlanCard({ plan }: { plan: Plan }) {
   const dark = plan.featured;
@@ -116,58 +103,21 @@ function PlanCard({ plan }: { plan: Plan }) {
       </p>
 
       <ul className="flex-1">
-        {featuresOf(plan).map((feature, index) => (
+        {[...plan.allowance, ...CAPABILITIES].map((feature, index) => (
           <li
-            key={feature.label}
+            key={feature}
             className={cn(
               'flex items-center gap-2.5 py-2',
               index > 0 && (dark ? 'border-t border-line-dark' : 'border-t border-line-soft'),
             )}
           >
-            {feature.soon ? (
-              <Clock
-                size={13}
-                strokeWidth={2}
-                className={cn('shrink-0', dark ? 'text-ink-body' : 'text-ink-subtle')}
-              />
-            ) : feature.included ? (
-              <Check
-                size={13}
-                strokeWidth={2.5}
-                className={cn('shrink-0', dark ? 'text-primary-soft' : 'text-primary')}
-              />
-            ) : (
-              <span
-                aria-hidden
-                className={cn(
-                  'h-[1.5px] w-2 shrink-0 rounded-[1px]',
-                  dark ? 'bg-ink-body' : 'bg-line-strong',
-                )}
-              />
-            )}
-            <span
-              className={cn(
-                'text-[13px]',
-                feature.included
-                  ? dark
-                    ? 'text-ink-faint'
-                    : 'text-ink-body'
-                  : dark
-                    ? 'text-ink-muted'
-                    : 'text-ink-subtle',
-              )}
-            >
-              {feature.label}
-              {feature.soon && (
-                <span
-                  className={cn(
-                    'ml-1.5 rounded-full px-1.5 py-[1px] text-[10px] font-semibold tracking-[0.3px] whitespace-nowrap',
-                    dark ? 'bg-white/10 text-ink-faint' : 'bg-neutral-tint text-ink-muted',
-                  )}
-                >
-                  {COMING_SOON}
-                </span>
-              )}
+            <Check
+              size={13}
+              strokeWidth={2.5}
+              className={cn('shrink-0', dark ? 'text-primary-soft' : 'text-primary')}
+            />
+            <span className={cn('text-[13px]', dark ? 'text-ink-faint' : 'text-ink-body')}>
+              {feature}
             </span>
           </li>
         ))}
@@ -221,7 +171,7 @@ export function Pricing() {
                 shouldn't be expensive.
               </>
             }
-            lead="Everything is free to use today. AI phone screening is coming soon, and is the only thing you will ever pay for."
+            lead="Start free with 50 CVs, 5 openings and 5 AI phone screens. Paying per CV is coming soon, and is the only thing you will ever pay for."
             center
             className="mb-13"
           />

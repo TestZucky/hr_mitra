@@ -89,6 +89,10 @@ ENTITY = "job"
 JD_FOLDER = "job-descriptions"
 
 _UNVERIFIED = "Confirm your email address before creating a job."
+_JOB_LIMIT = (
+    "You've created all {allowance} openings the free plan includes. "
+    "Everything you've already created is still here."
+)
 _UNVERIFIED_UPLOAD = "Confirm your email address before uploading a job description."
 _UNSUPPORTED_FILE = "A job description must be a PDF or a Word (.docx) document."
 _EMPTY_FILE = "That file is empty."
@@ -111,9 +115,13 @@ async def create(
     salary_max_lpa: Decimal,
     experience: str | None,
     notice_period: str | None,
+    free_job_allowance: int,
     min_match_percent: int = DEFAULT_MIN_MATCH_PERCENT,
 ) -> Job:
     """Open a job, as a draft.
+
+    **Refused past the free plan's openings** (`FREE_JOB_ALLOWANCE`), counted
+    over every opening the HR has made, so archiving one frees nothing.
 
     `description` may be empty: the JD arrives either as pasted text here or as
     a file on `attach_jd`, and the file is a second request. The one that
@@ -127,6 +135,10 @@ async def create(
     """
     if not await hr_users.has_verified_email(db, scope.hr_user_id):
         raise ForbiddenError(_UNVERIFIED, code="EMAIL_NOT_VERIFIED")
+    if await repository.count_for_caller(scope) >= free_job_allowance:
+        raise ForbiddenError(
+            _JOB_LIMIT.format(allowance=free_job_allowance), code="FREE_JOB_LIMIT_REACHED"
+        )
 
     job = await repository.insert(
         scope,

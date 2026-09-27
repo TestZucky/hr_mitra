@@ -35,7 +35,8 @@ export function Hero() {
 
           <p className="mx-auto mt-6 max-w-[52ch] text-[16px] leading-[1.7] text-pretty text-ink-muted lg:mx-0 lg:text-[17px]">
             HR Mitra reads every CV against what your opening actually asks for, and gives you a
-            shortlist with the evidence behind each decision. Phone screening is coming soon.
+            shortlist with the evidence behind each decision. Then an AI phone screen with every
+            candidate who passes.
           </p>
 
           <div className="mt-8 flex flex-wrap items-center justify-center gap-3 lg:justify-start">

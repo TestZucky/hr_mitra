@@ -93,10 +93,15 @@ describe('InterviewCard', () => {
     expect(screen.getByRole('button', { name: /play answer/i })).toBeVisible();
   });
 
-  it('says nothing has been sent yet', async () => {
+  it('says no link was sent, and why one might not be', async () => {
     fetchInterview.mockResolvedValue(null);
     render(<Card applicationId="app-1" />);
 
-    expect(await screen.findByText(/No interview link has been sent/)).toBeVisible();
+    const note = await screen.findByText(/No AI interview link has been sent/);
+    expect(note).toBeVisible();
+    // Past the free plan's calls there is never going to be one, so the HR is
+    // told what to do instead of waiting.
+    expect(note).toHaveTextContent(/free AI phone screens/);
+    expect(note).toHaveTextContent(/call the candidate yourself/);
   });
 });

@@ -31,7 +31,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import rate_limit
 from app.core.config import Settings
-from app.core.errors import ConflictError, NotFoundError, UnprocessableError
+from app.core.errors import ConflictError, ForbiddenError, NotFoundError, UnprocessableError
 from app.core.llm import LlmClient, load_prompt
 from app.core.mailer import Mailer, MailerError
 from app.core.ownership import Scope
@@ -81,6 +81,10 @@ _TOO_MANY = "This link has been started too many times. Please contact the hirin
 _NOT_STARTED = "Start the interview before sending a recording."
 _NOT_IN_ROUND = "Only a candidate in the telephonic round can be sent an interview."
 _NO_EMAIL = "This candidate has no email address, so no interview link can be sent."
+_CALL_LIMIT = (
+    "You've used all {allowance} AI phone screens the free plan includes. "
+    "Call this candidate yourself, then move them on or reject them."
+)
 
 
 def _hash(token: str) -> str:
@@ -120,6 +124,18 @@ async def invite_if_due(
         return None
     if await repository.live_for(scope, application_id) is not None:
         return None
+    if await repository.calls_sent(scope) >= settings.free_interview_allowance:
+        # Not an error: the candidate is in the telephonic round either way,
+        # and the candidate page tells the HR to call them.
+        logger.info(
+            "no interview link: the free plan's calls are used",
+            extra={
+                "event": "interview.allowance_used",
+                "hrUserId": str(scope.hr_user_id),
+                "applicationId": str(application_id),
+            },
+        )
+        return None
     interview = await _create_and_send(db, scope, mailer, settings, subject)
     await audit_logs.record(
         db,
@@ -155,6 +171,13 @@ async def resend(
         live.status = InterviewStatus.CANCELLED
         # Before the insert: one live link per candidate is a unique index.
         await db.flush()
+    # After the old link is cancelled, so replacing a link costs nothing; a
+    # refusal rolls the cancel back with the request.
+    if await repository.calls_sent(scope) >= settings.free_interview_allowance:
+        raise ForbiddenError(
+            _CALL_LIMIT.format(allowance=settings.free_interview_allowance),
+            code="FREE_INTERVIEWS_USED",
+        )
 
     interview = await _create_and_send(db, scope, mailer, settings, subject)
     await audit_logs.record(

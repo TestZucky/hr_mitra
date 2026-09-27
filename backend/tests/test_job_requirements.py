@@ -412,6 +412,7 @@ def test_creating_a_job_queues_the_extraction() -> None:
                 salary_max_lpa=Decimal("24.00"),
                 experience=None,
                 notice_period=None,
+                free_job_allowance=5,
             )
 
             assert job.requirements_status == RequirementsStatus.PENDING
@@ -670,6 +671,7 @@ def test_a_job_created_with_no_description_waits_for_the_file() -> None:
                 salary_max_lpa=Decimal("24.00"),
                 experience=None,
                 notice_period=None,
+                free_job_allowance=5,
             )
 
             assert job.requirements_status == RequirementsStatus.PENDING
