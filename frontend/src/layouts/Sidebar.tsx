@@ -11,8 +11,8 @@ import { MAIN_NAV } from './nav';
  * **No Profile or Admin at the foot.** Both are in the account menu at the top
  * right, and two ways to the same page were one more thing to scan past.
  *
- * **Only from `lg`.** Below it a 232px column is a third of the screen, so a
- * phone keeps the top bar, which carries the same links.
+ * **Only from `lg`.** Below it a 232px column is a third of the screen, so the
+ * same list opens as a drawer from the top bar's menu button instead.
  */
 export function Sidebar() {
   return (
@@ -23,22 +23,44 @@ export function Sidebar() {
         </Link>
       </div>
 
-      <nav aria-label="Main" className="flex flex-col gap-0.5 px-3 pt-2">
-        {MAIN_NAV.map((item) => (
-          <SidebarLink key={item.to} {...item} />
-        ))}
-      </nav>
+      <MainNav />
     </aside>
   );
 }
 
-function SidebarLink({ to, label, icon: Icon }: { to: string; label: string; icon: LucideIcon }) {
+/**
+ * The places, as a column of links: the sidebar's on a desktop, and the same
+ * list in the phone's menu drawer, so the two can never differ. `onNavigate`
+ * lets the drawer close once a place is chosen.
+ */
+export function MainNav({ onNavigate }: { onNavigate?: () => void }) {
+  return (
+    <nav aria-label="Main" className="flex flex-col gap-0.5 px-3 pt-2">
+      {MAIN_NAV.map((item) => (
+        <SidebarLink key={item.to} {...item} onNavigate={onNavigate} />
+      ))}
+    </nav>
+  );
+}
+
+function SidebarLink({
+  to,
+  label,
+  icon: Icon,
+  onNavigate,
+}: {
+  to: string;
+  label: string;
+  icon: LucideIcon;
+  onNavigate?: () => void;
+}) {
   return (
     <NavLink
       to={to}
+      onClick={onNavigate}
       className={({ isActive }) =>
         cn(
-          'flex items-center gap-2.5 rounded-control px-3 py-2 text-[13.5px] font-medium transition-colors',
+          'flex items-center gap-2.5 rounded-control px-3 py-2 text-[13.5px] font-medium transition-colors touch:min-h-11',
           isActive
             ? 'bg-primary-tint text-primary'
             : 'text-ink-muted hover:bg-surface-hover hover:text-ink',
