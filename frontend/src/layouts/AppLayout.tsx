@@ -1,5 +1,6 @@
 import { Outlet } from 'react-router';
 import { RatingPrompt } from '@/features/feedback/RatingPrompt';
+import { Tutorial } from '@/features/tutorial/Tutorial';
 import { Sidebar } from './Sidebar';
 import { TopBar } from './TopBar';
 
@@ -26,6 +27,7 @@ export function AppLayout() {
         </main>
       </div>
       <RatingPrompt />
+      <Tutorial />
     </div>
   );
 }

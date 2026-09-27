@@ -1,6 +1,7 @@
 import {
   ChartColumn,
   ChevronDown,
+  Compass,
   Flag,
   LifeBuoy,
   LogOut,
@@ -16,6 +17,7 @@ import { Dialog } from '@/components/ui/Dialog';
 import { MENU_ITEM, Menu, MenuSeparator } from '@/components/ui/Menu';
 import { useAuth } from '@/features/auth/useAuth';
 import { ReportDialog } from '@/features/feedback/ReportButton';
+import { openTutorial } from '@/features/tutorial/tutorialStorage';
 import { cn } from '@/lib/cn';
 import { getInitials } from '@/lib/format';
 import { paths } from '@/routes/paths';
@@ -161,6 +163,17 @@ export function TopBar() {
                   onClick={open(paths.contact, close)}
                 >
                   <LifeBuoy size={15} strokeWidth={1.75} /> Contact us
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className={MENU_ITEM}
+                  onClick={() => {
+                    close();
+                    openTutorial();
+                  }}
+                >
+                  <Compass size={15} strokeWidth={1.75} /> Take the tour
                 </button>
                 <MenuSeparator />
                 <button
