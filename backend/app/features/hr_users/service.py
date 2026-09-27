@@ -8,6 +8,7 @@ can come to depend on.
 
 from collections.abc import Collection
 from datetime import UTC, datetime
+from enum import StrEnum
 from typing import Any, NamedTuple
 from uuid import UUID
 
@@ -205,3 +206,35 @@ async def accounts_page(
 async def emails_of(db: AsyncSession, hr_user_ids: Collection[UUID]) -> dict[UUID, str]:
     """The address of each of these HRs, for the owner (T42); absent if gone."""
     return await repository.emails_of(db, hr_user_ids) if hr_user_ids else {}
+
+
+class Usage(StrEnum):
+    """What the free plan counts (D10), named as the column that holds it."""
+
+    CVS = "cvs_used"
+    JOBS = "jobs_used"
+    AI_CALLS = "ai_calls_used"
+
+
+async def claim(
+    db: AsyncSession, hr_user_id: UUID, usage: Usage, amount: int, allowance: int
+) -> bool:
+    """Take `amount` of the free plan's `usage`, or nothing if that would go
+    past `allowance`. **The only way these numbers move up**, and nothing
+    moves them down but `release` within the same claim: erasing, archiving or
+    replacing something gives nothing back.
+
+    Holds this HR's row locked until the transaction ends, so claims by one
+    HR happen one after another, however many requests arrive at once."""
+    return await repository.claim_usage(db, hr_user_id, usage, amount, allowance)
+
+
+async def release(db: AsyncSession, hr_user_id: UUID, usage: Usage, amount: int) -> None:
+    """Hand back what a claim in this same transaction did not use, a CV of
+    the batch that was refused. Never for something that was used."""
+    if amount > 0:
+        await repository.release_usage(db, hr_user_id, usage, amount)
+
+
+async def used(db: AsyncSession, hr_user_id: UUID, usage: Usage) -> int:
+    return await repository.usage_of(db, hr_user_id, usage)

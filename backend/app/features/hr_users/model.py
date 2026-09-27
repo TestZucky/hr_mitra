@@ -1,6 +1,7 @@
 from datetime import datetime
 from uuid import UUID
 
+from sqlalchemy import text
 from sqlalchemy.dialects.postgresql import CITEXT
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -40,3 +41,11 @@ class HrUser(TimestampMixin, Base):
     # account and address, in Redis (`auth/lockout.py`). Kept until a release
     # that nothing running still reads it from can drop it.
     locked_until: Mapped[datetime | None]
+
+    # What the free plan has been used for (D10). **Counters that only go up**:
+    # the allowance was once counted from the rows, and erasing a candidate
+    # deletes theirs, so upload, erase and upload again was a free plan
+    # without end. Claimed through `hr_users.service.claim`, never set.
+    cvs_used: Mapped[int] = mapped_column(server_default=text("0"))
+    jobs_used: Mapped[int] = mapped_column(server_default=text("0"))
+    ai_calls_used: Mapped[int] = mapped_column(server_default=text("0"))

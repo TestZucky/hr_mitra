@@ -40,12 +40,6 @@ async def latest_for(scope: Scope, application_id: UUID) -> Interview | None:
     return found[0] if found else None
 
 
-async def calls_sent(scope: Scope) -> int:
-    """How many AI phone screens the caller has sent, for the free plan's
-    limit. A link replaced by a resend is not counted: the new one is."""
-    return await scope.count(Interview, Interview.status != InterviewStatus.CANCELLED)
-
-
 def unsure_undecided(scope: Scope) -> Select[tuple[UUID]]:
     """The applications with a call scored UNSURE and no link sent since, as a
     subquery: the ones only the HR can move on. **A subquery, never a query**,

@@ -439,10 +439,17 @@ def test_a_rewritten_description_is_read_again_and_other_edits_are_not() -> None
             job.requirements = requirements.usable(SAMPLE_REQUIREMENTS)
             job.requirements_status = RequirementsStatus.READY
             broker = create_broker(TEST_REDIS_URL)
+            redis = await emptied_redis()
 
             untouched = BackgroundTasks()
             await service.update(
-                db, scope, TaskQueue(broker, untouched), "203.0.113.5", job.id, {"title": "Dev"}
+                db,
+                scope,
+                redis,
+                TaskQueue(broker, untouched),
+                "203.0.113.5",
+                job.id,
+                {"title": "Dev"},
             )
             assert _queued(untouched) == []
             assert job.requirements_status == RequirementsStatus.READY
@@ -452,6 +459,7 @@ def test_a_rewritten_description_is_read_again_and_other_edits_are_not() -> None
             await service.update(
                 db,
                 scope,
+                redis,
                 TaskQueue(broker, same),
                 "203.0.113.5",
                 job.id,
@@ -463,6 +471,7 @@ def test_a_rewritten_description_is_read_again_and_other_edits_are_not() -> None
             await service.update(
                 db,
                 scope,
+                redis,
                 TaskQueue(broker, rewritten),
                 "203.0.113.5",
                 job.id,

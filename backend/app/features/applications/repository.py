@@ -269,16 +269,6 @@ async def count_matching(scope: Scope, *criteria: ColumnExpressionArgument[bool]
     return await scope.count(Application, *criteria)
 
 
-async def count_for_caller(scope: Scope) -> int:
-    """How many CVs this HR has uploaded, across every opening.
-
-    The free allowance is counted rather than stored (D10): a column would be a
-    second source of truth for a number these rows already answer, and it would
-    have to be kept in step with every insert and every deletion.
-    """
-    return await scope.count(Application)
-
-
 async def insert(
     scope: Scope,
     *,
