@@ -319,7 +319,6 @@ async def update(
         # though they still came from this description.
         job.requirements_status = RequirementsStatus.PENDING
         _queue_extraction(queue, scope, job)
-        await rate_limit.record(client, limits.JD_UPLOAD, hr_user_id=scope.hr_user_id, ip=ip)
 
     await db.flush()
     return job

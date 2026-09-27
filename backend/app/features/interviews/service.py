@@ -223,7 +223,6 @@ async def resend(
             _CALL_LIMIT.format(allowance=settings.free_interview_allowance),
             code="FREE_INTERVIEWS_USED",
         )
-    await rate_limit.record(client, INTERVIEW_RESEND, hr_user_id=scope.hr_user_id, ip=ip)
     if live is not None:
         live.status = InterviewStatus.CANCELLED
         # Before the insert: one live link per candidate is a unique index.
