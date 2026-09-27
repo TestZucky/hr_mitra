@@ -285,7 +285,7 @@ describe('CreateJobPage', () => {
 
     // Not the server's sentence, which counts bytes at somebody who is
     // choosing a file.
-    expect(await screen.findByRole('alert')).toHaveTextContent(/too large.*under 10 MB/i);
+    expect(await screen.findByRole('alert')).toHaveTextContent(/too large.*under 5 MB/i);
   });
 
   it('takes the description as a file instead of as text', async () => {

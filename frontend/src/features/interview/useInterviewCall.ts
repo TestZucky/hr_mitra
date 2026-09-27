@@ -60,6 +60,8 @@ type Send = (recording: Recording) => Promise<void>;
 const REALTIME_CALLS = 'https://api.openai.com/v1/realtime/calls';
 // If the goodbye's end never arrives, the line closes anyway after this.
 const GOODBYE_FALLBACK_MS = 10_000;
+// How long a dropped connection may take to come back before the call is paused.
+const RECONNECT_GRACE_MS = 5_000;
 
 interface RealtimeEvent {
   type: string;
@@ -201,9 +203,16 @@ export function useInterviewCall(started: StartedInterview, send: Send): CallApi
         context.createMediaStreamSource(remote).connect(mixed);
       };
       microphone.getTracks().forEach((track) => pc.addTrack(track, microphone));
+      // A mobile network drops for a moment and comes back: `disconnected` is
+      // that moment, often recovered by itself within seconds, so it gets a
+      // grace period before the call is given up. `failed` is final.
+      let dropped: ReturnType<typeof setTimeout> | undefined;
       pc.onconnectionstatechange = () => {
-        if (pc.connectionState === 'failed' || pc.connectionState === 'disconnected') {
+        clearTimeout(dropped);
+        if (pc.connectionState === 'failed') {
           void end('paused');
+        } else if (pc.connectionState === 'disconnected') {
+          dropped = setTimeout(() => void end('paused'), RECONNECT_GRACE_MS);
         }
       };
 

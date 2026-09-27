@@ -244,16 +244,15 @@ class Settings(BaseSettings):
     # a limit, in case dev's reaches prod.
     signup_max_attempts: int = Field(default=5, ge=1)
 
-    # How many CVs an HR may have screened before paying (D10). Pricing is per
-    # resume and there is no payment yet, so the allowance is enforced by
-    # counting the HR's own `applications` rows rather than by a column that
-    # would have to be kept in step with them, one fewer thing to get wrong,
-    # and one fewer migration when the price arrives.
+    # How many CVs an HR may have screened before paying (D10), the number the
+    # pricing page promises. Pricing is per resume and there is no payment
+    # yet; the allowance is claimed against `free_plan_usage`, a counter per
+    # person that erasing or deleting nothing gives back.
     #
     # Configuration rather than a constant because it is a commercial number,
     # not an engineering one: it is the thing that gets changed for a pilot
     # customer, and a change to it should not need a release.
-    free_cv_allowance: int = Field(default=25, ge=0)
+    free_cv_allowance: int = Field(default=50, ge=0)
 
     # How many openings an HR may create on the free plan, counted over every
     # opening they have ever made, so archiving one does not free a slot. A

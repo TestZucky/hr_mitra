@@ -108,7 +108,7 @@ const FIELD_LABELS: Record<string, string> = {
  * refused here and the message has to explain that rather than repeat the name.
  */
 function fileMessage(error: ApiError): string {
-  if (error.status === 413) return 'That file is too large. Try one under 10 MB.';
+  if (error.status === 413) return 'That file is too large. Try one under 5 MB.';
   return error.fieldError('file') ?? error.message;
 }
 
