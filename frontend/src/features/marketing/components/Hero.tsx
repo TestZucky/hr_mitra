@@ -2,13 +2,43 @@ import { Check, ChevronDown } from 'lucide-react';
 import { buttonStyles } from '@/components/ui/buttonStyles';
 import { cn } from '@/lib/cn';
 import { CtaButton } from './CtaButton';
-import { DashboardPreview } from './DashboardPreview';
 import { HeroBackdrop } from './HeroBackdrop';
 
 const REASSURANCES = ['Free to use', 'No credit card required', 'Start in minutes'];
 
+const CHORES = [
+  'Understand what the JD actually requires',
+  'Go through hundreds of CVs, one by one',
+  'Figure out which candidates are a real fit',
+  'Pre-screen every candidate before the interview',
+];
+
+/*
+ * The hero's timeline, in milliseconds. Only the question is on screen at
+ * first. Then one chore at a time: it drops in, holds long enough to be read,
+ * is struck out, and only then does the next one arrive. The pitch comes in
+ * once the last chore is gone.
+ */
+const FIRST_CHORE_AT = 900;
+const DROP_MS = 550;
+const READ_MS = 1200;
+const STRIKE_MS = 500;
+const CHORE_STEP = DROP_MS + READ_MS + STRIKE_MS + 150;
+const PITCH_AT = FIRST_CHORE_AT + CHORES.length * CHORE_STEP;
+/* The pitch's four parts slide in from the left one after another. */
+const PITCH_STEP = 140;
+
+const DROP_IN = 'animate-drop-in motion-reduce:animate-none';
+const ENTER_LEFT = 'animate-enter-left motion-reduce:animate-none';
+
+function pitchPart(order: number) {
+  return { animationDelay: `${PITCH_AT + order * PITCH_STEP}ms` };
+}
+
 /**
- * The first screen: the sentence, and the screen it is promising.
+ * The first screen: what an HR team spends its days on, crossed out on the
+ * left, and the sentence that replaces it on the right. Below `lg` the pitch
+ * stacks under the chores.
  *
  * `-mt-15` and the matching `pt-15` pull the hero up behind the sticky header
  * and push its content back down. The header is transparent until the page
@@ -16,30 +46,76 @@ const REASSURANCES = ['Free to use', 'No credit card required', 'Start in minute
  * white bar sitting on top of a tinted one.
  *
  * `100dvh` rather than `vh` so a mobile browser's collapsing address bar
- * cannot push the call to action under the fold. It is a minimum, not a fixed
- * height: below `lg` the product shot stacks under the copy and the hero grows
- * past one screen, which is the only honest thing to do with a 16:10 drawing
- * of a desktop app on a phone.
+ * cannot push the call to action under the fold.
  */
 export function Hero() {
   return (
     <section className="relative isolate -mt-15 flex min-h-dvh items-center overflow-hidden px-5 pt-22 pb-16 md:px-8">
       <HeroBackdrop />
 
-      <div className="mx-auto grid w-full max-w-[1180px] items-center gap-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.08fr)] lg:gap-14">
+      <div className="mx-auto grid w-full max-w-[1180px] items-center gap-12 lg:grid-cols-[1.05fr_1fr] lg:gap-14">
+        <div>
+          <p
+            className={cn(
+              DROP_IN,
+              'text-[14px] font-semibold tracking-[1.5px] text-primary uppercase md:text-[15px]',
+            )}
+          >
+            What&rsquo;s the job of HR?
+          </p>
+
+          <ul className="mt-6 space-y-4">
+            {CHORES.map((chore, i) => {
+              const arrivesAt = FIRST_CHORE_AT + i * CHORE_STEP;
+              return (
+                <li
+                  key={chore}
+                  className={cn(DROP_IN, 'text-balance')}
+                  style={{ animationDelay: `${arrivesAt}ms` }}
+                >
+                  <s
+                    className="animate-strike bg-linear-to-r from-ink-subtle to-ink-subtle [box-decoration-break:clone] bg-[length:100%_2px] bg-[position:0_60%] bg-no-repeat text-[26px] leading-[1.2] font-semibold tracking-[-0.6px] text-ink-subtle no-underline motion-reduce:animate-none sm:text-[30px] lg:text-[32px] xl:text-[36px]"
+                    style={{ animationDelay: `${arrivesAt + DROP_MS + READ_MS}ms` }}
+                  >
+                    {chore}
+                  </s>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+
         <div className="text-center lg:text-left">
-          <h1 className="text-[36px] leading-[1.06] font-bold tracking-[-1.6px] text-balance text-ink-strong sm:text-[44px] md:text-[50px] md:tracking-[-2.4px]">
+          <h1
+            style={pitchPart(0)}
+            className={cn(
+              ENTER_LEFT,
+              'text-[34px] leading-[1.08] font-bold tracking-[-1.4px] text-balance text-ink-strong sm:text-[44px] md:text-[50px] md:tracking-[-2.4px]',
+            )}
+          >
             Your HR team has better things to do than{' '}
             <span className="text-primary">read 200 resumes.</span>
           </h1>
 
-          <p className="mx-auto mt-6 max-w-[52ch] text-[16px] leading-[1.7] text-pretty text-ink-muted lg:mx-0 lg:text-[17px]">
-            HR Mitra reads every CV against what your opening actually asks for, and gives you a
-            shortlist with the evidence behind each decision. Then an AI phone screen with every
-            candidate who passes.
+          <p
+            style={pitchPart(1)}
+            className={cn(
+              ENTER_LEFT,
+              'mx-auto mt-6 max-w-[52ch] text-[16px] leading-[1.7] text-pretty text-ink-muted lg:mx-0 lg:text-[17px]',
+            )}
+          >
+            HR Mitra reads every CV against what your opening actually requires and gives you a
+            shortlist with the evidence behind every decision. Then, an AI phone screen helps you
+            pre-screen every candidate who makes the cut.
           </p>
 
-          <div className="mt-8 flex flex-wrap items-center justify-center gap-3 lg:justify-start">
+          <div
+            style={pitchPart(2)}
+            className={cn(
+              ENTER_LEFT,
+              'mt-8 flex flex-wrap items-center justify-center gap-3 lg:justify-start',
+            )}
+          >
             <CtaButton />
             <a
               href="#how-it-works"
@@ -52,7 +128,13 @@ export function Hero() {
             </a>
           </div>
 
-          <ul className="mt-7 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 lg:justify-start">
+          <ul
+            style={pitchPart(3)}
+            className={cn(
+              ENTER_LEFT,
+              'mt-7 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 lg:justify-start',
+            )}
+          >
             {REASSURANCES.map((reassurance) => (
               <li
                 key={reassurance}
@@ -64,15 +146,8 @@ export function Hero() {
             ))}
           </ul>
         </div>
-
-        {/* Below `lg` this lands under the copy, which is the order the design
-            asks for, and, being a grid item rather than a second copy of the
-            component, it is rendered once at every width. */}
-        <DashboardPreview />
       </div>
 
-      {/* Only pointed at where the hero really is one screen: stacked, the
-          bottom of this section is a long way below the first one. */}
       <a
         href="#difference"
         aria-label="See what makes us different"
