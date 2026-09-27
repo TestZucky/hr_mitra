@@ -124,8 +124,16 @@ def test_an_expectation_above_the_budget_is_met_once_and_respectfully() -> None:
     assert script.CLOSING.endswith("Do you have any questions for the team?")
 
 
-def _marks(*scores: int | None) -> Assessment:
-    """`None` is a question the candidate did not answer."""
+SAID = "I write buyer guides for finance teams."
+
+
+def _heard(asked: int) -> list[assessment.Heard]:
+    return [assessment.Heard(f"Q{number}?", SAID, 0, 1000) for number in range(asked)]
+
+
+def _marks(*scores: int | None, quote: str | None = "buyer guides") -> Assessment:
+    """`None` is a question the candidate did not answer. Every mark quotes
+    `quote`, which is something the candidate said unless a test says not."""
     return Assessment(
         answers=[
             MarkedAnswer(
@@ -133,7 +141,7 @@ def _marks(*scores: int | None) -> Assessment:
                 answered=score is not None,
                 score=score or 0,
                 reason="because",
-                quote=None,
+                quote=quote,
             )
             for number, score in enumerate(scores, start=1)
         ],
@@ -156,7 +164,33 @@ def _marks(*scores: int | None) -> Assessment:
 def test_code_decides_from_the_marks(
     scores: tuple[int | None, ...], expected: InterviewResult
 ) -> None:
-    assert assessment.result_of(_marks(*scores), len(scores)) == expected
+    assert assessment.result_of(_marks(*scores), _heard(len(scores))) == expected
+
+
+def test_an_answer_counts_only_if_the_mark_quotes_the_candidate() -> None:
+    """A candidate who tells the marker to give full marks gets them only on
+    the model's word; the rule wants their own words behind every answer."""
+    assert assessment.result_of(_marks(10, 10, 10, quote=None), _heard(3)) == (InterviewResult.FAIL)
+    assert assessment.result_of(_marks(10, 10, 10, quote="ten years of Go"), _heard(3)) == (
+        InterviewResult.FAIL
+    )
+
+
+def test_a_recording_that_is_not_the_call_is_doubted() -> None:
+    """Scored from the candidate's own track, which the browser uploads: it
+    has to be heard on the call, and cannot outlast it."""
+    words = (
+        "I have eight years of backend work, mostly Go and Python, building payment "
+        "services at two fintech companies in Bengaluru"
+    )
+    theirs = [(1.0, 50.0, words)]
+    call = [(0.0, 55.0, f"Tell me about your current role. {words}. Thank you.")]
+    elsewhere = [(0.0, 55.0, "Hello, this is the interview. Could you tell me about yourself?")]
+
+    assert assessment.doubts_about(theirs, call, call_seconds=60, max_seconds=300) is None
+    assert assessment.doubts_about(theirs, elsewhere, call_seconds=60, max_seconds=300)
+    # Fifty seconds of speech from a call that lasted five cannot be real.
+    assert assessment.doubts_about(theirs, call, call_seconds=5, max_seconds=300)
 
 
 def test_speech_goes_under_the_question_asked_before_it() -> None:
@@ -393,18 +427,55 @@ async def _score(
     interview_id: UUID,
     marks: Assessment,
     inbox: Inbox,
-) -> None:
+    *,
+    call: list[Segment] | None = None,
+) -> FakeLlmClient:
+    """Scores the interview; `call` is what the call's own recording says,
+    the same as the candidate's unless a test says otherwise."""
     voice = FakeVoiceClient()
     voice.segments = [
         Segment(3.0, 8.0, "I write buyer guides for finance teams."),
         Segment(11.0, 14.0, "I like the fintech audience."),
     ]
+    if call is not None:
+        voice.segments_of["call"] = call
     llm = FakeLlmClient()
     llm.script(marks)
     await service.score(
         db, Scope(db, hr_user_id), store, voice, llm, inbox, _settings(), interview_id
     )
     await db.commit()
+    return llm
+
+
+def test_a_recording_the_call_does_not_bear_out_goes_to_the_hr() -> None:
+    """A candidate's own track that the call's recording does not match is
+    not scored into a pass: the HR decides, told why. And what was said is
+    sent to the model as data, never inside the rules."""
+
+    async def check() -> None:
+        store = InMemoryObjectStore()
+        async with committing_api(object_store=store) as (client, db):
+            hr_user_id, application_id, interview_id = await _completed(client, db, store)
+            elsewhere = [Segment(0.0, 20.0, "Hello there, thank you for joining today, lovely")]
+
+            llm = await _score(
+                db, store, hr_user_id, interview_id, _marks(*(9,) * 6), Inbox(), call=elsewhere
+            )
+
+            db.expire_all()
+            interview = await db.get(Interview, interview_id)
+            application = await db.get(Application, application_id)
+            assert interview is not None and application is not None
+            assert interview.result == InterviewResult.UNSURE
+            assert application.status == ApplicationStatus.TELEPHONIC_ROUND
+            assert interview.summary is not None
+            assert "call's recording" in interview.summary
+            asked = llm.asked[0]
+            assert asked.data is not None and "buyer guides" in asked.data
+            assert "buyer guides" not in asked.prompt
+
+    asyncio.run(check())
 
 
 @pytest.mark.parametrize(
