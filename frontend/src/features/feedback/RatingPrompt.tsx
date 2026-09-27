@@ -1,6 +1,7 @@
 import { Angry, Check, Frown, Laugh, Meh, Smile, X, type LucideIcon } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { Button } from '@/components/ui/Button';
+import { hasSeenTutorial } from '@/features/tutorial/tutorialStorage';
 import { cn } from '@/lib/cn';
 import { fetchRatingPrompt, sendRating } from './api';
 import { onMilestoneMaybeReached } from './milestones';
@@ -43,7 +44,9 @@ export function RatingPrompt() {
   }, []);
 
   useEffect(() => {
-    ask();
+    // Not on top of the first-run tour: one thing at a time on a new device.
+    // The next upload asks again.
+    if (hasSeenTutorial()) ask();
     return onMilestoneMaybeReached(ask);
   }, [ask]);
 
