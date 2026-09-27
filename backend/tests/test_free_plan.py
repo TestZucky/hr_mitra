@@ -8,7 +8,10 @@ a resend does not spend a second call on a candidate who already had one.
 
 **And none of it can be got round** (2026-09-27): erasing a candidate gives
 nothing back, a link a call was started on cannot be resent into a free one,
-uploads sent at once cannot all fit, and resends are rate limited.
+uploads sent at once cannot all fit, and resends are rate limited. **Nor by
+a new account** (2026-09-28): the plan belongs to the person behind the
+address, so a deleted account signed up again, or a second address for the
+same inbox, finds its usage waiting.
 """
 
 import asyncio
@@ -25,7 +28,10 @@ from app.core.config import Settings
 from app.core.documents import PDF_TYPE
 from app.core.ownership import Scope
 from app.features.applications.model import Application, ApplicationStatus
+from app.features.hr_users import service as hr_users
+from app.features.hr_users.email_key import normalized
 from app.features.hr_users.model import HrUser
+from app.features.hr_users.service import Usage
 from app.features.interviews import service as interviews
 from app.features.interviews.rate_limit import INTERVIEW_RESEND
 from tests.database import (
@@ -37,6 +43,7 @@ from tests.database import (
     post_open_job,
     prepare_test_database,
     register_hr,
+    transaction,
 )
 
 EMAIL = "asha@northwind.test"
@@ -260,5 +267,52 @@ def test_resends_are_rate_limited() -> None:
 
             assert answers[:-1] == [HTTPStatus.CREATED] * INTERVIEW_RESEND.per_account
             assert answers[-1] == HTTPStatus.TOO_MANY_REQUESTS
+
+    asyncio.run(check())
+
+
+@pytest.mark.parametrize(
+    ("address", "expected"),
+    [
+        ("Priya.Sharma+hr@Gmail.com", "priyasharma@gmail.com"),
+        ("priya.sharma@googlemail.com", "priyasharma@gmail.com"),
+        ("priya.sharma+jobs@northwind.test", "priya.sharma@northwind.test"),
+        (" PRIYA@Northwind.Test ", "priya@northwind.test"),
+    ],
+)
+def test_an_address_is_brought_to_one_form(address: str, expected: str) -> None:
+    """Gmail ignores dots, and most providers deliver `name+anything` to
+    `name`; anywhere else a dot is kept, since it may be a different inbox."""
+    assert normalized(address) == expected
+
+
+def test_a_second_address_for_one_inbox_shares_the_plan() -> None:
+    async def check() -> None:
+        async with transaction() as db:
+            first = await register_hr(db, "priya.sharma@gmail.com")
+            assert await hr_users.claim(db, first, Usage.CVS, 2, 2)
+
+            second = await register_hr(db, "PriyaSharma+again@gmail.com")
+
+            assert not await hr_users.claim(db, second, Usage.CVS, 1, 2)
+            assert await hr_users.used(db, second, Usage.CVS) == 2
+
+    asyncio.run(check())
+
+
+def test_deleting_the_account_and_signing_up_again_starts_where_it_left_off() -> None:
+    async def check() -> None:
+        async with transaction() as db:
+            gone = await register_hr(db, "rahul@northwind.test")
+            assert await hr_users.claim(db, gone, Usage.AI_CALLS, 3, 5)
+            account = await db.get(HrUser, gone)
+            await db.delete(account)
+            await db.flush()
+
+            again = await register_hr(db, "rahul@northwind.test")
+
+            assert await hr_users.used(db, again, Usage.AI_CALLS) == 3
+            assert await hr_users.claim(db, again, Usage.AI_CALLS, 2, 5)
+            assert not await hr_users.claim(db, again, Usage.AI_CALLS, 1, 5)
 
     asyncio.run(check())

@@ -119,6 +119,12 @@ export function PrivacyPage() {
             openings, candidates and feedback go with it.
           </li>
           <li>
+            <strong>Free plan usage</strong> is kept after an account is deleted: how many CVs,
+            openings and AI phone screens were used, against a one-way hash of your email address,
+            never the address itself. It exists only so the free plan cannot be claimed again by
+            signing up afresh.
+          </li>
+          <li>
             <strong>Security records</strong> are kept for as long as they are needed to protect
             accounts, and contain no candidate data.
           </li>

@@ -6,9 +6,11 @@ from typing import Any
 from uuid import UUID
 
 from sqlalchemy import func, select, update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.features.hr_users.model import HrUser
+from app.features.hr_users.email_key import key_of
+from app.features.hr_users.model import FreePlanUsage, HrUser
 
 
 async def get_by_email(session: AsyncSession, email: str) -> HrUser | None:
@@ -27,7 +29,13 @@ async def insert(
     """`company_name` is filled in at onboarding, after the account exists, and
     `password_hash` is absent for an HR who only ever uses an identity
     provider, so neither is required to create one."""
-    hr_user = HrUser(name=name, email=email, company_name=company_name, password_hash=password_hash)
+    hr_user = HrUser(
+        name=name,
+        email=email,
+        email_key=key_of(email),
+        company_name=company_name,
+        password_hash=password_hash,
+    )
     session.add(hr_user)
     # Flush rather than commit: the row gets its id and defaults now, but the
     # caller decides what the whole unit of work is.
@@ -137,23 +145,38 @@ async def emails_of(db: AsyncSession, hr_user_ids: Collection[UUID]) -> dict[UUI
 
 
 def _usage_column(usage: str) -> Any:
-    return getattr(HrUser, usage)
+    return getattr(FreePlanUsage, usage)
+
+
+def _key_of_account(hr_user_id: UUID) -> Any:
+    return select(HrUser.email_key).where(HrUser.id == hr_user_id).scalar_subquery()
 
 
 async def claim_usage(
     db: AsyncSession, hr_user_id: UUID, usage: str, amount: int, allowance: int
 ) -> bool:
-    """Add `amount` to a usage counter if it stays within `allowance`, in one
-    statement. **The row lock it takes is the point**: it is held to the end
-    of the transaction, so a second claim by the same HR waits for the first
-    to commit and then reads its number, rather than both reading the same
-    count and both fitting."""
+    """Add `amount` to the person's usage counter if it stays within
+    `allowance`, in one statement. **The row lock it takes is the point**: it
+    is held to the end of the transaction, so a second claim on the same plan,
+    from this account or another address for the same inbox, waits for the
+    first to commit and then reads its number, rather than both fitting.
+
+    The row is made on first use, and an account made before has one already,
+    which is what carries the numbers across a deleted account."""
+    key = await db.scalar(select(HrUser.email_key).where(HrUser.id == hr_user_id))
+    if key is None:
+        return False
+    await db.execute(
+        pg_insert(FreePlanUsage)
+        .values(email_key=key)
+        .on_conflict_do_nothing(index_elements=[FreePlanUsage.email_key])
+    )
     column = _usage_column(usage)
     claimed = await db.execute(
-        update(HrUser)
-        .where(HrUser.id == hr_user_id, column + amount <= allowance)
+        update(FreePlanUsage)
+        .where(FreePlanUsage.email_key == key, column + amount <= allowance)
         .values({column: column + amount})
-        .returning(HrUser.id)
+        .returning(FreePlanUsage.email_key)
     )
     return claimed.first() is not None
 
@@ -162,10 +185,14 @@ async def release_usage(db: AsyncSession, hr_user_id: UUID, usage: str, amount: 
     """Give back part of a claim the same transaction made and did not use."""
     column = _usage_column(usage)
     await db.execute(
-        update(HrUser).where(HrUser.id == hr_user_id).values({column: column - amount})
+        update(FreePlanUsage)
+        .where(FreePlanUsage.email_key == _key_of_account(hr_user_id))
+        .values({column: column - amount})
     )
 
 
 async def usage_of(db: AsyncSession, hr_user_id: UUID, usage: str) -> int:
-    used = await db.scalar(select(_usage_column(usage)).where(HrUser.id == hr_user_id))
+    used = await db.scalar(
+        select(_usage_column(usage)).where(FreePlanUsage.email_key == _key_of_account(hr_user_id))
+    )
     return used or 0
