@@ -13,6 +13,7 @@ from app.features.applications.questions import QuestionCategory
 from app.features.applications.service import (
     Accepted,
     ApplicationDetail,
+    Attention,
     CandidatePage,
     Erased,
     HrVerdict,
@@ -199,6 +200,29 @@ class ApplicationPage(BaseModel):
 
     items: list[ApplicationSummary]
     next_cursor: UUID | None
+
+
+class AttentionCounts(BaseModel):
+    """What is waiting on the HR across every opening, for the overview, each
+    the size of the candidate list the same filter gives."""
+
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+
+    to_review: int
+    interviews_to_decide: int
+    expired_interviews: int
+    physical_interview: int
+    unreadable: int
+
+    @classmethod
+    def of(cls, attention: Attention) -> "AttentionCounts":
+        return cls(
+            to_review=attention.to_review,
+            interviews_to_decide=attention.interviews_to_decide,
+            expired_interviews=attention.expired_interviews,
+            physical_interview=attention.physical_interview,
+            unreadable=attention.unreadable,
+        )
 
 
 class ApplicationStats(BaseModel):

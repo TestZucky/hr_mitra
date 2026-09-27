@@ -5,9 +5,11 @@ import type {
   ApplicationSort,
   ApplicationStatus,
   ApplicationSummary,
+  AttentionCounts,
   CandidateSummary,
   HrVerdict,
   Interview,
+  InterviewNarrowing,
   ScreeningNarrowing,
 } from '@/types';
 
@@ -144,6 +146,7 @@ export interface CandidateQuery {
   opening?: string;
   decision?: ScreeningNarrowing;
   status?: ApplicationStatus;
+  interview?: InterviewNarrowing;
   /** Name, email, file name or skill, the same box an opening's list has. */
   search?: string;
   sort?: ApplicationSort;
@@ -176,4 +179,9 @@ export function fetchCandidates(
   return request<CandidatePage>(`/applications${queryString ? `?${queryString}` : ''}`, {
     signal,
   });
+}
+
+/** What is waiting on the HR across every opening, for the overview. */
+export function fetchAttention(signal?: AbortSignal): Promise<AttentionCounts> {
+  return request<AttentionCounts>('/applications/attention', { signal });
 }
