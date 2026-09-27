@@ -2,9 +2,10 @@ import json
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, Form, Request, Response, UploadFile, status
+from fastapi import APIRouter, Depends, Request, Response, status
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.datastructures import UploadFile
 
 from app.core.config import Settings, app_settings
 from app.core.db import db_session
@@ -120,10 +121,35 @@ async def start_interview(
     return StartResponse.of(started)
 
 
+# Written out, since the body is read by hand below rather than declared.
+_RECORDING_BODY = {
+    "requestBody": {
+        "required": True,
+        "content": {
+            "multipart/form-data": {
+                "schema": {
+                    "type": "object",
+                    "required": ["call", "microphone", "question_marks"],
+                    "properties": {
+                        "call": {"type": "string", "format": "binary"},
+                        "microphone": {"type": "string", "format": "binary"},
+                        "question_marks": {
+                            "type": "string",
+                            "description": "JSON: ms into the call each question began",
+                        },
+                    },
+                }
+            }
+        },
+    }
+}
+
+
 @public_router.post(
     "/{token}/recording",
     status_code=status.HTTP_202_ACCEPTED,
     responses=problems(404, 409, 413, 422, 429),
+    openapi_extra=_RECORDING_BODY,
 )
 async def finish_interview(
     db: Session,
@@ -132,32 +158,38 @@ async def finish_interview(
     queue: Queue,
     request: Request,
     token: str,
-    call: Annotated[UploadFile, File(description="The whole call, both voices")],
-    microphone: Annotated[UploadFile, File(description="The candidate's voice alone")],
-    question_marks: Annotated[str, Form(description="JSON: ms into the call each question began")],
 ) -> Response:
-    """The completed call. 202: it is kept now and scored on the worker, and
-    the HR is emailed when that is done.
+    """The completed call: `call` (both voices), `microphone` (the
+    candidate's alone) and `question_marks`, as multipart. 202: it is kept now
+    and scored on the worker, and the HR is emailed when that is done.
 
-    413 is listed because a body over the limit is refused before this function
-    exists (`app/core/request_limits.py`); a recording over its own cap is a 422.
+    **The body is parsed here, after the link is checked**, not declared as
+    parameters: FastAPI reads declared files before the function runs, so a
+    made-up token would have its whole upload received and spooled before
+    being refused. 413 is a body over the request limit
+    (`app/core/request_limits.py`); a recording over its own cap is a 422.
     """
-    # The link and the caller's quota first: the token in the path is the only
-    # credential, so nothing is read for a caller who does not hold a live one.
     await service.admit_recording(db, client, client_ip(request), token)
-    try:
-        marks = [int(value) for value in json.loads(question_marks)]
-    except (ValueError, TypeError):
-        raise UnprocessableError("The question timings are not a list of numbers.") from None
+    async with request.form(max_files=2, max_fields=1) as form:
+        call, microphone = form.get("call"), form.get("microphone")
+        question_marks = form.get("question_marks")
+        if not isinstance(call, UploadFile) or not isinstance(microphone, UploadFile):
+            raise UnprocessableError("Both recordings of the call are needed.")
+        if not isinstance(question_marks, str):
+            raise UnprocessableError("The question timings are missing.")
+        try:
+            marks = [int(value) for value in json.loads(question_marks)]
+        except (ValueError, TypeError):
+            raise UnprocessableError("The question timings are not a list of numbers.") from None
 
-    interview = await service.finish(
-        db,
-        store,
-        token,
-        call=await _bounded(call),
-        microphone=await _bounded(microphone),
-        question_marks=marks,
-    )
+        interview = await service.finish(
+            db,
+            store,
+            token,
+            call=await _bounded(call),
+            microphone=await _bounded(microphone),
+            question_marks=marks,
+        )
     queue.enqueue(
         names.SCORE_TASK,
         labels={names.INTERVIEW_LABEL: str(interview.id)},

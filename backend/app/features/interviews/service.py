@@ -453,7 +453,9 @@ async def start(
     """Consent given, an attempt begins: a session is minted with our questions
     and our instructions. Every attempt starts from the first question."""
     await _limit(client, f"interview-start:{ip}", START_PER_IP)
-    interview = await _usable(db, token)
+    # Locked: the attempt count is read, checked and raised, and two starts at
+    # once would both see room under the cap, each minting a paid session.
+    interview = await _usable(db, token, for_update=True)
     if interview.attempts >= MAX_ATTEMPTS:
         raise ConflictError(_TOO_MANY, code="TOO_MANY_ATTEMPTS")
     # Every start is a paid session on the HR's behalf, so a day's starts are
@@ -536,9 +538,9 @@ def _checked(upload: Upload) -> str:
 
 
 async def admit_recording(db: AsyncSession, client: Redis, ip: str, token: str) -> None:
-    """Whether a recording may be sent for this link at all, asked **before a
-    byte of it is read**. The body is up to two recordings, so a caller with a
-    made-up token or no quota left is refused while that costs nothing.
+    """Whether a recording may be sent for this link at all, asked **before the
+    body is parsed**. The body is up to two recordings, so a caller with a
+    made-up token or no quota left is refused before it is received.
 
     `finish` checks the link again, since it is the one that writes.
     """

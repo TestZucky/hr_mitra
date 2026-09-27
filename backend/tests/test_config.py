@@ -119,6 +119,9 @@ def test_a_real_prod_configuration_passes_these_checks() -> None:
         ({"trusted_proxy_cidrs": []}, "TRUSTED_PROXY_CIDRS"),
         ({"trusted_proxy_cidrs": ["10.0.0.0/8", "0.0.0.0/0"]}, "TRUSTED_PROXY_CIDRS"),
         ({"trusted_proxy_cidrs": ["::/0"]}, "TRUSTED_PROXY_CIDRS"),
+        # Every address, in halves, is still every address.
+        ({"trusted_proxy_cidrs": ["0.0.0.0/1", "128.0.0.0/1"]}, "TRUSTED_PROXY_CIDRS"),
+        ({"trusted_proxy_cidrs": ["35.191.0.0/16"]}, "TRUSTED_PROXY_CIDRS"),
     ],
     ids=[
         "no metrics token",
@@ -130,6 +133,8 @@ def test_a_real_prod_configuration_passes_these_checks() -> None:
         "no trusted proxy",
         "every IPv4 address trusted",
         "every IPv6 address trusted",
+        "every IPv4 address trusted in halves",
+        "a public range trusted",
     ],
 )
 def test_prod_refuses_a_weak_or_insecure_value(overrides: dict[str, object], expected: str) -> None:
