@@ -315,6 +315,10 @@ so a blocked address costs no Argon2.
   working normally — which is what lets the allowance be small enough to matter.
 - **The window does not slide.** It is set on the first failure, so someone
   patient cannot hold an address blocked indefinitely.
+- **Counted as it is checked, in one Redis step.** Every guess claims its
+  place before the password is checked and hands it back if the password was
+  right, so a burst of wrong passwords sent at once gets no more checks than
+  the same passwords sent one at a time. The limits below work the same way.
 - **It fails closed.** If Redis cannot be reached, login answers `503` rather
   than skipping the check: an attempt that cannot be counted is the attempt the
   limit exists to stop. Redis is a readiness dependency too, so an instance in
@@ -362,12 +366,18 @@ two more, and a job description is read by a model to extract its requirements.
 
 ### Account lockout
 
-Five wrong passwords for **one account** in fifteen minutes lock it for
-fifteen. The per-address limit does not cover this: an attacker working through
-a list of addresses spends one guess each and never trips it.
+Five wrong passwords for **one account from one address** in fifteen minutes
+lock that address out of that account for fifteen. The per-address limit is
+looser: ten guesses at any accounts at all.
 
-- **The count is in Redis, the lock is a column.** A count of recent mistakes
-  is not a record; a lock a restart forgets is not a lock.
+- **Per account and address, never per account alone.** A lock on the whole
+  account let anybody who knew an address keep its HR out, five wrong
+  passwords every fifteen minutes, for ever. Now a stranger's guesses lock only
+  the stranger's address out.
+- **The count and the lock are both in Redis**, each with its own expiry. A
+  lock a Redis restart forgets hands an address at most five more guesses,
+  still behind the per-address limit. `hr_users.locked_until` is no longer
+  used.
 - **A locked account is refused in the same words as a wrong password.** Saying
   so would turn lockout into a way to ask whether an address has an account —
   lock it, and read the answer off the response.
@@ -375,11 +385,7 @@ a list of addresses spends one guess each and never trips it.
   keep a real HR out indefinitely. That is the denial of service lockout is
   famous for, and the guard against it lives in `lockout.record_failure`.
 - Signing in clears the count, so mistakes spread over weeks never add up.
-- **The lock is written in a session of its own and committed.** The request
-  that sets it is the one being refused, and the request's own session is
-  rolled back — a lock recorded there would be rolled back with it. That is
-  what `session_factory` in `app/core/db.py` is for, and it is for facts about
-  a failure, never for ordinary work.
+  A reset or confirmation code lifts the lock for the address it came from.
 
 ### The audit trail
 
@@ -387,9 +393,9 @@ Signing in writes to `audit_logs`: `auth.signed_in`, `auth.sign_in_failed` and
 `auth.locked_out`, with the HR's id where there is one and the caller's
 address.
 
-- **Each row is written in its own session and committed**, for the same
-  reason a lock is: a failed sign-in rolls its request back, and a row written
-  there would go with it — losing exactly the event most worth keeping.
+- **Each row is written in its own session and committed**, because a failed
+  sign-in rolls its request back, and a row written there would go with it,
+  losing exactly the event most worth keeping.
 - **`hr_user_id` is null when the address belongs to nobody, and the address
   itself is never stored.** The cost is real: a failure against an unknown
   address says only that it happened, and from where. The reason is that this

@@ -244,8 +244,9 @@ async def session_factory(request: Request) -> async_sessionmaker[AsyncSession]:
 
     `db_session` above rolls back when the request raises, which is right for
     everything a request was trying to do, and wrong for the record *that it
-    failed*. A lockout is set while refusing a login, so writing it through the
-    request's own session would undo it along with the refusal.
+    failed*. A failed sign-in is recorded while the login is being refused, so
+    writing it through the request's own session would undo it along with the
+    refusal.
 
     Opening a second session costs a second connection for the moment it is
     held, so this is for facts about the failure, never for ordinary work.

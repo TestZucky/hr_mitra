@@ -388,8 +388,7 @@ class Started:
 
 
 async def _limit(client: Redis, key: str, quota: int) -> None:
-    await rate_limit.check(client, key, quota, key.split(":")[0])
-    await rate_limit.count(client, key, PUBLIC_WINDOW)
+    await rate_limit.take(client, key, quota, PUBLIC_WINDOW, key.split(":")[0])
 
 
 async def _usable(db: AsyncSession, token: str) -> Interview:

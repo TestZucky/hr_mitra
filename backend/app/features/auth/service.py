@@ -123,44 +123,45 @@ async def sign_in(
     **A locked account is one of those alike cases.** Saying so would turn
     lockout into a way to ask whether an address has an account, lock it, and
     read the answer off the response, so it is refused in the same words as a
-    wrong password.
+    wrong password. The lock is on this account *from `ip`* (`lockout`), so
+    somebody guessing from elsewhere never keeps the HR out.
 
     **An unconfirmed address is not.** It raises `ForbiddenError` with
     `EMAIL_NOT_VERIFIED`, and it is checked only once the password has already
     matched, so the one refusal that says something specific is reachable only
     by somebody who could have signed in anyway (D4, T06.4c).
     """
-    await rate_limit.guard(client, ip)
+    async with rate_limit.guess(client, ip) as guess:
+        credentials = await hr_users.credentials_for(db, email)
+        stored = credentials.password_hash if credentials else None
 
-    credentials = await hr_users.credentials_for(db, email)
-    stored = credentials.password_hash if credentials else None
-
-    # Deliberately not short-circuited: the verify runs before anything is
-    # decided, so the unknown-address path cannot return early and, by being
-    # quick about it, say that the address is free.
-    matched = verify_password(stored or _NO_SUCH_PASSWORD, password)
-    locked = credentials is not None and lockout.is_locked(credentials.locked_until)
-
-    if credentials is None or stored is None or not matched or locked:
-        await rate_limit.record_failure(client, ip)
-        if credentials is not None:
-            # An unknown address has no account to count against. Whether a
-            # failure counts at all is `lockout`'s rule, not this one's, it
-            # gets the lock and decides.
-            await lockout.record_failure(
-                client, session_factory, credentials.hr_user_id, credentials.locked_until, ip
-            )
-        await audit_logs.record_regardless(
-            session_factory,
-            action=SIGN_IN_FAILED,
-            # None for an address that belongs to nobody. What was typed is not
-            # recorded, see `audit_logs.service.record`.
-            hr_user_id=credentials.hr_user_id if credentials else None,
-            ip_address=ip,
+        # Deliberately not short-circuited: the verify and the lock are both
+        # checked before anything is decided, so the unknown-address path
+        # cannot return early and, by being quick about it, say that the
+        # address is free.
+        matched = verify_password(stored or _NO_SUCH_PASSWORD, password)
+        locked = await lockout.is_locked(
+            client, credentials.hr_user_id if credentials else None, ip
         )
-        raise UnauthenticatedError(_REFUSED)
 
-    await lockout.clear(client, credentials.hr_user_id)
+        if credentials is None or stored is None or not matched or locked:
+            guess.wrong()
+            if credentials is not None:
+                # An unknown address has no account to count against. Whether
+                # a failure counts at all is `lockout`'s rule, not this one's,
+                # it knows about the lock and decides.
+                await lockout.record_failure(client, session_factory, credentials.hr_user_id, ip)
+            await audit_logs.record_regardless(
+                session_factory,
+                action=SIGN_IN_FAILED,
+                # None for an address that belongs to nobody. What was typed is
+                # not recorded, see `audit_logs.service.record`.
+                hr_user_id=credentials.hr_user_id if credentials else None,
+                ip_address=ip,
+            )
+            raise UnauthenticatedError(_REFUSED)
+
+    await lockout.clear(client, credentials.hr_user_id, ip)
 
     # **After the password, never before.** Refusing an unconfirmed address is
     # the one answer here that is not `_REFUSED`, and it is only reachable by
@@ -190,8 +191,10 @@ async def sign_in(
     return SessionStarted(await _start_session(db, credentials.hr_user_id, ip))
 
 
-async def _start_session(db: AsyncSession, hr_user_id: UUID, ip: str) -> str:
-    token = await sessions.start(db, hr_user_id)
+async def _start_session(
+    db: AsyncSession, hr_user_id: UUID, ip: str, *, second_factor: bool = False
+) -> str:
+    token = await sessions.start(db, hr_user_id, second_factor=second_factor)
     # The caller's transaction: this row and the session it records commit
     # together, or neither does.
     await audit_logs.record(db, action=SIGNED_IN, hr_user_id=hr_user_id, ip_address=ip)
@@ -236,18 +239,20 @@ async def complete_sign_in(
     and each challenge takes only a handful of tries before it is gone.
     Wrong, expired, used and unknown are one refusal, in one sentence.
     """
-    await rate_limit.guard(client, ip)
-    redeemed = await sign_in_code.redeem(client, challenge_id, code)
-    if not redeemed.accepted or redeemed.hr_user_id is None:
-        await rate_limit.record_failure(client, ip)
-        await audit_logs.record_regardless(
-            session_factory,
-            action=SIGN_IN_CODE_FAILED,
-            hr_user_id=redeemed.hr_user_id,
-            ip_address=ip,
-        )
-        raise UnauthenticatedError(_CODE_REFUSED)
-    return await _start_session(db, redeemed.hr_user_id, ip)
+    async with rate_limit.guess(client, ip) as guess:
+        redeemed = await sign_in_code.redeem(client, challenge_id, code)
+        if not redeemed.accepted or redeemed.hr_user_id is None:
+            guess.wrong()
+            await audit_logs.record_regardless(
+                session_factory,
+                action=SIGN_IN_CODE_FAILED,
+                hr_user_id=redeemed.hr_user_id,
+                ip_address=ip,
+            )
+            raise UnauthenticatedError(_CODE_REFUSED)
+    # **Marked on the session**, so `/admin` can insist on a session that came
+    # through this step rather than trust that every owner's session did.
+    return await _start_session(db, redeemed.hr_user_id, ip, second_factor=True)
 
 
 async def sign_out(db: AsyncSession, ip: str, token: str | None, hr_user_id: UUID | None) -> None:
@@ -314,10 +319,9 @@ async def sign_up(
     same time: the email goes after the response (`_deliver`), so a slow
     provider cannot say which kind of email was sent.
     """
-    await rate_limit.guard_signup(client, ip, max_attempts)
     # Counted before the outcome is known: counting only the ones that led
     # somewhere would let a script probe addresses for free.
-    await rate_limit.record_signup(client, ip)
+    await rate_limit.guard_signup(client, ip, max_attempts)
 
     credentials = await hr_users.credentials_for(db, email)
     if credentials is not None and credentials.email_verified:
@@ -382,7 +386,6 @@ async def resend_verification(
         # The caller, not the address: counting per address would make "is this
         # one limited yet?" a way to ask whether it has an account.
         await rate_limit.guard_anonymous_resend(client, ip)
-        await rate_limit.record_anonymous_resend(client, ip)
         if not email:
             return
 
@@ -490,12 +493,12 @@ async def verify(
     address like wrong passwords, and each code takes only a handful before it
     is gone; a new one is a rate-limited resend.
     """
-    await rate_limit.guard(client, ip)
-    credentials = await hr_users.credentials_for(db, email)
-    accepted = await verification_code.redeem(client, email, code)
-    if not accepted or (credentials is not None and credentials.email_verified):
-        await rate_limit.record_failure(client, ip)
-        raise UnprocessableError(_BAD_CODE, code="INVALID_CODE")
+    async with rate_limit.guess(client, ip) as guess:
+        credentials = await hr_users.credentials_for(db, email)
+        accepted = await verification_code.redeem(client, email, code)
+        if not accepted or (credentials is not None and credentials.email_verified):
+            guess.wrong()
+            raise UnprocessableError(_BAD_CODE, code="INVALID_CODE")
 
     password_hash = hash_password(password)
     if credentials is None:
@@ -521,7 +524,7 @@ async def verify(
         }
         if changes:
             await hr_users.update_profile(db, hr_user_id, changes)
-        await lockout.clear(client, hr_user_id)
+        await lockout.clear(client, hr_user_id, ip)
 
     await hr_users.mark_verified(db, hr_user_id)
     await verification_code.clear_pending(client, email)
@@ -550,7 +553,6 @@ async def request_password_reset(
     address, which is what confirming it would have done.
     """
     await rate_limit.guard_reset_request(client, ip)
-    await rate_limit.record_reset_request(client, ip)
     credentials = await hr_users.credentials_for(db, email)
     if credentials is None:
         return
@@ -584,21 +586,22 @@ async def reset_password(
     of the account**, wherever it is open: whoever knew the old password may
     have one.
 
-    Also lifts a lockout and confirms the address, since the code proved both
-    who reads it and that they are not the one guessing. **One refusal for
+    Also lifts a lockout of the account from the caller's address, and
+    confirms the address, since the code proved both who reads it and that
+    they are not the one guessing. **One refusal for
     every failure**, counted against the caller like a wrong password.
     """
-    await rate_limit.guard(client, ip)
-    credentials = await hr_users.credentials_for(db, email)
-    accepted = await reset_code.redeem(client, email, code)
-    if credentials is None or not accepted:
-        await rate_limit.record_failure(client, ip)
-        raise UnprocessableError(_BAD_CODE, code="INVALID_CODE")
+    async with rate_limit.guess(client, ip) as guess:
+        credentials = await hr_users.credentials_for(db, email)
+        accepted = await reset_code.redeem(client, email, code)
+        if credentials is None or not accepted:
+            guess.wrong()
+            raise UnprocessableError(_BAD_CODE, code="INVALID_CODE")
 
     hr_user_id = credentials.hr_user_id
     await hr_users.set_password(db, hr_user_id, hash_password(password))
     await hr_users.mark_verified(db, hr_user_id)
-    await lockout.clear(client, hr_user_id)
+    await lockout.clear(client, hr_user_id, ip)
     await sessions.revoke_all(db, hr_user_id)
     await audit_logs.record(db, action=PASSWORD_RESET, hr_user_id=hr_user_id, ip_address=ip)
     logger.info("password reset", extra={"event": PASSWORD_RESET, "hrUserId": str(hr_user_id)})
@@ -621,18 +624,18 @@ async def change_password(
     **Every other session is ended**; this one stays, so the person is not
     signed out of the page they are on.
     """
-    await rate_limit.guard(client, ip)
-    profile = await hr_users.profile_for(db, hr_user_id)
-    if profile is None:
-        raise UnauthenticatedError(_SIGN_IN)
-    credentials = await hr_users.credentials_for(db, profile.email)
-    stored = credentials.password_hash if credentials else None
-    if not verify_password(stored or _NO_SUCH_PASSWORD, current_password):
-        await rate_limit.record_failure(client, ip)
-        raise UnprocessableError(
-            _WRONG_PASSWORD,
-            errors=[{"field": "currentPassword", "message": _WRONG_PASSWORD}],
-        )
+    async with rate_limit.guess(client, ip) as guess:
+        profile = await hr_users.profile_for(db, hr_user_id)
+        if profile is None:
+            raise UnauthenticatedError(_SIGN_IN)
+        credentials = await hr_users.credentials_for(db, profile.email)
+        stored = credentials.password_hash if credentials else None
+        if not verify_password(stored or _NO_SUCH_PASSWORD, current_password):
+            guess.wrong()
+            raise UnprocessableError(
+                _WRONG_PASSWORD,
+                errors=[{"field": "currentPassword", "message": _WRONG_PASSWORD}],
+            )
 
     await hr_users.set_password(db, hr_user_id, hash_password(new_password))
     await sessions.revoke_all(db, hr_user_id, except_token=token)

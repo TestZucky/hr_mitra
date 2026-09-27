@@ -8,7 +8,6 @@ takes a handful of wrong guesses, and is counted like a wrong password.
 """
 
 import asyncio
-from datetime import UTC, datetime, timedelta
 from http import HTTPStatus
 
 import pytest
@@ -16,10 +15,10 @@ from httpx import AsyncClient
 from sqlalchemy import select
 
 from app.features.audit_logs.model import AuditLog
+from app.features.auth.lockout import MAX_FAILURES as LOCKOUT_FAILURES
 from app.features.auth.one_time_code import MAX_ATTEMPTS
 from app.features.auth.rate_limit import MAX_EMAILS_PER_ADDRESS
 from app.features.auth.service import PASSWORD_RESET, PASSWORD_RESET_REQUESTED
-from app.features.hr_users.model import HrUser
 from tests.database import PHRASE, Inbox, committing_api, prepare_test_database, register_hr
 
 EMAIL = "asha@northwind.test"
@@ -96,16 +95,17 @@ def test_a_reset_signs_the_account_out_everywhere() -> None:
 
 def test_a_reset_lifts_a_lockout() -> None:
     """The code proves who reads the address, which is what a lock waits for.
-    Without this, somebody locked out by a stranger guessing could not get
-    back in by resetting."""
+    Without this, an HR who locked their own address out by mistyping could
+    not get back in by resetting."""
 
     async def check() -> None:
         inbox = Inbox()
         async with committing_api(mailer=inbox) as (client, db):
             await register_hr(db, EMAIL, PHRASE)
-            hr_user = (await db.scalars(select(HrUser))).one()
-            hr_user.locked_until = datetime.now(UTC) + timedelta(minutes=15)
             await db.commit()
+            for _ in range(LOCKOUT_FAILURES):
+                await _sign_in(client, "wrong")
+            assert await _sign_in(client, PHRASE) == HTTPStatus.UNAUTHORIZED
 
             await client.post(REQUEST, json={"email": EMAIL})
             assert await _confirm(client, inbox.reset_codes[-1]) == HTTPStatus.NO_CONTENT
