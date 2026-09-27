@@ -20,6 +20,13 @@ services:
       - --host=0.0.0.0
       - --port=8000
       - --no-access-log
+    # No free-plan limits on a laptop: testing a flow should not stop at the
+    # fifth opening or AI phone screen. `.env` can still set one to test the
+    # limit itself.
+    environment:
+      FREE_CV_ALLOWANCE: ${FREE_CV_ALLOWANCE:-100000}
+      FREE_JOB_ALLOWANCE: ${FREE_JOB_ALLOWANCE:-100000}
+      FREE_INTERVIEW_ALLOWANCE: ${FREE_INTERVIEW_ALLOWANCE:-100000}
 
   # The worker and the scheduler run the same image as the api service, so
   # without this a code change reached the API and nothing else: you would fix
@@ -39,6 +46,9 @@ services:
         taskiq worker app.worker:build_broker --no-configure-logging
         --workers=1 --max-async-tasks=4 --wait-tasks-timeout=25
       - app
+    # The worker sends the interview link, so it needs the api's limit.
+    environment:
+      FREE_INTERVIEW_ALLOWANCE: ${FREE_INTERVIEW_ALLOWANCE:-100000}
 
   scheduler:
     volumes:
