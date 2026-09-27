@@ -1,13 +1,26 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Interview } from '@/types';
+import type { Interview, InterviewAllowance } from '@/types';
 import { useInterview } from '../useInterview';
 import { InterviewCard } from './InterviewCard';
 
 /** The page holds the state and hands it down; this is that, alone. */
-function Card({ applicationId }: { applicationId: string }) {
-  return <InterviewCard applicationId={applicationId} state={useInterview(applicationId)} />;
+function Card({
+  applicationId,
+  allowance = null,
+}: {
+  applicationId: string;
+  allowance?: InterviewAllowance | null;
+}) {
+  return (
+    <InterviewCard
+      applicationId={applicationId}
+      state={useInterview(applicationId)}
+      allowance={allowance}
+    />
+  );
 }
 
 /**
@@ -103,5 +116,21 @@ describe('InterviewCard', () => {
     // told what to do instead of waiting.
     expect(note).toHaveTextContent(/free AI phone screens/);
     expect(note).toHaveTextContent(/call the candidate yourself/);
+  });
+
+  it('says the free AI phone screens are why, once they are used up', async () => {
+    fetchInterview.mockResolvedValue(null);
+    render(
+      <MemoryRouter>
+        <Card applicationId="app-1" allowance={{ used: 5, allowance: 5 }} />
+      </MemoryRouter>,
+    );
+
+    const note = await screen.findByText(/No AI interview link was sent/);
+    expect(note).toHaveTextContent(/used all 5 free AI phone screens/);
+    expect(screen.getByRole('link', { name: /paid plan/i })).toHaveAttribute(
+      'href',
+      '/contact?topic=BILLING',
+    );
   });
 });

@@ -130,6 +130,23 @@ def _first_name(full_name: str | None) -> str | None:
 # --- The invite ---------------------------------------------------------------
 
 
+@dataclass(frozen=True, slots=True)
+class Allowance:
+    """The free plan's AI phone screens: how many the HR has sent, of how many."""
+
+    used: int
+    allowance: int
+
+
+async def allowance_of(scope: Scope, settings: Settings) -> Allowance:
+    """What the free plan has left, for the page to say so before a move that
+    would reach the telephonic round without a call. Counted the way
+    `invite_if_due` counts, so the two never disagree."""
+    return Allowance(
+        used=await repository.calls_sent(scope), allowance=settings.free_interview_allowance
+    )
+
+
 async def invite_if_due(
     db: AsyncSession, scope: Scope, mailer: Mailer, settings: Settings, application_id: UUID
 ) -> Interview | None:

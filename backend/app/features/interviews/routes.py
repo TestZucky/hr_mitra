@@ -19,6 +19,7 @@ from app.core.storage import Store
 from app.core.voice import Voice
 from app.features.interviews import names, service
 from app.features.interviews.resource import (
+    AllowanceResponse,
     InterviewResponse,
     PublicInterviewResponse,
     StartRequest,
@@ -34,6 +35,17 @@ router = APIRouter(prefix="/applications/{application_id}/interview", tags=["int
 # The candidate's: the link's page. No account and no session, the token in
 # the path is the only credential, and it opens one interview.
 public_router = APIRouter(prefix="/interviews", tags=["interviews"])
+# The HR's: the free plan's AI phone screens, across every candidate. Not
+# under `/interviews`, where the candidate's token is the path.
+allowance_router = APIRouter(prefix="/interview-allowance", tags=["interviews"])
+
+
+@allowance_router.get("", responses=problems(401))
+async def get_allowance(scope: CallerScope, settings: AppSettings) -> AllowanceResponse:
+    """How many AI phone screens the HR has sent, of how many the free plan
+    allows. Past it a candidate still reaches the telephonic round, with no
+    call, and the page says so before the move."""
+    return AllowanceResponse.of(await service.allowance_of(scope, settings))
 
 
 @router.get("", responses=problems(401, 404, 422))

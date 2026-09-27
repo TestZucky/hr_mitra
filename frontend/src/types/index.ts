@@ -425,6 +425,13 @@ export interface InterviewAnswer {
   quote: string | null;
 }
 
+/** The free plan's AI phone screens (D21): sent, of how many. Past the
+ * allowance a candidate still reaches the telephonic round, with no call. */
+export interface InterviewAllowance {
+  used: number;
+  allowance: number;
+}
+
 export interface Interview {
   id: string;
   status: InterviewStatus;
