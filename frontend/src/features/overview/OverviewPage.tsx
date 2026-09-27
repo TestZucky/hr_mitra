@@ -4,6 +4,7 @@ import {
   FileWarning,
   Phone,
   PhoneMissed,
+  PhoneOff,
   Plus,
   Sparkles,
   TriangleAlert,
@@ -18,11 +19,12 @@ import { buttonStyles } from '@/components/ui/buttonStyles';
 import { Card } from '@/components/ui/Card';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { useAuth } from '@/features/auth/useAuth';
+import { useInterviewAllowance } from '@/features/candidates/useInterviewAllowance';
 import { JobCard } from '@/features/jobs/components/JobCard';
 import { useJobsStats } from '@/features/jobs/useJobsStats';
 import { cn } from '@/lib/cn';
 import { paths } from '@/routes/paths';
-import type { CandidateSummary } from '@/types';
+import type { CandidateSummary, InterviewAllowance } from '@/types';
 import { activityOf } from './activity';
 import { ATTENTION_QUERIES, useOverview, type Overview } from './useOverview';
 
@@ -38,6 +40,7 @@ export function OverviewPage() {
   const { overview, status, error, retry } = useOverview();
   const stats = useJobsStats(overview?.openJobs.map((job) => job.id) ?? []);
   const firstName = user?.name.split(' ')[0];
+  const interviewAllowance = useInterviewAllowance();
 
   return (
     <div className="mx-auto max-w-[1180px] p-4 sm:p-6 lg:px-10 lg:pt-4 lg:pb-10">
@@ -50,6 +53,8 @@ export function OverviewPage() {
           Here&apos;s what&apos;s happening with your hiring today.
         </p>
       </header>
+
+      <AiPhoneScreensNotice allowance={interviewAllowance} />
 
       {status === 'loading' && (
         <Card className="p-14 text-center text-[14px] text-ink-muted">Loading your overview…</Card>
@@ -112,6 +117,46 @@ export function OverviewPage() {
           </section>
         </div>
       )}
+    </div>
+  );
+}
+
+/**
+ * The free plan's AI phone screens, once there is one or none left. Here and
+ * not only on a candidate: a candidate who passes the bar is moved on by the
+ * worker, with nobody clicking, so past the allowance they reach the
+ * telephonic round with no call and this is the only place that says so
+ * before the HR goes looking. Not dismissible, it stays true until it is not.
+ */
+function AiPhoneScreensNotice({ allowance }: { allowance: InterviewAllowance | null }) {
+  if (allowance === null) return null;
+  const left = allowance.allowance - allowance.used;
+  if (left > 1) return null;
+
+  return (
+    <div
+      role="status"
+      className="mb-6 flex flex-col gap-3 rounded-md border border-review-line bg-review-tint p-4 text-[13px] leading-[1.6] sm:flex-row sm:items-center"
+    >
+      <PhoneOff size={16} strokeWidth={2} className="hidden shrink-0 text-review sm:block" />
+      <div className="min-w-0 flex-1">
+        <p className="font-medium text-ink">
+          {left <= 0
+            ? `All ${allowance.allowance} free AI phone screens are used`
+            : `1 of ${allowance.allowance} free AI phone screens left`}
+        </p>
+        <p className="mt-0.5 text-ink-body">
+          {left <= 0
+            ? 'Candidates who reach the telephonic round now get no AI call, so you will need to call them yourself.'
+            : 'After the next one, candidates who reach the telephonic round get no AI call and you will need to call them yourself.'}
+        </p>
+      </div>
+      <Link
+        to={`${paths.contact}?topic=BILLING`}
+        className={cn(buttonStyles({ variant: 'ghost' }), 'shrink-0 self-start sm:self-auto')}
+      >
+        Ask about a paid plan
+      </Link>
     </div>
   );
 }
