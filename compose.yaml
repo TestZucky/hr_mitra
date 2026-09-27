@@ -104,7 +104,7 @@ services:
       # How many CVs an HR may upload before paying (D10). The same number dev
       # and prod use, it is the product's offer, not a local convenience, and
       # here so a pilot can be given a different one without a release.
-      FREE_CV_ALLOWANCE: ${FREE_CV_ALLOWANCE:-25}
+      FREE_CV_ALLOWANCE: ${FREE_CV_ALLOWANCE:-50}
       # The free plan's other two limits: openings, and AI phone screens.
       FREE_JOB_ALLOWANCE: ${FREE_JOB_ALLOWANCE:-5}
       FREE_INTERVIEW_ALLOWANCE: ${FREE_INTERVIEW_ALLOWANCE:-5}
