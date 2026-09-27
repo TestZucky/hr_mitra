@@ -41,11 +41,13 @@ allowance_router = APIRouter(prefix="/interview-allowance", tags=["interviews"])
 
 
 @allowance_router.get("", responses=problems(401))
-async def get_allowance(scope: CallerScope, settings: AppSettings) -> AllowanceResponse:
+async def get_allowance(
+    db: Session, scope: CallerScope, settings: AppSettings
+) -> AllowanceResponse:
     """How many AI phone screens the HR has sent, of how many the free plan
     allows. Past it a candidate still reaches the telephonic round, with no
     call, and the page says so before the move."""
-    return AllowanceResponse.of(await service.allowance_of(scope, settings))
+    return AllowanceResponse.of(await service.allowance_of(db, scope, settings))
 
 
 @router.get("", responses=problems(401, 404, 422))
@@ -55,10 +57,13 @@ async def get_interview(scope: CallerScope, application_id: UUID) -> InterviewRe
     return InterviewResponse.of(interview) if interview else None
 
 
-@router.post("", status_code=status.HTTP_201_CREATED, responses=problems(401, 404, 409, 422))
+@router.post(
+    "", status_code=status.HTTP_201_CREATED, responses=problems(401, 403, 404, 409, 422, 429)
+)
 async def resend_interview(
     db: Session,
     scope: CallerScope,
+    client: RedisClient,
     mailer: MailerDep,
     settings: AppSettings,
     request: Request,
@@ -66,9 +71,10 @@ async def resend_interview(
 ) -> InterviewResponse:
     """Send the candidate a new link; the old one stops working. For an email
     that never arrived, or a link that ran out. 409 for a candidate who is not
-    in the telephonic round, or has no email address."""
+    in the telephonic round, or has no email address; 403 past the free
+    plan's AI phone screens; 429 past the resend limit."""
     interview = await service.resend(
-        db, scope, mailer, settings, client_ip(request), application_id
+        db, scope, client, mailer, settings, client_ip(request), application_id
     )
     return InterviewResponse.of(interview)
 

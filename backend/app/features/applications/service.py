@@ -35,6 +35,7 @@ from app.features.cv_screenings import matching
 from app.features.cv_screenings import service as cv_screenings
 from app.features.cv_screenings.model import ScreeningDecision
 from app.features.hr_users import service as hr_users
+from app.features.hr_users.service import Usage
 from app.features.jobs import service as jobs
 from app.features.jobs.model import Job, JobStatus
 
@@ -284,9 +285,8 @@ async def upload_cvs(
     # Before the allowance and before a byte is stored, so a refused caller
     # costs nothing, the same order as the login guard, and the reason it works.
     await rate_limit.guard(client, limits.CV_UPLOAD, hr_user_id=scope.hr_user_id, ip=ip)
-    await rate_limit.record(client, limits.CV_UPLOAD, hr_user_id=scope.hr_user_id, ip=ip)
 
-    await _check_allowance(scope, len(files), free_cv_allowance)
+    await _claim_allowance(db, scope, len(files), free_cv_allowance)
 
     accepted: list[Accepted] = []
     rejected: list[Rejected] = []
@@ -300,6 +300,10 @@ async def upload_cvs(
             rejected.append(outcome)
         else:
             accepted.append(outcome)
+    # The batch was claimed whole, so the allowance is refused before a byte is
+    # stored; what was turned away, a duplicate or a file that is not a CV,
+    # uses none of it.
+    await hr_users.release(db, scope.hr_user_id, Usage.CVS, len(rejected))
 
     # Counts and ids only. A CV's filename is usually the candidate's own name,
     # which is not something logs are allowed to hold.
@@ -692,21 +696,23 @@ async def _take_one(
     return Accepted(index, application)
 
 
-async def _check_allowance(scope: Scope, arriving: int, allowance: int) -> None:
-    """Refuse a batch that would take the HR past the free allowance (D10).
+async def _claim_allowance(db: AsyncSession, scope: Scope, arriving: int, allowance: int) -> None:
+    """Take the batch out of the free allowance (D10), or refuse it.
 
-    Counted from the rows rather than from a column, so there is one source of
-    truth for how many CVs an HR has sent.
+    **Claimed, not counted.** Counting the rows let erasing a candidate hand
+    their CVs back, and two uploads at once both saw the same count; the claim
+    is a counter that only goes up, and it holds the HR's row until this
+    request commits, so a second upload waits and then sees the first.
 
     **The whole batch is refused, not the part that fits.** Screening sixty of a
     hundred CVs and stopping is a decision the HR did not make and cannot see
     themselves making, the number left is in the message instead, so they can
     send that many.
     """
-    used = await repository.count_for_caller(scope)
-    if used + arriving <= allowance:
+    if await hr_users.claim(db, scope.hr_user_id, Usage.CVS, arriving, allowance):
         return
 
+    used = await hr_users.used(db, scope.hr_user_id, Usage.CVS)
     remaining = max(allowance - used, 0)
     raise ForbiddenError(
         _allowance_message(arriving, remaining, allowance), code="FREE_ALLOWANCE_EXHAUSTED"
@@ -1202,7 +1208,6 @@ async def retry_screening(
     # again was limited by nothing at all while every call spent two model
     # calls. Counted before the row is even read.
     await rate_limit.guard(client, limits.SCREENING_RETRY, hr_user_id=scope.hr_user_id, ip=ip)
-    await rate_limit.record(client, limits.SCREENING_RETRY, hr_user_id=scope.hr_user_id, ip=ip)
 
     if not await hr_users.has_verified_email(db, scope.hr_user_id):
         # Redundant today, uploading the CV needed a confirmed address and
@@ -1280,7 +1285,6 @@ async def write_prescreen_questions(
     """
     # Before the row is read, like every other endpoint that spends.
     await rate_limit.guard(client, limits.PRESCREEN_QUESTIONS, hr_user_id=scope.hr_user_id, ip=ip)
-    await rate_limit.record(client, limits.PRESCREEN_QUESTIONS, hr_user_id=scope.hr_user_id, ip=ip)
 
     if not await hr_users.has_verified_email(db, scope.hr_user_id):
         raise ForbiddenError(_UNVERIFIED_RETRY, code="EMAIL_NOT_VERIFIED")

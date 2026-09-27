@@ -33,9 +33,19 @@ async def get_by_token_hash(db: AsyncSession, token_hash: bytes) -> Session | No
 
 
 async def insert(
-    db: AsyncSession, *, hr_user_id: UUID, token_hash: bytes, expires_at: datetime
+    db: AsyncSession,
+    *,
+    hr_user_id: UUID,
+    token_hash: bytes,
+    expires_at: datetime,
+    second_factor: bool,
 ) -> Session:
-    session = Session(hr_user_id=hr_user_id, token_hash=token_hash, expires_at=expires_at)
+    session = Session(
+        hr_user_id=hr_user_id,
+        token_hash=token_hash,
+        expires_at=expires_at,
+        second_factor=second_factor,
+    )
     db.add(session)
     await db.flush()
     return session

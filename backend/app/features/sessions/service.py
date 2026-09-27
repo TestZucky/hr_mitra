@@ -7,6 +7,7 @@ promising to forget, and a stolen token would stay good until it expired.
 
 import hashlib
 import secrets
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
@@ -34,11 +35,21 @@ def _hash(token: str) -> bytes:
     return hashlib.sha256(token.encode()).digest()
 
 
-async def start(db: AsyncSession, hr_user_id: UUID) -> str:
+@dataclass(frozen=True, slots=True)
+class Caller:
+    """Who a live session signs in as, and whether it was opened through the
+    emailed code as well as the password (D22)."""
+
+    hr_user_id: UUID
+    second_factor: bool
+
+
+async def start(db: AsyncSession, hr_user_id: UUID, *, second_factor: bool = False) -> str:
     """Open a session and return its token, the one moment it is readable.
 
     Only the hash is written, so this return value is the only copy: hand it to
-    the caller, and never log it.
+    the caller, and never log it. `second_factor` says the emailed code was
+    checked too, which only `auth.complete_sign_in` can say.
     """
     token = secrets.token_urlsafe(TOKEN_BYTES)
     await repository.insert(
@@ -48,12 +59,13 @@ async def start(db: AsyncSession, hr_user_id: UUID) -> str:
         # The app's clock rather than the database's, so that it is the same
         # clock this is compared against in `authenticate` below.
         expires_at=datetime.now(UTC) + SESSION_LIFETIME,
+        second_factor=second_factor,
     )
     return token
 
 
-async def authenticate(db: AsyncSession, token: str) -> UUID | None:
-    """The HR this token signs in as, or `None`.
+async def authenticate(db: AsyncSession, token: str) -> Caller | None:
+    """Who this token signs in as, or `None`.
 
     Unknown, expired and revoked are one answer on purpose: none of them is
     something the holder of a bad token should be able to tell apart, and all
@@ -64,7 +76,7 @@ async def authenticate(db: AsyncSession, token: str) -> UUID | None:
         return None
     if session.expires_at <= datetime.now(UTC):
         return None
-    return session.hr_user_id
+    return Caller(session.hr_user_id, session.second_factor)
 
 
 async def revoke_all(

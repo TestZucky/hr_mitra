@@ -1,6 +1,7 @@
 from datetime import datetime
 from uuid import UUID
 
+from sqlalchemy import text
 from sqlalchemy.dialects.postgresql import CITEXT
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -35,6 +36,16 @@ class HrUser(TimestampMixin, Base):
     # Signup is open, so an address is a claim until it is verified (T06).
     email_verified_at: Mapped[datetime | None]
 
-    # Set by the lockout in T06.3. Persisted, unlike the attempt counter behind
-    # it, so a lockout survives a restart of the instance that applied it.
+    # Set by the lockout in T06.3, and **no longer written or read**: a lock on
+    # the whole account let anybody keep its HR out, so the lock is now per
+    # account and address, in Redis (`auth/lockout.py`). Kept until a release
+    # that nothing running still reads it from can drop it.
     locked_until: Mapped[datetime | None]
+
+    # What the free plan has been used for (D10). **Counters that only go up**:
+    # the allowance was once counted from the rows, and erasing a candidate
+    # deletes theirs, so upload, erase and upload again was a free plan
+    # without end. Claimed through `hr_users.service.claim`, never set.
+    cvs_used: Mapped[int] = mapped_column(server_default=text("0"))
+    jobs_used: Mapped[int] = mapped_column(server_default=text("0"))
+    ai_calls_used: Mapped[int] = mapped_column(server_default=text("0"))

@@ -5,7 +5,7 @@ from datetime import datetime, timedelta
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import func, or_, select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.features.hr_users.model import HrUser
@@ -75,20 +75,6 @@ async def apply_profile_changes(
     return hr_user
 
 
-async def set_locked_until(db: AsyncSession, hr_user_id: UUID, until: datetime) -> None:
-    """One statement, no read first. `locked_until` is only ever pushed
-    further out, never pulled in, so a lock already running is not shortened by
-    one that arrives late."""
-    await db.execute(
-        update(HrUser)
-        .where(
-            HrUser.id == hr_user_id,
-            or_(HrUser.locked_until.is_(None), HrUser.locked_until < until),
-        )
-        .values(locked_until=until)
-    )
-
-
 async def set_password_hash(db: AsyncSession, hr_user_id: UUID, password_hash: str) -> None:
     """A new password, and any lock lifted with it: the person setting it has
     just proven they read the account's email, which a lock exists to wait for."""
@@ -148,3 +134,38 @@ async def emails_of(db: AsyncSession, hr_user_ids: Collection[UUID]) -> dict[UUI
     """Each of these HRs' address, in one query. For the owner (T42)."""
     rows = await db.execute(select(HrUser.id, HrUser.email).where(HrUser.id.in_(hr_user_ids)))
     return {hr_user_id: email for hr_user_id, email in rows.all()}
+
+
+def _usage_column(usage: str) -> Any:
+    return getattr(HrUser, usage)
+
+
+async def claim_usage(
+    db: AsyncSession, hr_user_id: UUID, usage: str, amount: int, allowance: int
+) -> bool:
+    """Add `amount` to a usage counter if it stays within `allowance`, in one
+    statement. **The row lock it takes is the point**: it is held to the end
+    of the transaction, so a second claim by the same HR waits for the first
+    to commit and then reads its number, rather than both reading the same
+    count and both fitting."""
+    column = _usage_column(usage)
+    claimed = await db.execute(
+        update(HrUser)
+        .where(HrUser.id == hr_user_id, column + amount <= allowance)
+        .values({column: column + amount})
+        .returning(HrUser.id)
+    )
+    return claimed.first() is not None
+
+
+async def release_usage(db: AsyncSession, hr_user_id: UUID, usage: str, amount: int) -> None:
+    """Give back part of a claim the same transaction made and did not use."""
+    column = _usage_column(usage)
+    await db.execute(
+        update(HrUser).where(HrUser.id == hr_user_id).values({column: column - amount})
+    )
+
+
+async def usage_of(db: AsyncSession, hr_user_id: UUID, usage: str) -> int:
+    used = await db.scalar(select(_usage_column(usage)).where(HrUser.id == hr_user_id))
+    return used or 0

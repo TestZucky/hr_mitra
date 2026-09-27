@@ -32,8 +32,8 @@ def test_a_token_signs_in_as_the_hr_it_was_issued_to() -> None:
             asha_token = await service.start(db, asha)
             rahul_token = await service.start(db, rahul)
 
-            assert await service.authenticate(db, asha_token) == asha
-            assert await service.authenticate(db, rahul_token) == rahul
+            assert await service.authenticate(db, asha_token) == service.Caller(asha, False)
+            assert await service.authenticate(db, rahul_token) == service.Caller(rahul, False)
 
     asyncio.run(check())
 
@@ -142,7 +142,7 @@ def test_a_token_is_not_reused_between_sessions() -> None:
             await service.revoke(db, laptop)
 
             assert await service.authenticate(db, laptop) is None
-            assert await service.authenticate(db, phone) == hr_user_id
+            assert await service.authenticate(db, phone) == service.Caller(hr_user_id, False)
 
     asyncio.run(check())
 

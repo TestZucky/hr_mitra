@@ -40,12 +40,6 @@ async def latest_for(scope: Scope, application_id: UUID) -> Interview | None:
     return found[0] if found else None
 
 
-async def calls_sent(scope: Scope) -> int:
-    """How many AI phone screens the caller has sent, for the free plan's
-    limit. A link replaced by a resend is not counted: the new one is."""
-    return await scope.count(Interview, Interview.status != InterviewStatus.CANCELLED)
-
-
 def unsure_undecided(scope: Scope) -> Select[tuple[UUID]]:
     """The applications with a call scored UNSURE and no link sent since, as a
     subquery: the ones only the HR can move on. **A subquery, never a query**,
@@ -76,11 +70,16 @@ async def get(scope: Scope, interview_id: UUID) -> Interview | None:
     return await scope.first(Interview, Interview.id == interview_id)
 
 
-async def by_token_hash(db: AsyncSession, token_hash: str) -> Interview | None:
+async def by_token_hash(
+    db: AsyncSession, token_hash: str, *, for_update: bool = False
+) -> Interview | None:
     """**Unscoped, on purpose**: the candidate has no account, and the token is
     what they hold instead. A hash of 32 random bytes is not something to guess,
     and the endpoints that call this are rate-limited per address."""
-    found = await db.scalars(select(Interview).where(Interview.token_hash == token_hash))
+    statement = select(Interview).where(Interview.token_hash == token_hash)
+    if for_update:
+        statement = statement.with_for_update()
+    found = await db.scalars(statement)
     return found.first()
 
 

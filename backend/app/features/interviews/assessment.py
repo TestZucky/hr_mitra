@@ -14,13 +14,25 @@ from pydantic import BaseModel, Field
 from app.features.interviews.model import InterviewResult
 
 PROMPT_NAME = "assess_interview"
-PROMPT_VERSION = "v1"
+# v2: the interview travels as its own message (T16.2), not inside the rules.
+PROMPT_VERSION = "v2"
 
 # Marks out of ten. A PASS answers everything and averages this or better; a
 # FAIL averages under the lower one or leaves half the questions unanswered;
 # everything between is the HR's to decide.
 PASS_AVERAGE = 7.0
 FAIL_AVERAGE = 4.0
+
+# How far the candidate's own recording may run past the call it came from,
+# for the upload's own delay and a clock that is not the server's.
+RECORDING_GRACE_SECONDS = 30
+
+# What share of the candidate's words must also be heard on the call's
+# recording. Loose: the call is both voices, mixed, and transcribed apart, so
+# the two never agree word for word. A recording made somewhere else agrees
+# with the call on almost nothing.
+MIN_SHARED_WORDS = 0.5
+MIN_WORDS_TO_COMPARE = 8
 
 
 class MarkedAnswer(BaseModel):
@@ -52,30 +64,36 @@ class Heard:
     end_ms: int | None
 
 
-def render(
-    prompt_text: str, *, job_title: str, heard: list[Heard], salary_range: str = "not stated"
-) -> str:
-    """The questions and answers, numbered, into the prompt. `str.replace`, as
-    everywhere: the answers are what a person said and may contain braces."""
-    written = "\n\n".join(
+def render(prompt_text: str, *, job_title: str, salary_range: str = "not stated") -> str:
+    """The rules, with the role filled in. `str.replace`, as everywhere. **The
+    interview is not in here**: it goes as its own message, `transcript`."""
+    return prompt_text.replace("{{job_title}}", job_title).replace("{{salary_range}}", salary_range)
+
+
+def transcript(heard: list[Heard]) -> str:
+    """The questions and what was said under each, numbered: the `data` the
+    model marks, sent apart from the rules so nothing said can be read as one."""
+    return "\n\n".join(
         f"Question {number}: {item.question}\nAnswer: {item.answer or '(no answer)'}"
         for number, item in enumerate(heard, start=1)
     )
-    return (
-        prompt_text.replace("{{job_title}}", job_title)
-        .replace("{{salary_range}}", salary_range)
-        .replace("{{interview}}", written)
-    )
 
 
-def result_of(assessment: Assessment, asked: int) -> InterviewResult:
+def result_of(assessment: Assessment, heard: list[Heard]) -> InterviewResult:
     """PASS, UNSURE or FAIL from the marks. A question the model did not mark,
-    or marked as unanswered, scores nothing."""
+    or marked as unanswered, scores nothing.
+
+    **A question counts as answered only if its mark quotes the candidate**,
+    words that really are in what was transcribed. The model saying so is not
+    enough: that is the lever a candidate who talks to the marker, rather than
+    answering, would pull."""
+    asked = len(heard)
+    everything = _said(heard)
     marks = {item.number: item for item in assessment.answers if 1 <= item.number <= asked}
     answered = [
         marks[number]
         for number in range(1, asked + 1)
-        if number in marks and marks[number].answered
+        if number in marks and marks[number].answered and _quoted(marks[number], everything)
     ]
     average = sum(max(0, min(10, item.score)) for item in answered) / asked if asked else 0.0
     if len(answered) == asked and average >= PASS_AVERAGE:
@@ -91,11 +109,11 @@ def stored(assessment: Assessment, heard: list[Heard]) -> list[dict[str, object]
     rest on their words, from anywhere in the interview, since an answer often
     comes while replying to another question."""
     marks = {item.number: item for item in assessment.answers}
-    everything = " ".join(item.answer for item in heard)
+    everything = _said(heard)
     rows: list[dict[str, object]] = []
     for number, item in enumerate(heard, start=1):
         mark = marks.get(number)
-        quote = mark.quote if mark and mark.quote and mark.quote.strip() in everything else None
+        quote = mark.quote if mark and _quoted(mark, everything) else None
         rows.append(
             {
                 "question": item.question,
@@ -109,6 +127,50 @@ def stored(assessment: Assessment, heard: list[Heard]) -> list[dict[str, object]
             }
         )
     return rows
+
+
+def _said(heard: list[Heard]) -> str:
+    return " ".join(item.answer for item in heard)
+
+
+def _quoted(mark: MarkedAnswer, everything: str) -> bool:
+    return bool(mark.quote and mark.quote.strip() and mark.quote.strip() in everything)
+
+
+def doubts_about(
+    microphone: list[tuple[float, float, str]],
+    call: list[tuple[float, float, str]],
+    *,
+    call_seconds: float,
+    max_seconds: int,
+) -> str | None:
+    """Why the candidate's recording may not be the call, or None.
+
+    **The browser uploads both recordings**, and only the candidate's own is
+    marked, so a recording made elsewhere, read answers or a synthetic voice,
+    could be scored in place of the call. Two things a real one cannot fail:
+    the candidate cannot have spoken for longer than the call lasted, and what
+    they said must be heard on the call's recording too, which is the one the
+    HR plays. A doubt does not fail anybody; it hands the decision to the HR,
+    with the reason.
+    """
+    spoken_until = max((end for _, end, _ in microphone), default=0.0)
+    if spoken_until > min(call_seconds, max_seconds) + RECORDING_GRACE_SECONDS:
+        return "The candidate's recording runs longer than the call did."
+    theirs = _words(" ".join(text for _, _, text in microphone))
+    if len(theirs) < MIN_WORDS_TO_COMPARE:
+        return None
+    heard_on_call = set(_words(" ".join(text for _, _, text in call)))
+    shared = sum(1 for word in theirs if word in heard_on_call) / len(theirs)
+    if shared < MIN_SHARED_WORDS:
+        return "What was marked is not what can be heard on the call's recording."
+    return None
+
+
+def _words(text: str) -> list[str]:
+    """Words long enough to mean something, in lower case, punctuation gone."""
+    cleaned = "".join(character.lower() if character.isalnum() else " " for character in text)
+    return [word for word in cleaned.split() if len(word) >= 3]
 
 
 def split_by_question(

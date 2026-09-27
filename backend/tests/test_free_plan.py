@@ -5,6 +5,10 @@ worth protecting here: an opening past the limit is refused with a message
 that says so, and archiving one does not free a slot; a candidate past the AI
 phone screen limit still reaches the telephonic round but is sent no link; and
 a resend does not spend a second call on a candidate who already had one.
+
+**And none of it can be got round** (2026-09-27): erasing a candidate gives
+nothing back, a link a call was started on cannot be resent into a free one,
+uploads sent at once cannot all fit, and resends are rate limited.
 """
 
 import asyncio
@@ -23,6 +27,7 @@ from app.core.ownership import Scope
 from app.features.applications.model import Application, ApplicationStatus
 from app.features.hr_users.model import HrUser
 from app.features.interviews import service as interviews
+from app.features.interviews.rate_limit import INTERVIEW_RESEND
 from tests.database import (
     PHRASE,
     TEST_DATABASE_URL,
@@ -134,5 +139,126 @@ def test_past_the_free_calls_no_link_is_sent_and_a_resend_is_refused(
             # A new link for the candidate who already had one costs nothing.
             replaced = await client.post(f"/applications/{called}/interview")
             assert replaced.status_code == HTTPStatus.CREATED
+
+    asyncio.run(check())
+
+
+def test_erasing_a_candidate_gives_back_none_of_the_free_plan(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Upload, erase, upload again was a free plan without end: the allowance
+    was counted from rows that erasure deletes."""
+    monkeypatch.setenv("FREE_CV_ALLOWANCE", "2")
+    monkeypatch.setenv("FREE_INTERVIEW_ALLOWANCE", "1")
+    settings = Settings(
+        database_url=TEST_DATABASE_URL, redis_url=TEST_REDIS_URL, free_interview_allowance=1
+    )
+
+    async def check() -> None:
+        inbox = Inbox()
+        async with committing_api(mailer=inbox) as (client, db):
+            hr_user_id = await _signed_in(client, db)
+            called, _ = await _two_in_the_telephonic_round(client, db)
+            assert await interviews.invite_if_due(
+                db, Scope(db, hr_user_id), inbox, settings, called
+            )
+            await db.commit()
+
+            for email in ("candidate0@example.test", "candidate1@example.test"):
+                erased = await client.post("/candidates/erasure", json={"email": email})
+                assert erased.status_code == HTTPStatus.OK
+
+            job_id = (await post_open_job(client, A_JOB)).json()["id"]
+            refused = await client.post(
+                f"/jobs/{job_id}/applications",
+                files=[("files", ("again.pdf", b"%PDF-1.7 again\n%%EOF", PDF_TYPE))],
+            )
+            assert refused.json()["code"] == "FREE_ALLOWANCE_EXHAUSTED"
+            allowance = (await client.get("/interview-allowance")).json()
+            assert allowance == {"used": 1, "allowance": 1}
+
+    asyncio.run(check())
+
+
+def test_a_link_a_call_was_started_on_is_not_resent_for_free(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Cancelling a link took it out of the count, so a started call could be
+    resent into a fresh one, ten more paid sessions each time, for ever."""
+    monkeypatch.setenv("FREE_INTERVIEW_ALLOWANCE", "1")
+    settings = Settings(
+        database_url=TEST_DATABASE_URL, redis_url=TEST_REDIS_URL, free_interview_allowance=1
+    )
+
+    async def check() -> None:
+        inbox = Inbox()
+        async with committing_api(mailer=inbox) as (client, db):
+            hr_user_id = await _signed_in(client, db)
+            called, _ = await _two_in_the_telephonic_round(client, db)
+            interview = await interviews.invite_if_due(
+                db, Scope(db, hr_user_id), inbox, settings, called
+            )
+            assert interview is not None
+            interview.started_at = datetime.now(UTC)
+            await db.commit()
+
+            refused = await client.post(f"/applications/{called}/interview")
+
+            assert refused.status_code == HTTPStatus.FORBIDDEN
+            assert refused.json()["code"] == "FREE_INTERVIEWS_USED"
+            assert len(inbox.interview_links) == 1
+
+    asyncio.run(check())
+
+
+def test_uploads_sent_at_once_cannot_all_fit(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Each upload used to count, then insert: two at once both saw room."""
+    monkeypatch.setenv("FREE_CV_ALLOWANCE", "2")
+
+    async def check() -> None:
+        async with committing_api() as (client, db):
+            await _signed_in(client, db)
+            job_id = (await post_open_job(client, A_JOB)).json()["id"]
+
+            async def upload(batch: str) -> int:
+                response = await client.post(
+                    f"/jobs/{job_id}/applications",
+                    files=[
+                        (
+                            "files",
+                            (f"{batch}{n}.pdf", f"%PDF-1.7 {batch}{n}\n%%EOF".encode(), PDF_TYPE),
+                        )
+                        for n in range(2)
+                    ],
+                )
+                return response.status_code
+
+            outcomes = await asyncio.gather(*(upload(batch) for batch in "abc"))
+
+            assert sorted(outcomes) == [
+                HTTPStatus.ACCEPTED,
+                HTTPStatus.FORBIDDEN,
+                HTTPStatus.FORBIDDEN,
+            ]
+
+    asyncio.run(check())
+
+
+def test_resends_are_rate_limited() -> None:
+    """Every resend is an email, to an address a CV supplied, from our domain."""
+
+    async def check() -> None:
+        inbox = Inbox()
+        async with committing_api(mailer=inbox) as (client, db):
+            await _signed_in(client, db)
+            called, _ = await _two_in_the_telephonic_round(client, db)
+
+            answers = [
+                (await client.post(f"/applications/{called}/interview")).status_code
+                for _ in range(INTERVIEW_RESEND.per_account + 1)
+            ]
+
+            assert answers[:-1] == [HTTPStatus.CREATED] * INTERVIEW_RESEND.per_account
+            assert answers[-1] == HTTPStatus.TOO_MANY_REQUESTS
 
     asyncio.run(check())

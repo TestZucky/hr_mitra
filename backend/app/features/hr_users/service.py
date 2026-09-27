@@ -8,6 +8,7 @@ can come to depend on.
 
 from collections.abc import Collection
 from datetime import UTC, datetime
+from enum import StrEnum
 from typing import Any, NamedTuple
 from uuid import UUID
 
@@ -25,14 +26,13 @@ class Credentials(NamedTuple):
     identity provider (D4). That is not a login failure to report differently,
     it is simply a password that will never match.
 
-    `locked_until` and `email_verified` come along because the caller needs
-    them in the same breath; fetching either separately would be a second query
-    for a column already read.
+    `email_verified` comes along because the caller needs it in the same
+    breath; fetching it separately would be a second query for a column
+    already read.
     """
 
     hr_user_id: UUID
     password_hash: str | None
-    locked_until: datetime | None
     # Signing in is refused until the address is confirmed (D4), so this is
     # part of what it takes to decide a login rather than something looked up
     # afterwards.
@@ -49,7 +49,6 @@ async def credentials_for(db: AsyncSession, email: str) -> Credentials | None:
     return Credentials(
         hr_user.id,
         hr_user.password_hash,
-        hr_user.locked_until,
         hr_user.email_verified_at is not None,
     )
 
@@ -104,15 +103,6 @@ async def update_profile(
     """
     hr_user = await repository.apply_profile_changes(db, hr_user_id, changes)
     return None if hr_user is None else _profile_of(hr_user)
-
-
-async def lock(db: AsyncSession, hr_user_id: UUID, until: datetime) -> None:
-    """Refuse this account's password until `until`, whatever it is.
-
-    The decision that it should be locked belongs to `auth`; keeping the write
-    here is what stops another feature reaching into this one's table.
-    """
-    await repository.set_locked_until(db, hr_user_id, until)
 
 
 async def create(
@@ -216,3 +206,35 @@ async def accounts_page(
 async def emails_of(db: AsyncSession, hr_user_ids: Collection[UUID]) -> dict[UUID, str]:
     """The address of each of these HRs, for the owner (T42); absent if gone."""
     return await repository.emails_of(db, hr_user_ids) if hr_user_ids else {}
+
+
+class Usage(StrEnum):
+    """What the free plan counts (D10), named as the column that holds it."""
+
+    CVS = "cvs_used"
+    JOBS = "jobs_used"
+    AI_CALLS = "ai_calls_used"
+
+
+async def claim(
+    db: AsyncSession, hr_user_id: UUID, usage: Usage, amount: int, allowance: int
+) -> bool:
+    """Take `amount` of the free plan's `usage`, or nothing if that would go
+    past `allowance`. **The only way these numbers move up**, and nothing
+    moves them down but `release` within the same claim: erasing, archiving or
+    replacing something gives nothing back.
+
+    Holds this HR's row locked until the transaction ends, so claims by one
+    HR happen one after another, however many requests arrive at once."""
+    return await repository.claim_usage(db, hr_user_id, usage, amount, allowance)
+
+
+async def release(db: AsyncSession, hr_user_id: UUID, usage: Usage, amount: int) -> None:
+    """Hand back what a claim in this same transaction did not use, a CV of
+    the batch that was refused. Never for something that was used."""
+    if amount > 0:
+        await repository.release_usage(db, hr_user_id, usage, amount)
+
+
+async def used(db: AsyncSession, hr_user_id: UUID, usage: Usage) -> int:
+    return await repository.usage_of(db, hr_user_id, usage)

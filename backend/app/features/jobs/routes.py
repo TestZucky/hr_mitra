@@ -203,10 +203,11 @@ async def replace_requirements(
     return RequirementsResponse.of(job)
 
 
-@router.patch("/{job_id}", responses=problems(401, 404, 409, 422))
+@router.patch("/{job_id}", responses=problems(401, 404, 409, 422, 429))
 async def update_job(
     db: Session,
     scope: CallerScope,
+    client: RedisClient,
     queue: Queue,
     request: Request,
     job_id: UUID,
@@ -225,7 +226,7 @@ async def update_job(
     rule, and that feature already reads this one, not the other way round.
     """
     changes = body.changes()
-    job = await service.update(db, scope, queue, client_ip(request), job_id, changes)
+    job = await service.update(db, scope, client, queue, client_ip(request), job_id, changes)
     if "min_match_percent" in changes:
         # Each candidate a lower bar moves on is sent an interview link (D21).
         moved = await applications.advance_passing(
