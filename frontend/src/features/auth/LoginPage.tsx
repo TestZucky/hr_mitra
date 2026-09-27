@@ -104,6 +104,8 @@ export function LoginPage() {
         ) : unverified ? (
           <ConfirmEmailCode
             email={unverified}
+            // The password just typed is the one the account keeps.
+            details={{ password }}
             title="Confirm your email first"
             intro={
               <>

@@ -8,7 +8,7 @@ from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import Settings, app_settings
-from app.core.db import db_session, session_factory
+from app.core.db import after_commit, db_session, session_factory
 from app.core.errors import UnauthenticatedError
 from app.core.http import client_ip
 from app.core.mailer import Mailer, mailer_of
@@ -56,22 +56,25 @@ async def register(
     request: Request,
     body: RegisterRequest,
 ) -> Response:
-    """Register an HR.
+    """Start signing up an HR: a code goes to the address, or, when it already
+    has an account, a note telling its owner so. **No account is made until
+    the code comes back** to `POST /auth/verify`, with the password.
 
     **202 whether or not an account was created**, and no body: telling the
     caller that an address is taken is telling them who has an account here.
-    The HR finds out by email either way, T06.4b sends it.
+    The person finds out by email either way.
     """
+    # The name, password and company are checked here, so the form hears about
+    # a weak password before the code step, and sent again with the code:
+    # nothing is stored until the address is confirmed (`POST /auth/verify`).
     await service.sign_up(
         db,
         client,
         mailer,
+        after_commit(request),
         client_ip(request),
-        body.name,
         body.email,
-        body.password,
         settings.signup_max_attempts,
-        company_name=body.company_name,
     )
     # An explicit empty response: returning `None` from a 202 serialises the
     # body as `null`, and 202, unlike 204, is allowed to carry one.
@@ -91,7 +94,8 @@ async def password_rules() -> PasswordRules:
 
 @router.post("/verify", status_code=status.HTTP_204_NO_CONTENT, responses=problems(422, 429, 503))
 async def verify(db: Session, client: RedisClient, request: Request, body: VerifyRequest) -> None:
-    """Confirm an address from the six-digit code emailed to it (D4, revised).
+    """Confirm an address from the six-digit code emailed to it, and make the
+    account with the password sent alongside (D4, revised 2026-09-27).
 
     Not authenticated: whoever has the code is whoever received the email,
     which is the whole proof being collected. **422 `INVALID_CODE` for every
@@ -99,7 +103,16 @@ async def verify(db: Session, client: RedisClient, request: Request, body: Verif
     wrong codes count against the caller like wrong passwords (429 after too
     many). `POST /auth/resend-verification` sends a new code.
     """
-    await service.verify(db, client, client_ip(request), body.email, body.code)
+    await service.verify(
+        db,
+        client,
+        client_ip(request),
+        body.email,
+        body.code,
+        password=body.password,
+        name=body.name,
+        company_name=body.company_name,
+    )
 
 
 @router.post(
@@ -268,6 +281,7 @@ async def resend_verification(
         db,
         client,
         mailer,
+        after_commit(request),
         client_ip(request),
         hr_user_id=hr_user_id,
         email=body.email if body else None,

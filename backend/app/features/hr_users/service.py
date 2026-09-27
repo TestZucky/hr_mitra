@@ -146,6 +146,12 @@ async def create(
     return hr_user.id
 
 
+async def set_password(db: AsyncSession, hr_user_id: UUID, password_hash: str) -> None:
+    """Replace the account's password, and lift any lock on it. Only ever
+    called once the caller has proven they read the account's email."""
+    await repository.set_password_hash(db, hr_user_id, password_hash)
+
+
 async def mark_verified(db: AsyncSession, hr_user_id: UUID) -> None:
     """Record that the address has been confirmed. Idempotent.
 

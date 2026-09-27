@@ -15,7 +15,7 @@ flowchart LR
         web["web<br/>nginx: the app, and /api proxied"]
     end
 
-    subgraph apis["API — any number of instances, none holding state"]
+    subgraph apis["API: any number of instances, none holding state"]
         api1["api"]
         api2["api"]
     end
@@ -39,11 +39,18 @@ flowchart LR
   Any instance can serve any step, which is what lets there be more than one.
 - **Redis holds only what is short-lived and safe to lose**: codes (minutes),
   rate-limit counters and lockouts. If it were wiped, nobody would lose an
-  account or a session — at worst they would ask for a new code.
+  account or a session; at worst they would ask for a new code.
 - **PostgreSQL holds what must last**: the account, whether its address is
   confirmed, the sessions, and the audit trail of every step below.
 
 ## Signing up
+
+**No account exists until the code comes back** (D4, revised 2026-09-27). The
+code proves who reads the address, so the password is sent with the code, and
+only that person ever sets it. Before this, the account was made at signup
+with whatever password the form held, so somebody could sign up with an
+address that was not theirs, and its real owner confirming the address handed
+the account to them.
 
 ```mermaid
 sequenceDiagram
@@ -54,25 +61,39 @@ sequenceDiagram
     participant M as Resend / log
 
     HR->>API: POST /auth/register (name, email, password)
-    API->>R: rate limit for this address
-    API->>DB: create the account, unconfirmed
-    API->>R: store the code, hashed, 30 minutes
-    API->>M: send the code
-    API-->>HR: 202 — same answer whether or not the email was already taken
+    API->>R: rate limit for this caller
+    API->>DB: does the address have a confirmed account?
+    alt no account yet
+        API->>R: store the code, hashed, 30 minutes, and remember the signup for a day
+        API-->>HR: 202
+        API->>M: send the code (after the response)
+    else already has an account
+        API->>DB: record the attempt against that account
+        API-->>HR: 202, the same answer as above
+        API->>M: "you already have an account" (after the response)
+    end
     M-->>HR: "Your confirmation code is 042917"
-    HR->>API: POST /auth/verify (email, code)
+    HR->>API: POST /auth/verify (email, code, password, name, company)
     API->>R: rate limit, then check and delete the code
-    API->>DB: mark confirmed, record in the audit trail
+    API->>DB: create the account with this password, confirmed
     API-->>HR: 204
-    HR->>API: POST /auth/login — straight in with the password just chosen
+    HR->>API: POST /auth/login, straight in with the same password
 ```
 
+- **Nothing is stored at signup.** The form's fields are checked there, so a
+  weak password is caught before the code step, and sent again with the code.
+- **Emails go after the response**, so how long a request takes cannot say
+  which kind of email was sent. The cost: a failed send is not shown to the
+  person. It is logged, counted (`emails_total`) and paged on, and "Send a new
+  code" is on their screen.
 - **"Send a new code"** (`POST /auth/resend-verification`) replaces the old
-  code rather than adding one; it is limited per account and per caller.
-- An email that is already taken gets the same `202` and **no code**, so the
-  form cannot be used to find out who has an account.
-- A send that fails **keeps the account** — the person asks for a new code from
-  the same screen.
+  code. It answers 202 for every address, and sends only to a signup waiting
+  on its code, or to an old account that was never confirmed.
+- **Per-address limit**: one address is sent at most five codes or notices an
+  hour, whoever asks. Past it, the answer is still 202 and nothing is sent.
+- **Accounts made before this change and never confirmed** go to whoever
+  confirms them: the password sent with the code replaces the one they were
+  made with.
 
 ## Signing in as an owner
 
@@ -92,7 +113,7 @@ sequenceDiagram
     API->>DB: check the password (Argon2)
     API->>R: store the code under a random challenge id, 10 minutes
     API->>M: send the code
-    API-->>O: 202 {challengeId} — no cookie yet
+    API-->>O: 202 {challengeId}, no cookie yet
     M-->>O: "Your sign-in code is 381204"
     O->>API: POST /auth/login/code (challengeId, code)
     API->>R: rate limit, then check and delete the code
@@ -105,7 +126,7 @@ sequenceDiagram
 ```mermaid
 stateDiagram-v2
     [*] --> Live: issued (hashed in Redis)
-    Live --> Used: the right code — the key is deleted, once
+    Live --> Used: the right code: the key is deleted, once
     Live --> Live: a wrong code (attempts + 1)
     Live --> Burned: the 5th wrong code
     Live --> Expired: 30 min (confirm) / 10 min (sign-in)
@@ -126,11 +147,11 @@ them apart would say whether an account exists.
 | More traffic | Add API instances | Nothing is in an instance's memory; every step reads the shared Redis and PostgreSQL |
 | Two instances, one code | Both try to accept it | Acceptance is Redis deleting the key; only the request whose delete removed it wins, so a code opens one session, never two |
 | Codes piling up | They expire on their own | Every key carries a TTL; there is no sweep job and nothing to clean. At well under a kilobyte a code, a hundred thousand live at once is a few tens of megabytes (an estimate) |
-| Cost per request | A handful of Redis commands and one or two indexed queries | No step scans a table; the expensive one — Argon2 on the password — happens once per sign-in and is rate-limited before it runs |
-| Guessing a code | 5 tries per code, and every wrong one counts against the caller's address | Six digits and five tries is a one-in-two-hundred-thousand chance; getting another code costs a password (sign-in) or a rate-limited resend (signup) |
+| Cost per request | A handful of Redis commands and one or two indexed queries | No step scans a table; the expensive one, Argon2 on the password, happens once per sign-in and is rate-limited before it runs |
+| Guessing a code | 5 tries per code, and every wrong one counts against the caller's address | Six digits and five tries is a one-in-two-hundred-thousand chance; getting another code costs a password (sign-in) or a resend limited per caller and per address (signup) |
 | Guessing which emails exist | Same status, same message, about the same time | An unknown address still costs the same Redis round trip as a known one |
-| Redis down | Sign-in, codes and resends answer **503** | Fails closed: nothing is let in unchecked. Sessions already open keep working — they are in PostgreSQL |
-| The email provider down | Signup keeps the account; resend and owner sign-in say 503 | Nobody is told a code is coming when none is; `emails_total{outcome!="sent"}` pages (`ops/alerts.yaml`) |
+| Redis down | Sign-in, codes and resends answer **503** | Fails closed: nothing is let in unchecked. Sessions already open keep working, because they are in PostgreSQL |
+| The email provider down | Signup and resend still answer 202, the send is logged as failed; owner sign-in says 503 | The signup emails go after the response so their timing says nothing; `emails_total{outcome!="sent"}` pages (`ops/alerts.yaml`) |
 | The email provider's own limits | Resend's per-second and daily caps (D15) | The per-address and per-account limits keep one caller from spending them; a pilot's volume is far below either |
 
 **What to watch as it grows**: prod's Redis should be a replicated tier

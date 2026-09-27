@@ -4,11 +4,13 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { FormField, Input } from '@/components/ui/FormControls';
 import { ApiError, ErrorCode } from '@/lib/api';
-import { resendVerification, verifyEmail } from '../api';
+import { resendVerification, verifyEmail, type AccountDetails } from '../api';
 import { waitFor } from '../waitFor';
 
 interface ConfirmEmailCodeProps {
   email: string;
+  /** Sent with the code: the account is made, or finished, with these. */
+  details: AccountDetails;
   title: string;
   /** What to say above the box, each place has its own reason for being here. */
   intro: ReactNode;
@@ -30,6 +32,7 @@ type Sending = 'idle' | 'sending' | 'sent';
  */
 export function ConfirmEmailCode({
   email,
+  details,
   title,
   intro,
   onConfirmed,
@@ -46,7 +49,7 @@ export function ConfirmEmailCode({
     setIsSubmitting(true);
     setError(null);
     try {
-      await verifyEmail(email, code);
+      await verifyEmail(email, code, details);
       await onConfirmed();
     } catch (cause) {
       setError(problemWith(cause));

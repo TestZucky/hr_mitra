@@ -20,6 +20,12 @@ const FIELD_LABELS: Record<string, string> = {
   companyName: 'Company',
 };
 
+/** Left out rather than sent empty: the API reads a blank string as an answer
+ * somebody gave. */
+function companyField(company: string): { companyName?: string } {
+  return company.trim() ? { companyName: company.trim() } : {};
+}
+
 export function SignupPage() {
   const { isAuthenticated, login } = useAuth();
   const navigate = useNavigate();
@@ -55,14 +61,7 @@ export function SignupPage() {
     setFormError(null);
 
     try {
-      await register({
-        name,
-        email,
-        password,
-        // Left out rather than sent empty: the API reads a blank string as an
-        // answer somebody gave.
-        ...(company.trim() ? { companyName: company.trim() } : {}),
-      });
+      await register({ name, email, password, ...companyField(company) });
       // 202 with no body and no session: the code comes next, and signing in
       // after it.
       setSubmittedTo(email);
@@ -92,15 +91,18 @@ export function SignupPage() {
         {submittedTo ? (
           <ConfirmEmailCode
             email={submittedTo}
+            // The account is made when the code comes back, with these.
+            details={{ password, name, ...companyField(company) }}
             title="Check your inbox"
             intro={
               // Deliberately does not say an account was created: the server
               // answers the same whether the address was free or taken,
               // saying which would be a way to ask who has an account here.
               <>
-                If <span className="font-medium text-ink">{submittedTo}</span> doesn&apos;t already
-                have an account, a 6-digit code is on its way to it. Enter it here to finish signing
-                up.
+                We&apos;ve sent a 6-digit code to{' '}
+                <span className="font-medium text-ink">{submittedTo}</span>. Enter it here to finish
+                signing up. If you already have an account, we&apos;ve emailed you instead: sign in,
+                or reset your password.
               </>
             }
             // Confirmed: in with the password just chosen. An owner (D22) has

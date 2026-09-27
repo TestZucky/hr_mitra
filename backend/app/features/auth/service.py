@@ -7,18 +7,18 @@ is unknown, the password is wrong, or the account has no password at all.
 
 import logging
 import secrets
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
 
+from fastapi import BackgroundTasks
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.errors import (
     ForbiddenError,
     ServiceUnavailableError,
-    TooManyRequestsError,
     UnauthenticatedError,
     UnprocessableError,
 )
@@ -59,6 +59,9 @@ SIGN_IN_FAILED = "auth.sign_in_failed"
 SIGN_IN_UNVERIFIED = "auth.sign_in_unverified"
 SIGNED_UP = "auth.signed_up"
 SIGNUP_DUPLICATE = "auth.signup_duplicate"
+# A code was asked for to confirm an address nobody has yet. A log event only:
+# there is no account to record it against until the code comes back.
+SIGNUP_STARTED = "auth.signup_started"
 VERIFIED = "auth.verified"
 VERIFICATION_RESENT = "auth.verification_resent"
 PROFILE_UPDATED = "auth.profile_updated"
@@ -264,81 +267,88 @@ async def sign_out(db: AsyncSession, ip: str, token: str | None, hr_user_id: UUI
     logger.info("signed out", extra={"event": SIGNED_OUT, "hrUserId": str(hr_user_id)})
 
 
+async def _deliver(send: Callable[[], Awaitable[None]], event: str) -> None:
+    """Send one email after the response has gone.
+
+    **After, never during**: how long a request takes must not depend on
+    whether an address has an account, and an email to a provider is the
+    slowest thing any of these requests would otherwise do on only one of its
+    paths. The price is that a failed send cannot be reported to the person
+    waiting for it; it is logged here, counted by the mailer
+    (`emails_total`), and paged on (`ops/alerts.yaml`), and "Send a new code"
+    is on their screen.
+    """
+    try:
+        await send()
+    except MailerError as exc:
+        logger.warning("an email did not go out", extra={"event": event, "err": str(exc)})
+
+
 async def sign_up(
     db: AsyncSession,
     client: Redis,
     mailer: Mailer,
+    later: BackgroundTasks,
     ip: str,
-    name: str,
     email: str,
-    password: str,
     max_attempts: int,
-    company_name: str | None = None,
 ) -> None:
-    """Register an HR, or do nothing, if the address is already taken.
+    """Start a signup: email this address a code, or, if it already has an
+    account, a note saying so.
 
-    **The caller is not told which.** A signup form that says "that address is
-    already registered" is a way to ask whether someone has an account here,
-    and for a hiring product that leaks who is hiring. So both paths answer the
-    same, and both cost the same: the password is hashed before the address is
-    even looked at, so the work is done whatever the answer turns out to be.
+    **No account is made here** (D4, revised 2026-09-27). The account is
+    created when the code comes back, with the password sent alongside it
+    (`verify`), so only somebody who reads the address can ever set its
+    password. Making it here, with whatever password the form held, let
+    anybody claim an address they did not own and then have its real owner
+    confirm it for them.
 
-    The address that is already taken still leaves a trail, recorded against
-    the account that owns it, which is how its real owner can later be told
-    that somebody tried.
+    **The caller is not told which path it took**, and both take about the
+    same time: the email goes after the response (`_deliver`), so a slow
+    provider cannot say which kind of email was sent.
     """
     await rate_limit.guard_signup(client, ip, max_attempts)
-    # Counted before the outcome is known: counting only the ones that created
-    # an account would let a script probe addresses for free.
+    # Counted before the outcome is known: counting only the ones that led
+    # somewhere would let a script probe addresses for free.
     await rate_limit.record_signup(client, ip)
 
-    # Before the lookup, so a taken address costs exactly what a free one does.
-    password_hash = hash_password(password)
-    hr_user_id = await hr_users.create(
-        db, name=name, email=email, password_hash=password_hash, company_name=company_name
-    )
-
-    if hr_user_id is None:
-        taken = await hr_users.credentials_for(db, email)
+    credentials = await hr_users.credentials_for(db, email)
+    if credentials is not None and credentials.email_verified:
+        # Recorded against the account it names, which is how its owner could
+        # later be told somebody tried.
         await audit_logs.record(
-            db,
-            action=SIGNUP_DUPLICATE,
-            hr_user_id=taken.hr_user_id if taken else None,
-            ip_address=ip,
+            db, action=SIGNUP_DUPLICATE, hr_user_id=credentials.hr_user_id, ip_address=ip
         )
+        if await rate_limit.may_email(client, email):
+            later.add_task(
+                _deliver,
+                lambda: mailer.send_account_exists(email=email),
+                "auth.account_exists_email_failed",
+            )
         return
 
-    # Must be the caller's transaction: the account it points at has not been
-    # committed yet, so a row written anywhere else has nothing to refer to.
-    await audit_logs.record(db, action=SIGNED_UP, hr_user_id=hr_user_id, ip_address=ip)
-    try:
-        await _send_verification_code(client, mailer, hr_user_id, email)
-    except MailerError as exc:
-        # **The account survives a provider having a bad minute.** Letting this
-        # reach the request would roll the signup back, and the person on the
-        # form would be told to try again, against a provider that is still
-        # down, having lost the account they just made. They can ask for a new
-        # code from the same screen, which is a click; a rolled-back
-        # signup is a stranger deciding the product does not work.
-        # Its own event, not `SIGNED_UP`: they did sign up, and something
-        # counting signups must not lose one because the email failed. The
-        # mailer's line says what the provider answered; this one says which
-        # account it cost, and the trace id ties the two together.
-        logger.warning(
-            "signed up, but the verification email did not go out",
-            extra={
-                "event": "auth.verification_email_failed",
-                "hrUserId": str(hr_user_id),
-                "err": str(exc),
-            },
+    await verification_code.mark_pending(client, email)
+    if not await rate_limit.may_email(client, email):
+        logger.info(
+            "signup code not sent, the address is over its allowance",
+            extra={"event": "auth.address_email_limited"},
         )
-    logger.info("signed up", extra={"event": SIGNED_UP, "hrUserId": str(hr_user_id)})
+        return
+    code = await verification_code.issue(client, email)
+    later.add_task(_deliver, _code_sender(mailer, email, code), "auth.verification_email_failed")
+    logger.info("signup started", extra={"event": SIGNUP_STARTED})
+
+
+def _code_sender(mailer: Mailer, email: str, code: str) -> Callable[[], Awaitable[None]]:
+    minutes = int(verification_code.LIFETIME.total_seconds() // 60)
+    return lambda: mailer.send_verification_code(email=email, code=code, minutes=minutes)
 
 
 async def resend_verification(
     db: AsyncSession,
     client: Redis,
     mailer: Mailer,
+    later: BackgroundTasks,
     ip: str,
     *,
     hr_user_id: UUID | None = None,
@@ -346,84 +356,59 @@ async def resend_verification(
 ) -> None:
     """Send a new confirmation code, replacing the old one.
 
-    **Two callers, one answer.** A signed-in HR passes `hr_user_id` and the
-    address comes from their session, nothing to mistype and nobody to
-    enumerate. Somebody refused a sign-in for an unconfirmed address has no
-    session yet, so they pass the `email` they just typed; that path answers
-    the same 202 whatever the address turns out to be, because saying
-    otherwise would make this a way to ask who has an account here.
+    For a signup waiting on its code, and for an account made before
+    2026-09-27 whose address was never confirmed. **One answer, 202, for
+    every address**: one with a signup waiting, one with a confirmed account,
+    and one nobody has used, because telling them apart would say who has an
+    account here. The per-address email limit applies to all three alike.
 
-    Does nothing for an account that is already verified, and says nothing
-    about it either: a code is pointless there, and the answer is the same 202
-    so the screen has one thing to handle. It still costs an attempt, free
-    retries against a verified account is a limit worth nothing.
+    A signed-in HR passes `hr_user_id` instead, and the address comes from
+    their session. Nobody signed in is unconfirmed any more, so for them this
+    is a no-op kept for the contract.
     """
-    if hr_user_id is None:
+    if hr_user_id is not None:
+        profile = await hr_users.profile_for(db, hr_user_id)
+        if profile is None or profile.email_verified:
+            return
+        email = profile.email
+    else:
         # The caller, not the address: counting per address would make "is this
         # one limited yet?" a way to ask whether it has an account.
         await rate_limit.guard_anonymous_resend(client, ip)
         await rate_limit.record_anonymous_resend(client, ip)
-        credentials = await hr_users.credentials_for(db, email) if email else None
-        if credentials is None:
+        if not email:
             return
-        hr_user_id = credentials.hr_user_id
-        try:
-            # The per-account limit applies underneath, so one address cannot be
-            # mailed from a hundred callers. Swallowed rather than raised: a 429
-            # here and a 202 there is the difference this endpoint must not show.
-            await rate_limit.guard_resend(client, hr_user_id)
-        except TooManyRequestsError:
-            # Silent to the caller, not to us, a refusal that leaves no trace
-            # anywhere is one nobody can explain when somebody writes in to say
-            # the code never arrived.
-            logger.info(
-                "verification code not resent, the account is over its allowance",
-                extra={
-                    "event": "auth.resend_rate_limited",
-                    "hrUserId": str(hr_user_id),
-                },
-            )
-            return
-    else:
-        await rate_limit.guard_resend(client, hr_user_id)
-    await rate_limit.record_resend(client, hr_user_id)
 
-    profile = await hr_users.profile_for(db, hr_user_id)
-    if profile is None or profile.email_verified:
+    credentials = await hr_users.credentials_for(db, email)
+    pending = await verification_code.is_pending(client, email)
+    waiting = pending if credentials is None else not credentials.email_verified
+    if not waiting:
+        return
+    if not await rate_limit.may_email(client, email):
+        # Silent to the caller, not to us: a refusal that leaves no trace is
+        # one nobody can explain when somebody writes in about a missing code.
+        logger.info(
+            "verification code not resent, the address is over its allowance",
+            extra={"event": "auth.address_email_limited"},
+        )
         return
 
-    await audit_logs.record(db, action=VERIFICATION_RESENT, hr_user_id=hr_user_id, ip_address=ip)
-    try:
-        await _send_verification_code(client, mailer, hr_user_id, profile.email)
-    except MailerError as exc:
-        # **The opposite decision to the one in `sign_up`, for the opposite
-        # reason.** There is no account to lose here and nothing else this
-        # request was for, so answering 202 would be telling somebody a code is
-        # on its way when none is. The request rolls back with it, which takes
-        # the "resent" trail entry that never happened.
-        raise ServiceUnavailableError(
-            "We could not send the email just now. Please try again in a moment."
-        ) from exc
-    logger.info(
-        "verification code resent",
-        extra={"event": VERIFICATION_RESENT, "hrUserId": str(hr_user_id)},
+    code = await verification_code.issue(client, email)
+    await audit_logs.record(
+        db,
+        action=VERIFICATION_RESENT,
+        hr_user_id=credentials.hr_user_id if credentials else None,
+        ip_address=ip,
     )
+    later.add_task(_deliver, _code_sender(mailer, email, code), "auth.verification_email_failed")
+    logger.info("verification code resent", extra={"event": VERIFICATION_RESENT})
 
 
 # One sentence for every way a code can fail: wrong, expired, used, replaced by
 # a newer one, or for an address nobody has. Telling them apart would say
 # whether an account exists.
 _BAD_CODE = "That code is not right, or it has expired. Ask for a new one."
-
-
-async def _send_verification_code(
-    client: Redis, mailer: Mailer, hr_user_id: UUID, email: str
-) -> None:
-    """Issue a code, replacing any the account had, and email it."""
-    code = await verification_code.issue(client, hr_user_id)
-    await mailer.send_verification_code(
-        email=email, code=code, minutes=int(verification_code.LIFETIME.total_seconds() // 60)
-    )
+_NAME_NEEDED = "Tell us your name to finish signing up."
 
 
 _SIGN_IN = "Sign in to continue."
@@ -473,29 +458,65 @@ async def update_profile(
     return profile
 
 
-async def verify(db: AsyncSession, client: Redis, ip: str, email: str, code: str) -> None:
-    """Confirm an address from the code emailed to it (D4, revised).
+async def verify(
+    db: AsyncSession,
+    client: Redis,
+    ip: str,
+    email: str,
+    code: str,
+    *,
+    password: str,
+    name: str | None = None,
+    company_name: str | None = None,
+) -> None:
+    """Confirm an address from the code emailed to it, and **make the account
+    with the password sent alongside the code** (D4, revised 2026-09-27).
 
-    **One refusal for every failure**, a wrong code, an expired one, one used
-    already, and an address nobody has, in the same time, since an unknown
-    address still costs the same Redis round trip. Wrong codes count against
-    the caller's address like wrong passwords do, and each code takes only a
-    handful before it is gone; a new one is a rate-limited resend.
+    The code proves who reads the address, so the password that arrives with
+    it is the one the account gets. For an address that has never had an
+    account, this creates it; for one made before this change and never
+    confirmed, it replaces whatever password that account was made with,
+    because nobody had proven the address was theirs.
 
-    An address already confirmed has no live code, so it is refused like any
-    other: saying "already verified" would say the account exists.
+    **One refusal for every failure**: a wrong code, an expired one, one used
+    already, and an address nobody has. Wrong codes count against the caller's
+    address like wrong passwords, and each code takes only a handful before it
+    is gone; a new one is a rate-limited resend.
     """
     await rate_limit.guard(client, ip)
     credentials = await hr_users.credentials_for(db, email)
-    accepted = await verification_code.redeem(
-        client, credentials.hr_user_id if credentials else None, code
-    )
-    if credentials is None or not accepted:
+    accepted = await verification_code.redeem(client, email, code)
+    if not accepted or (credentials is not None and credentials.email_verified):
         await rate_limit.record_failure(client, ip)
         raise UnprocessableError(_BAD_CODE, code="INVALID_CODE")
 
-    await hr_users.mark_verified(db, credentials.hr_user_id)
-    await audit_logs.record(db, action=VERIFIED, hr_user_id=credentials.hr_user_id, ip_address=ip)
-    logger.info(
-        "address verified", extra={"event": VERIFIED, "hrUserId": str(credentials.hr_user_id)}
-    )
+    password_hash = hash_password(password)
+    if credentials is None:
+        if not name:
+            # Reachable only by a client that left the name out with the right
+            # code, which the signup page never does.
+            raise UnprocessableError(_NAME_NEEDED, code="NAME_REQUIRED")
+        created = await hr_users.create(
+            db, name=name, email=email, password_hash=password_hash, company_name=company_name
+        )
+        if created is None:
+            # Two confirmations of one address at the same moment: the other won.
+            raise UnprocessableError(_BAD_CODE, code="INVALID_CODE")
+        hr_user_id = created
+        await audit_logs.record(db, action=SIGNED_UP, hr_user_id=hr_user_id, ip_address=ip)
+    else:
+        hr_user_id = credentials.hr_user_id
+        await hr_users.set_password(db, hr_user_id, password_hash)
+        changes = {
+            key: value
+            for key, value in (("name", name), ("company_name", company_name))
+            if value is not None
+        }
+        if changes:
+            await hr_users.update_profile(db, hr_user_id, changes)
+        await lockout.clear(client, hr_user_id)
+
+    await hr_users.mark_verified(db, hr_user_id)
+    await verification_code.clear_pending(client, email)
+    await audit_logs.record(db, action=VERIFIED, hr_user_id=hr_user_id, ip_address=ip)
+    logger.info("address verified", extra={"event": VERIFIED, "hrUserId": str(hr_user_id)})

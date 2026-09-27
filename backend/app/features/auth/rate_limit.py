@@ -9,16 +9,17 @@ reasoning are in backend/README.md under Rate limiting.
 **The counting moved to `app/core/rate_limit.py` in T29.2**, when uploads and
 screening retries needed the same mechanism. What stayed here is what is
 specific to signing in: which keys, how many, and the wording of a refusal that
-must not say whether an address exists. These three are counted on one
-dimension each, an address that is not signed in has no account to count
-against, and resending is per account because the caller is already known.
+must not say whether an address exists. Each is counted on one dimension:
+the caller's network address for guesses and signups, and the email address
+for how many messages it is sent.
 """
 
+import hashlib
 from datetime import timedelta
-from uuid import UUID
 
 from redis.asyncio import Redis
 
+from app.core.errors import TooManyRequestsError
 from app.core.rate_limit import check, count
 
 # Ten wrong passwords from one address in five minutes is already nobody
@@ -38,19 +39,21 @@ WINDOW = timedelta(minutes=5)
 # The window is not configurable, an hour is an hour either way.
 SIGNUP_WINDOW = timedelta(hours=1)
 
-# Resending is limited **per account**, not per address: the caller is signed
-# in, so there is nobody to enumerate, what this stops is this API being used
-# to send somebody a message every few seconds. Three is more than anyone needs
-# to find an email that is already in their inbox.
-MAX_RESENDS = 3
-RESEND_WINDOW = timedelta(hours=1)
-
+# How many codes and notices one **address** may be sent in an hour, whoever
+# asks: signing up, "Send a new code", and the "you already have an account"
+# note all count. Per address rather than per account, because there is no
+# account until a signup is confirmed, and it applies to every address alike,
+# so reaching it says nothing about whether one has an account. Past it the
+# caller still gets 202 and nothing is sent. Five is more than anyone needs to
+# find an email that is already in their inbox.
+MAX_EMAILS_PER_ADDRESS = 5
+EMAILS_WINDOW = timedelta(hours=1)
 # Asking for the link **without** being signed in, the state somebody is left
 # in when sign-in is refused for an unconfirmed address (T06.4c). There is no
 # account to count against until the address is looked up, and the answer is
 # the same 202 whether or not one is found, so the caller is what is counted.
-# Higher than `MAX_RESENDS` because one address can legitimately be tried from
-# an office that shares an IP; the per-account limit still applies underneath.
+# Higher than `MAX_EMAILS_PER_ADDRESS` because one network can legitimately be
+# many people in an office; the per-address limit still applies underneath.
 MAX_ANONYMOUS_RESENDS = 10
 
 _REFUSED = "Too many attempts. Try again shortly."
@@ -68,8 +71,9 @@ def _signup_key(ip: str) -> str:
     return f"signup:attempts:{ip}"
 
 
-def _resend_key(hr_user_id: UUID) -> str:
-    return f"verification:resends:{hr_user_id}"
+def _address_key(email: str) -> str:
+    # Hashed: a rate-limit key is not where an address should be readable.
+    return f"auth:emails:{hashlib.sha256(email.strip().lower().encode()).hexdigest()}"
 
 
 def _anonymous_resend_key(ip: str) -> str:
@@ -105,27 +109,24 @@ async def guard_signup(client: Redis, ip: str, max_attempts: int) -> None:
     )
 
 
-async def guard_resend(client: Redis, hr_user_id: UUID) -> None:
-    """Refuse before another email is sent, so the allowance is what limits the
-    messages rather than what limits the database reads."""
-    await check(
-        client,
-        _resend_key(hr_user_id),
-        MAX_RESENDS,
-        "auth.resend_rate_limited",
-        refused=_REFUSED,
-        unavailable=_CANNOT_CHECK,
-    )
-
-
-async def record_resend(client: Redis, hr_user_id: UUID) -> None:
-    """Count one request, sent or not.
-
-    An account that is already verified costs an attempt too: otherwise asking
-    repeatedly for an account in that state is free, and free is what makes a
-    limit worth nothing.
-    """
-    await count(client, _resend_key(hr_user_id), RESEND_WINDOW)
+async def may_email(client: Redis, email: str) -> bool:
+    """Whether this address may be sent one more code or notice this hour, and
+    counts it if so. **Answers rather than raises**: the caller says 202 either
+    way, because a refusal here that the caller could see would be a way to ask
+    about the address."""
+    try:
+        await check(
+            client,
+            _address_key(email),
+            MAX_EMAILS_PER_ADDRESS,
+            "auth.address_email_limited",
+            refused=_REFUSED,
+            unavailable=_CANNOT_CHECK,
+        )
+    except TooManyRequestsError:
+        return False
+    await count(client, _address_key(email), EMAILS_WINDOW)
+    return True
 
 
 async def record_signup(client: Redis, ip: str) -> None:
@@ -157,4 +158,4 @@ async def guard_anonymous_resend(client: Redis, ip: str) -> None:
 
 async def record_anonymous_resend(client: Redis, ip: str) -> None:
     """Count one request, whether or not the address turned out to exist."""
-    await count(client, _anonymous_resend_key(ip), RESEND_WINDOW)
+    await count(client, _anonymous_resend_key(ip), EMAILS_WINDOW)

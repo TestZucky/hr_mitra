@@ -79,6 +79,34 @@ class PasswordRules(BaseModel):
         return cls(rules=[rule.label for rule in PASSWORD_RULES])
 
 
+def new_password(password: str) -> str:
+    """A password a new one may be, or every rule it fails, in one message.
+
+    A form told one requirement per attempt is a form somebody submits five
+    times. The client shows the same list live as they type, from
+    `GET /auth/password-rules`; this is what actually decides.
+    """
+    unmet = unmet_rules(password)
+    if unmet:
+        # Only the first letter: the labels carry the letter ranges verbatim,
+        # and lowercasing the whole string would quietly turn the uppercase
+        # one into the lowercase one, making two rules read identically.
+        raise ValueError(
+            "needs " + _listed(rule.label[0].lower() + rule.label[1:] for rule in unmet) + "."
+        )
+    return password
+
+
+def company_or_none(company_name: str | None) -> str | None:
+    """A form posts what is in the box, and an empty box is somebody who did
+    not answer, not a company called "". Nulled so the column holds one
+    representation of "not said"."""
+    if company_name is None:
+        return None
+    trimmed = company_name.strip()
+    return trimmed or None
+
+
 class RegisterRequest(BaseModel):
     """`extra="forbid"`: a field nobody reads is a field somebody thinks works."""
 
@@ -100,32 +128,12 @@ class RegisterRequest(BaseModel):
     @field_validator("password")
     @classmethod
     def _meets_the_rules(cls, password: str) -> str:
-        """Every rule it fails, in one message.
-
-        A form told one requirement per attempt is a form somebody submits five
-        times. The client shows the same list live as they type, from
-        `GET /auth/password-rules`; this is what actually decides.
-        """
-        unmet = unmet_rules(password)
-        if unmet:
-            # Only the first letter: the labels carry the letter ranges verbatim,
-            # and lowercasing the whole string would quietly turn the uppercase
-            # one into the lowercase one, making two rules read identically.
-            raise ValueError(
-                "needs " + _listed(rule.label[0].lower() + rule.label[1:] for rule in unmet) + "."
-            )
-        return password
+        return new_password(password)
 
     @field_validator("company_name")
     @classmethod
     def _blank_means_absent(cls, company_name: str | None) -> str | None:
-        """A form posts what is in the box, and an empty box is somebody who
-        did not answer, not a company called "". Nulled here so the column
-        holds one representation of "not said"."""
-        if company_name is None:
-            return None
-        trimmed = company_name.strip()
-        return trimmed or None
+        return company_or_none(company_name)
 
 
 class ResendVerificationRequest(BaseModel):
@@ -144,13 +152,32 @@ class ResendVerificationRequest(BaseModel):
 
 
 class VerifyRequest(BaseModel):
-    """The address, and the six digits emailed to it (D4, revised). The address
-    rather than a session: somebody confirming has none yet."""
+    """The address, the six digits emailed to it, and **the password the
+    account is made with** (D4, revised 2026-09-27).
 
-    model_config = ConfigDict(extra="forbid")
+    The password comes here rather than at signup because this is the request
+    that proves who reads the address, so only that person ever sets it. The
+    name and company come too, for a new account; they are ignored when an
+    address confirmed long ago already has them.
+    """
+
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True, extra="forbid")
 
     email: str = Field(min_length=1, max_length=MAX_EMAIL_LENGTH)
     code: str = Field(pattern=r"^\d{6}$")
+    password: str = Field(min_length=1, max_length=MAX_PASSWORD_LENGTH)
+    name: str | None = Field(default=None, min_length=1, max_length=MAX_NAME_LENGTH)
+    company_name: str | None = Field(default=None, max_length=MAX_COMPANY_NAME_LENGTH)
+
+    @field_validator("password")
+    @classmethod
+    def _meets_the_rules(cls, password: str) -> str:
+        return new_password(password)
+
+    @field_validator("company_name")
+    @classmethod
+    def _blank_means_absent(cls, company_name: str | None) -> str | None:
+        return company_or_none(company_name)
 
 
 class LoginRequest(BaseModel):
