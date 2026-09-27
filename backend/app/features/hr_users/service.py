@@ -221,17 +221,19 @@ async def claim(
 ) -> bool:
     """Take `amount` of the free plan's `usage`, or nothing if that would go
     past `allowance`. **The only way these numbers move up**, and nothing
-    moves them down but `release` within the same claim: erasing, archiving or
-    replacing something gives nothing back.
+    moves them down but `release` of part of a claim that went unused:
+    erasing, archiving or replacing something gives nothing back.
 
     Holds this HR's row locked until the transaction ends, so claims by one
-    HR happen one after another, however many requests arrive at once."""
+    HR happen one after another, however many requests arrive at once. **Keep
+    that transaction short**: every other claim by the same person waits on
+    it, and a CV upload claims in a transaction of its own for that reason."""
     return await repository.claim_usage(db, hr_user_id, usage, amount, allowance)
 
 
 async def release(db: AsyncSession, hr_user_id: UUID, usage: Usage, amount: int) -> None:
-    """Hand back what a claim in this same transaction did not use, a CV of
-    the batch that was refused. Never for something that was used."""
+    """Hand back what a claim did not use, a CV of the batch that was refused,
+    or a whole batch whose upload failed. Never for something that was used."""
     if amount > 0:
         await repository.release_usage(db, hr_user_id, usage, amount)
 

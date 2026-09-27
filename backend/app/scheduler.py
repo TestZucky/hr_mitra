@@ -10,8 +10,9 @@ failed task would hold a slot for the length of the wait, and lose the retry
 entirely if the container stopped. Filing it means the wait survives a restart,
 and means something has to read the file back. That is this.
 
-**One periodic job, T30.1's purge**, declared below. It found this process
-already running, which is what D12 bought.
+**Two periodic jobs**, declared below: T30.1's purge, and the sweep that sends
+a CV whose screening was never queued. The purge found this process already
+running, which is what D12 bought.
 
 The same image as the API and the worker, with a different command, so there is
 one thing to build and one place a bug can be.
@@ -26,6 +27,7 @@ from app.core.config import ConfigurationError, load_settings
 from app.core.error_reporting import init_error_reporting
 from app.core.logs import configure_logging
 from app.core.queue import create_broker, create_schedule_source
+from app.features.applications.screening import REQUEUE_TASK
 from app.features.retention.tasks import PURGE_TASK
 
 logger = logging.getLogger(__name__)
@@ -38,6 +40,11 @@ SERVICE_NAME = "hr-scheduler"
 # batch of rows and deletes files, and an odd minute so it does not start in
 # the same second as every other cron on the machine.
 PURGE_CRON = "30 3 * * *"
+
+# Every five minutes, the sweep for a CV whose screening was never queued. It
+# only acts on one that has waited ten minutes, so this bounds how long such a
+# CV waits past that, and an idle sweep is one Redis read.
+REQUEUE_CRON = "*/5 * * * *"
 
 
 class PeriodicJobs(ScheduleSource):
@@ -63,7 +70,14 @@ class PeriodicJobs(ScheduleSource):
                 args=[],
                 kwargs={},
                 cron=PURGE_CRON,
-            )
+            ),
+            ScheduledTask(
+                task_name=REQUEUE_TASK,
+                labels={},
+                args=[],
+                kwargs={},
+                cron=REQUEUE_CRON,
+            ),
         ]
 
 

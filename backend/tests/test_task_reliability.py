@@ -9,24 +9,44 @@ second decision nobody asked for.
 """
 
 import asyncio
-from collections.abc import AsyncIterator, Callable
+import json
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
+from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
 import pytest
+from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession
 from taskiq import TaskiqMessage, TaskiqResult
 
 from app.core.ownership import Scope
-from app.core.queue import MAX_ATTEMPTS, create_schedule_source, retry_middleware
+from app.core.queue import (
+    CONSUMER_GROUP,
+    MAX_ATTEMPTS,
+    STREAM_NAME,
+    create_broker,
+    create_schedule_source,
+    retry_middleware,
+)
 from app.features.applications import repository as applications
 from app.features.applications.model import Application, ApplicationStatus
-from app.features.applications.screening import application_labels
-from app.features.applications.tasks import EXHAUSTED_REASON, FailApplicationMiddleware
+from app.features.applications.screening import (
+    HR_USER_ID_LABEL,
+    SCREENING_TASK,
+    application_labels,
+)
+from app.features.applications.service import STRANDED_AFTER
+from app.features.applications.tasks import (
+    EXHAUSTED_REASON,
+    FailApplicationMiddleware,
+    requeue_stranded_task,
+)
 from app.features.jobs import repository as jobs
 from app.features.jobs.model import JobStatus
 from tests.database import (
     TEST_REDIS_URL,
+    emptied_redis,
     prepare_test_database,
     register_hr,
     transaction,
@@ -121,6 +141,30 @@ def test_the_last_failure_leaves_the_application_visibly_failed() -> None:
     asyncio.run(check())
 
 
+@pytest.mark.parametrize(
+    "decided", [ApplicationStatus.SCREENED, ApplicationStatus.TELEPHONIC_ROUND]
+)
+def test_running_out_of_retries_after_the_decision_leaves_the_decision(
+    decided: ApplicationStatus,
+) -> None:
+    """The screening task goes on to send the interview link. When that part
+    kept failing, the last failure turned a screened candidate into "could not
+    read this CV"."""
+
+    async def check() -> None:
+        async with transaction() as db:
+            mine = Scope(db, await register_hr(db, "mine@northwind.test"))
+            application = await _an_upload(mine)
+            application.status = decided
+
+            await _on_error(db, mine, application.id, attempt=MAX_ATTEMPTS)
+
+            assert application.status == decided
+            assert application.failure_reason is None
+
+    asyncio.run(check())
+
+
 def test_a_failure_with_retries_left_leaves_the_application_alone() -> None:
     """The middleware runs on every failed attempt. Marking FAILED on the first
     would show the HR a verdict the next attempt then contradicts."""
@@ -199,6 +243,66 @@ def test_a_retry_is_filed_as_a_schedule_rather_than_re_sent_at_once() -> None:
     middleware = retry_middleware(create_schedule_source(TEST_REDIS_URL))
 
     assert middleware.schedule_source is not None
+
+
+def test_a_cv_whose_screening_never_reached_the_queue_is_sent_again() -> None:
+    """A publish that fails after the upload commits is only logged, and the CV
+    sat at UPLOADED for good, where neither a retry nor a decision is allowed.
+    The sweep sends it again, and only it: not one uploaded a moment ago,
+    whose message is on its way, and not one already decided."""
+
+    async def check() -> None:
+        async with _sweeping() as (db, sweep, redis):
+            mine = Scope(db, await register_hr(db, "mine@northwind.test"))
+            lost, recent, decided = [await _an_upload(mine) for _ in range(3)]
+            decided.status = ApplicationStatus.SCREENED
+            for application in (lost, decided):
+                application.updated_at = datetime.now(UTC) - STRANDED_AFTER - timedelta(minutes=1)
+            await db.flush()
+
+            await sweep()
+
+            sent = [json.loads(fields["data"]) for _, fields in await redis.xrange(STREAM_NAME)]
+            assert [(m["task_name"], m["kwargs"]["application_id"]) for m in sent] == [
+                (SCREENING_TASK, str(lost.id))
+            ]
+            assert sent[0]["labels"][HR_USER_ID_LABEL] == str(mine.hr_user_id)
+            assert recent.status == ApplicationStatus.UPLOADED
+
+    asyncio.run(check())
+
+
+def test_the_sweep_leaves_a_busy_queue_alone() -> None:
+    """A CV behind a busy or stopped worker still has its message coming, and
+    a second one could have two workers screen it at once."""
+
+    async def check() -> None:
+        async with _sweeping() as (db, sweep, redis):
+            mine = Scope(db, await register_hr(db, "mine@northwind.test"))
+            waiting = await _an_upload(mine)
+            waiting.updated_at = datetime.now(UTC) - STRANDED_AFTER - timedelta(minutes=1)
+            await db.flush()
+            await redis.xgroup_create(STREAM_NAME, CONSUMER_GROUP, id="$", mkstream=True)
+            await redis.xadd(STREAM_NAME, {"data": "{}"})
+
+            await sweep()
+
+            assert await redis.xlen(STREAM_NAME) == 1
+
+    asyncio.run(check())
+
+
+@asynccontextmanager
+async def _sweeping() -> AsyncIterator[tuple[AsyncSession, Callable[[], Awaitable[None]], Redis]]:
+    """The sweep over a rolled-back transaction and an emptied Redis."""
+    redis = await emptied_redis()
+    broker = create_broker(TEST_REDIS_URL)
+    try:
+        async with transaction() as db:
+            yield db, requeue_stranded_task(_one_session(db), broker, redis), redis  # type: ignore[arg-type]
+    finally:
+        await broker.shutdown()
+        await redis.aclose()
 
 
 async def _an_upload(scope: Scope) -> Application:

@@ -31,6 +31,7 @@ from app.core.llm import (
     FakeLlmClient,
     InvalidOutputError,
     LlmError,
+    ModelUnavailableError,
     OpenAiLlmClient,
     create_llm_client,
 )
@@ -103,6 +104,30 @@ def test_a_rejected_request_is_not_retried() -> None:
         asyncio.run(client.complete(prompt="ask", prompt_version="v1", expecting=Requirements))
 
     assert attempts() == 1
+
+
+@pytest.mark.parametrize(("status", "transient"), [(429, True), (503, True), (401, False)])
+def test_only_a_failure_a_later_attempt_can_fix_says_the_model_is_unavailable(
+    status: int, transient: bool
+) -> None:
+    """What the screening lets through to the queue's retries, rather than
+    recording every requirement uncertain because the provider was down."""
+    client, _ = _client(lambda _: httpx2.Response(status, json={"error": "no"}))
+
+    with pytest.raises(LlmError) as excinfo:
+        asyncio.run(client.complete(prompt="ask", prompt_version="v1", expecting=Requirements))
+
+    assert isinstance(excinfo.value, ModelUnavailableError) is transient
+
+
+def test_a_model_that_cannot_be_reached_is_unavailable() -> None:
+    def refuse(request: httpx2.Request) -> httpx2.Response:
+        raise httpx2.ConnectError("connection refused", request=request)
+
+    client, _ = _client(refuse)
+
+    with pytest.raises(ModelUnavailableError):
+        asyncio.run(client.complete(prompt="ask", prompt_version="v1", expecting=Requirements))
 
 
 def test_an_answer_that_does_not_match_the_schema_never_reaches_the_caller() -> None:

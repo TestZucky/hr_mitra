@@ -2,18 +2,24 @@
 completed call. Glue, like every task here: a session of its own and the
 service call that holds the rules."""
 
+import logging
 from collections.abc import Awaitable, Callable
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from taskiq import TaskiqMessage, TaskiqMiddleware, TaskiqResult
 
 from app.core.config import Settings
 from app.core.llm import LlmClient
 from app.core.mailer import Mailer
 from app.core.ownership import Scope
+from app.core.queue import out_of_attempts
 from app.core.storage import ObjectStore
 from app.core.voice import VoiceClient
 from app.features.interviews import service
+from app.features.interviews.names import INTERVIEW_LABEL, SCORE_TASK
+
+logger = logging.getLogger(__name__)
 
 
 def invite_task(
@@ -44,9 +50,68 @@ def score_task(
     async def score(interview_id: str, hr_user_id: str) -> None:
         async with session_factory() as session:
             scope = Scope(session, UUID(hr_user_id))
-            await service.score(
+            finished_with = await service.score(
                 session, scope, store, voice, llm, mailer, settings, UUID(interview_id)
             )
             await session.commit()
 
+        # **After the commit**, so a failure before it leaves the file the
+        # next attempt reads. A delete that fails here is only logged: the row
+        # already forgets the file, and raising would retry a score that is
+        # written.
+        if finished_with is not None:
+            try:
+                await store.delete(name=finished_with)
+            except Exception:
+                logger.exception(
+                    "a scored interview's candidate recording could not be deleted",
+                    extra={"event": "interview.recording_left", "interviewId": interview_id},
+                )
+
     return score
+
+
+class UnscoredInterviewMiddleware(TaskiqMiddleware):
+    """Hands an interview to the HR once its score task has no retries left.
+
+    The counterpart of `FailApplicationMiddleware` for the score: without it a
+    call the model could not mark stays COMPLETED with no result, and the HR
+    cannot decide about the candidate until it has one (`awaiting_result`).
+    """
+
+    def __init__(
+        self,
+        session_factory: async_sessionmaker[AsyncSession],
+        mailer: Mailer,
+        settings: Settings,
+    ) -> None:
+        super().__init__()
+        self._session_factory = session_factory
+        self._mailer = mailer
+        self._settings = settings
+
+    async def on_error(
+        self,
+        message: TaskiqMessage,
+        result: TaskiqResult[object],
+        exception: BaseException,
+    ) -> None:
+        """Called for every failed attempt of every task; acts on the last one
+        of a score."""
+        if message.task_name != SCORE_TASK or not out_of_attempts(message):
+            return
+        try:
+            interview_id = UUID(str(message.labels[INTERVIEW_LABEL]))
+            hr_user_id = UUID(str(message.kwargs["hr_user_id"]))
+        except (KeyError, ValueError):
+            logger.warning(
+                "a score task carried no readable interview",
+                extra={"event": "task.bad_label", "queueTask": message.task_name},
+            )
+            return
+
+        async with self._session_factory() as session:
+            await service.give_up_scoring(
+                session, Scope(session, hr_user_id), self._mailer, self._settings, interview_id
+            )
+            await session.commit()

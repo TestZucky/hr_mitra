@@ -182,7 +182,7 @@ async def claim_usage(
 
 
 async def release_usage(db: AsyncSession, hr_user_id: UUID, usage: str, amount: int) -> None:
-    """Give back part of a claim the same transaction made and did not use."""
+    """Give back part of a claim that was made and not used."""
     column = _usage_column(usage)
     await db.execute(
         update(FreePlanUsage)

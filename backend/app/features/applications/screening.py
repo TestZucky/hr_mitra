@@ -16,6 +16,10 @@ from uuid import UUID
 # stays UPLOADED and the worker logs that the task is not registered.
 SCREENING_TASK = "screen_application"
 
+# The sweep that puts a CV back on the queue when the message about it never
+# got there (`tasks.requeue_stranded_task`), fired by `app/scheduler.py`.
+REQUEUE_TASK = "applications.requeue_stranded"
+
 APPLICATION_ID_LABEL = "application_id"
 HR_USER_ID_LABEL = "hr_user_id"
 

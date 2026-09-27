@@ -38,7 +38,7 @@ from pathlib import Path
 from typing import Annotated, Literal, Protocol
 
 from fastapi import Depends, Request
-from openai import APIStatusError, AsyncOpenAI, OpenAIError, omit
+from openai import APIConnectionError, APIStatusError, AsyncOpenAI, OpenAIError, omit
 from pydantic import BaseModel, ValidationError
 
 from app.core.config import ConfigurationError, Settings
@@ -78,6 +78,11 @@ MAX_HTTP_RETRIES = 2
 # ask usually lands, and a third mostly spends money to reach the same place
 # a human review would have reached sooner.
 INVALID_OUTPUT_ATTEMPTS = 2
+
+# The refusals that mean "not now" rather than "never", the ones the SDK itself
+# retries, along with every 5xx: a request timeout, a conflict, and 429, which
+# is the provider out of capacity or this account out of quota for the minute.
+TRANSIENT_STATUSES = frozenset({408, 409, 429})
 
 # How long a reasoning model thinks before it answers, chosen per call by the
 # feature asking: reading requirements out of a JD needs none, reading a CV
@@ -151,6 +156,17 @@ def load_prompt(name: str, version: str, *, directory: Path = PROMPT_DIRECTORY) 
         raise PromptNotFoundError(f"the prompt {name!r} at version {version!r} is empty")
 
     return Prompt(text=text, version=version)
+
+
+class ModelUnavailableError(LlmError):
+    """The model could not be had just now: a timeout, a dropped connection,
+    429, or a 5xx, after the SDK's own retries.
+
+    Its own type because it is the one failure a later attempt can fix. A
+    caller that turns other model failures into a thinner answer lets this one
+    through, so the queue waits and asks again, rather than recording a
+    decision the outage made (every requirement uncertain, the CV a REVIEW).
+    """
 
 
 class InvalidOutputError(LlmError):
@@ -419,11 +435,17 @@ class OpenAiLlmClient:
             # The status is in the message because it is the one thing that
             # says what to do next: 401 is a deploy to fix, 429 is capacity.
             # The body is not, since it can quote the prompt back.
-            raise LlmError(f"the model refused the call with HTTP {exc.status_code}") from exc
+            refused = f"the model refused the call with HTTP {exc.status_code}"
+            if exc.status_code in TRANSIENT_STATUSES or exc.status_code >= 500:
+                raise ModelUnavailableError(refused) from exc
+            raise LlmError(refused) from exc
         except OpenAIError as exc:
             record_llm_call(self._model, "unreachable", time.monotonic() - started)
             # Timeouts and connection failures land here, already retried.
-            raise LlmError(f"the model could not be reached: {type(exc).__name__}") from exc
+            unreached = f"the model could not be reached: {type(exc).__name__}"
+            if isinstance(exc, APIConnectionError):
+                raise ModelUnavailableError(unreached) from exc
+            raise LlmError(unreached) from exc
 
         # **Read before parsing, on purpose.** The tokens were spent whether or
         # not the answer turns out to be usable, and an unusable one is asked

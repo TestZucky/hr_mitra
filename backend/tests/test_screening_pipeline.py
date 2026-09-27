@@ -23,7 +23,7 @@ from uuid import uuid4
 import pytest
 from sqlalchemy import select
 
-from app.core.llm import FakeLlmClient
+from app.core.llm import FakeLlmClient, ModelUnavailableError
 from app.core.ownership import Scope
 from app.core.storage import InMemoryObjectStore
 from app.features.applications import candidates
@@ -347,6 +347,38 @@ def test_running_the_steps_again_does_not_screen_a_second_time() -> None:
 
             assert len((await db.scalars(select(CvScreening))).all()) == 1
             assert len(llm.asked) == calls
+
+    asyncio.run(check())
+
+
+class ModelDown(FakeLlmClient):
+    """A provider that is down: every call times out, after the SDK's retries."""
+
+    async def complete(self, **_: Any) -> Any:
+        raise ModelUnavailableError("the model could not be reached: APITimeoutError")
+
+
+def test_a_model_outage_is_retried_rather_than_recorded_as_a_review() -> None:
+    """An outage used to be swallowed: every requirement uncertain, the CV a
+    REVIEW, no retry. It now reaches the queue, which tries again later, and
+    the CV is still in flight for that attempt to claim."""
+    store = InMemoryObjectStore()
+    llm = FakeLlmClient()
+    llm.script(reading())
+
+    async def check() -> None:
+        async with worker_session() as (db, mine, _):
+            application = await an_upload(mine, store, [requirement("Python")])
+
+            with pytest.raises(ModelUnavailableError):
+                await run_the_steps(db, mine, store, ModelDown(), application.id)
+            assert application.status == ApplicationStatus.PROCESSING
+            assert (await db.scalars(select(CvScreening))).all() == []
+
+            await run_the_steps(db, mine, store, llm, application.id)
+
+            assert application.status != ApplicationStatus.PROCESSING
+            assert len((await db.scalars(select(CvScreening))).all()) == 1
 
     asyncio.run(check())
 

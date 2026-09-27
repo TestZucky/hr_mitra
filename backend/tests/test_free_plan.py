@@ -22,11 +22,13 @@ from uuid import UUID
 
 import pytest
 from httpx import AsyncClient
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from app.core.config import Settings
 from app.core.documents import PDF_TYPE
 from app.core.ownership import Scope
+from app.core.storage import InMemoryObjectStore
 from app.features.applications.model import Application, ApplicationStatus
 from app.features.hr_users import service as hr_users
 from app.features.hr_users.email_key import normalized
@@ -247,6 +249,77 @@ def test_uploads_sent_at_once_cannot_all_fit(monkeypatch: pytest.MonkeyPatch) ->
                 HTTPStatus.FORBIDDEN,
                 HTTPStatus.FORBIDDEN,
             ]
+
+    asyncio.run(check())
+
+
+class _HeldUpStore(InMemoryObjectStore):
+    """A bucket that stops on the first put until the test lets it go, or fails
+    it, so a test can look at the database in the middle of an upload."""
+
+    def __init__(self, *, fail: bool = False) -> None:
+        super().__init__()
+        self.reached = asyncio.Event()
+        self.go_on = asyncio.Event()
+        self._fail = fail
+
+    async def put(self, *, folder: str, data: bytes, content_type: str) -> str:
+        self.reached.set()
+        await self.go_on.wait()
+        if self._fail:
+            raise RuntimeError("the bucket went away")
+        return await super().put(folder=folder, data=data, content_type=content_type)
+
+
+async def _upload_one(client: AsyncClient, job_id: str) -> int:
+    response = await client.post(
+        f"/jobs/{job_id}/applications",
+        files=[("files", ("held.pdf", b"%PDF-1.7 held\n%%EOF", PDF_TYPE))],
+    )
+    return response.status_code
+
+
+def test_an_upload_in_progress_does_not_hold_the_free_plan_locked() -> None:
+    """The claim's lock was held until the upload committed, a hundred puts to
+    the bucket later, past the statement timeout: a second upload by the same
+    person, or the worker claiming an interview for them, waited and failed."""
+
+    async def check() -> None:
+        store = _HeldUpStore()
+        async with committing_api(object_store=store) as (client, db):
+            await _signed_in(client, db)
+            job_id = (await post_open_job(client, A_JOB)).json()["id"]
+            uploading = asyncio.create_task(_upload_one(client, job_id))
+            await store.reached.wait()
+
+            engine = create_async_engine(TEST_DATABASE_URL)
+            try:
+                async with engine.connect() as other:
+                    locked = await other.execute(
+                        text("SELECT cvs_used FROM free_plan_usage FOR UPDATE NOWAIT")
+                    )
+                    assert locked.scalar_one() == 1
+                    await other.rollback()
+            finally:
+                await engine.dispose()
+                store.go_on.set()
+
+            assert await uploading == HTTPStatus.ACCEPTED
+
+    asyncio.run(check())
+
+
+def test_an_upload_that_fails_part_way_gives_its_claim_back() -> None:
+    async def check() -> None:
+        store = _HeldUpStore(fail=True)
+        store.go_on.set()
+        async with committing_api(object_store=store) as (client, db):
+            hr_user_id = await _signed_in(client, db)
+            job_id = (await post_open_job(client, A_JOB)).json()["id"]
+
+            assert await _upload_one(client, job_id) == HTTPStatus.INTERNAL_SERVER_ERROR
+
+            assert await hr_users.used(db, hr_user_id, Usage.CVS) == 0
 
     asyncio.run(check())
 
