@@ -70,11 +70,16 @@ async def get(scope: Scope, interview_id: UUID) -> Interview | None:
     return await scope.first(Interview, Interview.id == interview_id)
 
 
-async def by_token_hash(db: AsyncSession, token_hash: str) -> Interview | None:
+async def by_token_hash(
+    db: AsyncSession, token_hash: str, *, for_update: bool = False
+) -> Interview | None:
     """**Unscoped, on purpose**: the candidate has no account, and the token is
     what they hold instead. A hash of 32 random bytes is not something to guess,
     and the endpoints that call this are rate-limited per address."""
-    found = await db.scalars(select(Interview).where(Interview.token_hash == token_hash))
+    statement = select(Interview).where(Interview.token_hash == token_hash)
+    if for_update:
+        statement = statement.with_for_update()
+    found = await db.scalars(statement)
     return found.first()
 
 

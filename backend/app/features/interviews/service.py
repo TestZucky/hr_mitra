@@ -45,7 +45,7 @@ from app.features.hr_users import service as hr_users
 from app.features.hr_users.service import Usage
 from app.features.interviews import assessment, repository, script
 from app.features.interviews.model import Interview, InterviewResult, InterviewStatus
-from app.features.interviews.rate_limit import INTERVIEW_RESEND
+from app.features.interviews.rate_limit import INTERVIEW_RESEND, INTERVIEW_START
 
 logger = logging.getLogger(__name__)
 
@@ -63,8 +63,9 @@ RECORDING_PLAYED = "interview.recording_played"
 ENTITY = "interview"
 
 # Enough for a bad connection or two and a candidate who tried at a bad moment;
-# past this a link is somebody leaning on it, and each attempt costs a session.
-MAX_ATTEMPTS = 10
+# past this a link is somebody leaning on it, and each attempt costs a session
+# whose length only the candidate's page keeps to.
+MAX_ATTEMPTS = 5
 
 # Two files of at most five minutes at a voice bitrate are well under a
 # megabyte each. This leaves room for a browser that records less efficiently
@@ -390,9 +391,11 @@ async def _limit(client: Redis, key: str, quota: int) -> None:
     await rate_limit.take(client, key, quota, PUBLIC_WINDOW, key.split(":")[0])
 
 
-async def _usable(db: AsyncSession, token: str) -> Interview:
-    """The interview behind a link that still works, or the reason it does not."""
-    interview = await repository.by_token_hash(db, _hash(token))
+async def _usable(db: AsyncSession, token: str, *, for_update: bool = False) -> Interview:
+    """The interview behind a link that still works, or the reason it does not.
+    `for_update` holds the row to the end of the request, for a change that
+    must happen once."""
+    interview = await repository.by_token_hash(db, _hash(token), for_update=for_update)
     if interview is None:
         raise NotFoundError(_NO_LINK)
     if interview.status == InterviewStatus.COMPLETED:
@@ -450,6 +453,9 @@ async def start(
     interview = await _usable(db, token)
     if interview.attempts >= MAX_ATTEMPTS:
         raise ConflictError(_TOO_MANY, code="TOO_MANY_ATTEMPTS")
+    # Every start is a paid session on the HR's behalf, so a day's starts are
+    # bounded per HR too, whatever links and addresses they come through.
+    await rate_limit.guard(client, INTERVIEW_START, hr_user_id=interview.hr_user_id, ip=ip)
 
     scope = Scope(db, interview.hr_user_id)
     subject = await applications.interview_subject(db, scope, interview.application_id)
@@ -474,7 +480,9 @@ async def start(
         db,
         action=STARTED,
         hr_user_id=interview.hr_user_id,
-        ip_address=ip,
+        # Not the candidate's address: the trail is the HR's to read, and
+        # where a candidate was is not theirs to know.
+        ip_address=None,
         entity_type=ENTITY,
         entity_id=interview.id,
     )
@@ -540,7 +548,9 @@ async def finish(
     milliseconds from the start of the recording. It only places answers under
     questions; **nothing the browser says about what was said is kept**.
     """
-    interview = await _usable(db, token)
+    # Locked, so two uploads at once cannot both complete it: the second waits,
+    # then finds it COMPLETED.
+    interview = await _usable(db, token, for_update=True)
     if interview.started_at is None:
         raise ConflictError(_NOT_STARTED, code="INTERVIEW_NOT_STARTED")
     marks = question_marks[: len(interview.questions)]
@@ -607,34 +617,53 @@ async def score(
     if interview is None or interview.result is not None or interview.microphone_uri is None:
         return
 
-    audio = await store.get(name=interview.microphone_uri)
     extension = RECORDING_TYPES.get(interview.recording_content_type or "", "webm")
-    segments = await voice.transcribe(audio=audio, file_name=f"microphone.{extension}")
+    spoken = await _transcribed(store, voice, interview.microphone_uri, f"microphone.{extension}")
     heard = assessment.split_by_question(
-        [(item.start, item.end, item.text) for item in segments],
-        interview.question_marks or [],
-        list(interview.questions),
+        spoken, interview.question_marks or [], list(interview.questions)
     )
+    # The call's recording is transcribed too, only to check the candidate's
+    # own against it: what is marked has to be what the HR can play.
+    doubt = None
+    if interview.recording_uri is not None:
+        doubt = assessment.doubts_about(
+            spoken,
+            await _transcribed(store, voice, interview.recording_uri, f"call.{extension}"),
+            call_seconds=_call_seconds(interview),
+            max_seconds=settings.interview_max_seconds,
+        )
 
     subject = await applications.interview_subject(db, scope, interview.application_id)
     job_title = subject.job_title if subject else "the role"
     prompt = load_prompt(assessment.PROMPT_NAME, assessment.PROMPT_VERSION)
     completion = await llm.complete(
         prompt=assessment.render(
-            prompt.text,
-            job_title=job_title,
-            heard=heard,
-            salary_range=_range_words(subject),
+            prompt.text, job_title=job_title, salary_range=_range_words(subject)
         ),
+        # What the candidate said, as its own message (T16.2): never read as
+        # part of the rules, whatever it says.
+        data=assessment.transcript(heard),
         prompt_version=prompt.version,
         expecting=assessment.Assessment,
         reasoning_effort="low",
     )
     marked = completion.content
-    result = assessment.result_of(marked, len(interview.questions))
+    result = assessment.result_of(marked, heard)
+    if doubt is not None:
+        # Not a failure, nobody is rejected on a suspicion; the HR decides,
+        # and is told why first.
+        result = InterviewResult.UNSURE
+        logger.warning(
+            "an interview recording did not match its call",
+            extra={
+                "event": "interview.recording_doubted",
+                "hrUserId": str(scope.hr_user_id),
+                "interviewId": str(interview.id),
+            },
+        )
 
     interview.answers = assessment.stored(marked, heard)
-    interview.summary = marked.summary.strip()
+    interview.summary = (f"{doubt} " if doubt else "") + marked.summary.strip()
     interview.result = result
     interview.scored_at = _now()
     # The candidate-only track has done its job; the call's recording stays.
@@ -658,6 +687,20 @@ async def score(
         },
     )
     await _tell_the_hr(db, scope, mailer, settings, interview, subject, result)
+
+
+async def _transcribed(
+    store: ObjectStore, voice: VoiceClient, name: str, file_name: str
+) -> list[tuple[float, float, str]]:
+    segments = await voice.transcribe(audio=await store.get(name=name), file_name=file_name)
+    return [(item.start, item.end, item.text) for item in segments]
+
+
+def _call_seconds(interview: Interview) -> float:
+    """How long the last attempt lasted, from its start to the upload."""
+    if interview.started_at is None or interview.completed_at is None:
+        return 0.0
+    return (interview.completed_at - interview.started_at).total_seconds()
 
 
 def _range_words(subject: applications.InterviewSubject | None) -> str:

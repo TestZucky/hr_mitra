@@ -76,6 +76,9 @@ class FakeVoiceClient:
 
     def __init__(self) -> None:
         self.segments: list[Segment] = []
+        # What one file says instead, by the start of its name ("call"), for a
+        # test where the two recordings of a call disagree.
+        self.segments_of: dict[str, list[Segment]] = {}
         self.opened: list[dict[str, Any]] = []
 
     async def open_session(
@@ -88,6 +91,9 @@ class FakeVoiceClient:
         )
 
     async def transcribe(self, *, audio: bytes, file_name: str) -> list[Segment]:
+        for prefix, segments in self.segments_of.items():
+            if file_name.startswith(prefix):
+                return list(segments)
         return list(self.segments)
 
 
