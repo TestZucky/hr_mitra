@@ -14,15 +14,17 @@ const CHORES = [
 ];
 
 /*
- * The hero's timeline, in milliseconds. The chores drop in one after another
- * and the pitch arrives beside them. They then hold, long enough to read all
- * four and recognise the week in them, before each is crossed out in turn.
+ * The hero's timeline, in milliseconds. Only the question is on screen at
+ * first. Then one chore at a time: it drops in, holds long enough to be read,
+ * is struck out, and only then does the next one arrive. The pitch comes in
+ * once the last chore is gone.
  */
-const DROP_START = 150;
-const DROP_STEP = 200;
-const PITCH_AT = 600;
-const STRIKE_START = 3200;
-const STRIKE_STEP = 650;
+const FIRST_CHORE_AT = 900;
+const DROP_MS = 550;
+const READ_MS = 1800;
+const STRIKE_MS = 500;
+const CHORE_STEP = DROP_MS + READ_MS + STRIKE_MS + 150;
+const PITCH_AT = FIRST_CHORE_AT + CHORES.length * CHORE_STEP;
 
 const DROP_IN = 'animate-drop-in motion-reduce:animate-none';
 
@@ -49,41 +51,31 @@ export function Hero() {
           <p
             className={cn(
               DROP_IN,
-              'text-[13px] font-semibold tracking-[1.5px] text-primary uppercase',
+              'text-[14px] font-semibold tracking-[1.5px] text-primary uppercase md:text-[15px]',
             )}
           >
             What&rsquo;s the job of HR?
           </p>
 
-          <ol className="mt-5 space-y-3.5">
+          <ul className="mt-6 space-y-4">
             {CHORES.map((chore, i) => {
-              const struckAt = { animationDelay: `${STRIKE_START + i * STRIKE_STEP}ms` };
+              const arrivesAt = FIRST_CHORE_AT + i * CHORE_STEP;
               return (
                 <li
                   key={chore}
-                  className={DROP_IN}
-                  style={{ animationDelay: `${DROP_START + i * DROP_STEP}ms` }}
+                  className={cn(DROP_IN, 'text-balance')}
+                  style={{ animationDelay: `${arrivesAt}ms` }}
                 >
-                  <div
-                    className="flex animate-retire items-baseline gap-4 rounded-xl border-2 border-line-strong bg-surface-muted/70 px-5 py-4 motion-reduce:animate-none md:px-5 md:py-4"
-                    style={struckAt}
+                  <s
+                    className="animate-strike bg-linear-to-r from-ink-strong to-ink-strong [box-decoration-break:clone] bg-[length:100%_4px] bg-[position:0_54%] bg-no-repeat text-[26px] leading-[1.15] font-extrabold tracking-[-0.8px] text-ink-subtle uppercase no-underline motion-reduce:animate-none sm:text-[34px] lg:text-[36px] xl:text-[40px]"
+                    style={{ animationDelay: `${arrivesAt + DROP_MS + READ_MS}ms` }}
                   >
-                    <span className="shrink-0 text-[13px] font-semibold text-ink-subtle tabular-nums">
-                      {String(i + 1).padStart(2, '0')}
-                    </span>
-                    <span className="text-balance">
-                      <s
-                        className="animate-strike bg-linear-to-r from-ink-strong to-ink-strong [box-decoration-break:clone] bg-[length:100%_4px] bg-[position:0_52%] bg-no-repeat text-[18px] leading-[1.3] font-extrabold tracking-[-0.3px] text-ink-subtle uppercase no-underline motion-reduce:animate-none sm:text-[22px] lg:text-[21px] xl:text-[24px]"
-                        style={struckAt}
-                      >
-                        {chore}
-                      </s>
-                    </span>
-                  </div>
+                    {chore}
+                  </s>
                 </li>
               );
             })}
-          </ol>
+          </ul>
         </div>
 
         <div
