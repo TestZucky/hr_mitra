@@ -196,11 +196,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_middleware(UnhandledErrorMiddleware)
     app.add_middleware(RequestLoggingMiddleware)
 
-    # The frontend is served from a different origin than the API, a different
-    # port locally, a different Cloud Run service deployed (D7), so without this
-    # a browser refuses every request before sending it. An explicit list from
-    # configuration, never `*`: `Settings` rejects that, because a wildcard
-    # cannot be combined with the credentials every request here carries.
+    # The frontend can be served from a different origin than the API, a
+    # different port locally, so without this a browser refuses every request
+    # before sending it. An explicit list from configuration, never `*`:
+    # `Settings` rejects that, because a wildcard cannot be combined with the
+    # credentials every request here carries.
     #
     # **Added last, so it is the outermost of all of them.** Every layer above
     # writes responses of its own, a 413 from the size limit, a 500 from the

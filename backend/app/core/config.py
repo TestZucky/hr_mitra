@@ -298,8 +298,8 @@ class Settings(BaseSettings):
     # What signs those links. `dev-key` mints a throwaway RSA key at first use,
     # which the emulator accepts and real GCS refuses, right for dev and
     # refused in prod below. **There is no valid prod value yet**: prod signs
-    # through IAM against its Workload Identity service account, and T27 is
-    # where that account, and this value, arrive.
+    # through IAM against its VM's service account, and T27.3 is where that
+    # account, and this value, arrive.
     storage_signer: Literal["dev-key"] = "dev-key"
 
     @field_validator("trusted_proxy_cidrs", mode="before")
@@ -350,7 +350,7 @@ class Settings(BaseSettings):
         `NoDecode` on the field is what makes this reachable: without it,
         pydantic-settings tries to JSON-decode a list-typed setting before any
         validator runs, and a plain comma-separated value fails there, which is
-        the form a `.env` file and a Cloud Run variable both actually use.
+        the form a `.env` file and a compose environment both actually use.
         """
         if isinstance(value, str):
             return [origin.strip() for origin in value.split(",") if origin.strip()]

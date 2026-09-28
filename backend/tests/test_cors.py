@@ -134,7 +134,7 @@ def test_a_wildcard_is_refused_in_every_environment(monkeypatch: pytest.MonkeyPa
 
 
 def test_origins_are_read_as_a_comma_separated_list(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The form a `.env` file and a Cloud Run variable both use. A list-typed
+    """The form a `.env` file and a compose environment both use. A list-typed
     setting is JSON-decoded before any validator runs unless it opts out, which
     is the trap this covers."""
     monkeypatch.setenv("APP_ENV", "dev")

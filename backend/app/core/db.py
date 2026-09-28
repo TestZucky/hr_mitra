@@ -35,7 +35,7 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 from app.core.health import ReadinessCheck
 
-# Each instance keeps its own pool, and Cloud SQL caps total connections, so a
+# Each process keeps its own pool, and PostgreSQL caps total connections, so a
 # small pool per instance leaves room for the worker and for migrations. Raise
 # it when a measured workload asks for it, not in advance.
 POOL_SIZE = 5
@@ -49,8 +49,8 @@ CONNECT_TIMEOUT_SECONDS = 5.0
 # client has already given up. Generous for V1: no request should come close.
 STATEMENT_TIMEOUT_SECONDS = 10.0
 
-# A pooled connection older than this is closed rather than reused: Cloud SQL
-# and the proxies in front of it drop idle connections, and a stale one would
+# A pooled connection older than this is closed rather than reused: a database
+# restart or anything between the app and it can drop idle connections, and a stale one would
 # otherwise surface as a failed request.
 POOL_RECYCLE_SECONDS = 1800
 
