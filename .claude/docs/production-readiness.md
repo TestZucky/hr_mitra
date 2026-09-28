@@ -65,6 +65,63 @@ which no real HR can sign up.
 - [ ] **Say whether an account exists**, on signup, login and forgot password.
   See the decision below; best shipped with Turnstile.
 
+Planned for later, before prod goes public. Nothing is sent from local, so
+neither matters until then. About a day of work for the two.
+
+#### Turnstile: every signup proves it came from a real browser
+
+1. The signup page loads a Cloudflare script that checks the browser (that
+   JavaScript runs, timing, fingerprints). For a person it is invisible, or at
+   most one "I'm human" checkbox.
+2. A browser that passes gets a **token**: single use, valid for about 5
+   minutes, bound to our site.
+3. The form sends the token with the email.
+4. Before anything else, the backend asks Cloudflare (siteverify, with our
+   secret key) whether the token is real and unused. If not, `400`, and no code
+   is made and no email sent.
+
+A script posting straight to `/api/v1/auth/signup` from 1,000 proxy IPs has no
+token, so every request is refused in milliseconds and nothing is sent.
+Changing IP does not help, and one solved token cannot be replayed.
+
+It stops almost all of it, not all: paid CAPTCHA-solving services (about $1 to
+$3 per 1,000) or real browsers sometimes get through. That makes each fake
+signup cost money instead of being free, and the cap below catches the rest.
+
+#### The daily cap: a fuse for whatever gets past Turnstile
+
+- A Redis counter per day (for example `auth_emails:2026-09-29`) goes up by one
+  for every auth email sent.
+- Under the cap: send as today. At the cap: no more signup codes that day, and
+  the signup page says signups are busy, try again in a few hours.
+- An alert when more than about 100 go out in an hour, so somebody looks.
+
+Example of an attack that pays its way past Turnstile:
+
+| Time | What happens |
+| --- | --- |
+| 10:00 | A normal day, the counter is at 12 real signups |
+| 10:05 | About 1,000 fake signups an hour start |
+| 10:10 | Over 100 in the hour, **the alert fires** |
+| 10:35 | The counter reaches **500**, signup codes stop |
+| 10:40 | Somebody looks, blocks the domain or lets the cap hold |
+| Next day | The counter starts from zero |
+
+The price is that real HRs signing up for the rest of that day are asked to
+come back later. Without the cap the Resend account is suspended, and then
+**every** email stops (codes, resets, interview links) until their support
+restores it, which can take days.
+
+Set the cap a few times above the busiest normal day; early on that can be as
+low as 100.
+
+| Attacker | Stopped by |
+| --- | --- |
+| A plain script against the API | Turnstile, nothing is sent |
+| Scripts from many IPs | Turnstile, which does not care about the IP |
+| Paid CAPTCHA solving or real browsers | The cap: at most a day's allowance, and the alert |
+| One person clicking by hand | Today's per-IP and per-address limits |
+
 ## Known issues, not blocking
 
 - [ ] The scheduler kicks each cron job about 12 times in the minute it is due.
