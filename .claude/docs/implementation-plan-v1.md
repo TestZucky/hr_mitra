@@ -285,7 +285,7 @@ being arranged.
 | E5   | T30   | Data retention and deletion                   | 3 / 3     | Done        |
 | E5   | T34   | Transactional email                           | 4 / 4     | Done        |
 | —    | —     | **▶ Release 1 — everything but the interview** | —        | To do       |
-| E5   | T33   | Billing: pay per resume                       | —         | Blocked · after Release 1 |
+| E5   | T33   | Billing: Weekly and 1-Day Boost via Cashfree  | 0 / 8     | Planned · after Release 1 |
 | —    | —     | **Pilot checkpoint** (go / no-go for the interview) | —   | To do       |
 | E4   | T43   | Voice agent spike                             | —         | After the pilot |
 | E4   | T44   | Schema: interviews                            | 0 / 1     | After the pilot |
@@ -5097,31 +5097,108 @@ rate limits in T29.2 and billing in T33. The ID is retired, never reused.
 recruiter scoping all belong to the company account model that no longer
 exists. The ID is retired, never reused.
 
-### T33 · Billing: pay per resume
+### T33 · Billing: Weekly and 1-Day Boost, paid through Cashfree
 
-**Status:** To do · **Blocked:** pricing not decided · **After Release 1**
-(decided 2026-09-22). The release ships on the free allowance, and a price set
-before real HRs have used the product is a guess — the release is what produces
-the evidence to set it from. The cost of that choice is **no revenue on day
-one**, and it is why this is the first thing after.
+**Status:** To do · planned 2026-09-28 · **After Release 1**. Pricing is set
+(Weekly ₹299 and the 1-Day Boost ₹150, see `cost-reduction-plan.md`) and the
+provider is **Cashfree**. The design, with the flow, the data and the security
+checks, is `docs/payments-cashfree.md`; how plans are spent is
+`docs/plans-and-credits.md`.
 
-**Until then** (2026-09-24): prod's `FREE_CV_ALLOWANCE` is 500, so no real HR
-hits it in the first month, while still capping model spend per account (about
-$2.50). The refusal tells the HR how many to remove, or that none are left.
+**Blocked on things that are not code**: a legal entity and an approved
+Cashfree merchant account (KYC wants a refund and cancellation policy page,
+T33.8), the GST decision (inclusive or on top), and HTTPS on a real domain for
+the webhook. T33.1 to T33.5 can be built and tested against Cashfree's sandbox
+before any of that, behind a flag.
 
-**Description.** Last, and only once pricing is decided. The HR pays per resume
-screened, after a free allowance (D10). This is the story that introduces the
-first storage for money: a `payments` table (one HR, many payments — a real
-one-to-many) and a paid-for count that candidate deletion cannot reduce, because
-an invoice must not change when data is removed. Sub-tasks are defined then,
-before any work starts.
+**Description.** An HR buys Weekly or a 1-Day Boost from a billing page,
+through Cashfree's hosted checkout. **A payment becomes a plan only once our
+server has confirmed it with Cashfree** (a signed webhook, or asking Cashfree),
+never from the browser's return. Plans belong to the person, like free usage,
+and are spent after Free, the one ending first first. Prepaid, one-off, no
+subscriptions and no saved cards.
 
 **Acceptance criteria**
 
-- To be written with the pricing decision. At minimum: an invoice can be traced
-  back to the resumes it was calculated from, and that trace survives a T30.2
-  deletion.
-- Prepaid or postpaid is decided here, not assumed.
+- Buying Weekly in sandbox, with UPI and with a card, gives a Weekly plan
+  within seconds of paying, and the HR sees it on the billing page.
+- The price comes from our configuration; a tampered amount from the page or a
+  webhook whose amount differs gives no plan and raises an alert.
+- A webhook delivered twice, a webhook and the return page at once, or a lost
+  webhook (the sweep) each give exactly one plan.
+- A webhook with a bad signature or an old timestamp is refused before its
+  body is parsed.
+- A batch that does not fit Free alone is accepted across Free and a live
+  plan, or refused whole with "buy a plan" and a link.
+- Payments survive account deletion (financial records); no candidate data is
+  in them.
+- Production refuses to start with sandbox keys, or without keys when billing
+  is on.
+
+#### T33.1 · Schema: payments and plan grants
+
+**Status:** To do. `payments` (ours, `hrm_` order id, amount in paise, status,
+Cashfree's payment id unique, phone for Cashfree, invoice number, `hr_user_id`
+SET NULL on deletion) and `plan_grants` (per `email_key`, one per payment,
+included and used counters, `starts_at`, `ends_at`). Additive migration.
+
+#### T33.2 · Spending across Free and paid plans
+
+**Status:** To do. `hr_users.claim` becomes a claim across Free and live
+grants (the one ending first, first), split within one transaction, rows
+locked in a fixed order. Refusals and the overview banner say which plan would
+allow it and link to the billing page. `GET /plan`: Free and each live grant,
+used and left. Existing free-plan tests keep passing unchanged.
+
+#### T33.3 · The Cashfree client
+
+**Status:** To do. `core/payments.py` behind a `Protocol`, like the LLM and
+voice clients: create order (idempotency key), get order, create refund, and
+webhook signature verification (HMAC-SHA256 of timestamp and raw body, base64,
+constant-time compare, 5-minute window). A fake for tests. Settings
+`CASHFREE_ENV`, `CASHFREE_APP_ID`, `CASHFREE_SECRET_KEY`, the price table in
+paise, and `BILLING_ENABLED`; `prod_violations` rules for them.
+
+#### T33.4 · Buying, confirming and the webhook
+
+**Status:** To do. `POST /billing/orders` (plan and phone; creates the payment
+and the Cashfree order, returns the session id), `GET /billing/orders/{id}`
+(asks Cashfree only while ours is CREATED), `POST /billing/cashfree/webhook`
+(no session, signature first, 200 fast). One idempotent `confirm` behind all
+three: payment row `FOR UPDATE`, Cashfree's `PAID` and the amount checked, the
+payment PAID and the grant in one transaction. A scheduler sweep confirms
+orders left CREATED. Audit rows for every state; the receipt email.
+
+#### T33.5 · Billing page and checkout
+
+**Status:** To do. `/billing`: Free and live plans with what is left, buy
+buttons, the phone field, Cashfree's JS SDK modal, a return page that waits for
+confirmation, and payment history. The pricing cards' buttons go live when
+`BILLING_ENABLED`; "ask about a paid plan" links become "buy a plan". CSP adds
+Cashfree's SDK on the billing page only.
+
+#### T33.6 · Invoices and GST
+
+**Status:** To do · **Blocked:** the GST decision and the legal entity.
+Sequential invoice numbers, the legal entity's details and GSTIN, the HR's
+GSTIN if they give one, a PDF receipt by email and on the billing page.
+
+#### T33.7 · Refunds and owner tools
+
+**Status:** To do. On `/admin`: a payments tab, a refund (Cashfree's refund API
+with an idempotency key; the grant ends), and a grant given by hand for a pilot
+with no payment. Refund webhooks update the payment.
+
+#### T33.8 · Refund and cancellation policy
+
+**Status:** To do · needs the owner's policy. A public page, linked from the
+footer, pricing and checkout, which Cashfree's KYC reviews; the terms updated
+to match.
+
+**Order**: T33.1, T33.3 and T33.8 first (independent), then T33.2, T33.4,
+T33.5; T33.6 and T33.7 once the entity and GST are settled. Go live: KYC
+approved, production keys, the webhook URL set in Cashfree's dashboard, one
+real ₹1 test order refunded, then `BILLING_ENABLED` for everyone.
 
 ---
 
