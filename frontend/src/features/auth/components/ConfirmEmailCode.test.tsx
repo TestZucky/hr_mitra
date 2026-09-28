@@ -1,6 +1,6 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/lib/api';
 import { ConfirmEmailCode } from './ConfirmEmailCode';
 
@@ -8,8 +8,9 @@ import { ConfirmEmailCode } from './ConfirmEmailCode';
  * The code screen shared by signup and sign-in (D4, revised). What earns a
  * test: only the digits are sent, with the address and the account's details
  * (the account is made from them, D4 revised 2026-09-27); the next step runs only
- * once the code is accepted; a refusal says so and clears the box; and a new
- * code is one click away and says the old one is dead.
+ * once the code is accepted; a refusal says so and clears the box; a new
+ * code is one click away and says the old one is dead; and it waits a minute
+ * after the last one, as the server does.
  */
 
 const { verifyEmail, resendVerification } = vi.hoisted(() => ({
@@ -20,7 +21,7 @@ vi.mock('../api', () => ({ verifyEmail, resendVerification }));
 
 const onConfirmed = vi.fn();
 
-function renderScreen() {
+function renderScreen({ codeJustSent = false } = {}) {
   render(
     <ConfirmEmailCode
       email="asha@northwind.test"
@@ -30,6 +31,7 @@ function renderScreen() {
       onConfirmed={onConfirmed}
       onBack={vi.fn()}
       backLabel="Back to sign in"
+      codeJustSent={codeJustSent}
     />,
   );
 }
@@ -38,6 +40,10 @@ beforeEach(() => {
   verifyEmail.mockReset();
   resendVerification.mockReset();
   onConfirmed.mockReset().mockResolvedValue(undefined);
+});
+
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 describe('ConfirmEmailCode', () => {
@@ -83,5 +89,22 @@ describe('ConfirmEmailCode', () => {
 
     expect(resendVerification).toHaveBeenCalledWith('asha@northwind.test');
     expect(await screen.findByText(/no longer works/i)).toBeInTheDocument();
+  });
+
+  it('waits a minute after a code before another can be asked for', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    resendVerification.mockResolvedValue(undefined);
+    renderScreen({ codeJustSent: true });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+
+    expect(screen.getByRole('button', { name: 'Send a new code in 1:00' })).toBeDisabled();
+    act(() => vi.advanceTimersByTime(18_000));
+    expect(screen.getByRole('button', { name: 'Send a new code in 0:42' })).toBeDisabled();
+    act(() => vi.advanceTimersByTime(42_000));
+
+    await user.click(screen.getByRole('button', { name: 'Send a new code' }));
+
+    expect(resendVerification).toHaveBeenCalledOnce();
+    expect(await screen.findByRole('button', { name: /send a new code in 1:00/i })).toBeDisabled();
   });
 });

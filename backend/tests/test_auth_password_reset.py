@@ -19,7 +19,14 @@ from app.features.auth.lockout import MAX_FAILURES as LOCKOUT_FAILURES
 from app.features.auth.one_time_code import MAX_ATTEMPTS
 from app.features.auth.rate_limit import MAX_EMAILS_PER_ADDRESS
 from app.features.auth.service import PASSWORD_RESET, PASSWORD_RESET_REQUESTED
-from tests.database import PHRASE, Inbox, committing_api, prepare_test_database, register_hr
+from tests.database import (
+    PHRASE,
+    Inbox,
+    a_minute_passes,
+    committing_api,
+    prepare_test_database,
+    register_hr,
+)
 
 EMAIL = "asha@northwind.test"
 # The new password. Built rather than spelled, so ruff does not read it as a secret.
@@ -147,6 +154,7 @@ def test_a_code_works_once_and_wrong_ones_end_it() -> None:
                 assert await _confirm(client, _wrong(right)) == HTTPStatus.UNPROCESSABLE_ENTITY
             assert await _confirm(client, right) == HTTPStatus.UNPROCESSABLE_ENTITY
 
+            await a_minute_passes()
             await client.post(REQUEST, json={"email": EMAIL})
             fresh = inbox.reset_codes[-1]
             assert await _confirm(client, fresh) == HTTPStatus.NO_CONTENT
@@ -200,7 +208,48 @@ def test_one_inbox_is_not_sent_more_than_its_allowance() -> None:
             for _ in range(MAX_EMAILS_PER_ADDRESS + 1):
                 response = await client.post(REQUEST, json={"email": EMAIL})
                 assert response.status_code == HTTPStatus.ACCEPTED
+                await a_minute_passes()
 
             assert len(inbox.reset_codes) == MAX_EMAILS_PER_ADDRESS
+
+    asyncio.run(check())
+
+
+def test_a_second_code_waits_a_minute_and_the_first_still_works() -> None:
+    """Asking again inside the minute answers the same and sends nothing, so
+    a burst of clicks cannot spend the hour's allowance and leave the owner
+    with none. The code already sent is the one to use."""
+
+    async def check() -> None:
+        inbox = Inbox()
+        async with committing_api(mailer=inbox) as (client, db):
+            await register_hr(db, EMAIL, PHRASE)
+            await db.commit()
+
+            await client.post(REQUEST, json={"email": EMAIL})
+            again = await client.post(REQUEST, json={"email": EMAIL})
+
+            assert again.status_code == HTTPStatus.ACCEPTED
+            assert len(inbox.reset_codes) == 1
+            assert await _confirm(client, inbox.reset_codes[0]) == HTTPStatus.NO_CONTENT
+
+    asyncio.run(check())
+
+
+def test_a_signup_code_does_not_hold_back_a_reset_code() -> None:
+    """Each kind of code waits on its own: told at signup that the address has
+    an account, somebody asks for a reset straight away, and gets one."""
+
+    async def check() -> None:
+        inbox = Inbox()
+        async with committing_api(mailer=inbox) as (client, db):
+            await register_hr(db, EMAIL, PHRASE, verified=False)
+            await db.commit()
+
+            await client.post("/auth/resend-verification", json={"email": EMAIL})
+            await client.post(REQUEST, json={"email": EMAIL})
+
+            assert len(inbox.verification_codes) == 1
+            assert len(inbox.reset_codes) == 1
 
     asyncio.run(check())

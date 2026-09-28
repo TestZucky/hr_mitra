@@ -1,7 +1,7 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/lib/api';
 import { AuthContext, type AuthContextValue } from './authContext';
 import { ForgotPasswordPage } from './ForgotPasswordPage';
@@ -46,6 +46,10 @@ async function askForCode() {
   return user;
 }
 
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 describe('ForgotPasswordPage', () => {
   it('sends the code and new password together, then signs in with it', async () => {
     fetchPasswordRules.mockResolvedValue({ rules: [] });
@@ -89,5 +93,18 @@ describe('ForgotPasswordPage', () => {
     expect(await screen.findByText('needs a number.')).toBeInTheDocument();
     expect(screen.getByLabelText(/reset code/i)).toHaveValue('042917');
     expect(login).not.toHaveBeenCalled();
+  });
+
+  it('waits a minute after a code before another can be asked for', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    fetchPasswordRules.mockResolvedValue({ rules: [] });
+    requestPasswordReset.mockResolvedValue(undefined);
+    renderPage(vi.fn());
+
+    await askForCode();
+    expect(await screen.findByRole('button', { name: 'Send a new code in 1:00' })).toBeDisabled();
+    act(() => vi.advanceTimersByTime(60_000));
+
+    expect(screen.getByRole('button', { name: 'Send a new code' })).toBeEnabled();
   });
 });

@@ -25,7 +25,14 @@ from app.features.audit_logs.model import AuditLog
 from app.features.auth.rate_limit import MAX_ANONYMOUS_RESENDS, MAX_EMAILS_PER_ADDRESS
 from app.features.auth.service import VERIFICATION_RESENT
 from tests.conftest import capture_logs, log_lines
-from tests.database import PHRASE, Inbox, committing_api, prepare_test_database, register_hr
+from tests.database import (
+    PHRASE,
+    Inbox,
+    a_minute_passes,
+    committing_api,
+    prepare_test_database,
+    register_hr,
+)
 
 EMAIL = "asha@northwind.test"
 
@@ -66,6 +73,7 @@ def test_a_waiting_signup_gets_a_new_code() -> None:
         inbox = Inbox()
         async with committing_api(mailer=inbox) as (client, _):
             await _signup_waiting(client)
+            await a_minute_passes()
 
             response = await client.post(RESEND, json={"email": EMAIL})
 
@@ -104,6 +112,7 @@ def test_every_address_answers_the_same_and_only_the_waiting_ones_are_sent_a_cod
             await db.commit()
             await _signup_waiting(client)
             sent_at_signup = len(inbox.verification_codes)
+            await a_minute_passes()
 
             waiting = await client.post(RESEND, json={"email": EMAIL})
             taken = await client.post(RESEND, json={"email": "taken@northwind.test"})
@@ -191,8 +200,30 @@ def test_one_inbox_cannot_be_sent_a_message_every_few_seconds() -> None:
             for _ in range(MAX_EMAILS_PER_ADDRESS + 1):
                 response = await client.post(RESEND, json={"email": EMAIL})
                 assert response.status_code == HTTPStatus.ACCEPTED
+                await a_minute_passes()
 
             assert len(inbox.verification_codes) == MAX_EMAILS_PER_ADDRESS
+
+    asyncio.run(check())
+
+
+def test_a_new_code_waits_a_minute_after_the_last() -> None:
+    """Inside the minute: 202 as ever, nothing sent, and the hour's allowance
+    untouched, so a burst of clicks cannot use it up for the address's owner."""
+
+    async def check() -> None:
+        inbox = Inbox()
+        async with committing_api(mailer=inbox) as (client, _):
+            await _signup_waiting(client)
+
+            for _ in range(MAX_EMAILS_PER_ADDRESS):
+                response = await client.post(RESEND, json={"email": EMAIL})
+                assert response.status_code == HTTPStatus.ACCEPTED
+            assert len(inbox.verification_codes) == 1
+
+            await a_minute_passes()
+            await client.post(RESEND, json={"email": EMAIL})
+            assert len(inbox.verification_codes) == 2
 
     asyncio.run(check())
 
@@ -236,6 +267,7 @@ def test_nothing_is_sent_twice_for_one_request() -> None:
             await _account(db, verified=False)
 
             await client.post(RESEND, json={"email": EMAIL})
+            await a_minute_passes()
             await client.post(RESEND, json={"email": EMAIL})
 
             assert len(inbox.verification_codes) == 2

@@ -25,7 +25,14 @@ from app.features.auth.service import SIGNED_UP, SIGNUP_DUPLICATE, VERIFIED
 from app.features.hr_users.model import HrUser
 from app.features.hr_users.passwords import MIN_PASSWORD_LENGTH, PASSWORD_RULES
 from tests.conftest import capture_logs, log_lines
-from tests.database import PHRASE, Inbox, committing_api, prepare_test_database, register_hr
+from tests.database import (
+    PHRASE,
+    Inbox,
+    a_minute_passes,
+    committing_api,
+    prepare_test_database,
+    register_hr,
+)
 
 EMAIL = "asha@northwind.test"
 # Somebody else's password, for the one who signs up with an address they do
@@ -244,6 +251,7 @@ def test_one_address_is_not_sent_more_than_its_allowance() -> None:
             # would be flooded without tripping the per-network signup limit.
             await _register(client)
             for _ in range(MAX_EMAILS_PER_ADDRESS + 1):
+                await a_minute_passes()
                 resent = await client.post("/auth/resend-verification", json={"email": EMAIL})
                 assert resent.status_code == HTTPStatus.ACCEPTED
 

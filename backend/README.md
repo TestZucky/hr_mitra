@@ -330,6 +330,11 @@ so a blocked address costs no Argon2.
   request from the host shares one bucket, so one person testing the signup form
   spends the whole machine's allowance. The app refuses to boot in prod with a
   value above twenty, which would mean dev's had been deployed.
+- **A new code waits a minute after the last one**, per address and per kind
+  (a signup code, a reset code), on top of the five emails an address may be
+  sent in an hour. Inside the minute the answer is the same 202 and nothing is
+  sent, so a burst of "Send a new code" cannot spend the hour's five and leave
+  the owner none. The screens count the minute down on the button.
 - The key is the **peer address**, never `X-Forwarded-For` — a rate-limit key
   the caller chooses is no limit. Nothing runs behind a proxy yet; when it does
   (T27.3), `client_ip()` in `app/features/auth/resource.py` is the one place to

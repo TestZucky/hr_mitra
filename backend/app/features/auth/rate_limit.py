@@ -15,14 +15,18 @@ for how many messages it is sent.
 """
 
 import hashlib
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import timedelta
 
 from redis.asyncio import Redis
+from redis.exceptions import RedisError
 
-from app.core.errors import TooManyRequestsError
+from app.core.errors import ServiceUnavailableError, TooManyRequestsError
 from app.core.rate_limit import give_back, take
+
+logger = logging.getLogger(__name__)
 
 # Ten wrong passwords from one address in five minutes is already nobody
 # typing. Generous for a person who has forgotten which password they used,
@@ -58,6 +62,14 @@ EMAILS_WINDOW = timedelta(hours=1)
 # many people in an office; the per-address limit still applies underneath.
 MAX_ANONYMOUS_RESENDS = 10
 
+# How long one address waits between two codes of one kind. Without it the
+# hourly five could all go in a few seconds of "Send a new code", by a script
+# or by somebody else typing the address, and leave its owner nothing to ask
+# for until the hour was out. Per kind, so asking for a reset code straight
+# after a signup code is not held back. Past it the caller still gets 202 and
+# nothing is sent; the code already on its way still works.
+CODE_COOLDOWN = timedelta(seconds=60)
+
 _REFUSED = "Too many attempts. Try again shortly."
 
 # What the caller is told when the counters cannot be read. Deliberately the
@@ -73,9 +85,17 @@ def _signup_key(ip: str) -> str:
     return f"signup:attempts:{ip}"
 
 
-def _address_key(email: str) -> str:
+def _hashed(email: str) -> str:
     # Hashed: a rate-limit key is not where an address should be readable.
-    return f"auth:emails:{hashlib.sha256(email.strip().lower().encode()).hexdigest()}"
+    return hashlib.sha256(email.strip().lower().encode()).hexdigest()
+
+
+def _address_key(email: str) -> str:
+    return f"auth:emails:{_hashed(email)}"
+
+
+def _cooldown_key(kind: str, email: str) -> str:
+    return f"auth:code-cooldown:{kind}:{_hashed(email)}"
 
 
 def _reset_request_key(ip: str) -> str:
@@ -149,6 +169,27 @@ async def may_email(client: Redis, email: str) -> bool:
     except TooManyRequestsError:
         return False
     return True
+
+
+async def cooled_down(client: Redis, kind: str, email: str) -> bool:
+    """Whether this address may be sent a `kind` code now, and starts its
+    wait if so. **Answers rather than raises**, for the reason `may_email`
+    does. Checked before `may_email`, so a click inside the minute does not
+    spend the hour's allowance.
+
+    **Fails closed**, like every other count here: a code that cannot be held
+    back is one this exists to stop."""
+    try:
+        started = await client.set(
+            _cooldown_key(kind, email),
+            "1",
+            nx=True,
+            ex=int(CODE_COOLDOWN.total_seconds()),
+        )
+    except RedisError:
+        logger.warning("code cooldown unavailable", extra={"event": "rate_limit.unavailable"})
+        raise ServiceUnavailableError(_CANNOT_CHECK) from None
+    return bool(started)
 
 
 async def guard_anonymous_resend(client: Redis, ip: str) -> None:

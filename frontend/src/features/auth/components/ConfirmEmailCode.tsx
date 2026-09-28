@@ -5,6 +5,7 @@ import { Card } from '@/components/ui/Card';
 import { FormField, Input } from '@/components/ui/FormControls';
 import { ApiError, ErrorCode } from '@/lib/api';
 import { resendVerification, verifyEmail, type AccountDetails } from '../api';
+import { resendLabel, useResendWait } from '../useResendWait';
 import { waitFor } from '../waitFor';
 
 interface ConfirmEmailCodeProps {
@@ -18,6 +19,8 @@ interface ConfirmEmailCodeProps {
   onConfirmed: () => Promise<void>;
   onBack: () => void;
   backLabel: string;
+  /** A code went out just before this screen opened, so a new one waits. */
+  codeJustSent?: boolean;
 }
 
 type Sending = 'idle' | 'sending' | 'sent';
@@ -38,11 +41,13 @@ export function ConfirmEmailCode({
   onConfirmed,
   onBack,
   backLabel,
+  codeJustSent = false,
 }: ConfirmEmailCodeProps) {
   const [code, setCode] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState<Sending>('idle');
+  const wait = useResendWait(codeJustSent);
 
   const confirm = async (event: FormEvent) => {
     event.preventDefault();
@@ -66,6 +71,7 @@ export function ConfirmEmailCode({
       await resendVerification(email);
       setSending('sent');
       setCode('');
+      wait.start();
     } catch (cause) {
       setSending('idle');
       setError(problemWith(cause));
@@ -117,8 +123,13 @@ export function ConfirmEmailCode({
           <Button type="submit" size="lg" disabled={isSubmitting || code.length !== 6}>
             {isSubmitting ? 'Checking…' : 'Confirm'}
           </Button>
-          <Button variant="ghost" size="lg" onClick={resend} disabled={sending === 'sending'}>
-            {sending === 'sending' ? 'Sending…' : 'Send a new code'}
+          <Button
+            variant="ghost"
+            size="lg"
+            onClick={resend}
+            disabled={sending === 'sending' || wait.secondsLeft > 0}
+          >
+            {sending === 'sending' ? 'Sending…' : resendLabel(wait.secondsLeft)}
           </Button>
           <button
             type="button"
