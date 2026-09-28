@@ -18,11 +18,11 @@ import { aiPhoneScreensUsedUp } from '../useInterviewAllowance';
  * | Where they are | What is offered |
  * | --- | --- |
  * | AI analysis done, **REVIEW** | Move to telephonic round · Reject |
- * | **Telephonic round** | Move to physical interview · Reject |
+ * | **Telephonic round** | Shortlist · Reject |
  * | anything else | nothing |
  *
  * A PASS has already moved on to the telephonic round by itself, a REJECT is
- * out, and the physical interview and a rejection are where the product
+ * out, and shortlisted and rejected are where the product
  * stops, so none of those has anything to press. The API enforces the same
  * steps (409 `NOT_A_NEXT_STEP` / `AI_REJECTED`); this only declines to offer
  * what it would refuse.

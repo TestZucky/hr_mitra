@@ -1661,7 +1661,7 @@ MOVED_BY_INTERVIEW = "application.moved_by_interview"
 async def move_after_interview(
     db: AsyncSession, scope: Scope, application_id: UUID, *, passed: bool
 ) -> bool:
-    """Take the candidate on to the physical interview, or reject them, **only
+    """Shortlist the candidate, or reject them, **only
     from the telephonic round**: a candidate a person has moved since is
     theirs. Returns whether anything moved."""
     application = await repository.get_by_id(scope, application_id)
@@ -1691,7 +1691,7 @@ class HrVerdict(StrEnum):
     """
 
     TELEPHONIC_ROUND = "TELEPHONIC_ROUND"
-    # The physical interview: the last step the product takes a candidate to.
+    # Shortlisted: the last step the product takes a candidate to.
     SHORTLISTED = "SHORTLISTED"
     REJECTED = "REJECTED"
 
@@ -1914,7 +1914,7 @@ class Attention:
     to_review: int
     interviews_to_decide: int
     expired_interviews: int
-    physical_interview: int
+    shortlisted: int
     unreadable: int
 
 
@@ -1934,6 +1934,6 @@ async def attention(
         ),
         interviews_to_decide=await counted(Filters(interviewed=unsure)),
         expired_interviews=await counted(Filters(interviewed=expired)),
-        physical_interview=await counted(Filters(status=ApplicationStatus.SHORTLISTED)),
+        shortlisted=await counted(Filters(status=ApplicationStatus.SHORTLISTED)),
         unreadable=await counted(Filters(status=ApplicationStatus.FAILED)),
     )

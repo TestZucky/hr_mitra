@@ -27,8 +27,8 @@ class InterviewStatus(StrEnum):
 
 
 class InterviewResult(StrEnum):
-    """What the scoring concluded (D21). PASS moves the candidate on to the
-    physical interview and FAIL rejects them; UNSURE is left for the HR."""
+    """What the scoring concluded (D21). PASS shortlists the candidate and
+    FAIL rejects them; UNSURE is left for the HR."""
 
     PASS = "PASS"  # noqa: S105 - a verdict, not a credential
     UNSURE = "UNSURE"

@@ -13,8 +13,8 @@ afterwards.
 
 **The score** is made on the worker from the candidate's own voice,
 transcribed here, never from anything the browser sends as text; one model
-call marks the answers, and `assessment.result_of` decides. A clear pass goes on
-to the physical interview, a clear fail is rejected, and the rest is left for
+call marks the answers, and `assessment.result_of` decides. A clear pass is
+shortlisted, a clear fail is rejected, and the rest is left for
 the HR, who is emailed the result every time.
 """
 
@@ -718,7 +718,7 @@ async def finish(
 UNSCORED_SUMMARY = "The call could not be scored automatically. Listen to the recording and decide."
 
 _RESULT_WORDS = {
-    InterviewResult.PASS: "Passed, moved to the physical interview",
+    InterviewResult.PASS: "Passed, shortlisted",
     InterviewResult.UNSURE: "Needs your decision",
     InterviewResult.FAIL: "Did not pass, rejected",
 }

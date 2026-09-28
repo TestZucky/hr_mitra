@@ -44,7 +44,7 @@ export const APPLICATION_STATUS_FILTERS = {
   SCREENED: 'AI analysis done',
   FAILED: 'Could not be read',
   TELEPHONIC_ROUND: 'Telephonic round',
-  SHORTLISTED: 'Moved to physical interview',
+  SHORTLISTED: 'Shortlisted',
   REJECTED: 'Rejected',
 } as const satisfies Record<ApplicationStatus | '', string>;
 

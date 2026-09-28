@@ -12,7 +12,7 @@ import type { ApplicationStats } from '@/types';
  * already on screen.
  *
  * **The funnel stops at "passed".** The stats say nothing about the telephonic
- * round or the physical interview, and a step drawn with a number made up
+ * round or who was shortlisted, and a step drawn with a number made up
  * from one page of rows would be a guess dressed as a count.
  *
  * Each count carries a dot as well as a colour: `pass` and `review` are a few

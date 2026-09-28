@@ -56,7 +56,7 @@ const STATUS_LABEL: Partial<Record<BadgeStatus, string>> = {
   ARCHIVED: 'Archived',
   TELEPHONIC_ROUND: 'Telephonic round',
   // The last step the product takes a candidate to (D23).
-  SHORTLISTED: 'Physical interview',
+  SHORTLISTED: 'Shortlisted',
   REJECTED: 'Rejected',
 };
 
