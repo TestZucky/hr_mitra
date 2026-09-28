@@ -53,6 +53,9 @@ interface DecisionPanelProps {
   /** The AI interview has no result yet: the step out of the telephonic round
    * waits for it (the API refuses it too, `INTERVIEW_PENDING`). */
   awaitingInterview?: boolean;
+  /** The candidate holds an interview link nobody has started a call on.
+   * Deciding cancels it, so the step out of the round asks first. */
+  unusedLink?: boolean;
   /** The free plan's AI phone screens, null until known. */
   interviewAllowance?: InterviewAllowance | null;
   /** The application as it stands after a decision, the server sends the whole
@@ -70,12 +73,15 @@ export function DecisionPanel({
   className,
   bare = false,
   awaitingInterview = false,
+  unusedLink = false,
   interviewAllowance = null,
 }: DecisionPanelProps) {
   // Which verdict is in flight, so only the button that was pressed spins.
   const [deciding, setDeciding] = useState<HrVerdict | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirmingNoCall, setConfirmingNoCall] = useState(false);
+  const [cancellingLink, setCancellingLink] = useState<HrVerdict | null>(null);
+  const cancelsLink = unusedLink && application.status === 'TELEPHONIC_ROUND';
 
   const choices = nextSteps(application);
   const offersTheRound = choices.some((choice) => choice.verdict === 'TELEPHONIC_ROUND');
@@ -109,11 +115,11 @@ export function DecisionPanel({
               key={choice.verdict}
               type="button"
               className={cn(buttonStyles({ variant: choice.variant }), 'font-medium')}
-              onClick={() =>
-                choice.verdict === 'TELEPHONIC_ROUND' && usedUp
-                  ? setConfirmingNoCall(true)
-                  : choose(choice.verdict)
-              }
+              onClick={() => {
+                if (choice.verdict === 'TELEPHONIC_ROUND' && usedUp) setConfirmingNoCall(true);
+                else if (cancelsLink) setCancellingLink(choice.verdict);
+                else choose(choice.verdict);
+              }}
               // Both, so a second click cannot race the first, and the token
               // the first one sent is stale the moment it lands.
               disabled={deciding !== null}
@@ -164,6 +170,24 @@ export function DecisionPanel({
             </Link>
             .
           </p>
+        </ConfirmDialog>
+      )}
+
+      {cancelsLink && (
+        <ConfirmDialog
+          open={cancellingLink !== null}
+          title="Cancel the AI interview link?"
+          confirmLabel={cancellingLink === 'REJECTED' ? 'Reject anyway' : 'Shortlist anyway'}
+          confirmVariant={cancellingLink === 'REJECTED' ? 'danger' : 'primary'}
+          onCancel={() => setCancellingLink(null)}
+          onConfirm={() => {
+            if (cancellingLink !== null) choose(cancellingLink);
+            setCancellingLink(null);
+          }}
+        >
+          {application.candidateName ?? 'This candidate'} has not used their AI interview link yet.
+          Deciding now cancels it: if they open it, they are told the interview is no longer needed.
+          They are not emailed.
         </ConfirmDialog>
       )}
 

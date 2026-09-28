@@ -1701,6 +1701,21 @@ async def interview_subject(
     )
 
 
+async def in_round_without_a_link(
+    scope: Scope, job_id: UUID, invited: Select[tuple[UUID]]
+) -> list[UUID]:
+    """This opening's candidates in the telephonic round who were never sent
+    an interview link, `invited` being the interviews feature's set. For an
+    opening that is recruiting again: whoever got there while it was paused."""
+    found = await repository.all_matching(
+        scope,
+        repository.of_job(job_id),
+        repository.with_status(ApplicationStatus.TELEPHONIC_ROUND),
+        repository.not_in(invited),
+    )
+    return [application.id for application in found]
+
+
 def of_job(scope: Scope, job_id: UUID) -> Select[tuple[UUID]]:
     """This opening's applications, as a subquery, for the interviews feature
     to find the links a closed opening leaves behind."""

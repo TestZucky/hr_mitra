@@ -468,8 +468,9 @@ export interface Interview {
 export interface PublicInterview {
   /** INVITED is a link that works; the others say why it does not.
    * ROLE_FILLED: the opening was closed. PAUSED: it is paused or archived,
-   * and the link works again once it is back. */
-  state: InterviewStatus | 'ROLE_FILLED' | 'PAUSED';
+   * and the link works again once it is back. NO_LONGER_NEEDED: the HR
+   * decided about the candidate before the call. */
+  state: InterviewStatus | 'ROLE_FILLED' | 'PAUSED' | 'NO_LONGER_NEEDED';
   firstName: string | null;
   jobTitle: string;
   company: string | null;

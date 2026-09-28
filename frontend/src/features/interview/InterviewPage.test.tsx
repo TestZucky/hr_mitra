@@ -64,6 +64,7 @@ describe('InterviewPage', () => {
     ['CANCELLED', 'This link was replaced'],
     ['ROLE_FILLED', 'This role has been filled'],
     ['PAUSED', 'Hiring for this role is paused'],
+    ['NO_LONGER_NEEDED', 'This interview is no longer needed'],
   ] as const)('says why a %s link starts nothing', async (state, title) => {
     fetchPublicInterview.mockResolvedValue({ ...INVITED, state });
     renderPage();

@@ -741,6 +741,58 @@ def test_closing_an_opening_cancels_its_links_without_emailing_anyone() -> None:
     asyncio.run(check())
 
 
+def test_closing_leaves_a_call_under_way_to_finish() -> None:
+    async def check() -> None:
+        inbox = Inbox()
+        async with committing_api(mailer=inbox) as (client, db):
+            hr_user_id, application_id = await _in_telephonic_round(client, db)
+            await _invite(db, hr_user_id, application_id, inbox)
+            token = _token(inbox)
+            started = await client.post(f"/interviews/{token}/start", json={"consent": True})
+            assert started.status_code == HTTPStatus.OK
+
+            await client.patch(
+                f"/jobs/{await _job_of(db, application_id)}", json={"status": "CLOSED"}
+            )
+
+            # No second attempt on a closed role, but the call in progress is kept.
+            again = await client.post(f"/interviews/{token}/start", json={"consent": True})
+            assert again.json()["code"] == "INTERVIEW_ROLE_FILLED"
+            sent = await client.post(f"/interviews/{token}/recording", **_recording([0, 1000]))
+            assert sent.status_code == HTTPStatus.ACCEPTED
+
+    asyncio.run(check())
+
+
+def test_resuming_sends_a_link_to_whoever_reached_the_round_while_paused(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    queued: list[UUID] = []
+    monkeypatch.setattr(
+        "app.features.jobs.routes.queue_interview_invite",
+        lambda _queue, _hr_user_id, application_id: queued.append(application_id),
+    )
+
+    async def check() -> None:
+        inbox = Inbox()
+        async with committing_api(mailer=inbox) as (client, db):
+            _, application_id = await _in_telephonic_round(client, db)
+            job_id = await _job_of(db, application_id)
+            await client.patch(f"/jobs/{job_id}", json={"status": "HOLD"})
+            assert queued == []
+
+            await client.patch(f"/jobs/{job_id}", json={"status": "OPEN"})
+            assert queued == [application_id]
+
+            # Archived and restored while open: the same, and still once per
+            # candidate, since the task finds a link already sent.
+            await client.post(f"/jobs/{job_id}/archive")
+            await client.post(f"/jobs/{job_id}/restore")
+            assert queued == [application_id, application_id]
+
+    asyncio.run(check())
+
+
 def test_an_opening_that_is_not_recruiting_sends_no_new_link() -> None:
     async def check() -> None:
         inbox = Inbox()
@@ -1071,14 +1123,17 @@ def test_a_quote_from_another_answer_is_kept() -> None:
 
 
 def test_the_hr_decides_out_of_the_round_only_once_the_interview_has_a_result() -> None:
-    """While the link is live, moving the candidate on or rejecting them waits;
-    once the interview is scored as needing a decision, it is the HR's."""
+    """While a call is under way, moving the candidate on or rejecting them
+    waits; once the interview is scored as needing a decision, it is the HR's."""
 
     async def check() -> None:
         store = InMemoryObjectStore()
         async with committing_api(object_store=store) as (client, db):
             hr_user_id, application_id = await _in_telephonic_round(client, db)
             await _invite(db, hr_user_id, application_id, Inbox())
+            interview = (await db.scalars(select(Interview))).one()
+            interview.started_at = datetime.now(UTC)
+            await db.commit()
 
             async def decide(verdict: str) -> Any:
                 seen = (await client.get(f"/applications/{application_id}")).json()
@@ -1100,6 +1155,32 @@ def test_the_hr_decides_out_of_the_round_only_once_the_interview_has_a_result() 
             await db.commit()
 
             assert (await decide("SHORTLISTED")).status_code == HTTPStatus.OK
+
+    asyncio.run(check())
+
+
+def test_deciding_before_the_link_is_used_cancels_it_without_an_email() -> None:
+    async def check() -> None:
+        inbox = Inbox()
+        async with committing_api(mailer=inbox) as (client, db):
+            hr_user_id, application_id = await _in_telephonic_round(client, db)
+            await _invite(db, hr_user_id, application_id, inbox)
+            token = _token(inbox)
+            sent = len(inbox.interview_links)
+
+            seen = (await client.get(f"/applications/{application_id}")).json()
+            decided = await client.put(
+                f"/applications/{application_id}/decision",
+                json={"decision": "REJECTED", "expectedUpdatedAt": seen["updatedAt"]},
+            )
+
+            assert decided.status_code == HTTPStatus.OK
+            assert len(inbox.interview_links) == sent
+            # Told it is not needed, never that they were rejected.
+            page = (await client.get(f"/interviews/{token}")).json()
+            assert page["state"] == "NO_LONGER_NEEDED"
+            refused = await client.post(f"/interviews/{token}/start", json={"consent": True})
+            assert refused.json()["code"] == "INTERVIEW_NOT_NEEDED"
 
     asyncio.run(check())
 

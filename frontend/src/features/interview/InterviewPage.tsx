@@ -103,6 +103,14 @@ export function InterviewPage() {
         detail="The interview is no longer needed. Thank you for your interest."
       />
     );
+  } else if (view.state === 'NO_LONGER_NEEDED') {
+    body = (
+      <Message
+        icon={CircleCheck}
+        title="This interview is no longer needed"
+        detail="Thank you for your interest. The hiring team will be in touch if anything changes."
+      />
+    );
   } else if (view.state === 'PAUSED') {
     body = (
       <Message

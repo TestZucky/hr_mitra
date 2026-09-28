@@ -246,6 +246,7 @@ export function CandidateDetailPage() {
             awaitingInterview={
               interview.status !== 'ready' || !!interview.interview?.awaitingResult
             }
+            unusedLink={interview.interview?.status === 'INVITED'}
             bare
           />
         </div>
