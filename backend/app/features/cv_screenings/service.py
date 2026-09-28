@@ -224,8 +224,16 @@ async def screen(
 
     `model_name` and `prompt_version` are the read's, and null when the model
     could not read the CV, nothing it said went into this decision then.
+
+    **A CV the model could not read has no match %.** Every requirement the
+    rules could not settle is then uncertain, and half credit for each is 50%,
+    a number about nothing: under a bar of 60 it rejected the candidate, and
+    under a bar of 50 it passed them to a phone screen, when all that happened
+    was a model that answered out of shape. Without a % the decision stands as
+    REVIEW for a person (`policy.against_bar`); a failed rule still rejects.
     """
     decided = decide_about(requirements=requirements, parsed_data=parsed_data, answered=answered)
+    read_by_model = model_name is not None
     return await record(
         scope,
         application_id=application_id,
@@ -234,7 +242,7 @@ async def screen(
         matched=[item.stored() for item in decided.matched],
         missing=[item.stored() for item in decided.missing],
         uncertain=[item.stored() for item in decided.uncertain],
-        match_percent=decided.match_percent,
+        match_percent=decided.match_percent if read_by_model else None,
         model_name=model_name,
         prompt_version=prompt_version,
     )

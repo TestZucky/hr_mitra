@@ -101,7 +101,11 @@ and monitor the services.
 - a `before_send` hook scrubs again by field name, using the same list the logs
   use;
 - the frontend sets no user context, and its breadcrumbs keep URLs that name
-  ids — `/applications/{uuid}` — rather than names.
+  ids, such as `/applications/{uuid}`, rather than names;
+- a candidate's interview token is masked to `***` in every URL a report
+  carries, from the API and from the browser, because the link is the
+  candidate's only way into their interview. nginx masks it in its access log
+  with the same pattern.
 
 **The honest caveat**: an exception's own message is written by whatever raised
 it, and this product takes care that its messages quote no CV. That is a

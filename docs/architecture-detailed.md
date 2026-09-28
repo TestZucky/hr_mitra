@@ -166,7 +166,9 @@ The HR uploads `asha_rao.pdf` on that job's page.
 1. **Upload.** The file goes to GCS, and a row is created with status
    `UPLOADED`. The API puts a task on the queue and replies straight away.
 2. **Worker picks it up.** The status becomes `PROCESSING`, and pdfminer pulls
-   out about 4,000 characters of text. No model yet.
+   out about 4,000 characters of text, in a child process with a memory
+   ceiling so a PDF built to expand to gigabytes is refused rather than taking
+   the worker down. No model yet.
 3. **LLM call 1** reads who she is, with a quote from the CV for each field:
    Asha Rao, Pune, 5 years in total, skills Python, Django, Postgres, Docker.
 4. **Has an opening?** Yes, she was uploaded on the job's page, so no job
@@ -249,6 +251,8 @@ of a code and why it holds at scale are in [authentication.md](authentication.md
 | API processes per container | 1 (uvicorn) | `backend/app/__main__.py` |
 | Worker processes per container | 1 | `compose.yaml`, `--workers=1` |
 | Tasks at once per worker | **4** | `compose.yaml`, `--max-async-tasks=4` |
+| Messages a worker reads at once | 1, so a message is read only when a slot is free | `backend/app/core/queue.py`, `READ_AT_ONCE` |
+| Longest any task may run | 8 min, under the 10 min reclaim, so a running task is never handed to a second worker | same, `TASK_TIME_LIMIT_SECONDS` |
 | DB pool per process | 5 + 5 overflow | `backend/app/core/db.py` |
 | One LLM call timeout | 60 s | `backend/app/core/llm.py` |
 | HTTP retries inside one call | 2 | same |
@@ -256,6 +260,7 @@ of a code and why it holds at scale are in [authentication.md](authentication.md
 | Task attempts | 3, starting 5 s apart, jittered, capped at 60 s | `backend/app/core/queue.py` |
 | Dead worker's task picked up after | 10 min | same |
 | Text extraction timeout | 30 s, 30 PDF pages max | `backend/app/core/documents.py` |
+| Memory for one PDF parse | 512 MB, in a child process that is killed at the timeout | same, `MAX_PDF_PARSE_MEMORY_BYTES` |
 | Largest request | 50 MB | `backend/app/core/request_limits.py` |
 
 So one worker container screens **four CVs at a time**. A batch of 100 goes on

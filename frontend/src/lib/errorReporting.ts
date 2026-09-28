@@ -19,9 +19,18 @@ import { isDevEnvironment, release, sentryDsn } from './env';
  * requests together on the server, and it names nobody. Breadcrumbs keep the
  * URL a person was on, which for this product is `/applications/{uuid}`, an
  * id, not a name, in a product whose screens carry candidates' personal data
- * everywhere else.
+ * everywhere else. **The one URL that is a credential is masked**: a
+ * candidate's interview link, `/interview/<token>`, and the calls its page
+ * makes, `/api/interviews/<token>/...`, the same pattern nginx masks in its log.
  */
 let started = false;
+
+const INTERVIEW_TOKEN = /(\/interviews?\/)[^/?#\s]+/g;
+
+/** `value` with any interview token in it replaced by `***`. */
+export function masked(value: string): string {
+  return value.replace(INTERVIEW_TOKEN, '$1***');
+}
 
 export async function startErrorReporting(): Promise<boolean> {
   if (!sentryDsn) return false;
@@ -41,13 +50,25 @@ export async function startErrorReporting(): Promise<boolean> {
     beforeSend: (event) => {
       // Whoever it happened to is not part of the report.
       delete event.user;
+      if (event.request?.url) event.request.url = masked(event.request.url);
+      if (event.transaction) event.transaction = masked(event.transaction);
       return event;
     },
     beforeBreadcrumb: (breadcrumb) => {
       // A `console.log` left in by accident can carry anything the page had in
       // hand, a candidate's name, a CV's text. The other kinds (navigation,
-      // fetch, clicks) carry URLs and status codes, which are ids at worst.
-      return breadcrumb.category === 'console' ? null : breadcrumb;
+      // fetch, clicks) carry URLs and status codes, which are ids at worst,
+      // once an interview token is masked out of them.
+      if (breadcrumb.category === 'console') return null;
+      if (breadcrumb.data) {
+        breadcrumb.data = Object.fromEntries(
+          Object.entries(breadcrumb.data).map(([key, value]) => [
+            key,
+            typeof value === 'string' ? masked(value) : value,
+          ]),
+        );
+      }
+      return breadcrumb;
     },
   });
   started = true;

@@ -130,15 +130,22 @@ flowchart TD
     D2 --> U2["UNSURE, always<br/>HR decides, told why"]
     A --> D["One model call: per question<br/>answered?, score 0-10, reason, quote"]
     D --> E["Drop any quote the candidate never said"]
-    E --> F{"All questions answered<br/>and average at least 7?"}
+    E --> F{"Every question reached and answered,<br/>and average at least 7?"}
     F -->|yes| P["PASS<br/>moved to physical interview"]
-    F -->|no| G{"Average under 4, or fewer<br/>than half answered?"}
+    F -->|no| G{"Of the questions reached: average<br/>under 4, or fewer than half answered?"}
     G -->|yes| R["FAIL<br/>rejected"]
     G -->|no| U["UNSURE<br/>HR decides"]
 ```
 
 - The average is the total of the marks over **every question asked**, so an
   unanswered question counts as zero.
+- **A question the call never reached counts neither way.** Five minutes can
+  run out with questions left. Counting those as unanswered used to reject a
+  candidate who answered three of seven well. Now the FAIL test looks only at
+  the questions asked, and a call with questions left can never PASS, so at
+  best it is UNSURE and the HR decides. How far the call got is the further of
+  the page's question marks and the last question the server heard answered
+  (`questions_reached` in `interviews/assessment.py`).
 - **The model reads, code decides.** The thresholds (`PASS_AVERAGE = 7`,
   `FAIL_AVERAGE = 4` in `interviews/assessment.py`) are code, so the same marks
   always give the same result and nothing the candidate says can argue with it.

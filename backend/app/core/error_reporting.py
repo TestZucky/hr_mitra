@@ -26,6 +26,7 @@ developer's laptop buries the reports that matter under ones that do not.
 """
 
 import logging
+import re
 
 import sentry_sdk
 from sentry_sdk.integrations.asyncio import AsyncioIntegration
@@ -48,6 +49,12 @@ REDACTED = "[REDACTED]"
 # removed whole rather than scrubbed key by key. `data` is a request body, for
 # this API, a CV or a password.
 DROPPED_REQUEST_KEYS = ("data", "cookies", "env", "query_string")
+
+# A candidate's interview token in a path, `/interview/<token>` for the page and
+# `/interviews/<token>/...` for the API. **The token is the candidate's only
+# credential**, so a report must not carry one; the same pattern nginx masks in
+# its access log (`frontend/nginx.conf`).
+INTERVIEW_TOKEN = re.compile(r"(/interviews?/)[^/?#\s]+")
 
 
 def init_error_reporting(settings: Settings) -> bool:
@@ -126,6 +133,18 @@ def scrub(event: Event, _hint: Hint) -> Event:
         headers = request.get("headers")
         if isinstance(headers, dict):
             request["headers"] = {key: _kept(key, value) for key, value in headers.items()}
+        url = request.get("url")
+        if isinstance(url, str):
+            request["url"] = masked(url)
+
+    breadcrumbs = event.get("breadcrumbs")
+    for crumb in breadcrumbs.get("values", []) if isinstance(breadcrumbs, dict) else []:
+        data = crumb.get("data") if isinstance(crumb, dict) else None
+        if isinstance(data, dict):
+            crumb["data"] = {
+                key: masked(value) if isinstance(value, str) else value
+                for key, value in data.items()
+            }
 
     for section in ("extra", "tags", "contexts"):
         values = event.get(section)
@@ -136,6 +155,11 @@ def scrub(event: Event, _hint: Hint) -> Event:
     # the logs is how a report is tied back to a request, and it names nobody.
     event.pop("user", None)
     return event
+
+
+def masked(url: str) -> str:
+    """`url` with any interview token in it replaced by `***`."""
+    return INTERVIEW_TOKEN.sub(r"\1***", url)
 
 
 def _kept(key: str, value: object) -> object:

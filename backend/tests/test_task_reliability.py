@@ -24,7 +24,10 @@ from app.core.ownership import Scope
 from app.core.queue import (
     CONSUMER_GROUP,
     MAX_ATTEMPTS,
+    RECLAIM_AFTER_MS,
     STREAM_NAME,
+    TASK_TIME_LIMIT_SECONDS,
+    TimeLimitMiddleware,
     create_broker,
     create_schedule_source,
     retry_middleware,
@@ -228,6 +231,27 @@ def test_every_task_retries_a_bounded_number_of_times() -> None:
 
     assert middleware.default_retry_count == MAX_ATTEMPTS
     assert middleware.is_retry_on_error(message) is True
+
+
+def test_no_task_can_run_long_enough_to_be_handed_to_a_second_worker() -> None:
+    """A message is reclaimed on idleness, and a task still running looks idle.
+    Every task is stopped before the reclaim window, so a slow screening fails
+    and retries rather than being screened twice at once."""
+    message = TaskiqMessage(task_id="t", task_name="probe", labels={}, args=[], kwargs={})
+
+    limited = asyncio.run(TimeLimitMiddleware().pre_execute(message))
+
+    assert float(limited.labels["timeout"]) == TASK_TIME_LIMIT_SECONDS
+    assert TASK_TIME_LIMIT_SECONDS * 1000 < RECLAIM_AFTER_MS
+
+
+def test_the_worker_reads_one_message_at_a_time() -> None:
+    """The reclaim clock starts at the read. taskiq-redis reads 100 at once by
+    default, and the ones waiting for a slot were reclaimed and screened a
+    second time while this worker was still coming to them."""
+    broker = create_broker(TEST_REDIS_URL)
+
+    assert broker.count == 1  # type: ignore[attr-defined]
 
 
 def test_a_retry_is_filed_as_a_schedule_rather_than_re_sent_at_once() -> None:

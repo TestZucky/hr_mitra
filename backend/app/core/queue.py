@@ -84,6 +84,26 @@ MAX_RETRY_DELAY_SECONDS = 300
 # costs. taskiq's default, kept deliberately rather than by accident.
 RECLAIM_AFTER_MS = 600_000
 
+# The longest any task may run before it is stopped and counted as a failed
+# attempt. **Below the reclaim window, and that is its whole job**: a message is
+# reclaimed on idleness, and a task still running at ten minutes looks exactly
+# like a dead one, so without a limit a slow screening would be handed to a
+# second worker while the first was still paying for its model call. Eight
+# minutes is past the worst honest screening (three model attempts of a minute
+# each, twice) and the transcription and scoring of a five-minute call.
+TASK_TIME_LIMIT_SECONDS = 480
+
+# How many messages the worker takes off the stream at once. **One**, because
+# the reclaim clock starts when a message is read, not when its task starts.
+# taskiq asks the broker for the next message only once one of the four slots
+# (`--max-async-tasks`) is free, so reading one means it starts at once and its
+# idle time is its own run, which `TASK_TIME_LIMIT_SECONDS` keeps inside the
+# window. taskiq-redis reads 100 by default: ninety-six waiting their turn with
+# the clock running, to be handed out again at ten minutes while this worker
+# was still coming to them, and screened twice. A round trip per message is
+# nothing against a model call per message.
+READ_AT_ONCE = 1
+
 # Where a retry waiting for its turn is kept. Named for this product for the
 # same reason as the stream: these keys share a Redis database with the queue
 # and the rate-limit counters.
@@ -124,6 +144,21 @@ class TraceMiddleware(TaskiqMiddleware):
         """
         raw = message.labels.get(TRACE_ID_LABEL)
         trace_id_var.set(str(raw) if raw else uuid4().hex)
+        return message
+
+
+class TimeLimitMiddleware(TaskiqMiddleware):
+    """Gives every task `TASK_TIME_LIMIT_SECONDS` unless it was sent with a
+    limit of its own.
+
+    taskiq enforces a `timeout` label but sets none, and a task is published by
+    name from several places (an upload, the stranded sweep, a retry), so the
+    label is added here, where every task passes, rather than at each of them.
+    A task stopped by it fails like any other, and is retried like any other.
+    """
+
+    async def pre_execute(self, message: TaskiqMessage) -> TaskiqMessage:
+        message.labels.setdefault("timeout", TASK_TIME_LIMIT_SECONDS)
         return message
 
 
@@ -303,6 +338,7 @@ def create_broker(redis_url: str, *, reclaim_after_ms: int = RECLAIM_AFTER_MS) -
         # recovery window and a test needs to be able to shorten it, waiting
         # ten minutes to prove a crash is survived is not a test anybody runs.
         idle_timeout=reclaim_after_ms,
+        xread_count=READ_AT_ONCE,
     )
 
 

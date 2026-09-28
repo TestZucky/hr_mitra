@@ -802,7 +802,9 @@ async def score(
         reasoning_effort="low",
     )
     marked = completion.content
-    result = assessment.result_of(marked, heard)
+    result = assessment.result_of(
+        marked, heard, assessment.questions_reached(interview.heard, interview.question_marks)
+    )
     if doubt is not None:
         # Not a failure, nobody is rejected on a suspicion; the HR decides,
         # and is told why first.

@@ -27,10 +27,14 @@ what puts a two-column CV in a readable order.
 """
 
 import asyncio
+import contextlib
 import hashlib
 import logging
+import resource
+import sys
 import zipfile
 from io import BytesIO
+from pathlib import Path
 from struct import error as StructError
 from typing import Protocol
 
@@ -73,6 +77,21 @@ MAX_DOCX_EXPANDED_BYTES = 40 * 1024 * 1024
 # on what goes into a database column and later into a model's context.
 MAX_TEXT_CHARS = 200_000
 
+# The most memory one PDF parse may take, as address space. A PDF's streams are
+# compressed with filters the file itself names, and pdfminer expands each in
+# one go with nothing to stop it: five megabytes of `/FlateDecode` applied twice
+# is gigabytes, which is a worker killed by the kernel and every other HR's
+# screening with it. A real CV takes a fraction of this; the interpreter and
+# pdfminer alone are about 70 MB.
+MAX_PDF_PARSE_MEMORY_BYTES = 512 * 1024 * 1024
+
+# Where `python -m app.core.documents` is run from, so the child finds `app`.
+_BACKEND_ROOT = Path(__file__).resolve().parents[2]
+
+# How the child says how it ended, beyond the text on success.
+_CHILD_UNREADABLE = 2
+_CHILD_OUT_OF_MEMORY = 3
+
 # How long one extraction may run before it is given up on. Generous: a
 # thirty-page PDF through a pure-Python parser is seconds, not milliseconds.
 EXTRACTION_TIMEOUT_SECONDS = 30.0
@@ -111,36 +130,76 @@ async def extract_text(data: bytes, content_type: str) -> str:
     Raises `UnreadableDocument` when the file could not be parsed, was
     encrypted, declared more expanded bytes than it may, or ran out of time.
 
-    Runs the parser in a thread, because it is synchronous and CPU-bound and
-    the worker is an event loop, a two-second parse on the loop is two seconds
-    in which nothing else on this process moves.
+    **A PDF is parsed in a child process** with a ceiling on its memory
+    (`MAX_PDF_PARSE_MEMORY_BYTES`), because a PDF is a stack of compression
+    filters its author chose, and a few megabytes can ask to become gigabytes.
+    In a thread that is the whole worker gone; in a child it is one CV refused
+    as `TOO_LARGE_EXPANDED`. The same child is what makes the timeout real: it
+    is killed, where a thread could only be abandoned. The spawn costs a few
+    hundred milliseconds against a screening of about ten seconds.
 
-    **The timeout bounds the task, not the thread.** Python cannot interrupt
-    running C or byte code, so a thread that will not finish keeps its CPU
-    until it does; killing it would need a subprocess per CV, which is a spawn
-    paid on every CV to defend against something nobody has observed. The real
-    defence is above: with the page cap and the request's own size limit, the
-    work is bounded before the clock is. This is the backstop, and if it ever
-    fires in production that judgement is the thing to revisit.
+    A DOCX is read in a thread: its expansion is refused from the zip's index
+    before anything is decompressed (`_refuse_a_zip_bomb`). **Its timeout
+    bounds the task, not the thread**, since Python cannot interrupt running
+    code; the size and expansion caps are what bound the work.
     """
     # Branched rather than looked up in a table of functions: a dict built at
     # import time holds the functions as they were *then*, which is a subtle
     # thing to debug the day one of them is wrapped or patched.
     if content_type == PDF_TYPE:
-        read = pdf_to_text
+        text = await _pdf_to_text_in_a_child(data)
     elif content_type == DOCX_TYPE:
-        read = docx_to_text
+        try:
+            text = await asyncio.wait_for(
+                asyncio.to_thread(docx_to_text, data), EXTRACTION_TIMEOUT_SECONDS
+            )
+        except TimeoutError:
+            raise UnreadableDocument(TIMED_OUT) from None
     else:
         # Only the two types `document_type` admits ever get this far, so this
         # is a programming error rather than a bad upload.
         raise UnreadableDocument(UNSUPPORTED)
 
+    return text[:MAX_TEXT_CHARS]
+
+
+async def _pdf_to_text_in_a_child(data: bytes) -> str:
+    """`pdf_to_text` in a child process that may use only
+    `MAX_PDF_PARSE_MEMORY_BYTES` and is killed at the timeout."""
+    process = await asyncio.create_subprocess_exec(
+        sys.executable,
+        "-m",
+        "app.core.documents",
+        str(MAX_PDF_PARSE_MEMORY_BYTES),
+        stdin=asyncio.subprocess.PIPE,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.DEVNULL,
+        cwd=_BACKEND_ROOT,
+    )
     try:
-        text = await asyncio.wait_for(asyncio.to_thread(read, data), EXTRACTION_TIMEOUT_SECONDS)
+        out, _ = await asyncio.wait_for(process.communicate(data), EXTRACTION_TIMEOUT_SECONDS)
     except TimeoutError:
+        process.kill()
+        await process.wait()
         raise UnreadableDocument(TIMED_OUT) from None
 
-    return text[:MAX_TEXT_CHARS]
+    if process.returncode == 0:
+        return out.decode("utf-8")
+    if process.returncode == _CHILD_UNREADABLE and out.decode() in (ENCRYPTED, MALFORMED):
+        raise UnreadableDocument(out.decode())
+    if process.returncode == _CHILD_OUT_OF_MEMORY:
+        logger.warning(
+            "a PDF asked for more memory than a parse may have",
+            extra={"event": "documents.pdf_too_large", "limitBytes": MAX_PDF_PARSE_MEMORY_BYTES},
+        )
+        raise UnreadableDocument(TOO_LARGE_EXPANDED)
+    # Killed by the kernel, or anything else a hostile file managed: still the
+    # HR's unreadable CV, never the worker's crash.
+    logger.warning(
+        "a PDF parse ended abnormally",
+        extra={"event": "documents.pdf_child_failed", "exitCode": process.returncode},
+    )
+    raise UnreadableDocument(MALFORMED)
 
 
 def pdf_to_text(data: bytes) -> str:
@@ -339,3 +398,30 @@ def clean_file_name(name: str | None) -> str | None:
     base = name.replace("\\", "/").rsplit("/", 1)[-1]
     kept = "".join(char for char in base if char.isprintable() and char != '"')
     return kept.strip()[:MAX_FILE_NAME_LENGTH] or None
+
+
+def _parse_a_pdf_from_stdin() -> None:
+    """The child `_pdf_to_text_in_a_child` starts: the PDF on stdin, its text on
+    stdout, how it ended in the exit code.
+
+    The ceiling is set before the file is read, so nothing the file asks for is
+    allocated under a looser one. **Linux enforces `RLIMIT_AS`; macOS does
+    not**, so on a laptop this parses unbounded, and the containers, where it
+    matters, are Linux.
+    """
+    limit = int(sys.argv[1])
+    with contextlib.suppress(ValueError, OSError):
+        resource.setrlimit(resource.RLIMIT_AS, (limit, limit))
+    data = sys.stdin.buffer.read()
+    try:
+        text = pdf_to_text(data)
+    except UnreadableDocument as exc:
+        sys.stdout.write(exc.reason)
+        sys.exit(_CHILD_UNREADABLE)
+    except MemoryError:
+        sys.exit(_CHILD_OUT_OF_MEMORY)
+    sys.stdout.buffer.write(text[:MAX_TEXT_CHARS].encode("utf-8", "replace"))
+
+
+if __name__ == "__main__":
+    _parse_a_pdf_from_stdin()

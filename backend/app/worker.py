@@ -34,6 +34,7 @@ from app.core.metrics import serve_worker_metrics, start_task_series
 from app.core.ownership import Scope
 from app.core.queue import (
     MetricsMiddleware,
+    TimeLimitMiddleware,
     TraceMiddleware,
     create_broker,
     create_schedule_source,
@@ -115,6 +116,9 @@ def build_broker() -> AsyncBroker:
         # First, so the two below log under the trace of the request that
         # queued the work rather than under none.
         TraceMiddleware(),
+        # Before any task runs, so none can outlive the reclaim window and be
+        # handed to a second worker while the first is still on it.
+        TimeLimitMiddleware(),
         # The history the owner reads (T42.1): every attempt, and how it ended.
         # It never raises, so where it sits cannot stop a task.
         TaskRunMiddleware(lambda: session_factory),

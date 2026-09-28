@@ -23,7 +23,7 @@ from uuid import uuid4
 import pytest
 from sqlalchemy import select
 
-from app.core.llm import FakeLlmClient, ModelUnavailableError
+from app.core.llm import FakeLlmClient, InvalidOutputError, ModelUnavailableError
 from app.core.ownership import Scope
 from app.core.storage import InMemoryObjectStore
 from app.features.applications import candidates
@@ -31,6 +31,7 @@ from app.features.applications import repository as applications
 from app.features.applications.candidates import CvReading, Detail, Experience, ParsedCandidate
 from app.features.applications.model import Application, ApplicationStatus
 from app.features.applications.service import CV_FOLDER, extract_cv_text, screen_cv
+from app.features.cv_screenings import policy
 from app.features.cv_screenings.matching import Match, MatchVerdict
 from app.features.cv_screenings.model import CvScreening, ScreeningDecision
 from app.features.jobs import repository as jobs
@@ -94,7 +95,11 @@ def reading(candidate: ParsedCandidate | None = None, *matches: Match) -> CvRead
 
 
 async def an_upload(
-    scope: Scope, store: InMemoryObjectStore, requirements: list[dict[str, Any]]
+    scope: Scope,
+    store: InMemoryObjectStore,
+    requirements: list[dict[str, Any]],
+    *,
+    bar: int | None = None,
 ) -> Application:
     """An opening with requirements, and one CV sitting where the worker finds it."""
     job = await jobs.insert(
@@ -104,6 +109,8 @@ async def an_upload(
         status=JobStatus.OPEN,
     )
     job.requirements = requirements
+    if bar is not None:
+        job.min_match_percent = bar
     name = await store.put(folder=CV_FOLDER, data=a_cv(), content_type="application/pdf")
     return await applications.insert(
         scope,
@@ -379,6 +386,36 @@ def test_a_model_outage_is_retried_rather_than_recorded_as_a_review() -> None:
 
             assert application.status != ApplicationStatus.PROCESSING
             assert len((await db.scalars(select(CvScreening))).all()) == 1
+
+    asyncio.run(check())
+
+
+class ModelOutOfShape(FakeLlmClient):
+    """A provider that answers, but never in the shape asked for."""
+
+    async def complete(self, **_: Any) -> Any:
+        raise InvalidOutputError("the answer did not match the schema")
+
+
+@pytest.mark.parametrize("bar", [60, 50])
+def test_a_cv_the_model_could_not_read_is_left_to_a_person_whatever_the_bar(bar: int) -> None:
+    """Everything the rules could not settle is uncertain then, and half credit
+    for each came to 50%: a REJECT under a bar of 60, and under 50 a PASS that
+    moved the candidate to a phone screen. With no % the REVIEW stands."""
+    store = InMemoryObjectStore()
+
+    async def check() -> None:
+        async with worker_session() as (db, mine, _):
+            application = await an_upload(
+                mine, store, [requirement("Python"), requirement("AWS")], bar=bar
+            )
+
+            await run_the_steps(db, mine, store, ModelOutOfShape(), application.id)
+
+            screening = (await db.scalars(select(CvScreening))).one()
+            assert screening.match_percent is None
+            assert policy.against_bar(screening.decision, None, bar) == ScreeningDecision.REVIEW
+            assert application.status == ApplicationStatus.SCREENED
 
     asyncio.run(check())
 
