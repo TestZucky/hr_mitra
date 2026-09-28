@@ -1,10 +1,10 @@
 # syntax=docker/dockerfile:1
 
 # Bases are pinned by tag *and* digest: tags move, digests do not. Both are
-# multi-arch indexes, so this builds on arm64 laptops and amd64 Cloud Run alike.
+# multi-arch indexes, so this builds on arm64 laptops and the amd64 prod VM alike.
 ARG NODE_IMAGE=node:22-slim@sha256:48e4b67d85f87bd551df43704e24d252f56cc5f8e9718841aace50f19948f0f9
 # nginx-unprivileged is the official image rebuilt to run as a normal user and
-# listen above 1024, which is what a Cloud Run container has to do anyway.
+# listen above 1024, so the web container never needs root.
 ARG NGINX_IMAGE=nginxinc/nginx-unprivileged:1.29-alpine@sha256:0c79d56aee561a1d81c63f00eee5fb5fe29279560cdc55e91425133104c7fbe6
 
 # ---------------------------------------------------------------------------

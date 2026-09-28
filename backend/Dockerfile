@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 
 # Bases are pinned by tag *and* digest: tags move, digests do not. Both are
-# multi-arch indexes, so this builds on arm64 laptops and amd64 Cloud Run alike.
+# multi-arch indexes, so this builds on arm64 laptops and the amd64 prod VM alike.
 ARG PYTHON_IMAGE=python:3.13-slim@sha256:8d9d0b8bcf6506481eae4907c18f5e3e7902e629f5f6d684f9e7c32e85e3ddf0
 ARG UV_IMAGE=ghcr.io/astral-sh/uv:0.10.9@sha256:10902f58a1606787602f303954cea099626a4adb02acbac4c69920fe9d278f82
 

@@ -7,9 +7,10 @@
 # `backend/tests/test_alerts.py` checks that every metric named below is one the
 # product actually publishes, so a rename breaks the build rather than the pager.
 #
-# Prometheus alerting rules, because that is the format Google Managed
-# Prometheus reads and because it is not a vendor's own. Applying them is
-# T27.2's job, this file is what it applies. **Nothing here has been fired in
+# Prometheus alerting rules, because that is what the Prometheus in the stack
+# reads and because it is not a vendor's own. The local stack loads them; the
+# prod VM leaves Prometheus out at first and loads this same file when it is
+# added back. **Nothing here has been fired in
 # anger**: there is no monitoring backend yet (D7), so these are reviewed
 # expressions over metrics that exist, not rules anyone has watched behave.
 #

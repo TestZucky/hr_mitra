@@ -2,8 +2,8 @@
 # processes that publish metrics and evaluates the alert rules the pager will
 # use, so a rule can be watched behave before it is trusted in prod.
 #
-# Dev only. Prod scrapes through Google Managed Prometheus (T27.2); what carries
-# over is `alerts.yaml` and the dashboard, not this file.
+# Dev only for now: the prod VM leaves Prometheus out at first. When it is
+# added back, `alerts.yaml` and the dashboard carry over as they are.
 global:
   scrape_interval: 15s
   evaluation_interval: 15s

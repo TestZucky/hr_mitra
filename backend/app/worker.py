@@ -93,7 +93,7 @@ def build_broker() -> AsyncBroker:
     broker = create_broker(redis_url)
 
     # The worker's own pool, separate from the API's: two processes, two sets
-    # of connections, and Cloud SQL counts them together, which is why both
+    # of connections, and PostgreSQL counts them together, which is why both
     # are small. Building it opens nothing; the first task to run does.
     engine = create_database_engine(str(settings.database_url))
     session_factory = create_session_factory(engine)

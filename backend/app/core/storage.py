@@ -338,7 +338,7 @@ def create_object_store(settings: Settings) -> ObjectStore:
     endpoint = settings.storage_api_endpoint
     client = Client(
         # An emulator authenticates nobody. Real GCS gets the instance's own
-        # credentials, which on Cloud Run is Workload Identity and on a laptop
+        # credentials, which on the prod VM is its service account and on a laptop
         # is whatever `gcloud auth` left behind.
         project=EMULATOR_PROJECT if endpoint else None,
         credentials=AnonymousCredentials() if endpoint else None,

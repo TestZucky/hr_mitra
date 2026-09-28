@@ -1,6 +1,6 @@
-# The local form of the dev environment (T04a), on the same major versions that
-# run on GCP: PostgreSQL 16 (Cloud SQL), Redis 7 (Memorystore) and a Cloud
-# Storage emulator. Images are pinned by tag and digest, like the backend's.
+# The dev environment (T04a), and the only one besides prod, which runs this
+# same stack with prod settings on one VM: PostgreSQL 16, Redis 7 and, in place
+# of a real GCS bucket, a Cloud Storage emulator. Images are pinned by tag and digest, like the backend's.
 #
 # This file is the production-shaped stack. Dev conveniences, bind-mounted
 # source and hot reload, live in compose.override.yaml, which Docker loads on
@@ -12,7 +12,7 @@
 #
 # No restart policies on purpose: a container that dies here should stay dead
 # and be noticed, rather than loop and hide a broken boot behind a healthy-
-# looking stack. Production restarts are Cloud Run's job.
+# looking stack. Restart policies belong in the prod compose file (T27.3).
 
 name: hr-mitra
 
@@ -52,8 +52,8 @@ services:
       # `redis:6379` is the service on this network, not the host port, which
       # is why this differs from backend/.env.dev.example in the same way.
       REDIS_URL: redis://redis:6379/0
-      # Local-only, like the database password: this stack is dev, and a
-      # deployed environment takes its own from Secret Manager.
+      # Local-only, like the database password: this stack is dev, and prod
+      # takes its own from the root-only env file on its VM.
       SECRET_KEY: ${SECRET_KEY:-local-dev-only-not-a-real-secret-key}
       # The address the browser uses, so it must match WEB_PORT below.
       PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:13000}
@@ -215,7 +215,7 @@ services:
       # stops being parseable.
       - --no-configure-logging
       # One worker process per container, against taskiq's default of two.
-      # The container is the unit that scales, on Cloud Run you add instances,
+      # The container is the unit that scales, you add containers,
       # not child processes, and one process per container is what makes the
       # concurrency below the whole story rather than half of it.
       - --workers=1
@@ -449,8 +449,9 @@ services:
   # **Always on with the stack**, so there is history before anybody thinks
   # to look. Prometheus scrapes the api and the worker and evaluates the real
   # alert rules; Grafana draws `ops/dashboard.md`'s seven questions from it.
-  # About 300 MB between them. Dev only, prod reads the same rules and
-  # dashboard through Google Managed Prometheus (T27.2).
+  # About 300 MB between them. Dev only for now: the prod VM leaves them out
+  # at first to save memory, and runs these same rules and dashboard when
+  # they are added back.
   prometheus:
     image: prom/prometheus:v3.15.0@sha256:efd719c99d83b060d9daefdcf00360461adf279f45ef5391f8d111892118753e
     command:
