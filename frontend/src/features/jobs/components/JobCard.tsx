@@ -56,6 +56,7 @@ export function JobCard({
     <dl className="flex shrink-0 gap-6">
       <Count label="Candidates" value={stats?.total} />
       <Count label="Passed" value={stats?.passed} />
+      <Count label="Shortlisted" value={stats?.shortlisted} />
     </dl>
   );
 

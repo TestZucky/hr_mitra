@@ -127,6 +127,18 @@ export interface ApplicationStats {
   rejected: number;
   /** Every CV without a decision: waiting, being read, or unreadable. */
   pending: number;
+  /** Sent an AI call link: `attended` + `waiting` + `notAttended`. */
+  invited: number;
+  attended: number;
+  /** Holding a link that still works, and no call yet. */
+  waiting: number;
+  /** The link ran out, or the HR moved them on before a call. */
+  notAttended: number;
+  /** The latest call's score; `attended` less these is still being scored. */
+  callPassed: number;
+  callUnsure: number;
+  callFailed: number;
+  shortlisted: number;
 }
 
 /** Where a candidate's interview is, as the candidates list is narrowed by
