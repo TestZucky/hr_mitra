@@ -69,28 +69,49 @@ def transcript(heard: list[Heard]) -> str:
     )
 
 
-def result_of(assessment: Assessment, heard: list[Heard]) -> InterviewResult:
+def result_of(
+    assessment: Assessment, heard: list[Heard], reached: int | None = None
+) -> InterviewResult:
     """PASS, UNSURE or FAIL from the marks. A question the model did not mark,
     or marked as unanswered, scores nothing.
 
     **A question counts as answered only if its mark quotes the candidate**,
     words that really are in what was transcribed. The model saying so is not
     enough: that is the lever a candidate who talks to the marker, rather than
-    answering, would pull."""
+    answering, would pull.
+
+    `reached` is how many of the questions were put before the call ended,
+    all of them when `None`. **A question the call never reached is not the
+    candidate's failure**: five minutes can run out with questions left, and
+    counting those as unanswered failed a candidate who answered three of
+    seven well. They cannot count as answered either, so such a call is never a
+    PASS: it FAILs on the questions that were asked, or is the HR's to decide.
+    """
     asked = len(heard)
+    reached = asked if reached is None else max(0, min(reached, asked))
     everything = _said(heard)
-    marks = {item.number: item for item in assessment.answers if 1 <= item.number <= asked}
+    marks = {item.number: item for item in assessment.answers if 1 <= item.number <= reached}
     answered = [
         marks[number]
-        for number in range(1, asked + 1)
+        for number in range(1, reached + 1)
         if number in marks and marks[number].answered and _quoted(marks[number], everything)
     ]
-    average = sum(max(0, min(10, item.score)) for item in answered) / asked if asked else 0.0
-    if len(answered) == asked and average >= PASS_AVERAGE:
+    average = sum(max(0, min(10, item.score)) for item in answered) / reached if reached else 0.0
+    if reached == asked and len(answered) == asked and average >= PASS_AVERAGE:
         return InterviewResult.PASS
-    if average < FAIL_AVERAGE or len(answered) * 2 < asked:
+    if reached and (average < FAIL_AVERAGE or len(answered) * 2 < reached):
         return InterviewResult.FAIL
     return InterviewResult.UNSURE
+
+
+def questions_reached(heard: list[dict[str, Any]] | None, question_marks: list[int] | None) -> int:
+    """How many questions the call got to: one mark per question the page put,
+    or past the last question the candidate was heard answering, whichever is
+    further. Both come from the page's tags, so a page that under-reports gains
+    nothing better than UNSURE (`result_of`)."""
+    heard_under = [item.get("question") for item in heard or []]
+    furthest = max((q + 1 for q in heard_under if isinstance(q, int) and q >= 0), default=0)
+    return max(len(question_marks or []), furthest)
 
 
 def stored(assessment: Assessment, heard: list[Heard]) -> list[dict[str, object]]:

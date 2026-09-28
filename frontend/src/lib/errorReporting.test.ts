@@ -82,4 +82,23 @@ describe('startErrorReporting', () => {
     // the trail of what somebody was doing when it broke.
     expect(beforeBreadcrumb({ category: 'navigation', data: {} })).not.toBeNull();
   });
+
+  it("masks a candidate's interview token, their only way into the interview", async () => {
+    await startWith({ sentryDsn: 'https://public@sentry.test/1' });
+    const { beforeSend, beforeBreadcrumb } = init.mock.calls[0][0];
+
+    const event = beforeSend({ request: { url: 'https://hrmitra.test/interview/Abc_123-xyz' } });
+    const fetched = beforeBreadcrumb({
+      category: 'fetch',
+      data: { url: '/api/interviews/Abc_123-xyz/start', status_code: 500 },
+    });
+    const moved = beforeBreadcrumb({
+      category: 'navigation',
+      data: { from: '/interview/Abc_123-xyz', to: '/applications/42' },
+    });
+
+    expect(event.request.url).toBe('https://hrmitra.test/interview/***');
+    expect(fetched.data).toEqual({ url: '/api/interviews/***/start', status_code: 500 });
+    expect(moved.data).toEqual({ from: '/interview/***', to: '/applications/42' });
+  });
 });

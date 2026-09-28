@@ -184,7 +184,10 @@ and which are preferred (so it doesn't try harder on the important ones), and
 anything about whether to hire. It isn't asked for a score or an overall view.
 
 If the call fails completely, nothing is read and every item the rules can't
-settle is UNCERTAIN, so the CV lands in REVIEW rather than being lost.
+settle is UNCERTAIN, so the CV lands in REVIEW rather than being lost. **Such a
+CV gets no %** (see Step 5): half credit for every item would come to 50%, a
+number about nothing that the bar would turn into a REJECT at 60% or a PASS at
+50%. With no % the REVIEW stands whatever the bar is, and a person decides.
 
 ## Step 5: The decision (plain code)
 
@@ -227,7 +230,7 @@ showed:
 | MISSING, or failed a rule | nothing |
 
 The % is what was earned out of the total, rounded (halves round up). A job
-with no requirements gets no %. It's plain arithmetic over the same lists the
+with no requirements gets no %, and neither does a CV the model could not read. It's plain arithmetic over the same lists the
 HR sees, so they can check it; no model is involved, and it's worked out
 **after** the decision, so it can't change it.
 

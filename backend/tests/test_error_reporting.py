@@ -67,6 +67,23 @@ def test_a_request_body_never_leaves_this_product() -> None:
     assert scrubbed["request"] == {"url": "https://api.test/applications"}
 
 
+def test_a_candidates_interview_token_never_leaves_in_a_report() -> None:
+    """The token in the link is all a candidate has to get into their
+    interview, so an error on that page must not hand a working link to the
+    error tracker."""
+    event = {
+        "request": {"url": "https://hrmitra.test/api/interviews/Abc_123-xyz/recording"},
+        "breadcrumbs": {
+            "values": [{"category": "httplib", "data": {"url": "/interview/Abc_123-xyz"}}]
+        },
+    }
+
+    scrubbed = scrub(event, {})  # type: ignore[arg-type]
+
+    assert scrubbed["request"]["url"] == "https://hrmitra.test/api/interviews/***/recording"
+    assert scrubbed["breadcrumbs"]["values"][0]["data"]["url"] == "/interview/***"
+
+
 def test_a_header_that_carries_a_credential_is_redacted_not_sent() -> None:
     event = {
         "request": {

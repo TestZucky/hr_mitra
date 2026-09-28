@@ -38,8 +38,12 @@ def _escaped(text: str) -> str:
     return text
 
 
-def pdf(pages: list[str]) -> bytes:
+def pdf(pages: list[str | bytes], *, filters: str = "") -> bytes:
     """A PDF of one content stream per page.
+
+    `filters` is written into every stream's dictionary as it stands, for a
+    test that hands in streams it has already compressed, `/Filter
+    [/FlateDecode /FlateDecode]`, say.
 
     Written out longhand, objects, then a cross-reference table of their byte
     offsets, then the trailer, because that is what the format is, and a
@@ -55,7 +59,7 @@ def pdf(pages: list[str]) -> bytes:
     objects.append(b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")
 
     for index, content in enumerate(pages):
-        stream = content.encode()
+        stream = content if isinstance(content, bytes) else content.encode()
         objects.append(
             (
                 f"<< /Type /Page /Parent 2 0 R /Resources << /Font << /F1 3 0 R >> >>"
@@ -64,7 +68,7 @@ def pdf(pages: list[str]) -> bytes:
             ).encode()
         )
         objects.append(
-            b"<< /Length " + str(len(stream)).encode() + b" >>\nstream\n" + stream + b"\nendstream"
+            f"<< /Length {len(stream)} {filters} >>\nstream\n".encode() + stream + b"\nendstream"
         )
 
     out = bytearray(b"%PDF-1.4\n")

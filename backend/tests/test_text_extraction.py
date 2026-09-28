@@ -19,7 +19,9 @@ only for parsing, what is being checked is this module's walk of the body.
 """
 
 import asyncio
+import sys
 import zipfile
+import zlib
 from io import BytesIO
 
 import pytest
@@ -32,6 +34,7 @@ from app.core.documents import (
     MALFORMED,
     MAX_DOCX_EXPANDED_BYTES,
     MAX_PDF_PAGES,
+    MAX_PDF_PARSE_MEMORY_BYTES,
     MAX_TEXT_CHARS,
     PDF_TYPE,
     TIMED_OUT,
@@ -285,6 +288,57 @@ class TestExtractText:
         async def check() -> None:
             with pytest.raises(UnreadableDocument) as refused:
                 await extract_text(b"anything", DOCX_TYPE)
+            assert refused.value.reason == TIMED_OUT
+
+        asyncio.run(check())
+
+    @pytest.mark.skipif(sys.platform != "linux", reason="only Linux enforces RLIMIT_AS")
+    def test_a_pdf_that_expands_past_its_memory_is_refused_and_nothing_else_dies(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A content stream compressed twice: a few kilobytes that pdfminer
+        would expand in one go to more than the parse may hold. Refused as one
+        unreadable CV, where in-process it was the worker killed, and every
+        other HR's screening with it. The ceiling is lowered so the bomb can be
+        built in a second; the mechanism is the same."""
+        ceiling = 128 * 1024 * 1024
+        monkeypatch.setattr("app.core.documents.MAX_PDF_PARSE_MEMORY_BYTES", ceiling)
+        inner = zlib.compressobj(1)
+        chunk = b"\0" * (1024 * 1024)
+        once = b"".join(inner.compress(chunk) for _ in range(2 * ceiling // len(chunk)))
+        once += inner.flush()
+        bomb = pdf([zlib.compress(once)], filters="/Filter [/FlateDecode /FlateDecode]")
+        assert len(bomb) < 1024 * 1024, "the point is that it is small on disk"
+
+        async def check() -> None:
+            with pytest.raises(UnreadableDocument) as refused:
+                await extract_text(bomb, PDF_TYPE)
+            assert refused.value.reason == TOO_LARGE_EXPANDED
+
+        asyncio.run(check())
+
+    def test_a_real_cv_parses_well_inside_the_memory_ceiling(self) -> None:
+        """The other side of the ceiling: thirty pages of text, the most a PDF
+        is read to, parse under the limit production runs with."""
+        assert MAX_PDF_PARSE_MEMORY_BYTES >= 256 * 1024 * 1024
+        lines = [f"Line {n} of a long CV, Python, SQL, Kubernetes" for n in range(40)]
+        pages = [text_at(column(LEFT_COLUMN, lines)) for _ in range(MAX_PDF_PAGES)]
+
+        async def check() -> None:
+            assert "Kubernetes" in await extract_text(pdf(pages), PDF_TYPE)
+
+        asyncio.run(check())
+
+    def test_a_pdf_parse_that_will_not_finish_is_killed(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A PDF is parsed in a child, so the clock stops the work itself, not
+        just the wait for it."""
+        monkeypatch.setattr("app.core.documents.EXTRACTION_TIMEOUT_SECONDS", 0.001)
+
+        async def check() -> None:
+            with pytest.raises(UnreadableDocument) as refused:
+                await extract_text(pdf([text_at([(LEFT_COLUMN, TOP, "Priya")])]), PDF_TYPE)
             assert refused.value.reason == TIMED_OUT
 
         asyncio.run(check())

@@ -62,8 +62,13 @@ async def claim_for_processing(scope: Scope, application_id: UUID) -> Applicatio
 
     PROCESSING *is* claimable, deliberately: it is what a dead worker leaves
     behind, and refusing it would strand the CV in a status it never leaves.
+
+    **The row is locked while the status is read and set.** A plain read lets a
+    late copy of the task see PROCESSING while the first copy is committing its
+    decision, then write PROCESSING over SCREENED and screen the CV again. With
+    the lock, the late copy waits for that commit and reads the decision.
     """
-    application = await get_by_id(scope, application_id)
+    application = await scope.first(Application, Application.id == application_id, for_update=True)
     if application is None or application.status not in CLAIMABLE:
         return None
 

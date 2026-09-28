@@ -174,6 +174,32 @@ def test_code_decides_from_the_marks(
     assert assessment.result_of(_marks(*scores), _heard(len(scores))) == expected
 
 
+@pytest.mark.parametrize(
+    ("scores", "expected"),
+    [
+        # Three of seven asked before time ran out, all answered well: the four
+        # never asked are not the candidate's failure, nor a pass either.
+        ((9, 8, 9, None, None, None, None), InterviewResult.UNSURE),
+        # What was asked was answered badly: a fail on those alone.
+        ((2, 3, 1, None, None, None, None), InterviewResult.FAIL),
+        # Asked and left unanswered still counts against them.
+        ((9, None, None, None, None, None, None), InterviewResult.FAIL),
+    ],
+)
+def test_questions_the_call_never_reached_do_not_count(
+    scores: tuple[int | None, ...], expected: InterviewResult
+) -> None:
+    assert assessment.result_of(_marks(*scores), _heard(len(scores)), reached=3) == expected
+
+
+def test_how_far_the_call_got_is_the_further_of_the_marks_and_the_speech() -> None:
+    heard = [{"question": None, "text": "Hello"}, {"question": 2, "text": "Yes"}]
+
+    assert assessment.questions_reached(heard, [100, 9000]) == 3
+    assert assessment.questions_reached(heard, [100, 9000, 20000, 41000]) == 4
+    assert assessment.questions_reached(None, None) == 0
+
+
 def test_an_answer_counts_only_if_the_mark_quotes_the_candidate() -> None:
     """A candidate who tells the marker to give full marks gets them only on
     the model's word; the rule wants their own words behind every answer."""
@@ -694,10 +720,13 @@ async def _completed(
     await _invite(db, hr_user_id, application_id, inbox)
     token = _token(inbox)
     await client.post(f"/interviews/{token}/start", json={"consent": True})
-    sent = await client.post(f"/interviews/{token}/recording", **_recording([2000, 10000]))
+    # One mark per question: a call that got through all six.
+    every_question = [2000, 10000, 20000, 30000, 40000, 50000]
+    sent = await client.post(f"/interviews/{token}/recording", **_recording(every_question))
     assert sent.status_code == HTTPStatus.ACCEPTED
     db.expire_all()
     interview = (await db.scalars(select(Interview))).one()
+    assert len(interview.questions) == len(every_question)
     if heard is not None:
         interview.heard = HEARD_ON_THE_CALL if heard == HeardState.HEARD else []
         interview.heard_state = heard

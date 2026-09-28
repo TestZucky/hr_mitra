@@ -49,15 +49,24 @@ class Scope:
         return select(model).where(model.hr_user_id == self.hr_user_id, *criteria)
 
     async def first(
-        self, model: type[OwnedT], *criteria: ColumnExpressionArgument[bool]
+        self,
+        model: type[OwnedT],
+        *criteria: ColumnExpressionArgument[bool],
+        for_update: bool = False,
     ) -> OwnedT | None:
         """The caller's first matching row, or `None`, never another HR's.
 
         `None` rather than a "not yours" of any kind: a caller must not be able
         to tell a row that does not exist from one it may not see, which is why
         the answer above this is 404 and never 403.
+
+        `for_update` locks the row until the transaction ends, for a caller
+        that decides what to write from what it read.
         """
-        rows = await self._session.scalars(self._statement(model, criteria))
+        statement = self._statement(model, criteria)
+        if for_update:
+            statement = statement.with_for_update()
+        rows = await self._session.scalars(statement)
         return rows.first()
 
     async def all(
