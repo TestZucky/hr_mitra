@@ -285,7 +285,7 @@ being arranged.
 | E5   | T30   | Data retention and deletion                   | 3 / 3     | Done        |
 | E5   | T34   | Transactional email                           | 4 / 4     | Done        |
 | —    | —     | **▶ Release 1 — everything but the interview** | —        | To do       |
-| E5   | T33   | Billing: Weekly and 1-Day Boost via Cashfree  | 0 / 8     | Planned · after Release 1 |
+| E5   | T33   | Billing: Weekly and 1-Day Boost via Razorpay  | 0 / 8     | Planned · after Release 1 |
 | —    | —     | **Pilot checkpoint** (go / no-go for the interview) | —   | To do       |
 | E4   | T43   | Voice agent spike                             | —         | After the pilot |
 | E4   | T44   | Schema: interviews                            | 0 / 1     | After the pilot |
@@ -5097,50 +5097,54 @@ rate limits in T29.2 and billing in T33. The ID is retired, never reused.
 recruiter scoping all belong to the company account model that no longer
 exists. The ID is retired, never reused.
 
-### T33 · Billing: Weekly and 1-Day Boost, paid through Cashfree
+### T33 · Billing: Weekly and 1-Day Boost, paid through Razorpay
 
 **Status:** To do · planned 2026-09-28 · **After Release 1**. Pricing is set
 (Weekly ₹299 and the 1-Day Boost ₹150, see `cost-reduction-plan.md`) and the
-provider is **Cashfree**. The design, with the flow, the data and the security
-checks, is `docs/payments-cashfree.md`; how plans are spent is
-`docs/plans-and-credits.md`.
+provider is **Razorpay**, chosen over Cashfree the same day because it accepts
+an individual, unregistered business (personal PAN, Aadhaar, own bank account,
+no GST); the product is not a registered business yet. The design, with the
+flow, the data and the security checks, is `docs/payments-razorpay.md`; how
+plans are spent is `docs/plans-and-credits.md`.
 
-**Blocked on things that are not code**: a legal entity and an approved
-Cashfree merchant account (KYC wants a refund and cancellation policy page,
-T33.8), the GST decision (inclusive or on top), and HTTPS on a real domain for
-the webhook. T33.1 to T33.5 can be built and tested against Cashfree's sandbox
-before any of that, behind a flag.
+**Blocked on things that are not code**: an approved Razorpay account
+(Individual / Unregistered), which reviews the website including the refund
+and cancellation policy (drafted, T33.8), a CA's word on GST, and HTTPS on a
+real domain for the webhook. T33.1 to T33.5 can be built and tested in
+Razorpay's test mode before any of that, behind a flag.
 
 **Description.** An HR buys Weekly or a 1-Day Boost from a billing page,
-through Cashfree's hosted checkout. **A payment becomes a plan only once our
-server has confirmed it with Cashfree** (a signed webhook, or asking Cashfree),
-never from the browser's return. Plans belong to the person, like free usage,
-and are spent after Free, the one ending first first. Prepaid, one-off, no
-subscriptions and no saved cards.
+through Razorpay Checkout. **A payment becomes a plan only once our server has
+confirmed it**: the payment signature checked with our key secret, or a signed
+webhook, then Razorpay's order fetched as paid for our amount. Plans belong to
+the person, like free usage, and are spent after Free, the one ending first
+first. Prepaid, one-off, no subscriptions and no saved cards.
 
 **Acceptance criteria**
 
-- Buying Weekly in sandbox, with UPI and with a card, gives a Weekly plan
+- Buying Weekly in test mode, with UPI and with a card, gives a Weekly plan
   within seconds of paying, and the HR sees it on the billing page.
-- The price comes from our configuration; a tampered amount from the page or a
-  webhook whose amount differs gives no plan and raises an alert.
-- A webhook delivered twice, a webhook and the return page at once, or a lost
-  webhook (the sweep) each give exactly one plan.
-- A webhook with a bad signature or an old timestamp is refused before its
-  body is parsed.
+- The price comes from our configuration; a tampered amount, or an order paid
+  for any other amount, gives no plan and raises an alert.
+- The page's verify call and the webhook at once, a webhook delivered twice
+  (the same event id), or a closed tab and a lost webhook (the sweep) each give
+  exactly one plan.
+- A payment result or webhook with a bad signature is refused before its body
+  is used.
 - A batch that does not fit Free alone is accepted across Free and a live
   plan, or refused whole with "buy a plan" and a link.
 - Payments survive account deletion (financial records); no candidate data is
   in them.
-- Production refuses to start with sandbox keys, or without keys when billing
-  is on.
+- Production refuses to start with a `rzp_test_` key, or without keys when
+  billing is on.
 
 #### T33.1 · Schema: payments and plan grants
 
-**Status:** To do. `payments` (ours, `hrm_` order id, amount in paise, status,
-Cashfree's payment id unique, phone for Cashfree, invoice number, `hr_user_id`
-SET NULL on deletion) and `plan_grants` (per `email_key`, one per payment,
-included and used counters, `starts_at`, `ends_at`). Additive migration.
+**Status:** To do. `payments` (`hrm_` receipt, amount in paise, status,
+Razorpay's order and payment ids unique, invoice number, `hr_user_id` SET
+NULL on deletion), `plan_grants` (per `email_key`, one per payment, included
+and used counters, `starts_at`, `ends_at`) and `webhook_events` (seen event
+ids, purged after 30 days). Additive migration.
 
 #### T33.2 · Spending across Free and paid plans
 
@@ -5150,55 +5154,58 @@ locked in a fixed order. Refusals and the overview banner say which plan would
 allow it and link to the billing page. `GET /plan`: Free and each live grant,
 used and left. Existing free-plan tests keep passing unchanged.
 
-#### T33.3 · The Cashfree client
+#### T33.3 · The Razorpay client
 
 **Status:** To do. `core/payments.py` behind a `Protocol`, like the LLM and
-voice clients: create order (idempotency key), get order, create refund, and
-webhook signature verification (HMAC-SHA256 of timestamp and raw body, base64,
-constant-time compare, 5-minute window). A fake for tests. Settings
-`CASHFREE_ENV`, `CASHFREE_APP_ID`, `CASHFREE_SECRET_KEY`, the price table in
-paise, and `BILLING_ENABLED`; `prod_violations` rules for them.
+voice clients: create order, fetch order, refund, and the two signature checks
+(payment: HMAC-SHA256 of `order_id|payment_id` with the key secret; webhook:
+HMAC-SHA256 of the raw body with the webhook secret; hex, constant-time). A
+fake for tests. Settings `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`,
+`RAZORPAY_WEBHOOK_SECRET`, the price table in paise, and `BILLING_ENABLED`;
+`prod_violations` rules for them.
 
 #### T33.4 · Buying, confirming and the webhook
 
-**Status:** To do. `POST /billing/orders` (plan and phone; creates the payment
-and the Cashfree order, returns the session id), `GET /billing/orders/{id}`
-(asks Cashfree only while ours is CREATED), `POST /billing/cashfree/webhook`
-(no session, signature first, 200 fast). One idempotent `confirm` behind all
-three: payment row `FOR UPDATE`, Cashfree's `PAID` and the amount checked, the
-payment PAID and the grant in one transaction. A scheduler sweep confirms
-orders left CREATED. Audit rows for every state; the receipt email.
+**Status:** To do. `POST /billing/orders` (the plan; creates the payment and
+the Razorpay order, returns its id and the key id), `POST
+/billing/orders/{id}/verify` (the page's signed result), `POST
+/billing/razorpay/webhook` (no session, signature first, event id deduped,
+200 fast). One idempotent `confirm` behind all three: payment row `FOR
+UPDATE`, the order fetched as `paid` for our amount, the payment PAID and the
+grant in one transaction. A scheduler sweep confirms orders left CREATED.
+Auto-capture on in the dashboard. Audit rows for every state; the receipt
+email.
 
 #### T33.5 · Billing page and checkout
 
 **Status:** To do. `/billing`: Free and live plans with what is left, buy
-buttons, the phone field, Cashfree's JS SDK modal, a return page that waits for
-confirmation, and payment history. The pricing cards' buttons go live when
-`BILLING_ENABLED`; "ask about a paid plan" links become "buy a plan". CSP adds
-Cashfree's SDK on the billing page only.
+buttons, Razorpay Checkout (modal), a wait for confirmation, and payment
+history. The pricing cards' buttons go live when `BILLING_ENABLED`; "ask
+about a paid plan" links become "buy a plan". CSP adds Checkout's origins on
+the billing page only.
 
-#### T33.6 · Invoices and GST
+#### T33.6 · Receipts, then GST invoices
 
-**Status:** To do · **Blocked:** the GST decision and the legal entity.
-Sequential invoice numbers, the legal entity's details and GSTIN, the HR's
-GSTIN if they give one, a PDF receipt by email and on the billing page.
+**Status:** To do. A numbered receipt by email and on the billing page while
+unregistered; a GST invoice (the business's GSTIN, the HR's if given) once
+registered. **Blocked** for the GST part on registration.
 
 #### T33.7 · Refunds and owner tools
 
-**Status:** To do. On `/admin`: a payments tab, a refund (Cashfree's refund API
-with an idempotency key; the grant ends), and a grant given by hand for a pilot
-with no payment. Refund webhooks update the payment.
+**Status:** To do. On `/admin`: a payments tab, a refund (Razorpay's refund
+API; the grant ends), and a grant given by hand for a pilot with no payment.
+Refund webhooks update the payment.
 
 #### T33.8 · Refund and cancellation policy
 
-**Status:** To do · needs the owner's policy. A public page, linked from the
-footer, pricing and checkout, which Cashfree's KYC reviews; the terms updated
-to match.
+**Status:** Drafted 2026-09-28 (`/refunds`), awaiting the owner's approval of
+its terms. Public, linked from the footer and the pricing section, and the
+page Razorpay's website review looks for.
 
-**Order**: T33.1, T33.3 and T33.8 first (independent), then T33.2, T33.4,
-T33.5; T33.6 and T33.7 once the entity and GST are settled. Go live: KYC
-approved, production keys, the webhook URL set in Cashfree's dashboard, one
-real ₹1 test order refunded, then `BILLING_ENABLED` for everyone.
+**Order**: T33.1 and T33.3 first (independent), then T33.2, T33.4, T33.5;
+T33.6 and T33.7 after. Go live: the Razorpay account approved, live keys, the
+webhook URL and secret set in the dashboard, auto-capture on, one real ₹1 test
+order refunded, then `BILLING_ENABLED` for everyone.
 
 ---
 

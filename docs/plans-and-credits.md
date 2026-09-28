@@ -62,7 +62,7 @@ in `.env` still wins, to test a limit on purpose.
 
 ## The design: grants and a usage ledger
 
-> **Updated by [`payments-cashfree.md`](payments-cashfree.md) (2026-09-28)**:
+> **Updated by [`payments-razorpay.md`](payments-razorpay.md) (2026-09-28)**:
 > a grant keeps counters that only go up (`cvs_used`, `jobs_used`,
 > `ai_calls_used`), claimed like free usage, rather than a usage row per
 > thing, and belongs to the person (`email_key`). The rules below for which
@@ -208,9 +208,10 @@ sequenceDiagram
   browser's "payment done" redirect, which can be faked or lost.
 - **Idempotent**: the provider's payment id is unique, so a webhook delivered
   twice creates one grant.
-- **The provider is Cashfree** (decided 2026-09-28): hosted checkout, signed
-  webhooks, the payment flow and its checks in
-  [`payments-cashfree.md`](payments-cashfree.md).
+- **The provider is Razorpay** (decided 2026-09-28, over Cashfree, because it
+  accepts an individual, unregistered business): Razorpay Checkout, signed
+  payments and webhooks, the payment flow and its checks in
+  [`payments-razorpay.md`](payments-razorpay.md).
 
 ## Keeping it honest
 
