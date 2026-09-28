@@ -25,6 +25,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
+from typing import Any
 from uuid import UUID
 
 from redis.asyncio import Redis
@@ -44,7 +45,7 @@ from app.features.audit_logs import service as audit_logs
 from app.features.hr_users import service as hr_users
 from app.features.hr_users.service import Usage
 from app.features.interviews import assessment, repository, script
-from app.features.interviews.model import Interview, InterviewResult, InterviewStatus
+from app.features.interviews.model import HeardState, Interview, InterviewResult, InterviewStatus
 from app.features.interviews.rate_limit import INTERVIEW_RESEND, INTERVIEW_START
 
 logger = logging.getLogger(__name__)
@@ -57,6 +58,7 @@ CANDIDATE_PAGE_PATH = "/applications/{application_id}"
 INVITED = "interview.invited"
 RESENT = "interview.resent"
 STARTED = "interview.started"
+HEARD = "interview.heard"
 COMPLETED = "interview.completed"
 SCORED = "interview.scored"
 UNSCORED = "interview.unscored"
@@ -74,6 +76,10 @@ MAX_ATTEMPTS = 5
 MAX_RECORDING_BYTES = 15 * 1024 * 1024
 RECORDING_TYPES = {"audio/webm": "webm", "audio/ogg": "ogg", "audio/mp4": "m4a"}
 
+# How long after a start the page may open its call: the moment it takes a
+# browser to ask for the microphone and make its offer, with room for a slow one.
+CALL_OPEN_WINDOW = timedelta(minutes=2)
+
 # The candidate's page, per address: asking what a link is, and starting one.
 LOOKUP_PER_IP = 60
 START_PER_IP = 20
@@ -88,6 +94,8 @@ _EXPIRED = "This interview link has expired."
 _REPLACED = "This interview link was replaced by a newer one. Please use the latest email."
 _TOO_MANY = "This link has been started too many times. Please contact the hiring team."
 _NOT_STARTED = "Start the interview before sending a recording."
+_START_FIRST = "Start the interview again to connect."
+_ALREADY_CONNECTED = "This attempt is already connected. Start the interview again to reconnect."
 _NOT_IN_ROUND = "Only a candidate in the telephonic round can be sent an interview."
 _NO_EMAIL = "This candidate has no email address, so no interview link can be sent."
 _CALL_LIMIT = (
@@ -380,8 +388,8 @@ class Started:
     notes are handed to the interviewer by the page at their moment, rather
     than trusted to its brief (`script`)."""
 
-    client_secret: str
-    model: str
+    # Which attempt this is, so a page that starts again is a new call.
+    attempt: int
     questions: list[str]
     max_seconds: int
     greeting: str
@@ -446,13 +454,13 @@ async def public_view(
 async def start(
     db: AsyncSession,
     client: Redis,
-    voice: VoiceClient,
     settings: Settings,
     ip: str,
     token: str,
 ) -> Started:
-    """Consent given, an attempt begins: a session is minted with our questions
-    and our instructions. Every attempt starts from the first question."""
+    """Consent given, an attempt begins, and the page gets its script. Every
+    attempt starts from the first question. **No session yet**: the page
+    connects through `open_call`, once, for this attempt."""
     await _limit(client, f"interview-start:{ip}", START_PER_IP)
     # Locked: the attempt count is read, checked and raised, and two starts at
     # once would both see room under the cap, each minting a paid session.
@@ -468,20 +476,15 @@ async def start(
     if subject is None:
         raise NotFoundError(_NO_LINK)
 
-    opened = await voice.open_session(
-        instructions=script.instructions(
-            first_name=_first_name(subject.candidate_name),
-            job_title=subject.job_title,
-            company=subject.company,
-            max_minutes=max(1, settings.interview_max_seconds // 60),
-        ),
-        tools=script.tools(),
-    )
-
     now = _now()
     interview.consented_at = interview.consented_at or now
     interview.started_at = now
     interview.attempts += 1
+    # A new attempt is a new call, heard afresh.
+    interview.call_id = None
+    interview.heard = None
+    interview.heard_state = None
+    interview.heard_until = None
     await audit_logs.record(
         db,
         action=STARTED,
@@ -496,8 +499,7 @@ async def start(
     questions = list(interview.questions)
     note = script.salary_note(subject.salary_min_lpa, subject.salary_max_lpa)
     return Started(
-        client_secret=opened.client_secret,
-        model=opened.model,
+        attempt=interview.attempts,
         questions=questions,
         max_seconds=settings.interview_max_seconds,
         greeting=script.greeting(
@@ -515,6 +517,102 @@ async def start(
             index: note
             for index, question in enumerate(questions)
             if note and question == script.SALARY_QUESTION
+        },
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class OpenedInterviewCall:
+    """A call the server opened for an attempt: the answer the page connects
+    with, and what the listener needs to hear it."""
+
+    answer_sdp: str
+    call_id: str
+    interview_id: UUID
+    hr_user_id: UUID
+    max_seconds: int
+    asked: int
+
+
+async def open_call(
+    db: AsyncSession,
+    client: Redis,
+    voice: VoiceClient,
+    settings: Settings,
+    ip: str,
+    token: str,
+    offer_sdp: str,
+) -> OpenedInterviewCall:
+    """Open the paid call for the attempt `start` began, **once**, from the
+    page's WebRTC offer, with our key and our instructions. The caller then
+    listens to it (`listener.py`).
+
+    Locked, and refused once this attempt has a call: a page that could open
+    calls at will would be a way to run sessions on our account. And refused
+    for an attempt started long ago, since a start is where the limits are.
+    """
+    await _limit(client, f"interview-call:{ip}", START_PER_IP)
+    interview = await _usable(db, token, for_update=True)
+    started_at = interview.started_at
+    if started_at is None or _now() - started_at > CALL_OPEN_WINDOW:
+        raise ConflictError(_START_FIRST, code="INTERVIEW_NOT_STARTED")
+    if interview.call_id is not None:
+        raise ConflictError(_ALREADY_CONNECTED, code="CALL_ALREADY_OPEN")
+
+    scope = Scope(db, interview.hr_user_id)
+    subject = await applications.interview_subject(db, scope, interview.application_id)
+    if subject is None:
+        raise NotFoundError(_NO_LINK)
+    opened = await voice.open_call(
+        offer_sdp=offer_sdp,
+        instructions=script.instructions(
+            first_name=_first_name(subject.candidate_name),
+            job_title=subject.job_title,
+            company=subject.company,
+            max_minutes=max(1, settings.interview_max_seconds // 60),
+        ),
+        tools=script.tools(),
+    )
+    interview.call_id = opened.call_id
+    interview.heard_state = HeardState.LISTENING
+    await db.flush()
+    return OpenedInterviewCall(
+        answer_sdp=opened.answer_sdp,
+        call_id=opened.call_id,
+        interview_id=interview.id,
+        hr_user_id=interview.hr_user_id,
+        max_seconds=settings.interview_max_seconds,
+        asked=len(interview.questions),
+    )
+
+
+async def store_hearing(
+    db: AsyncSession,
+    scope: Scope,
+    interview_id: UUID,
+    call_id: str,
+    *,
+    heard: list[dict[str, Any]],
+    state: HeardState,
+) -> None:
+    """Keep what the line into `call_id` heard. **Only for that call**: the
+    candidate may have started again since, and a newer attempt's call is not
+    this one's to overwrite."""
+    interview = await repository.get(scope, interview_id)
+    if interview is None or interview.call_id != call_id:
+        return
+    interview.heard = heard
+    interview.heard_state = state
+    interview.heard_until = _now()
+    await db.flush()
+    logger.info(
+        "an interview call was heard",
+        extra={
+            "event": HEARD,
+            "hrUserId": str(scope.hr_user_id),
+            "interviewId": str(interview_id),
+            "state": state,
+            "stretches": len(heard),
         },
     )
 
@@ -843,5 +941,7 @@ async def forget_for(db: AsyncSession, store: ObjectStore, application_ids: Sequ
         interview.microphone_uri = None
         interview.answers = None
         interview.summary = None
+        # What the server heard on the call is their words too.
+        interview.heard = None
     await db.flush()
     return removed

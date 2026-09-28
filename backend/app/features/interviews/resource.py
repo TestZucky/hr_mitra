@@ -143,13 +143,12 @@ class StartRequest(BaseModel):
 
 
 class StartResponse(BaseModel):
-    """What the browser needs to open the call: a short-lived secret for one
-    session, the model it is for, and the questions it answers the tool with."""
+    """The attempt's script: what the page says, and when. No key and no
+    session: the page connects through `POST /interviews/{token}/call`."""
 
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
 
-    client_secret: str
-    model: str
+    attempt: int
     questions: list[str]
     max_seconds: int
     # The first thing said, word for word.
@@ -167,8 +166,7 @@ class StartResponse(BaseModel):
     @classmethod
     def of(cls, started: Started) -> "StartResponse":
         return cls(
-            client_secret=started.client_secret,
-            model=started.model,
+            attempt=started.attempt,
             questions=started.questions,
             max_seconds=started.max_seconds,
             greeting=started.greeting,
@@ -177,3 +175,24 @@ class StartResponse(BaseModel):
             notes=started.notes,
             negotiation=started.negotiation,
         )
+
+
+# A browser's WebRTC offer for one audio track and a data channel is a few
+# kilobytes; this bounds what is forwarded to OpenAI, not what a real one is.
+MAX_OFFER_LENGTH = 20_000
+
+
+class CallRequest(BaseModel):
+    """The page's WebRTC offer, which the server opens the call with."""
+
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True, extra="forbid")
+
+    sdp: str = Field(min_length=1, max_length=MAX_OFFER_LENGTH)
+
+
+class CallResponse(BaseModel):
+    """OpenAI's answer to the offer: all the page needs to connect."""
+
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+
+    answer_sdp: str

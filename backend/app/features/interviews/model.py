@@ -35,6 +35,23 @@ class InterviewResult(StrEnum):
     FAIL = "FAIL"
 
 
+class HeardState(StrEnum):
+    """What the server's own line into the call made of it (D21, 2026-09-28).
+
+    LISTENING while the call is on. HEARD once it ended with the line open
+    throughout: `heard` is then what the candidate said, as OpenAI heard it,
+    and the interview is scored from it. LOST when the line could not be
+    opened or dropped; TAMPERED when the page tried to change the session and
+    the server hung up. Neither of those two is ever a pass: without the
+    server's own hearing there is nothing but an upload to go on.
+    """
+
+    LISTENING = "LISTENING"
+    HEARD = "HEARD"
+    LOST = "LOST"
+    TAMPERED = "TAMPERED"
+
+
 class Interview(Owned, TimestampMixin, Base):
     """One interview link sent to one candidate, and what came of it.
 
@@ -49,6 +66,7 @@ class Interview(Owned, TimestampMixin, Base):
     __table_args__ = (
         allowed_values("status", InterviewStatus),
         allowed_values("result", InterviewResult),
+        allowed_values("heard_state", HeardState),
         # At most one live link per candidate: a resend cancels the old one
         # first, and this is what makes two invites racing each other fail
         # rather than leave the candidate two working links.
@@ -90,6 +108,17 @@ class Interview(Owned, TimestampMixin, Base):
     # The candidate's voice alone, which is what is transcribed, kept only
     # until it has been, then deleted and nulled.
     microphone_uri: Mapped[str | None]
+
+    # The latest attempt's call, as the server opened it, and what the
+    # server's line into it heard: `{question, text, start_ms, end_ms}` per
+    # stretch of the candidate's speech, `question` the index asked before it
+    # (None before the first). Reset by each start.
+    call_id: Mapped[str | None]
+    heard: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONB)
+    heard_state: Mapped[str | None]
+    # When the line closed. A line that closed long before the call did (the
+    # upload) heard only part of it, which is not a hearing to score from.
+    heard_until: Mapped[datetime | None]
 
     # What the candidate said under each question (server-side transcription,
     # never the browser's), how each answer was assessed, and the result.

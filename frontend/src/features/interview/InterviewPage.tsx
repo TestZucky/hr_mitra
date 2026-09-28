@@ -18,7 +18,7 @@ import { ApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { paths } from '@/routes/paths';
 import type { PublicInterview, StartedInterview } from '@/types';
-import { fetchPublicInterview, sendRecording, startInterview } from './api';
+import { fetchPublicInterview, openInterviewCall, sendRecording, startInterview } from './api';
 import { clock } from './callRules';
 import { useInterviewCall } from './useInterviewCall';
 
@@ -64,7 +64,7 @@ export function InterviewPage() {
   if (session) {
     body = (
       <LiveCall
-        key={session.clientSecret}
+        key={session.attempt}
         session={session}
         token={token}
         firstName={view?.firstName ?? null}
@@ -210,7 +210,11 @@ function LiveCall({
       sendRecording(token, recording),
     [token],
   );
-  const { state, toggleMute, leave, resend } = useInterviewCall(session, send);
+  const openCall = useCallback(
+    (sdp: string) => openInterviewCall(token, sdp).then((opened) => opened.answerSdp),
+    [token],
+  );
+  const { state, toggleMute, leave, resend } = useInterviewCall(session, send, openCall);
 
   if (state.phase === 'done') {
     return (

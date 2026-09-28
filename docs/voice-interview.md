@@ -76,16 +76,21 @@ sequenceDiagram
     W-->>C: email: link, valid for 10 days
     C->>API: GET /interview/:token (what the page shows)
     C->>API: POST start (consent given)
-    API->>API: rate limit, attempts under 10, link usable
-    API->>OAI: mint client secret (2 min to connect), our instructions and tools
-    API-->>C: secret, frozen questions, greeting, opening, closing
-    C->>OAI: WebRTC offer with the secret
-    OAI-->>C: answer, then audio flows both ways
+    API->>API: rate limit, attempts under 5, link usable
+    API-->>C: frozen questions, greeting, opening, closing (no key)
+    C->>API: POST call with the page's WebRTC offer (once per start)
+    API->>OAI: open the call with our key, instructions and tools
+    OAI-->>API: answer and the call's id (never sent to the page)
+    API-->>C: answer, then audio flows between page and OpenAI
+    API->>OAI: the server's own line into the call (sideband)
     loop every turn, 5 minutes at most
-        C->>OAI: response.create with the exact next line
+        C->>OAI: response.create with the exact next line, tagged with its question
         OAI-->>C: speech, then its transcript
+        OAI-->>API: the candidate's words as OpenAI heard them, the question tags
         C->>C: move on only if the line was really said
     end
+    Note over API: hangs up at the time limit, or at once<br/>if the page changes the session
+    API->>API: keep what was heard (HEARD, LOST or TAMPERED)
     C->>API: upload call + microphone recordings, question timings
     API->>API: status COMPLETED (link used up)
     API->>W: queue score task

@@ -25,6 +25,16 @@ export function startInterview(token: string): Promise<StartedInterview> {
   });
 }
 
+/** The page's WebRTC offer; our server opens the call with it, once per
+ * started attempt, and answers with OpenAI's reply. Rejects 409 for an attempt
+ * that is not started or already connected. */
+export function openInterviewCall(token: string, sdp: string): Promise<{ answerSdp: string }> {
+  return request<{ answerSdp: string }>(`${base(token)}/call`, {
+    method: 'POST',
+    body: { sdp },
+  });
+}
+
 /** The completed call: both voices, the candidate's alone, and when each
  * question began. Only ever sent for a call that finished. */
 export function sendRecording(

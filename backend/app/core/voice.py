@@ -1,26 +1,33 @@
 """The candidate's spoken interview, on OpenAI's side (D6, D21).
 
-Two things, and only two:
+Three things:
 
-- **A session the candidate's browser can open.** The browser talks to the
-  realtime model directly over WebRTC, so nothing of ours sits in the audio
-  path and no media server is needed. What it is handed is a **client secret**
-  minted here per attempt: short-lived, good for that one session, and carrying
-  the instructions and tools we set, our API key never reaches a browser.
-- **A transcript of the candidate's own recording**, made here after the call.
-  It is what the interview is scored from, **never a transcript the browser
-  sends**: a page can be made to upload anything, and a forged transcript would
-  otherwise move a candidate on to the physical interview by itself.
+- **A call the candidate's browser joins, opened here.** The browser talks to
+  the realtime model directly over WebRTC, so nothing of ours sits in the audio
+  path and no media server is needed, but **the call is opened by this
+  server**, from the browser's offer, with our key and our instructions (the
+  "unified interface"). The browser never holds a key, so it cannot open a
+  second session on our account.
+- **A line into that call** (the "sideband"): the server listens to the same
+  session the candidate is on and hears what they said as OpenAI heard it,
+  can see the page try to change the session, and can hang up. **The
+  interview is scored from this, never from anything the browser sends**: a
+  page can be made to upload anything (measured 2026-09-28).
+- **A transcript of an uploaded recording**, for a call the line could not
+  hear, whose result then goes to the HR rather than moving anybody.
 
 Behind a `Protocol`, chosen by `LLM_PROVIDER` like the text model, so the tests
 never reach OpenAI and never spend anything.
 """
 
+import json
 import logging
-from dataclasses import dataclass
+from collections.abc import AsyncIterator
+from dataclasses import dataclass, field
 from typing import Annotated, Any, Protocol
 
 import httpx2
+import websockets
 from fastapi import Depends, Request
 from openai import AsyncOpenAI, OpenAIError
 
@@ -28,11 +35,8 @@ from app.core.config import ConfigurationError, Settings
 
 logger = logging.getLogger(__name__)
 
-CLIENT_SECRETS_ENDPOINT = "https://api.openai.com/v1/realtime/client_secrets"
-
-# How long a minted secret may be used to *open* the session. The session then
-# runs on its own; this only bounds how long a leaked secret is worth anything.
-SECRET_TTL_SECONDS = 120
+CALLS_ENDPOINT = "https://api.openai.com/v1/realtime/calls"
+SIDEBAND_URL = "wss://api.openai.com/v1/realtime?call_id={call_id}"
 
 # A transcription of five minutes of speech, and a mint: both are quick, and a
 # provider that has said nothing for this long is not slow, it is gone.
@@ -45,11 +49,12 @@ class VoiceError(Exception):
 
 
 @dataclass(frozen=True, slots=True)
-class OpenedSession:
-    """What the browser needs to connect: the secret and the model it is for."""
+class OpenedCall:
+    """A call OpenAI has opened: the answer the browser connects with, and the
+    id this server listens to and hangs up by."""
 
-    client_secret: str
-    model: str
+    answer_sdp: str
+    call_id: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -63,32 +68,50 @@ class Segment:
 
 
 class VoiceClient(Protocol):
-    async def open_session(
-        self, *, instructions: str, tools: list[dict[str, Any]]
-    ) -> OpenedSession: ...
+    async def open_call(
+        self, *, offer_sdp: str, instructions: str, tools: list[dict[str, Any]]
+    ) -> OpenedCall: ...
+
+    def listen(self, call_id: str) -> AsyncIterator[dict[str, Any]]: ...
+
+    async def hang_up(self, call_id: str) -> None: ...
 
     async def transcribe(self, *, audio: bytes, file_name: str) -> list[Segment]: ...
 
 
+@dataclass
 class FakeVoiceClient:
-    """**Tests only.** Opens nothing and transcribes whatever it was told to,
-    and remembers what it was asked so a test can read the instructions back."""
+    """**Tests only.** Opens nothing: a call's line yields the `events` it was
+    given, transcripts are whatever it was told, and everything asked of it is
+    remembered so a test can read it back."""
 
-    def __init__(self) -> None:
-        self.segments: list[Segment] = []
-        # What one file says instead, by the start of its name ("call"), for a
-        # test where the two recordings of a call disagree.
-        self.segments_of: dict[str, list[Segment]] = {}
-        self.opened: list[dict[str, Any]] = []
+    segments: list[Segment] = field(default_factory=list)
+    # What one file says instead, by the start of its name ("call"), for a
+    # test where the two recordings of a call disagree.
+    segments_of: dict[str, list[Segment]] = field(default_factory=dict)
+    # What the line into a call hears, in order; empty is a line that opens
+    # and closes at once. `line_fails` is a line that cannot be opened.
+    events: list[dict[str, Any]] = field(default_factory=list)
+    line_fails: bool = False
+    opened: list[dict[str, Any]] = field(default_factory=list)
+    hung_up: list[str] = field(default_factory=list)
 
-    async def open_session(
-        self, *, instructions: str, tools: list[dict[str, Any]]
-    ) -> OpenedSession:
-        self.opened.append({"instructions": instructions, "tools": tools})
-        return OpenedSession(
-            client_secret="ek_test_not_a_real_secret",  # noqa: S106 - a fake, for tests
-            model="fake-realtime",
-        )
+    async def open_call(
+        self, *, offer_sdp: str, instructions: str, tools: list[dict[str, Any]]
+    ) -> OpenedCall:
+        self.opened.append({"offer": offer_sdp, "instructions": instructions, "tools": tools})
+        return OpenedCall(answer_sdp="v=0 fake answer", call_id=f"rtc_fake_{len(self.opened)}")
+
+    async def listen(self, call_id: str) -> AsyncIterator[dict[str, Any]]:
+        if self.line_fails:
+            raise VoiceError("the line into the call could not be opened")
+        for event in self.events:
+            if call_id in self.hung_up:
+                return
+            yield event
+
+    async def hang_up(self, call_id: str) -> None:
+        self.hung_up.append(call_id)
 
     async def transcribe(self, *, audio: bytes, file_name: str) -> list[Segment]:
         for prefix, segments in self.segments_of.items():
@@ -107,58 +130,68 @@ class OpenAiVoiceClient:
         http: httpx2.AsyncClient,
         sdk: AsyncOpenAI,
         *,
+        key: str,
         model: str,
         voice: str,
         transcription_model: str,
+        call_transcription_model: str,
     ) -> None:
         self._http = http
         self._sdk = sdk
+        self._key = key
         self._model = model
         self._voice = voice
         self._transcription_model = transcription_model
+        self._call_transcription_model = call_transcription_model
 
-    async def open_session(
-        self, *, instructions: str, tools: list[dict[str, Any]]
-    ) -> OpenedSession:
-        """Mint a secret for one session configured **here**, not by the page:
-        the instructions, the tools and how a turn ends are ours."""
-        body = {
-            "expires_after": {"anchor": "created_at", "seconds": SECRET_TTL_SECONDS},
-            "session": {
-                "type": "realtime",
-                "model": self._model,
-                "instructions": instructions,
-                "tools": tools,
-                "tool_choice": "auto",
-                # Short replies are the brief as much as the instructions are:
-                # a cap on what one turn can cost and how long it can talk.
-                "max_output_tokens": 1024,
-                "audio": {
-                    "input": {
-                        "noise_reduction": {"type": "near_field"},
-                        # Understands a pause mid-thought as a pause, not the
-                        # end of the answer, and lets the candidate interrupt.
-                        # "high": on "medium" a short answer ("Yes, now is
-                        # fine") left it unsure and it waited out ~4.7 s,
-                        # measured; the reply itself takes under a second. **It never replies
-                        # by itself**: the candidate's page asks for every
-                        # reply, with the exact next line, so there is one
-                        # reply per turn and no tool round trip before it.
-                        "turn_detection": {
-                            "type": "semantic_vad",
-                            "eagerness": "high",
-                            "create_response": False,
-                            "interrupt_response": True,
-                        },
+    async def open_call(
+        self, *, offer_sdp: str, instructions: str, tools: list[dict[str, Any]]
+    ) -> OpenedCall:
+        """Open the call from the browser's offer, configured **here**, not by
+        the page: the instructions, the tools and how a turn ends are ours, and
+        so is the key. Returns OpenAI's answer for the browser, and the call's
+        id from the `Location` header, which only this server ever learns."""
+        session: dict[str, Any] = {
+            "type": "realtime",
+            "model": self._model,
+            "instructions": instructions,
+            "tools": tools,
+            "tool_choice": "auto",
+            # Short replies are the brief as much as the instructions are:
+            # a cap on what one turn can cost and how long it can talk.
+            "max_output_tokens": 1024,
+            "audio": {
+                "input": {
+                    "noise_reduction": {"type": "near_field"},
+                    # What the line into the call reads the candidate's
+                    # words from, as OpenAI heard them.
+                    "transcription": {"model": self._call_transcription_model},
+                    # Understands a pause mid-thought as a pause, not the
+                    # end of the answer, and lets the candidate interrupt.
+                    # "high": on "medium" a short answer ("Yes, now is
+                    # fine") left it unsure and it waited out ~4.7 s,
+                    # measured; the reply itself takes under a second. **It never replies
+                    # by itself**: the candidate's page asks for every
+                    # reply, with the exact next line, so there is one
+                    # reply per turn and no tool round trip before it.
+                    "turn_detection": {
+                        "type": "semantic_vad",
+                        "eagerness": "high",
+                        "create_response": False,
+                        "interrupt_response": True,
                     },
-                    "output": {"voice": self._voice},
                 },
+                "output": {"voice": self._voice},
             },
         }
         try:
-            response = await self._http.post(CLIENT_SECRETS_ENDPOINT, json=body)
+            response = await self._http.post(
+                CALLS_ENDPOINT,
+                files={"sdp": (None, offer_sdp), "session": (None, json.dumps(session))},
+            )
             response.raise_for_status()
-            secret = response.json()["value"]
+            call_id = response.headers["location"].rstrip("/").rsplit("/", 1)[-1]
+            answer = response.text
         except httpx2.HTTPStatusError as exc:
             logger.warning(
                 "the realtime session was refused",
@@ -173,7 +206,43 @@ class OpenAiVoiceClient:
                 extra={"event": "voice.session_failed", "cause": type(exc).__name__},
             )
             raise VoiceError("OpenAI could not be reached to open the session") from None
-        return OpenedSession(client_secret=str(secret), model=self._model)
+        if not call_id.startswith("rtc_") or not answer:
+            raise VoiceError("OpenAI opened the call without an id or an answer")
+        return OpenedCall(answer_sdp=answer, call_id=call_id)
+
+    async def listen(self, call_id: str) -> AsyncIterator[dict[str, Any]]:
+        """Every event of the call, as the server's own line into it hears
+        them, until the call ends. **Our key, not the page's**: only a call
+        this account opened can be listened to."""
+        try:
+            async with websockets.connect(
+                SIDEBAND_URL.format(call_id=call_id),
+                additional_headers={"Authorization": f"Bearer {self._key}"},
+                open_timeout=REQUEST_TIMEOUT_SECONDS,
+            ) as line:
+                async for raw in line:
+                    yield json.loads(raw)
+        except websockets.ConnectionClosed:
+            return
+        except (OSError, websockets.InvalidHandshake, TimeoutError, ValueError) as exc:
+            logger.warning(
+                "the line into a call could not be opened",
+                extra={"event": "voice.line_failed", "cause": type(exc).__name__},
+            )
+            raise VoiceError("OpenAI could not be reached to listen to the call") from None
+
+    async def hang_up(self, call_id: str) -> None:
+        """End the call for everybody on it. A call already over is not an error."""
+        try:
+            response = await self._http.post(f"{CALLS_ENDPOINT}/{call_id}/hangup")
+            if response.status_code not in (200, 404):
+                response.raise_for_status()
+        except httpx2.HTTPError as exc:
+            logger.warning(
+                "a call could not be hung up",
+                extra={"event": "voice.hang_up_failed", "cause": type(exc).__name__},
+            )
+            raise VoiceError("OpenAI could not be reached to end the call") from None
 
     async def transcribe(self, *, audio: bytes, file_name: str) -> list[Segment]:
         """The candidate's side, with a start and end per stretch of speech."""
@@ -211,9 +280,11 @@ def create_voice_client(settings: Settings) -> VoiceClient:
             headers={"Authorization": f"Bearer {key}"}, timeout=REQUEST_TIMEOUT_SECONDS
         ),
         AsyncOpenAI(api_key=key, timeout=REQUEST_TIMEOUT_SECONDS),
+        key=key,
         model=settings.openai_realtime_model,
         voice=settings.openai_realtime_voice,
         transcription_model=settings.openai_transcription_model,
+        call_transcription_model=settings.openai_call_transcription_model,
     )
 
 
