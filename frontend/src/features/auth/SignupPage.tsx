@@ -94,6 +94,7 @@ export function SignupPage() {
             // The account is made when the code comes back, with these.
             details={{ password, name, ...companyField(company) }}
             title="Check your inbox"
+            codeJustSent
             intro={
               // Deliberately does not say an account was created: the server
               // answers the same whether the address was free or taken,

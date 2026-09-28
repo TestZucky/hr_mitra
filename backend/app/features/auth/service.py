@@ -77,6 +77,10 @@ SIGN_IN_CODE_SENT = "auth.sign_in_code_sent"
 # A code that was wrong, expired, used, or for a challenge that never existed.
 SIGN_IN_CODE_FAILED = "auth.sign_in_code_failed"
 
+# What each kind of code waits a minute from, in `rate_limit.cooled_down`.
+VERIFICATION_CODES = "verification"
+RESET_CODES = "reset"
+
 _CODE_REFUSED = "That code is not right, or it has expired. Sign in again for a new one."
 _CODE_NOT_SENT = "We could not send your sign-in code. Try again shortly."
 
@@ -339,6 +343,12 @@ async def sign_up(
         return
 
     await verification_code.mark_pending(client, email)
+    if not await rate_limit.cooled_down(client, VERIFICATION_CODES, email):
+        logger.info(
+            "signup code not sent, one went to the address under a minute ago",
+            extra={"event": "auth.code_cooldown"},
+        )
+        return
     if not await rate_limit.may_email(client, email):
         logger.info(
             "signup code not sent, the address is over its allowance",
@@ -393,6 +403,12 @@ async def resend_verification(
     pending = await verification_code.is_pending(client, email)
     waiting = pending if credentials is None else not credentials.email_verified
     if not waiting:
+        return
+    if not await rate_limit.cooled_down(client, VERIFICATION_CODES, email):
+        logger.info(
+            "verification code not resent, one went to the address under a minute ago",
+            extra={"event": "auth.code_cooldown"},
+        )
         return
     if not await rate_limit.may_email(client, email):
         # Silent to the caller, not to us: a refusal that leaves no trace is
@@ -555,6 +571,12 @@ async def request_password_reset(
     await rate_limit.guard_reset_request(client, ip)
     credentials = await hr_users.credentials_for(db, email)
     if credentials is None:
+        return
+    if not await rate_limit.cooled_down(client, RESET_CODES, email):
+        logger.info(
+            "password reset code not sent, one went to the address under a minute ago",
+            extra={"event": "auth.code_cooldown", "hrUserId": str(credentials.hr_user_id)},
+        )
         return
     if not await rate_limit.may_email(client, email):
         logger.info(

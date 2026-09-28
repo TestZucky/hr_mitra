@@ -364,6 +364,18 @@ async def emptied_redis() -> Redis:
     return client
 
 
+async def a_minute_passes() -> None:
+    """Ends every address's wait between two codes, for a test about what
+    happens after it rather than about the wait itself."""
+    client = create_redis_client(TEST_REDIS_URL)
+    try:
+        keys = [key async for key in client.scan_iter("auth:code-cooldown:*")]
+        if keys:
+            await client.delete(*keys)
+    finally:
+        await client.aclose()
+
+
 @asynccontextmanager
 async def committing_api(
     *,

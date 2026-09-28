@@ -11,6 +11,7 @@ import { paths } from '@/routes/paths';
 import { fetchPasswordRules, requestPasswordReset, resetPassword } from './api';
 import { PasswordRules } from './components/PasswordRules';
 import { useAuth } from './useAuth';
+import { resendLabel, useResendWait } from './useResendWait';
 import { waitFor } from './waitFor';
 
 /**
@@ -50,6 +51,7 @@ export function ForgotPasswordPage() {
   const [resent, setResent] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [passwordError, setPasswordError] = useState<string | undefined>(undefined);
+  const wait = useResendWait();
 
   // The rules the server applies, for the live checklist. Silent on failure:
   // the server still decides.
@@ -73,6 +75,7 @@ export function ForgotPasswordPage() {
       if (sentTo) setResent(true);
       setSentTo(to);
       setCode('');
+      wait.start();
     } catch (cause) {
       setError(messageFor(cause));
     } finally {
@@ -204,8 +207,13 @@ export function ForgotPasswordPage() {
                   >
                     {busy ? 'Saving…' : 'Set new password'}
                   </Button>
-                  <Button variant="ghost" size="lg" onClick={() => askForCode()} disabled={busy}>
-                    Send a new code
+                  <Button
+                    variant="ghost"
+                    size="lg"
+                    onClick={() => askForCode()}
+                    disabled={busy || wait.secondsLeft > 0}
+                  >
+                    {resendLabel(wait.secondsLeft)}
                   </Button>
                 </div>
               </form>
