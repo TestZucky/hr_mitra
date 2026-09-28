@@ -46,6 +46,38 @@ one e2-medium in Mumbai running the compose stack.
   looks like it came from nginx, so each per-IP limit becomes a limit for the
   whole site: 5 signups an hour for everyone (`backend/app/core/http.py:26`).
 - [ ] Alerts routed somewhere a person will see them.
+- [ ] **Sentry set up.** Prod refuses to boot without `SENTRY_DSN`
+  (`backend/app/core/config.py:400`). See "Sentry" below.
+
+#### Sentry
+
+Sentry is the error tracker: an unhandled error in the API, the worker or a
+browser is reported with its stack trace, the request, the release and how
+many people it hit, grouped into one issue however often it repeats. Both
+sides are built in (T28.2): `sentry-sdk[fastapi]` in the backend and
+`@sentry/react` in the frontend. Unset, nothing is sent, which is why local
+reports nothing.
+
+**No container.** Unlike Prometheus, which runs beside the app and pulls
+`/metrics`, the Sentry SDK inside the app pushes each error over HTTPS to
+sentry.io. Prometheus and Grafana say *that* the error rate went up; Sentry
+says *which* error and where. Self-hosted Sentry is about 20 containers and
+16 GB of RAM, far past the e2-medium, so use the hosted one.
+
+Setting it up:
+
+1. Sign up at sentry.io. The free Developer plan (one person, a few thousand
+   errors a month) is enough for launch; check their pricing page for the
+   current limits.
+2. Make two projects, **Python (FastAPI)** and **React**, and copy each DSN.
+3. `SENTRY_DSN` in the prod env of the API, worker and scheduler.
+4. `VITE_SENTRY_DSN` as a **build argument** of the web image: Vite bakes it in
+   at build time, so setting it on a running container does nothing.
+5. Build with the commit hash, so errors group by the release that caused
+   them: `GIT_SHA` for the backend image (prod refuses to boot while it is
+   `unknown`) and `VITE_GIT_SHA` for the web image.
+6. Set an alert rule in Sentry (email on a new issue) and throw one test error
+   after the first deploy to see it arrive.
 
 ### Auth email abuse, open
 
