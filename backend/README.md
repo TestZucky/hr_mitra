@@ -562,10 +562,10 @@ async def insert(scope: Scope, *, title: str) -> Job:
 ```
 
 The pool is deliberately small (5, plus 5 overflow): every instance keeps its
-own, and Cloud SQL caps the total. Connections time out after 5 seconds, and
+own, and PostgreSQL caps the total (`max_connections`). Connections time out after 5 seconds, and
 the **server** cancels any statement running longer than 10 seconds, so a
 runaway query cannot hold a connection open once the client has given up.
-`pool_pre_ping` means a connection dropped by Cloud SQL is replaced rather than
+`pool_pre_ping` means a connection dropped by the database is replaced rather than
 failing a request — readiness recovers on its own after a database restart.
 
 ### Ownership

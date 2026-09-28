@@ -102,17 +102,18 @@ make migrate-up && make migrate-down && make migrate-up
 ## Local stack
 
 `make up` builds both application images and brings up the whole thing, waiting
-until every service reports healthy. It is the local form of the **dev**
-environment, on the same major versions that run on GCP. The app is then on
+until every service reports healthy. It is the **dev**
+environment, the only one besides prod, and prod runs the same stack with prod
+settings on one VM. The app is then on
 <http://localhost:13000>.
 
-| Service | Image                    | Stands in for  | Host port |
-| ------- | ------------------------ | -------------- | --------- |
-| `web`   | built from `frontend/`   | Cloud Run      | 13000     |
-| `api`   | built from `backend/`    | Cloud Run      | 8000      |
-| `db`    | `postgres:16-alpine`     | Cloud SQL      | 15432     |
-| `redis` | `redis:7-alpine`         | Memorystore    | 16379     |
-| `gcs`   | `fake-gcs-server`        | Cloud Storage  | 14443     |
+| Service | Image                    | In prod (one VM)  | Host port |
+| ------- | ------------------------ | ----------------- | --------- |
+| `web`   | built from `frontend/`   | The same image    | 13000     |
+| `api`   | built from `backend/`    | The same image    | 8000      |
+| `db`    | `postgres:16-alpine`     | The same image    | 15432     |
+| `redis` | `redis:7-alpine`         | The same image    | 16379     |
+| `gcs`   | `fake-gcs-server`        | A real GCS bucket | 14443     |
 
 Everything but the API sits on an offset host port, bound to `127.0.0.1` only, so
 another project's stack can run at the same time and none of this is reachable
@@ -125,8 +126,8 @@ from [.env.example](.env.example) the first time, and never overwrites it after.
   `backend/app` bind-mounted read-only and `uvicorn --reload` on top of it —
   and Docker layers it on automatically. To run the stack the way production
   does, use `docker compose -f compose.yaml up`.
-- **`web` is the built bundle**, served by nginx exactly as Cloud Run will serve
-  it — not a dev server. It has no hot reload on purpose; for that, run
+- **`web` is the built bundle**, served by nginx exactly as prod will serve
+  it, not a dev server. It has no hot reload on purpose; for that, run
   `npm --prefix frontend run dev` alongside the stack. Its API base URL is compiled in at
   build time (`VITE_API_BASE_URL`), so changing it means rebuilding the image.
 - **Data lives in named volumes** and survives `make down`. To throw it away
@@ -134,8 +135,8 @@ from [.env.example](.env.example) the first time, and never overwrites it after.
   one account, the owner **`admin@email.com` / `Admin@12345`** (verified, and
   on dev's `OWNER_EMAILS`, so `/admin` works at once). No demo data: that is
   `make seed`. It refuses to run unless `APP_ENV` is `dev`.
-- **This stack is the local form of dev**, the only environment that exists so
-  far. [docs/environments.md](docs/environments.md) is the runbook: what lives
+- **This stack is dev.** There is no deployed dev or staging, to save money;
+  the next stop after this stack is prod. [docs/environments.md](docs/environments.md) is the runbook: what lives
   where, how to reset dev, why real data never leaves prod, and the checklist a
   story follows when it adds an external provider.
 - **Nothing restarts itself.** A container that dies stays dead so you notice,

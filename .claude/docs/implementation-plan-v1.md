@@ -65,8 +65,9 @@ renumbered. A story added later gets a letter (`T02a`, `T04a`).
 ## Board
 
 **Everything that can be built without a deployed environment is built.** What
-is left of Release 1 is **T27.2 and T27.3**, and they wait on the GCP project
-from D7 — as do the two sub-tasks parked behind it, T29.3b (Secret Manager and
+is left of Release 1 is **T27.3**, the prod deploy (T27.2, a deployed dev, was
+dropped on 2026-09-27 to save money: dev is the local stack), and it waits on
+the GCP project from D7, as do the two sub-tasks parked behind it, T29.3b (Secret Manager and
 the least-privilege database user) and T29.4b (the restore drill). There is no
 next story to pick up; there is a project to create.
 
@@ -181,7 +182,7 @@ observability, the security pass and deletion.
 > every merge to `main` runs lint, typecheck, tests, build, the commit hooks and
 > an image scan. Until it existed, 603 backend and 161 frontend tests ran only
 > when somebody remembered to run them. **What it still does not do is deploy**:
-> T27.2 and T27.3 wait on the GCP project from D7.
+> T27.3 waits on the GCP project from D7 (T27.2 was dropped).
 
 > **16 of 16, and still zero wrongly rejected** (`backend/evaluation/baseline.md`).
 > T18a closed all three findings from the first run, each measured on its own:
@@ -213,7 +214,7 @@ D21) is built **last**, and only if the pilot says to.
 | ----- | -------------------------- |
 | ~~T20 · Candidate list~~ | **Done.** Filters, search, sort and the counts all moved to the server. |
 | ~~T20a · Audit log~~ | **Done.** Every state-changing action is recorded, and an HR can read their own history. |
-| T27.2, T27.3 · Dev and prod deploy | There is no way to ship at all until these exist. **Blocked on the GCP project and credentials from D7** — which makes them the critical path, and the only thing on this list that cannot be started today. |
+| T27.3 · Prod deploy | There is no way to ship at all until it exists. **Blocked on the GCP project and credentials from D7**, which makes it the critical path. One VM running the compose stack, per the [cost reduction plan](cost-reduction-plan.md); T27.2 (a deployed dev) was dropped 2026-09-27. |
 | ~~T28 · Observability~~ | **Done.** Metrics, error tracking, and alerts with a runbook each — though the rules themselves cannot be watched behave until there is somewhere to run them. |
 | ~~T34 · Transactional email~~ | **Done.** A stranger can sign up without anybody reading a log. The domain passes SPF, DKIM and DMARC, and what it may spend is written down. |
 | T29 · Security hardening | **5 of 7 done.** Headers, CSP, rate limits, dependency scanning and the cross-tenant sweep. The last two — Secret Manager with a least-privilege database user, and the restore drill — need a deployed environment. |
@@ -239,7 +240,7 @@ D21) is built **last**, and only if the pilot says to.
   this release does not do. That is a real gap and it has no owner: see *Where
   the frontend differs from the TDD*.
 
-**The order from here**: T27.2 → T27.3 → **release** → T33 → pilot
+**The order from here**: T27.3 → **release** → T33 → pilot
 → the go / no-go on Epic 4, the voice interview. Only the two deploys wait on anything: T29 and T30
 need nothing that does not exist, so they can be done while the GCP project is
 being arranged.
@@ -426,9 +427,9 @@ outcome here.
 | D4 | Auth mechanism           | Email + password; short-lived session in an `HttpOnly` `Secure` cookie; server-side revocation. **Google SSO is coming**: `hr_users.password_hash` is nullable from day one, so SSO later adds one nullable column — a metadata-only change in PostgreSQL, no live-data migration. Open signup means email verification is part of T06. **Revised 2026-09-25 (T06a): an address is confirmed with a six-digit emailed code, not a signed link** — typed on the page the person is on, the same kind of step as an owner's sign-in code (D22), and one that works when the email is read on another device. Kept hashed in Redis for 30 minutes, used once, five wrong tries end it, a new one replaces the old; the link, its signed tokens and the `/verify` page are gone | T06, T06a | **Confirmed** 2026-09-21 (reworded for D10; revised 2026-09-25) |
 | D5 | LLM provider             | **OpenAI**, behind a thin internal interface; model name and prompt version stored per screening. The exact model is config-driven and picked at T12 against the T18 evaluation set, not from reputation. Volume is low, so accuracy outranks cost | T12       | **Confirmed** 2026-09-21 (model open) |
 | D6 | Voice agent provider     | Unknown — it is the outcome of the T43 spike. **Bolna AI** is the first candidate; others are compared against it. Must hold a real 3–5 minute conversation in the **candidate's browser from a link** — no phone number, no app — in Indian English (Hindi a plus), and hand back a transcript. **Deliberately deferred**; nothing before the pilot checkpoint depends on it. *Was "Voice / telephony" (calling from the HR's own number) until D21* | T43       | Deferred      |
-| D7 | Hosting / deploy target  | **GCP.** API and frontend both as containers on Cloud Run; Cloud SQL for PostgreSQL 16; GCS for files. Two isolated environments per D9. Frontend ships as a container, so T03.3 stays in scope | T27       | **Confirmed** 2026-09-21 |
+| D7 | Hosting / deploy target  | **GCP.** API and frontend both as containers on Cloud Run; Cloud SQL for PostgreSQL 16; GCS for files. Two isolated environments per D9. Frontend ships as a container, so T03.3 stays in scope. **Revised 2026-09-27 (cost reduction plan): prod is one e2-medium VM in Mumbai running the compose stack, PostgreSQL and Redis as containers, GCS for files. No GCP dev.** Cloud SQL is the first thing to move back to when revenue allows | T27       | **Confirmed** 2026-09-21 |
 | D8 | Candidate identity       | **Closed by D10.** There is no `candidates` table: one uploaded CV is one `applications` row, owned by the HR. Nothing in V1 reads a candidate across jobs, and splitting `candidates` out later is one `INSERT … SELECT DISTINCT` | T10 | **Closed** 2026-09-21 |
-| D9 | Environments             | Exactly two: **dev** and **prod**, no staging. Dev has its own database, bucket, Redis and secrets, uses synthetic data and provider sandboxes, and can be wiped. Prod holds real data only; the pilot runs on prod. **One exception, added 2026-09-23: email.** Dev sends nothing at all rather than sending to a sandbox — a mail sandbox still puts a working credential on a laptop, and one mistyped address reaches a real person. The real path is proved by a script run once, not by dev configuration (T34.3) | T04a | Agreed |
+| D9 | Environments             | Exactly two: **dev** and **prod**, no staging. Dev has its own database, bucket, Redis and secrets, uses synthetic data and provider sandboxes, and can be wiped. Prod holds real data only; the pilot runs on prod. **One exception, added 2026-09-23: email.** Dev sends nothing at all rather than sending to a sandbox: a mail sandbox still puts a working credential on a laptop, and one mistyped address reaches a real person. The real path is proved by a script run once, not by dev configuration (T34.3). **Revised 2026-09-27: dev is the local compose stack only, never deployed**, to save money; test locally, then deploy to prod | T04a | Agreed |
 | D10 | Account model           | **An HR registers independently.** No company account, no admin/HR/recruiter roles, no quota. The HR's own row is the tenant: `hr_user_id` is on every owned table, and the only permission check is "is this row yours?". Pricing is **per resume**, not a seat or a plan; payment is bypassed at first, with the first few CVs free and no column to store it (`count(applications)` against `FREE_CV_ALLOWANCE`). **Accepted trade-off:** if teams are ever wanted, tenancy must be re-keyed to a shared account id — mechanical, because every table uses the same column name, but it touches every table and query | T04.2 | **Confirmed** 2026-09-21 |
 | D11 | Frontend/API origins    | **One origin.** The frontend serves the API under `/api` on its own host — nginx in the web image proxies it, with the prefix stripped — so the browser sees a single *site* and the `SameSite=Lax` session cookie keeps working. The alternative was `SameSite=None; Secure` behind the CORS allow-list, and that was rejected on measurement: **three endpoints never trigger a preflight**, so CORS cannot defend them — `POST /jobs/{id}/applications` (multipart is a simple content type), `POST /applications/{id}/screening/retry` and `POST /auth/logout` (no body at all). Putting a proxy in front made `client_ip` read `X-Real-IP` from trusted hops only (`TRUSTED_PROXY_CIDRS`), or every rate limit would have counted the proxy | T27 | **Decided** 2026-09-23 |
 | D12 | Work that happens later  | **A `taskiq` scheduler process**, a third always-on container beside the API and the worker, sharing the worker's image and config. It is the library's own answer, so the schedule source plugs straight into the existing broker, and it is one more compose service beside `api`/`worker`/`db`/`redis`/`gcs`, so dev keeps matching prod. **Cloud Scheduler was the alternative and was dropped**: it solves only the periodic half — a delayed retry needs a schedule source the broker can hand a message to, which a cron hitting an endpoint is not — so it would have meant solving D12 twice and losing the local emulator on the second one. **Accepted trade-off:** a third always-on Cloud Run container is billed by the hour whether or not anything is due | T11.2b, T30.1 | **Confirmed** 2026-09-22 |
@@ -762,7 +763,7 @@ Alembic set up, taking its URL from `Settings`.
 
 - `make migrate-up` runs Alembic; the app never migrates on start.
 - `alembic.ini` holds no connection string; `alembic/` ships in the image so a
-  deployed environment migrates as its own release step (T27.2).
+  deployed environment migrates as its own release step (T27.3).
 - Generated revisions are date-prefixed and ruff-formatted; `compare_type=True`
   so a changed column type is not silently missed.
 - `Base` lives in `app/core/db.py`; nothing subclasses it until T04.2.
@@ -785,7 +786,7 @@ was dropped with phone calling (D21), and the HR has no phone number to store.
   and this runs on 3.13; `audit_logs` alone uses a `bigint` identity.
 - Up → down → up is clean on an empty database; `/review-db-change` passes.
 - **One deploy condition:** the migration runs `CREATE EXTENSION IF NOT EXISTS
-  citext`, which on Cloud SQL needs a role with `cloudsqlsuperuser`. T27.2 must
+  citext`, which on Cloud SQL needs a role with `cloudsqlsuperuser`. T27.3 must
   run migrations as such a role, or install the extension once by hand.
 
 ### T04a · Environments: dev and prod
@@ -1103,7 +1104,7 @@ behind it. Additive migration, proven up → down → up, `alembic check` clean.
   the skew is seconds.
 - Two notes from the database review were carried to their stories rather than
   fixed here: the session table's growth (T30.1) and a `lock_timeout`
-  convention for migrations (T27.2).
+  convention for migrations (T27.3).
 
 #### T06.2 · Auth endpoints
 
@@ -3923,20 +3924,19 @@ the pilot.
 ### T27 · CI/CD
 
 **Status:** In progress (1 / 3) · **Needs:** D7 · **Pulled forward** for the
-pilot checkpoint. **T27.1 is done and `main` is guarded by it.** T27.2 and T27.3
-are the deploys, and neither can start before the GCP project and the credentials
-to reach it exist.
+pilot checkpoint. **T27.1 is done and `main` is guarded by it.** T27.3 is
+the deploy, and it cannot start before the GCP project and the credentials to
+reach it exist. T27.2 was dropped.
 
-**Description.** A pipeline that builds each image once and deploys the same
-artefact to both environments from T04a. Every merge to `main` goes to **dev**
-automatically. **Prod** is a manual promotion of a commit that is already
-running and verified in dev, with its own credentials. CI runs the same
+**Description.** A pipeline that builds each image once and deploys it to
+prod. **Revised 2026-09-27:** there is no deployed dev (T27.2 dropped), so
+**prod** is a manual deploy of a commit that is green in CI and verified on the
+local stack, with its own credentials. CI runs the same
 format, lint, typecheck and test commands a developer runs locally.
 
 **Acceptance criteria**
 
-- A merge to `main` is running in dev within minutes, with no manual step.
-- Prod only ever runs a commit that was verified in dev.
+- Prod only ever runs a commit that is green in CI and was verified locally.
 - A bad release can be rolled back with a documented procedure.
 
 #### T27.1 · CI pipeline
@@ -3964,7 +3964,7 @@ Lint → typecheck → test → build → scan → push, for backend and fronten
 - **What CI does not do: push.** The images are built and scanned so a merge
   cannot introduce one that will not build or that ships a known fixed
   high-severity flaw. A registry and the credentials to push to it arrive with
-  T27.2, and the SHA tag is already what that step will promote.
+  T27.3, and the SHA tag is already what that step will promote.
 - **Both images had findings the day the gate was switched on**, which is the
   gate doing its job:
   - The API image shipped the base image's `pip`, whose *vendored* copies of
@@ -3993,12 +3993,11 @@ Lint → typecheck → test → build → scan → push, for backend and fronten
 
 #### T27.2 · Dev deploy
 
-**Status:** To do
-
-Automatic deploy of `main` to dev.
+**Status:** Dropped 2026-09-27. Dev stays the local compose stack, to save
+money ([cost reduction plan](cost-reduction-plan.md)). What this story carried
+for any deployed environment moves to T27.3:
 
 - Deploys by SHA; migrations run as an explicit release step.
-- Dev is seeded with the T04a tooling.
 - **Decide the `lock_timeout` convention here**, where the release step is
   built. No migration sets one, which is harmless while nothing is deployed;
   once something is, a DDL blocked behind a long transaction queues every write
@@ -4014,7 +4013,10 @@ Manual promotion to prod.
 - **Prod cannot boot until a mail provider exists.** `EMAIL_PROVIDER=log` is
   the only value there is and `prod_violations()` refuses it (T06.4c), so that
   provider story has to land before this one can.
-- Only a SHA already running in dev can be promoted.
+- **One VM** (e2-medium, Mumbai) running the compose stack with prod settings,
+  per the cost reduction plan. It takes over T27.2's release-step and
+  `lock_timeout` items above.
+- Only a SHA that is green in CI and was verified locally is deployed.
 - Separate credentials and secrets from dev.
 - The rollback procedure is written down and has been tried.
 - **Set `OWNER_EMAILS` to the product owner's own address** (D19). They
@@ -4099,7 +4101,7 @@ failing tasks, failing model calls and unusual spend — each with a runbook.
   rather than the pager.
 - **Not verified: the rules themselves.** There is no monitoring backend (D7),
   so these are reviewed expressions over metrics that exist, not rules anyone
-  has watched behave. Applying them is T27.2's. *Since T28.4 they are loaded
+  has watched behave. Applying them is T27.3's. *Since T28.4 they are loaded
   and evaluated locally — all seven load, none fires on a healthy stack — but
   none has yet been watched firing.*
 
@@ -4115,8 +4117,8 @@ api and the worker and loads `ops/alerts.yaml`; Grafana, on localhost with no
 login, opens on `ops/grafana/dashboards/hr-mitra.json` — `ops/dashboard.md`'s
 seven questions as ten panels, a pair in different units side by side rather
 than one chart on two axes. A test fails if the JSON and the page stop
-matching. Dev only: prod reads the same rules and queries through Google
-Managed Prometheus (T27.2).
+matching. Dev only: prod on the VM leaves Prometheus and Grafana out at first
+(cost reduction plan), so the rules do not run there until they are added back.
 
 ### T34 · Transactional email
 
@@ -4423,8 +4425,8 @@ check what the ownership layer does; an attacker only gets to send requests.
   took.
 - **Nothing to drill against yet.** The compose database is thrown away by
   `make dev-reset` and has no backups to restore; restoring one on a laptop
-  would rehearse a procedure prod will not use. T27.2 is where a database with
-  a backup schedule first exists.
+  would rehearse a procedure prod will not use. The prod VM (T27.3) is where a
+  database with a backup schedule first exists.
 
 ### T30 · Data retention and deletion
 

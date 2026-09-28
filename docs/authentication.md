@@ -202,7 +202,7 @@ them apart would say whether an account exists.
 | The email provider down | Signup and resend still answer 202, the send is logged as failed; owner sign-in says 503 | The signup emails go after the response so their timing says nothing; `emails_total{outcome!="sent"}` pages (`ops/alerts.yaml`) |
 | The email provider's own limits | Resend's per-second and daily caps (D15) | The per-address and per-account limits keep one caller from spending them; a pilot's volume is far below either |
 
-**What to watch as it grows**: prod's Redis should be a replicated tier
-(Memorystore Standard), since an outage there stops sign-ins even though it
-loses nothing; and the Resend plan's daily cap, which is the first hard limit
+**What to watch as it grows**: prod's Redis is one container on the VM, and
+should move to a replicated tier (Memorystore Standard) when revenue allows,
+since an outage there stops sign-ins even though it loses nothing; and the Resend plan's daily cap, which is the first hard limit
 signups would meet.

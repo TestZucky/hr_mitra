@@ -49,7 +49,7 @@ every sign-in needs an emailed code (D22), cannot sign in until it works — and
   The fix is **a billing change, not a deploy**: moving to a paid plan raises
   the cap and needs no release. Until then, people who signed up today can
   click resend tomorrow and it will work; their accounts are intact.
-- **401.** Replace `RESEND_API_KEY` in Secret Manager and redeploy. Everyone who
+- **401.** Replace `RESEND_API_KEY` in the prod env file on the VM and restart the api. Everyone who
   signed up meanwhile recovers through the resend banner.
 - **403 or 422.** The sending domain has stopped verifying — check the records
   above against what Resend shows, then re-verify in the dashboard. A registrar
