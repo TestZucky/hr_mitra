@@ -69,6 +69,7 @@ SCORED = "interview.scored"
 UNSCORED = "interview.unscored"
 RECORDING_PLAYED = "interview.recording_played"
 CANCELLED_ON_CLOSE = "interview.cancelled_on_close"
+CANCELLED_BY_DECISION = "interview.cancelled_by_decision"
 ENTITY = "interview"
 
 # Enough for a bad connection or two and a candidate who tried at a bad moment;
@@ -106,6 +107,7 @@ _ROLE_FILLED = (
     "This role has been filled, so this interview is no longer needed. Thank you for your interest."
 )
 _PAUSED = "Hiring for this role is paused for now. Please try this link again later."
+_NO_LONGER_NEEDED = "This interview is no longer needed. Thank you for your interest."
 _NOT_RECRUITING = "This opening is not taking candidates right now. Resume it to send a link."
 _NOT_IN_ROUND = "Only a candidate in the telephonic round can be sent an interview."
 _NO_EMAIL = "This candidate has no email address, so no interview link can be sent."
@@ -137,6 +139,12 @@ def state_of(interview: Interview) -> str:
 # opening is why it cannot be used.
 ROLE_FILLED = "ROLE_FILLED"
 PAUSED = "PAUSED"
+NO_LONGER_NEEDED = "NO_LONGER_NEEDED"
+
+# How long a started call may still be under way: the moment to connect, the
+# call's own limit, and room to upload the recording. Closing an opening
+# leaves such a link alone, so the call the HR already paid for is kept.
+UPLOAD_GRACE = timedelta(minutes=5)
 
 
 def _public_state(interview: Interview, subject: applications.InterviewSubject) -> str:
@@ -144,10 +152,16 @@ def _public_state(interview: Interview, subject: applications.InterviewSubject) 
     over a working or cancelled link: closing cancels them, and "replaced"
     would send the candidate looking for an email that never comes. A paused
     or archived one only covers a link that still works, which it leaves
-    alone, so resuming brings it back until its own date."""
+    alone, so resuming brings it back until its own date. A candidate the HR
+    has decided about is told the call is not needed, and never why."""
     state = state_of(interview)
     if subject.job_closed and state in (InterviewStatus.INVITED, InterviewStatus.CANCELLED):
         return ROLE_FILLED
+    if not subject.in_telephonic_round and state in (
+        InterviewStatus.INVITED,
+        InterviewStatus.CANCELLED,
+    ):
+        return NO_LONGER_NEEDED
     if not subject.job_recruiting and state == InterviewStatus.INVITED:
         return PAUSED
     return state
@@ -310,12 +324,25 @@ async def resend(
     return interview
 
 
-async def cancel_for_closed_job(db: AsyncSession, scope: Scope, job_id: UUID) -> int:
+async def cancel_for_closed_job(
+    db: AsyncSession, scope: Scope, settings: Settings, job_id: UUID
+) -> int:
     """Stop every link still working for a closed opening's candidates, and
     say how many. **Nobody is emailed**: a candidate who opens theirs is told
     the role has been filled (`_public_state`). Pausing and archiving do not
-    come here; their links keep their date and work again on a resume."""
-    live = await repository.live_among(scope, applications.of_job(scope, job_id), _now())
+    come here; their links keep their date and work again on a resume.
+
+    **A call that may still be under way is left to finish** and send its
+    recording; `start` refuses that link another attempt."""
+    now = _now()
+    in_call_since = now - (
+        CALL_OPEN_WINDOW + timedelta(seconds=settings.interview_max_seconds) + UPLOAD_GRACE
+    )
+    live = [
+        interview
+        for interview in await repository.live_among(scope, applications.of_job(scope, job_id), now)
+        if interview.started_at is None or interview.started_at <= in_call_since
+    ]
     for interview in live:
         interview.status = InterviewStatus.CANCELLED
     await db.flush()
@@ -407,21 +434,40 @@ _AWAITING_RESULT = (
 
 
 def awaiting_result(interview: Interview | None) -> bool:
-    """Whether the candidate's AI interview is still to come or to be scored:
-    a live link nobody has completed, or a call that is not scored yet. An
-    expired or replaced link, or no interview at all, is not waiting."""
+    """Whether the candidate's AI interview is under way or to be scored: a
+    live link a call was started on, or a call that is not scored yet. A link
+    nobody has started, an expired or replaced one, or no interview at all, is
+    not waiting (2026-09-29)."""
     if interview is None:
         return False
     if state_of(interview) == InterviewStatus.INVITED:
-        return True
+        return interview.started_at is not None
     return interview.status == InterviewStatus.COMPLETED and interview.result is None
 
 
-async def refuse_while_awaiting(scope: Scope, application_id: UUID) -> None:
-    """The HR's own step out of the telephonic round waits for the interview's
-    result (2026-09-26): 409 `INTERVIEW_PENDING` until then."""
-    if awaiting_result(await repository.latest_for(scope, application_id)):
+async def clear_for_decision(db: AsyncSession, scope: Scope, application_id: UUID) -> None:
+    """Make way for the HR's own step out of the telephonic round.
+
+    A call started or being scored holds it (2026-09-26): 409
+    `INTERVIEW_PENDING` until the result is in. **A link nobody has started a
+    call on is cancelled instead** (2026-09-29), with no email: the HR has
+    decided, and the candidate who opens it is told it is no longer needed.
+    """
+    interview = await repository.latest_for(scope, application_id)
+    if awaiting_result(interview):
         raise ConflictError(_AWAITING_RESULT, code="INTERVIEW_PENDING")
+    if interview is None or state_of(interview) != InterviewStatus.INVITED:
+        return
+    interview.status = InterviewStatus.CANCELLED
+    await db.flush()
+    logger.info(
+        "an HR decision cancelled an unused interview link",
+        extra={
+            "event": CANCELLED_BY_DECISION,
+            "hrUserId": str(scope.hr_user_id),
+            "interviewId": str(interview.id),
+        },
+    )
 
 
 async def recording_of(
@@ -499,6 +545,8 @@ async def _usable(db: AsyncSession, token: str, *, for_update: bool = False) -> 
         )
         if subject is not None and subject.job_closed:
             raise ConflictError(_ROLE_FILLED, code="INTERVIEW_ROLE_FILLED")
+        if subject is not None and not subject.in_telephonic_round:
+            raise ConflictError(_NO_LONGER_NEEDED, code="INTERVIEW_NOT_NEEDED")
         raise ConflictError(_REPLACED, code="INTERVIEW_REPLACED")
     if _expired(interview):
         raise ConflictError(_EXPIRED, code="INTERVIEW_EXPIRED")
@@ -561,8 +609,10 @@ async def start(
     subject = await applications.interview_subject(db, scope, interview.application_id)
     if subject is None:
         raise NotFoundError(_NO_LINK)
-    # Only a start: a call already under way when the HR pauses is allowed
-    # to finish and be sent.
+    # Only a start: a call already under way when the HR pauses or closes is
+    # allowed to finish and be sent.
+    if subject.job_closed:
+        raise ConflictError(_ROLE_FILLED, code="INTERVIEW_ROLE_FILLED")
     if not subject.job_recruiting:
         raise ConflictError(_PAUSED, code="INTERVIEW_PAUSED")
 

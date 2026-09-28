@@ -119,6 +119,25 @@ describe('DecisionPanel', () => {
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 
+  it('asks before a decision cancels an unused interview link', async () => {
+    decide.mockResolvedValue(application({ status: 'REJECTED' }));
+    render(
+      <DecisionPanel
+        application={application({ status: 'TELEPHONIC_ROUND', screening: run('PASS') })}
+        onDecided={vi.fn()}
+        onStale={vi.fn()}
+        unusedLink
+      />,
+    );
+
+    await userEvent.click(screen.getByRole('button', { name: /^reject$/i }));
+
+    expect(await screen.findByText('Cancel the AI interview link?')).toBeVisible();
+    expect(decide).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: 'Reject anyway' }));
+    expect(decide).toHaveBeenCalledWith('app-1', 'REJECTED', '2026-09-22T10:00:00Z');
+  });
+
   it('counts the free AI phone screens beside the move into the round', () => {
     renderWithAllowance({ used: 3, allowance: 5 });
 

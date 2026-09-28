@@ -11,15 +11,15 @@ from app.core.config import Settings, app_settings
 from app.core.db import db_session
 from app.core.http import client_ip
 from app.core.openapi import problems
-from app.core.ownership import CallerScope
-from app.core.queue import Queue
+from app.core.ownership import CallerScope, Scope
+from app.core.queue import Queue, TaskQueue
 from app.core.redis import redis_client
 from app.core.storage import Store
 from app.features.applications import service as applications
 from app.features.interviews import service as interviews
 from app.features.interviews.names import queue_interview_invite
 from app.features.jobs import service
-from app.features.jobs.model import JobStatus
+from app.features.jobs.model import Job, JobStatus
 from app.features.jobs.resource import (
     DEFAULT_PAGE_SIZE,
     MAX_PAGE_SIZE,
@@ -209,6 +209,7 @@ async def update_job(
     scope: CallerScope,
     client: RedisClient,
     queue: Queue,
+    settings: AppSettings,
     request: Request,
     job_id: UUID,
     body: JobChanges,
@@ -227,15 +228,18 @@ async def update_job(
 
     **Closing cancels the interview links still working** for its candidates,
     without emailing them; the link's page says the role has been filled.
-    Pausing leaves them alone, and the page says hiring is paused.
+    Pausing leaves them alone, and the page says hiring is paused. Resuming
+    sends a link to whoever reached the telephonic round while it was paused.
     """
     changes = body.changes()
     # Read first: the service takes the status out of `changes` as it moves.
-    closing = changes.get("status") == JobStatus.CLOSED
+    moving_to = changes.get("status")
     job = await service.update(db, scope, client, queue, client_ip(request), job_id, changes)
-    if closing:
+    if moving_to == JobStatus.CLOSED:
         # The role is over, so the links its candidates hold stop working.
-        await interviews.cancel_for_closed_job(db, scope, job.id)
+        await interviews.cancel_for_closed_job(db, scope, settings, job.id)
+    if moving_to == JobStatus.OPEN:
+        await _invite_the_round(scope, queue, job)
     if "min_match_percent" in changes:
         # Each candidate a lower bar moves on is sent an interview link (D21).
         moved = await applications.advance_passing(
@@ -273,12 +277,26 @@ async def archive_job(
 
 @router.post("/{job_id}/restore", responses=problems(401, 404, 422))
 async def restore_job(
-    db: Session, scope: CallerScope, request: Request, job_id: UUID
+    db: Session, scope: CallerScope, queue: Queue, request: Request, job_id: UUID
 ) -> JobResponse:
     """Bring an archived opening back into the list, exactly as it was.
 
     The status is untouched, a closed job comes back closed. Idempotent for the
-    same reason `archive` is.
+    same reason `archive` is. An open one sends a link to whoever reached the
+    telephonic round while it was archived.
     """
     job = await service.restore(db, scope, client_ip(request), job_id)
+    await _invite_the_round(scope, queue, job)
     return JobResponse.of(job)
+
+
+async def _invite_the_round(scope: Scope, queue: TaskQueue, job: Job) -> None:
+    """Send an interview link to each candidate in this opening's telephonic
+    round who never had one, for an opening recruiting again: no link goes out
+    while it is paused or archived. Queued, so each is sent once this commits,
+    and the task finds any link already sent and does nothing."""
+    if job.status != JobStatus.OPEN or job.archived_at is not None:
+        return
+    invited = interviews.calls_of(scope).invited
+    for application_id in await applications.in_round_without_a_link(scope, job.id, invited):
+        queue_interview_invite(queue, scope.hr_user_id, application_id)

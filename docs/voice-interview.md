@@ -156,9 +156,11 @@ flowchart TD
   retention purge.
 - The move only happens **from the telephonic round**: if the HR has already
   moved the candidate, the result is recorded and nothing else changes.
-- While a result is still to come (a live link, or a call being scored), the
-  HR's own move out of the telephonic round is refused with
-  `409 INTERVIEW_PENDING`.
+- While a result is still to come (a call started on the link, or a call being
+  scored), the HR's own move out of the telephonic round is refused with
+  `409 INTERVIEW_PENDING`. On a link nobody has started a call on, the HR may
+  decide straight away (2026-09-29): the link is cancelled, nobody is emailed,
+  and the candidate who opens it is told the interview is no longer needed.
 
 What is **not** judged: network quality, accent, or how the candidate sounds.
 Only what they said, against the question it answered.
@@ -207,6 +209,8 @@ stateDiagram-v2
     [*] --> INVITED: link emailed (expires_at = now + 10 days)
     INVITED --> COMPLETED: recording uploaded
     INVITED --> CANCELLED: HR sends a new link
+    INVITED --> CANCELLED: HR decides before the call
+    INVITED --> CANCELLED: opening closed (not a call under way)
     INVITED --> EXPIRED: expires_at passes (worked out when read)
     EXPIRED --> [*]: HR can resend or decide
     CANCELLED --> [*]
@@ -224,6 +228,27 @@ stateDiagram-v2
   candidate themselves or send a new link with another 10 days.
 - The candidate is never moved automatically for not taking the call. They
   stay in the telephonic round until the HR acts.
+
+## When the opening changes
+
+Candidates are never emailed about any of this. The link's page says why it
+cannot be used.
+
+| The HR | Links not used yet | The candidate who opens one sees |
+|---|---|---|
+| Pauses the opening | Kept, with their own expiry | "Hiring for this role is paused" |
+| Archives it | Kept, with their own expiry | "Hiring for this role is paused" |
+| Resumes or restores it | Work again | The interview, as before |
+| Closes it | Cancelled | "This role has been filled" |
+
+- **A call under way when the HR closes is left to finish** and its recording
+  is scored; that link cannot start another attempt.
+- **No new link is sent while the opening is not recruiting**, by the worker or
+  by a resend (`409 JOB_NOT_RECRUITING`). On resume or restore, each candidate
+  who reached the telephonic round in the meantime and never had a link is sent
+  one.
+- Pause, Close and Archive each say this in their confirmation, with the number
+  of unused links.
 
 ## Scale
 
