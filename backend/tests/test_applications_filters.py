@@ -34,7 +34,7 @@ from app.features.cv_screenings.model import CvScreening, ScreeningDecision
 from app.features.cv_screenings.policy import against_bar
 from app.features.cv_screenings.repository import _standing
 from app.features.hr_users.model import HrUser
-from app.features.interviews.model import Interview, InterviewStatus
+from app.features.interviews.model import Interview, InterviewResult, InterviewStatus
 from tests.database import PHRASE, committing_api, post_open_job, prepare_test_database, register_hr
 
 EMAIL = "asha@northwind.test"
@@ -425,6 +425,77 @@ def test_the_stats_count_the_opening_not_the_page() -> None:
                 "review": 0,
                 "rejected": 1,
                 "pending": 1,
+                "invited": 0,
+                "attended": 0,
+                "waiting": 0,
+                "notAttended": 0,
+                "callPassed": 0,
+                "callUnsure": 0,
+                "callFailed": 0,
+                "shortlisted": 0,
+            }
+
+    asyncio.run(check())
+
+
+def test_the_stats_follow_a_candidate_through_the_telephonic_round() -> None:
+    """Past the AI analysis: who was sent a link, who took the call, how it was
+    scored, and who was shortlisted. A candidate called twice counts once, by
+    their latest call."""
+
+    async def check() -> None:
+        async with committing_api() as (client, db):
+            hr_user_id = await _sign_in(client, db)
+            job_id = await _a_job(client)
+            uploaded = await _upload(
+                client,
+                job_id,
+                [
+                    "shortlisted.pdf",
+                    "called-twice.pdf",
+                    "scoring.pdf",
+                    "waiting.pdf",
+                    "expired.pdf",
+                ],
+            )
+            now = datetime.now(UTC)
+
+            def call(name: str, **fields: Any) -> None:
+                db.add(
+                    Interview(
+                        hr_user_id=hr_user_id,
+                        application_id=UUID(uploaded[name]),
+                        token_hash=f"{name}-{len(db.new)}",
+                        questions=["What do you do?"],
+                        **{"expires_at": now + timedelta(days=5), **fields},
+                    )
+                )
+
+            def done(name: str, result: str | None, at: datetime) -> None:
+                call(name, status=InterviewStatus.COMPLETED, completed_at=at, result=result)
+
+            done("shortlisted.pdf", InterviewResult.PASS, now)
+            done("called-twice.pdf", InterviewResult.UNSURE, now - timedelta(days=2))
+            done("called-twice.pdf", InterviewResult.FAIL, now)
+            done("scoring.pdf", None, now)
+            call("waiting.pdf")
+            call("expired.pdf", expires_at=now - timedelta(days=1))
+            await db.commit()
+            await _parsed(db, uploaded["shortlisted.pdf"], status=ApplicationStatus.SHORTLISTED)
+
+            response = await client.get(f"/jobs/{job_id}/applications/stats")
+
+            assert response.status_code == HTTPStatus.OK
+            counts = response.json()
+            assert {key: counts[key] for key in list(counts)[5:]} == {
+                "invited": 5,
+                "attended": 3,
+                "waiting": 1,
+                "notAttended": 1,
+                "callPassed": 1,
+                "callUnsure": 0,
+                "callFailed": 1,
+                "shortlisted": 1,
             }
 
     asyncio.run(check())

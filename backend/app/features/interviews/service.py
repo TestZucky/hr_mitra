@@ -143,6 +143,18 @@ def narrowed_to(scope: Scope, narrowing: Narrowing) -> Select[tuple[UUID]]:
     return repository.expired_unused(scope, _now())
 
 
+def calls_of(scope: Scope) -> applications.Calls:
+    """The telephonic round's sets, as subqueries for an opening's funnel."""
+    return applications.Calls(
+        invited=repository.invited(scope),
+        attended=repository.attended(scope),
+        still_open=repository.still_open(scope, _now()),
+        passed=repository.last_call_scored(scope, InterviewResult.PASS),
+        unsure=repository.last_call_scored(scope, InterviewResult.UNSURE),
+        failed=repository.last_call_scored(scope, InterviewResult.FAIL),
+    )
+
+
 def _first_name(full_name: str | None) -> str | None:
     return full_name.split()[0] if full_name and full_name.split() else None
 
