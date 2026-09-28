@@ -5135,8 +5135,9 @@ first. Prepaid, one-off, no subscriptions and no saved cards.
   plan, or refused whole with "buy a plan" and a link.
 - Payments survive account deletion (financial records); no candidate data is
   in them.
-- Production refuses to start with a `rzp_test_` key, or without keys when
-  billing is on.
+- **Real payments in production only**: production refuses to start with a
+  `rzp_test_` key, or without keys when billing is on; every other environment
+  (local, dev) refuses to start with a `rzp_live_` key.
 
 #### T33.1 · Schema: payments and plan grants
 
@@ -5161,8 +5162,9 @@ voice clients: create order, fetch order, refund, and the two signature checks
 (payment: HMAC-SHA256 of `order_id|payment_id` with the key secret; webhook:
 HMAC-SHA256 of the raw body with the webhook secret; hex, constant-time). A
 fake for tests. Settings `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`,
-`RAZORPAY_WEBHOOK_SECRET`, the price table in paise, and `BILLING_ENABLED`;
-`prod_violations` rules for them.
+`RAZORPAY_WEBHOOK_SECRET`, the price table in paise, and `BILLING_ENABLED`.
+A test key outside production and a live key only in production, checked at
+startup both ways.
 
 #### T33.4 · Buying, confirming and the webhook
 
