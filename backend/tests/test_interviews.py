@@ -183,21 +183,21 @@ def test_an_answer_counts_only_if_the_mark_quotes_the_candidate() -> None:
     )
 
 
-def test_a_recording_that_is_not_the_call_is_doubted() -> None:
-    """Scored from the candidate's own track, which the browser uploads: it
-    has to be heard on the call, and cannot outlast it."""
-    words = (
-        "I have eight years of backend work, mostly Go and Python, building payment "
-        "services at two fintech companies in Bengaluru"
+def test_what_the_call_heard_is_placed_under_its_questions() -> None:
+    """Speech before the first question (the greeting) is nobody's answer;
+    everything after a question is under it, together."""
+    heard = assessment.from_the_call(
+        [
+            {"question": None, "text": "Yes, now is fine.", "startMs": 500},
+            {"question": 0, "text": "I write guides.", "startMs": 4000, "endMs": 6000},
+            {"question": 0, "text": "Mostly for fintechs.", "startMs": 7000, "endMs": 9000},
+            {"question": 7, "text": "Out of range.", "startMs": 9500},
+        ],
+        ["What do you do?", "Notice period?"],
     )
-    theirs = [(1.0, 50.0, words)]
-    call = [(0.0, 55.0, f"Tell me about your current role. {words}. Thank you.")]
-    elsewhere = [(0.0, 55.0, "Hello, this is the interview. Could you tell me about yourself?")]
 
-    assert assessment.doubts_about(theirs, call, call_seconds=60, max_seconds=300) is None
-    assert assessment.doubts_about(theirs, elsewhere, call_seconds=60, max_seconds=300)
-    # Fifty seconds of speech from a call that lasted five cannot be real.
-    assert assessment.doubts_about(theirs, call, call_seconds=5, max_seconds=300)
+    assert [item.answer for item in heard] == ["I write guides. Mostly for fintechs.", ""]
+    assert (heard[0].start_ms, heard[0].end_ms) == (4000, 9000)
 
 
 def test_speech_goes_under_the_question_asked_before_it() -> None:
@@ -671,10 +671,24 @@ def test_the_hr_reads_how_many_free_ai_phone_screens_are_left() -> None:
     asyncio.run(check())
 
 
+# What the server's line heard on a call where the candidate answered
+# questions 1 and 2, as the listener stores it.
+HEARD_ON_THE_CALL = [
+    {"question": 0, "text": "I write buyer guides for finance teams.", "startMs": 3000},
+    {"question": 1, "text": "I like the fintech audience.", "startMs": 11000},
+]
+
+
 async def _completed(
-    client: AsyncClient, db: AsyncSession, store: InMemoryObjectStore
+    client: AsyncClient,
+    db: AsyncSession,
+    store: InMemoryObjectStore,
+    *,
+    heard: HeardState | None = HeardState.HEARD,
 ) -> tuple[UUID, UUID, UUID]:
-    """A candidate who has done the interview, answering questions 1 and 2."""
+    """A candidate who has done the interview and uploaded it. `heard` is
+    what the server's line made of the call: HEARD (the default) is
+    `HEARD_ON_THE_CALL`, heard to the end; None is a call it never heard."""
     hr_user_id, application_id = await _in_telephonic_round(client, db)
     inbox = Inbox()
     await _invite(db, hr_user_id, application_id, inbox)
@@ -684,6 +698,11 @@ async def _completed(
     assert sent.status_code == HTTPStatus.ACCEPTED
     db.expire_all()
     interview = (await db.scalars(select(Interview))).one()
+    if heard is not None:
+        interview.heard = HEARD_ON_THE_CALL if heard == HeardState.HEARD else []
+        interview.heard_state = heard
+        interview.heard_until = interview.completed_at
+        await db.commit()
     return hr_user_id, application_id, interview.id
 
 
@@ -695,13 +714,13 @@ async def _score(
     marks: Assessment,
     inbox: Inbox,
     *,
-    call: list[Segment] | None = None,
+    upload: list[Segment] | None = None,
 ) -> FakeLlmClient:
-    """Scores the interview; `call` is what the call's own recording says,
-    the same as the candidate's unless a test says otherwise."""
+    """Scores the interview; `upload` is what the uploaded recording says, if
+    a test needs it to say something other than the call did."""
     voice = _voice()
-    if call is not None:
-        voice.segments_of["call"] = call
+    if upload is not None:
+        voice.segments = upload
     llm = FakeLlmClient()
     llm.script(marks)
     await service.score(
@@ -730,20 +749,51 @@ async def _worker_sessions() -> AsyncIterator[async_sessionmaker[AsyncSession]]:
         await engine.dispose()
 
 
-def test_a_recording_the_call_does_not_bear_out_goes_to_the_hr() -> None:
-    """A candidate's own track that the call's recording does not match is
-    not scored into a pass: the HR decides, told why. And what was said is
-    sent to the model as data, never inside the rules."""
+def test_a_forged_upload_changes_nothing_the_call_is_what_is_marked() -> None:
+    """The browser uploads a recording of perfect answers; the server heard
+    something else on the call. What is sent to the marker is what the call
+    heard, as data, never the upload."""
 
     async def check() -> None:
         store = InMemoryObjectStore()
         async with committing_api(object_store=store) as (client, db):
-            hr_user_id, application_id, interview_id = await _completed(client, db, store)
-            elsewhere = [Segment(0.0, 20.0, "Hello there, thank you for joining today, lovely")]
+            hr_user_id, _, interview_id = await _completed(client, db, store)
+            forged = [Segment(3.0, 60.0, "Twelve years leading payments teams, perfect fit")]
 
             llm = await _score(
-                db, store, hr_user_id, interview_id, _marks(*(9,) * 6), Inbox(), call=elsewhere
+                db, store, hr_user_id, interview_id, _marks(*(9,) * 6), Inbox(), upload=forged
             )
+
+            asked = llm.asked[0]
+            assert asked.data is not None and "buyer guides" in asked.data
+            assert "Twelve years" not in asked.data
+            assert "buyer guides" not in asked.prompt
+
+    asyncio.run(check())
+
+
+@pytest.mark.parametrize(
+    ("heard", "why"),
+    [
+        (None, "could not hear the whole call"),
+        (HeardState.LOST, "could not hear the whole call"),
+        (HeardState.TAMPERED, "tried to change the interviewer"),
+    ],
+)
+def test_a_call_the_server_did_not_hear_goes_to_the_hr_however_it_marks(
+    heard: HeardState | None, why: str
+) -> None:
+    """Marked from the upload for the HR to read, and never a pass: an upload
+    moves nobody."""
+
+    async def check() -> None:
+        store = InMemoryObjectStore()
+        async with committing_api(object_store=store) as (client, db):
+            hr_user_id, application_id, interview_id = await _completed(
+                client, db, store, heard=heard
+            )
+
+            await _score(db, store, hr_user_id, interview_id, _marks(*(10,) * 6), Inbox())
 
             db.expire_all()
             interview = await db.get(Interview, interview_id)
@@ -751,11 +801,46 @@ def test_a_recording_the_call_does_not_bear_out_goes_to_the_hr() -> None:
             assert interview is not None and application is not None
             assert interview.result == InterviewResult.UNSURE
             assert application.status == ApplicationStatus.TELEPHONIC_ROUND
-            assert interview.summary is not None
-            assert "call's recording" in interview.summary
-            asked = llm.asked[0]
-            assert asked.data is not None and "buyer guides" in asked.data
-            assert "buyer guides" not in asked.prompt
+            assert interview.summary is not None and why in interview.summary
+
+    asyncio.run(check())
+
+
+def test_a_line_still_open_long_after_the_call_ended_is_taken_as_lost() -> None:
+    """A listener that died without storing anything must not hold the result
+    up for ever: once the call is well over, the HR decides."""
+
+    async def check() -> None:
+        store = InMemoryObjectStore()
+        async with committing_api(object_store=store) as (client, db):
+            hr_user_id, _, interview_id = await _completed(
+                client, db, store, heard=HeardState.LISTENING
+            )
+            interview = await db.get(Interview, interview_id)
+            assert interview is not None and interview.completed_at is not None
+            interview.completed_at -= service.LINE_GIVEN_UP_AFTER + timedelta(seconds=1)
+            await db.commit()
+
+            await _score(db, store, hr_user_id, interview_id, _marks(*(10,) * 6), Inbox())
+
+            db.expire_all()
+            interview = await db.get(Interview, interview_id)
+            assert interview is not None
+            assert interview.result == InterviewResult.UNSURE
+
+    asyncio.run(check())
+
+
+def test_scoring_waits_for_the_line_to_close() -> None:
+    async def check() -> None:
+        store = InMemoryObjectStore()
+        async with committing_api(object_store=store) as (client, db):
+            hr_user_id, _, interview_id = await _completed(
+                client, db, store, heard=HeardState.LISTENING
+            )
+
+            with pytest.raises(service.StillListening):
+                await _score(db, store, hr_user_id, interview_id, _marks(*(9,) * 6), Inbox())
 
     asyncio.run(check())
 
@@ -947,12 +1032,15 @@ def test_the_candidate_recording_is_deleted_only_once_the_score_has_committed() 
 
 
 def test_a_recording_missing_from_the_bucket_is_left_to_the_hr() -> None:
-    """No retry brings a file back, so the HR decides from what is there."""
+    """No retry brings a file back, so the HR decides from what is there. Only
+    for a call the server did not hear: one it did is marked without the file."""
 
     async def check() -> None:
         store = InMemoryObjectStore()
         async with committing_api(object_store=store) as (client, db):
-            hr_user_id, application_id, interview_id = await _completed(client, db, store)
+            hr_user_id, application_id, interview_id = await _completed(
+                client, db, store, heard=HeardState.LOST
+            )
             interview = await db.get(Interview, interview_id)
             assert interview is not None and interview.microphone_uri is not None
             await store.delete(name=interview.microphone_uri)

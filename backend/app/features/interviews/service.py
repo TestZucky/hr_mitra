@@ -45,7 +45,12 @@ from app.features.audit_logs import service as audit_logs
 from app.features.hr_users import service as hr_users
 from app.features.hr_users.service import Usage
 from app.features.interviews import assessment, repository, script
-from app.features.interviews.model import HeardState, Interview, InterviewResult, InterviewStatus
+from app.features.interviews.model import (
+    HeardState,
+    Interview,
+    InterviewResult,
+    InterviewStatus,
+)
 from app.features.interviews.rate_limit import INTERVIEW_RESEND, INTERVIEW_START
 
 logger = logging.getLogger(__name__)
@@ -729,9 +734,17 @@ async def score(
     settings: Settings,
     interview_id: UUID,
 ) -> str | None:
-    """Transcribe, mark, decide, move, tell the HR. **Once**: a redelivered task
-    finds the result already written and stops. A failure part-way raises, so
-    the queue retries it, nothing is moved until the marks are in.
+    """Mark, decide, move, tell the HR. **Once**: a redelivered task finds the
+    result already written and stops. A failure part-way raises, so the queue
+    retries it, nothing is moved until the marks are in.
+
+    **Marked from what the server heard on the call** (`heard`, from the
+    listener), never from the browser's upload, which a page can be made to
+    forge. A call the server did not hear whole (its line was lost, closed
+    early, or it hung up on a page that rewrote the session) is still marked,
+    from the uploaded recording, **for the HR to read, and always goes to the
+    HR**: an upload never moves anybody. Raises `StillListening` while the
+    line is open, so the queue tries again once it has closed.
 
     Returns the candidate-only recording, which the score no longer needs, for
     the caller to delete **once this has committed**. Deleted here, a failure
@@ -739,24 +752,25 @@ async def score(
     failed on reading it.
     """
     interview = await repository.get(scope, interview_id)
-    if interview is None or interview.result is not None or interview.microphone_uri is None:
+    if interview is None or interview.result is not None:
         return None
+    if interview.heard_state == HeardState.LISTENING and not _line_overdue(interview):
+        raise StillListening(str(interview.id))
 
-    extension = RECORDING_TYPES.get(interview.recording_content_type or "", "webm")
+    doubt = _doubt_about_the_hearing(interview)
     try:
-        spoken = await _transcribed(
-            store, voice, interview.microphone_uri, f"microphone.{extension}"
-        )
-        # The call's recording is transcribed too, only to check the
-        # candidate's own against it: what is marked has to be what the HR can
-        # play.
-        doubt = None
-        if interview.recording_uri is not None:
-            doubt = assessment.doubts_about(
-                spoken,
-                await _transcribed(store, voice, interview.recording_uri, f"call.{extension}"),
-                call_seconds=_call_seconds(interview),
-                max_seconds=settings.interview_max_seconds,
+        if doubt is None:
+            heard = assessment.from_the_call(interview.heard or [], list(interview.questions))
+        elif interview.microphone_uri is None:
+            raise ObjectNotFound(interview.id.hex)
+        else:
+            extension = RECORDING_TYPES.get(interview.recording_content_type or "", "webm")
+            heard = assessment.split_by_question(
+                await _transcribed(
+                    store, voice, interview.microphone_uri, f"microphone.{extension}"
+                ),
+                interview.question_marks or [],
+                list(interview.questions),
             )
     except ObjectNotFound:
         # No retry brings a file back, so the HR decides now rather than after
@@ -772,9 +786,6 @@ async def score(
         )
         await _leave_to_the_hr(db, scope, mailer, settings, interview)
         return None
-    heard = assessment.split_by_question(
-        spoken, interview.question_marks or [], list(interview.questions)
-    )
 
     subject = await applications.interview_subject(db, scope, interview.application_id)
     job_title = subject.job_title if subject else "the role"
@@ -797,11 +808,12 @@ async def score(
         # and is told why first.
         result = InterviewResult.UNSURE
         logger.warning(
-            "an interview recording did not match its call",
+            "an interview was marked from its upload, so the HR decides",
             extra={
-                "event": "interview.recording_doubted",
+                "event": "interview.not_heard",
                 "hrUserId": str(scope.hr_user_id),
                 "interviewId": str(interview.id),
+                "heardState": interview.heard_state,
             },
         )
 
@@ -876,11 +888,47 @@ async def _transcribed(
     return [(item.start, item.end, item.text) for item in segments]
 
 
-def _call_seconds(interview: Interview) -> float:
-    """How long the last attempt lasted, from its start to the upload."""
-    if interview.started_at is None or interview.completed_at is None:
-        return 0.0
-    return (interview.completed_at - interview.started_at).total_seconds()
+class StillListening(Exception):
+    """The server's line into the call has not closed yet: score it later."""
+
+
+# How long before the call ended (the upload) the line may have closed and
+# still count as having heard it: the upload's own delay, and a slow close.
+HEARD_TO_THE_END = timedelta(seconds=30)
+
+# How long after the call ended (the upload) its line may still be LISTENING
+# before it is taken to have died without saying so. A line closes within
+# seconds of the call; this is the listener's own store, and room. Measured
+# from the end of the call rather than its start, so it does not depend on the
+# worker and the API agreeing on how long an interview may be.
+LINE_GIVEN_UP_AFTER = timedelta(minutes=2)
+
+
+def _line_overdue(interview: Interview) -> bool:
+    ended_at = interview.completed_at
+    return ended_at is None or _now() - ended_at > LINE_GIVEN_UP_AFTER
+
+
+def _doubt_about_the_hearing(interview: Interview) -> str | None:
+    """Why the server's hearing of the call cannot be marked from, or None
+    when it can: the line heard the call, and stayed open to its end."""
+    if interview.heard_state == HeardState.TAMPERED:
+        return (
+            "The interview page tried to change the interviewer's instructions, so the call "
+            "was ended. This is marked from the candidate's upload, for you to decide."
+        )
+    heard_whole = (
+        interview.heard_state == HeardState.HEARD
+        and interview.heard_until is not None
+        and interview.completed_at is not None
+        and interview.heard_until >= interview.completed_at - HEARD_TO_THE_END
+    )
+    if heard_whole:
+        return None
+    return (
+        "Our server could not hear the whole call, so this is marked from the candidate's "
+        "upload, for you to decide."
+    )
 
 
 def _range_words(subject: applications.InterviewSubject | None) -> str:
