@@ -230,7 +230,8 @@ D21) is built **last**, and only if the pilot says to.
   plans, set 2026-09-28: Weekly at ₹299 for 7 days (500 CVs, 10 openings, 50
   AI phone screens) and the 1-Day Boost at ₹150 for 24 hours (150 CVs, 10
   openings, 20 AI phone screens); Pay As You Go is set aside. Both paid plans
-  cost more than their price when used in full, a decision still open (see
+  cost more than their price when used in full, accepted for the first one
+  to two months and to be revisited by the end of November 2026 (see
   `cost-reduction-plan.md`). Billing itself is built after the release. T33
   follows the release rather than blocking it — which does mean **no revenue on
   day one**, and that is the trade being made.

@@ -68,7 +68,12 @@ decision). The phone screen is the cost that matters: with every CV used, a
 Weekly plan breaks even at about 10 phone screens and a 1-Day Boost at about
 8. Most buyers will not use a whole plan, and the ₹12 is an estimate still to
 be measured on real calls (range ₹7 to ₹21), but the worst case is a loss on
-every full plan. Ways to close it, not decided:
+every full plan.
+
+**Decided 2026-09-28: accepted for the first one to two months.** The owner
+chose to launch at these prices and take the loss on heavy use while real
+usage and the real cost of a phone screen are measured. **Revisit by the end
+of November 2026**, with the measured cost per call, using one of these:
 
 - fewer phone screens in each paid plan (about 10 in Weekly, 8 in the boost);
 - a higher price for the phone-screen-heavy use;
