@@ -29,6 +29,18 @@ async def live_for(scope: Scope, application_id: UUID) -> Interview | None:
     )
 
 
+async def live_among(
+    scope: Scope, applications: Select[tuple[UUID]], now: datetime
+) -> Sequence[Interview]:
+    """The links still working for the applications the subquery names."""
+    return await scope.all(
+        Interview,
+        Interview.application_id.in_(applications),
+        Interview.status == InterviewStatus.INVITED,
+        Interview.expires_at > now,
+    )
+
+
 async def latest_for(scope: Scope, application_id: UUID) -> Interview | None:
     """This candidate's newest interview, whatever became of it."""
     found = await scope.all(

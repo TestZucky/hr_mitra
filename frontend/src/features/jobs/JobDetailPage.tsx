@@ -205,8 +205,17 @@ export function JobDetailPage() {
         </div>
         {!archived && (
           <div className="flex shrink-0 flex-wrap items-start justify-end gap-2 max-sm:w-full max-sm:justify-start max-sm:pl-12">
-            <StatusActions jobId={job.id} status={job.status} onChanged={retry} />
-            <ArchiveButton jobId={job.id} candidateCount={stats?.total ?? null} />
+            <StatusActions
+              jobId={job.id}
+              status={job.status}
+              unusedLinks={stats?.waiting ?? null}
+              onChanged={retry}
+            />
+            <ArchiveButton
+              jobId={job.id}
+              candidateCount={stats?.total ?? null}
+              unusedLinks={stats?.waiting ?? null}
+            />
           </div>
         )}
       </header>
@@ -387,9 +396,11 @@ export function JobDetailPage() {
 function ArchiveButton({
   jobId,
   candidateCount,
+  unusedLinks,
 }: {
   jobId: string;
   candidateCount: number | null;
+  unusedLinks: number | null;
 }) {
   const navigate = useNavigate();
   const [asking, setAsking] = useState(false);
@@ -434,6 +445,12 @@ function ArchiveButton({
       >
         It leaves your jobs list and stops taking changes and CVs. {keptSentence(candidateCount)}{' '}
         You can restore it from Profile → Archived openings at any time.
+        {unusedLinks !== 0 && (
+          <LinksNote>
+            {linksSentence(unusedLinks)} While it is archived, anyone who opens one is told hiring
+            is paused. Restore it and the links work again until they expire.
+          </LinksNote>
+        )}
       </ConfirmDialog>
     </div>
   );
@@ -443,11 +460,12 @@ function ArchiveButton({
  * The moves an opening can make from where it is (T36): publish a draft, pause
  * or resume recruiting, close.
  *
- * **Only Close asks first.** Publishing, pausing and resuming change nothing an
- * HR would regret, each is one click to undo or is the thing they came to do.
- * Closing stops CVs, freezes the requirements its candidates were judged
- * against, and cannot be undone, so it says all three before it happens and
- * points at Archive for somebody who only wanted it off their list.
+ * **Pause and Close ask first**, because both reach candidates who already
+ * hold an interview link: a pause holds those links, a close cancels them.
+ * Closing also stops CVs, freezes the requirements its candidates were judged
+ * against, and cannot be undone, so it says so before it happens and points at
+ * Archive for somebody who only wanted it off their list. Publishing and
+ * resuming are one click, each is the thing the HR came to do.
  */
 type Move = 'OPEN' | 'HOLD' | 'CLOSED';
 
@@ -462,14 +480,16 @@ const ONE_CLICK_ICON = { DRAFT: Send, OPEN: Pause, HOLD: Play } as const;
 function StatusActions({
   jobId,
   status,
+  unusedLinks,
   onChanged,
 }: {
   jobId: string;
   status: JobStatus;
+  unusedLinks: number | null;
   onChanged: () => void;
 }) {
   const [busy, setBusy] = useState<Move | null>(null);
-  const [asking, setAsking] = useState(false);
+  const [asking, setAsking] = useState<'HOLD' | 'CLOSED' | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
 
   if (status === 'CLOSED') return null;
@@ -479,13 +499,13 @@ function StatusActions({
     setFailed(null);
     try {
       await changeJobStatus(jobId, to);
-      setAsking(false);
+      setAsking(null);
       // Refetch, as a restore does: the badge, the upload card and the
       // requirements' Edit button all read the status from the job.
       onChanged();
     } catch (cause: unknown) {
       setFailed(cause instanceof ApiError ? cause.message : 'Could not change this opening.');
-      setAsking(false);
+      setAsking(null);
     } finally {
       setBusy(null);
     }
@@ -504,12 +524,12 @@ function StatusActions({
           // button; pausing and resuming are not the page's main action.
           variant={status === 'DRAFT' ? 'primary' : 'ghost'}
           disabled={busy !== null}
-          onClick={() => void move(next.to)}
+          onClick={() => (next.to === 'HOLD' ? setAsking('HOLD') : void move(next.to))}
         >
           <Icon size={14} strokeWidth={1.75} aria-hidden />
           {busy === next.to ? next.busy : next.label}
         </Button>
-        <Button variant="ghost" disabled={busy !== null} onClick={() => setAsking(true)}>
+        <Button variant="ghost" disabled={busy !== null} onClick={() => setAsking('CLOSED')}>
           <CircleX size={14} strokeWidth={1.75} aria-hidden /> Close
         </Button>
       </div>
@@ -519,19 +539,59 @@ function StatusActions({
         </p>
       )}
       <ConfirmDialog
-        open={asking}
+        open={asking === 'HOLD'}
+        title="Pause this opening?"
+        confirmLabel={busy === 'HOLD' ? 'Pausing…' : 'Pause it'}
+        confirmVariant="primary"
+        busy={busy === 'HOLD'}
+        onConfirm={() => void move('HOLD')}
+        onCancel={() => setAsking(null)}
+      >
+        It stops taking CVs and sends no interview links until you resume it.
+        {unusedLinks !== 0 && (
+          <LinksNote>
+            {linksSentence(unusedLinks)} While it is paused, anyone who opens one is told hiring is
+            paused. Resume it and the links work again until they expire.
+          </LinksNote>
+        )}
+      </ConfirmDialog>
+      <ConfirmDialog
+        open={asking === 'CLOSED'}
         title="Close this opening?"
         confirmLabel={busy === 'CLOSED' ? 'Closing…' : 'Close it'}
         busy={busy === 'CLOSED'}
         onConfirm={() => void move('CLOSED')}
-        onCancel={() => setAsking(false)}
+        onCancel={() => setAsking(null)}
       >
         It stops taking CVs, and its requirements can no longer be changed. Its candidates stay.
         This cannot be undone. To hire for it again, create a new opening. To only pause it, use
         Pause; to only take it off your list, archive it.
+        {unusedLinks !== 0 && (
+          <LinksNote>
+            {linksSentence(unusedLinks)} Those links stop working, and anyone who opens one is told
+            the role has been filled. Candidates are not emailed.
+          </LinksNote>
+        )}
       </ConfirmDialog>
     </div>
   );
+}
+
+/** What happens to the interview links candidates have not used yet, its own
+ * paragraph so it is not lost at the end of the one above. Left out when the
+ * stats say there are none. */
+function LinksNote({ children }: { children: ReactNode }) {
+  return <span className="mt-3 block">{children}</span>;
+}
+
+/** Who holds a link that still works and no call yet, when the count is known. */
+function linksSentence(unusedLinks: number | null): string {
+  if (unusedLinks === null) {
+    return 'Candidates may hold interview links they have not used yet.';
+  }
+  return unusedLinks === 1
+    ? '1 candidate has an interview link they have not used yet.'
+    : `${unusedLinks} candidates have interview links they have not used yet.`;
 }
 
 /**

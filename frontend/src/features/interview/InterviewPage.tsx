@@ -95,6 +95,22 @@ export function InterviewPage() {
         detail="Please contact the hiring team if you would still like to be interviewed."
       />
     );
+  } else if (view.state === 'ROLE_FILLED') {
+    body = (
+      <Message
+        icon={CircleCheck}
+        title="This role has been filled"
+        detail="The interview is no longer needed. Thank you for your interest."
+      />
+    );
+  } else if (view.state === 'PAUSED') {
+    body = (
+      <Message
+        icon={PauseCircle}
+        title="Hiring for this role is paused"
+        detail="Please try this link again later. It works until the date in your email."
+      />
+    );
   } else if (view.state === 'CANCELLED') {
     body = (
       <Message

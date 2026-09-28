@@ -466,8 +466,10 @@ export interface Interview {
 
 /** What the link's page may show, `GET /interviews/{token}`. */
 export interface PublicInterview {
-  /** INVITED is a link that works; the others say why it does not. */
-  state: InterviewStatus;
+  /** INVITED is a link that works; the others say why it does not.
+   * ROLE_FILLED: the opening was closed. PAUSED: it is paused or archived,
+   * and the link works again once it is back. */
+  state: InterviewStatus | 'ROLE_FILLED' | 'PAUSED';
   firstName: string | null;
   jobTitle: string;
   company: string | null;
