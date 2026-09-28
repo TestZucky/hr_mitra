@@ -1665,6 +1665,10 @@ class InterviewSubject:
     salary_min_lpa: float | None
     salary_max_lpa: float | None
     prescreen_questions: list[str]
+    # Where the opening is: a closed one has filled the role, and one that is
+    # paused or archived takes no calls until the HR brings it back.
+    job_closed: bool
+    job_recruiting: bool
 
 
 async def interview_subject(
@@ -1692,7 +1696,15 @@ async def interview_subject(
             for item in application.prescreen_questions or []
             if str(item.get("text", "")).strip()
         ],
+        job_closed=job.status == JobStatus.CLOSED,
+        job_recruiting=job.status == JobStatus.OPEN and job.archived_at is None,
     )
+
+
+def of_job(scope: Scope, job_id: UUID) -> Select[tuple[UUID]]:
+    """This opening's applications, as a subquery, for the interviews feature
+    to find the links a closed opening leaves behind."""
+    return repository.ids_of_job(scope, job_id)
 
 
 # Where an interview's result takes a candidate (D21), and what the log calls

@@ -398,8 +398,35 @@ describe('JobDetailPage', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Pause' }));
 
-    // One click, no dialog: a pause is undone by Resume.
+    // Asked first: candidates holding a link are told hiring is paused.
+    expect(await screen.findByText('Pause this opening?')).toBeVisible();
+    expect(changeJobStatus).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: 'Pause it' }));
+
     await vi.waitFor(() => expect(changeJobStatus).toHaveBeenCalledWith('job-1', 'HOLD'));
+  });
+
+  it('says before closing how many unused interview links stop working', async () => {
+    fetchApplicationStats.mockResolvedValue({
+      total: 10,
+      passed: 3,
+      review: 0,
+      rejected: 7,
+      pending: 0,
+      ...NO_CALLS,
+      invited: 3,
+      waiting: 2,
+    });
+
+    renderPage();
+    await userEvent.click(await screen.findByRole('button', { name: 'Close' }));
+
+    const dialog = await screen.findByRole('dialog', { name: 'Close this opening?' });
+    await vi.waitFor(() =>
+      expect(dialog).toHaveTextContent(
+        '2 candidates have interview links they have not used yet. Those links stop working',
+      ),
+    );
   });
 
   it('offers resuming a paused opening', async () => {

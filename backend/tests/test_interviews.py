@@ -680,6 +680,84 @@ def test_a_resend_replaces_the_link() -> None:
     asyncio.run(check())
 
 
+async def _job_of(db: AsyncSession, application_id: UUID) -> UUID:
+    application = await db.get(Application, application_id)
+    assert application is not None and application.job_id is not None
+    return application.job_id
+
+
+def test_a_paused_or_archived_opening_holds_its_links_until_it_is_back() -> None:
+    async def check() -> None:
+        inbox = Inbox()
+        async with committing_api(mailer=inbox) as (client, db):
+            hr_user_id, application_id = await _in_telephonic_round(client, db)
+            await _invite(db, hr_user_id, application_id, inbox)
+            token = _token(inbox)
+            job_id = await _job_of(db, application_id)
+
+            await client.patch(f"/jobs/{job_id}", json={"status": "HOLD"})
+            assert (await client.get(f"/interviews/{token}")).json()["state"] == "PAUSED"
+            paused = await client.post(f"/interviews/{token}/start", json={"consent": True})
+            assert paused.json()["code"] == "INTERVIEW_PAUSED"
+
+            await client.patch(f"/jobs/{job_id}", json={"status": "OPEN"})
+            await client.post(f"/jobs/{job_id}/archive")
+            assert (await client.get(f"/interviews/{token}")).json()["state"] == "PAUSED"
+
+            # Restored, the same link works again: nothing was cancelled.
+            await client.post(f"/jobs/{job_id}/restore")
+            assert (await client.get(f"/interviews/{token}")).json()["state"] == "INVITED"
+            started = await client.post(f"/interviews/{token}/start", json={"consent": True})
+            assert started.status_code == HTTPStatus.OK
+
+    asyncio.run(check())
+
+
+def test_closing_an_opening_cancels_its_links_without_emailing_anyone() -> None:
+    async def check() -> None:
+        inbox = Inbox()
+        async with committing_api(mailer=inbox) as (client, db):
+            hr_user_id, application_id = await _in_telephonic_round(client, db)
+            await _invite(db, hr_user_id, application_id, inbox)
+            token = _token(inbox)
+            sent = len(inbox.interview_links)
+
+            closed = await client.patch(
+                f"/jobs/{await _job_of(db, application_id)}", json={"status": "CLOSED"}
+            )
+            assert closed.status_code == HTTPStatus.OK
+
+            db.expire_all()
+            interview = (await db.scalars(select(Interview))).one()
+            assert interview.status == InterviewStatus.CANCELLED
+            assert len(inbox.interview_links) == sent
+            assert (await client.get(f"/interviews/{token}")).json()["state"] == "ROLE_FILLED"
+            refused = await client.post(f"/interviews/{token}/start", json={"consent": True})
+            assert refused.json()["code"] == "INTERVIEW_ROLE_FILLED"
+            # Nor can the HR send a fresh one for a role that is over.
+            resent = await client.post(f"/applications/{application_id}/interview")
+            assert resent.json()["code"] == "JOB_NOT_RECRUITING"
+
+    asyncio.run(check())
+
+
+def test_an_opening_that_is_not_recruiting_sends_no_new_link() -> None:
+    async def check() -> None:
+        inbox = Inbox()
+        async with committing_api(mailer=inbox) as (client, db):
+            hr_user_id, application_id = await _in_telephonic_round(client, db)
+            await client.patch(
+                f"/jobs/{await _job_of(db, application_id)}", json={"status": "HOLD"}
+            )
+
+            await _invite(db, hr_user_id, application_id, inbox)
+
+            assert inbox.interview_links == []
+            assert (await db.scalars(select(Interview))).first() is None
+
+    asyncio.run(check())
+
+
 def test_the_hr_reads_how_many_free_ai_phone_screens_are_left() -> None:
     """What the page reads to warn before a move that would get no call."""
 

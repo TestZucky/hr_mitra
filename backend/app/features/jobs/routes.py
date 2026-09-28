@@ -224,9 +224,18 @@ async def update_job(
     a candidate the HR rejected who never had an AI call (2026-09-27). Here
     rather than in the jobs service because it is the applications feature's
     rule, and that feature already reads this one, not the other way round.
+
+    **Closing cancels the interview links still working** for its candidates,
+    without emailing them; the link's page says the role has been filled.
+    Pausing leaves them alone, and the page says hiring is paused.
     """
     changes = body.changes()
+    # Read first: the service takes the status out of `changes` as it moves.
+    closing = changes.get("status") == JobStatus.CLOSED
     job = await service.update(db, scope, client, queue, client_ip(request), job_id, changes)
+    if closing:
+        # The role is over, so the links its candidates hold stop working.
+        await interviews.cancel_for_closed_job(db, scope, job.id)
     if "min_match_percent" in changes:
         # Each candidate a lower bar moves on is sent an interview link (D21).
         moved = await applications.advance_passing(

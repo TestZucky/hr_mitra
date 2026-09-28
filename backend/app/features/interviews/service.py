@@ -68,6 +68,7 @@ COMPLETED = "interview.completed"
 SCORED = "interview.scored"
 UNSCORED = "interview.unscored"
 RECORDING_PLAYED = "interview.recording_played"
+CANCELLED_ON_CLOSE = "interview.cancelled_on_close"
 ENTITY = "interview"
 
 # Enough for a bad connection or two and a candidate who tried at a bad moment;
@@ -101,6 +102,11 @@ _TOO_MANY = "This link has been started too many times. Please contact the hirin
 _NOT_STARTED = "Start the interview before sending a recording."
 _START_FIRST = "Start the interview again to connect."
 _ALREADY_CONNECTED = "This attempt is already connected. Start the interview again to reconnect."
+_ROLE_FILLED = (
+    "This role has been filled, so this interview is no longer needed. Thank you for your interest."
+)
+_PAUSED = "Hiring for this role is paused for now. Please try this link again later."
+_NOT_RECRUITING = "This opening is not taking candidates right now. Resume it to send a link."
 _NOT_IN_ROUND = "Only a candidate in the telephonic round can be sent an interview."
 _NO_EMAIL = "This candidate has no email address, so no interview link can be sent."
 _CALL_LIMIT = (
@@ -125,6 +131,26 @@ def state_of(interview: Interview) -> str:
     """INVITED, COMPLETED, CANCELLED, or EXPIRED, which is INVITED past its
     date and is worked out rather than written."""
     return "EXPIRED" if _expired(interview) else interview.status
+
+
+# What the candidate's page says in place of a link's own state, when the
+# opening is why it cannot be used.
+ROLE_FILLED = "ROLE_FILLED"
+PAUSED = "PAUSED"
+
+
+def _public_state(interview: Interview, subject: applications.InterviewSubject) -> str:
+    """The link's state as the candidate is told it. **A closed opening wins**
+    over a working or cancelled link: closing cancels them, and "replaced"
+    would send the candidate looking for an email that never comes. A paused
+    or archived one only covers a link that still works, which it leaves
+    alone, so resuming brings it back until its own date."""
+    state = state_of(interview)
+    if subject.job_closed and state in (InterviewStatus.INVITED, InterviewStatus.CANCELLED):
+        return ROLE_FILLED
+    if not subject.job_recruiting and state == InterviewStatus.INVITED:
+        return PAUSED
+    return state
 
 
 class Narrowing(StrEnum):
@@ -190,6 +216,18 @@ async def invite_if_due(
     subject = await applications.interview_subject(db, scope, application_id)
     if subject is None or not subject.in_telephonic_round or not subject.candidate_email:
         return None
+    if not subject.job_recruiting:
+        # A closed, paused or archived opening is not interviewing. Nothing is
+        # claimed; the HR can send the link from the candidate page later.
+        logger.info(
+            "no interview link: the opening is not recruiting",
+            extra={
+                "event": "interview.not_recruiting",
+                "hrUserId": str(scope.hr_user_id),
+                "applicationId": str(application_id),
+            },
+        )
+        return None
     if await repository.live_for(scope, application_id) is not None:
         return None
     if not await hr_users.claim(
@@ -243,6 +281,8 @@ async def resend(
         raise ConflictError(_NOT_IN_ROUND, code="NOT_IN_TELEPHONIC_ROUND")
     if not subject.candidate_email:
         raise ConflictError(_NO_EMAIL, code="NO_CANDIDATE_EMAIL")
+    if not subject.job_recruiting:
+        raise ConflictError(_NOT_RECRUITING, code="JOB_NOT_RECRUITING")
 
     live = await repository.live_for(scope, application_id)
     unused = live is not None and live.started_at is None
@@ -268,6 +308,28 @@ async def resend(
         entity_id=interview.id,
     )
     return interview
+
+
+async def cancel_for_closed_job(db: AsyncSession, scope: Scope, job_id: UUID) -> int:
+    """Stop every link still working for a closed opening's candidates, and
+    say how many. **Nobody is emailed**: a candidate who opens theirs is told
+    the role has been filled (`_public_state`). Pausing and archiving do not
+    come here; their links keep their date and work again on a resume."""
+    live = await repository.live_among(scope, applications.of_job(scope, job_id), _now())
+    for interview in live:
+        interview.status = InterviewStatus.CANCELLED
+    await db.flush()
+    if live:
+        logger.info(
+            "a closed opening cancelled its interview links",
+            extra={
+                "event": CANCELLED_ON_CLOSE,
+                "hrUserId": str(scope.hr_user_id),
+                "jobId": str(job_id),
+                "count": len(live),
+            },
+        )
+    return len(live)
 
 
 async def _create_and_send(
@@ -430,6 +492,13 @@ async def _usable(db: AsyncSession, token: str, *, for_update: bool = False) -> 
     if interview.status == InterviewStatus.COMPLETED:
         raise ConflictError(_USED, code="INTERVIEW_COMPLETED")
     if interview.status == InterviewStatus.CANCELLED:
+        # Cancelled by a resend, or by closing the opening, which the
+        # candidate is told as such rather than to look for a newer email.
+        subject = await applications.interview_subject(
+            db, Scope(db, interview.hr_user_id), interview.application_id
+        )
+        if subject is not None and subject.job_closed:
+            raise ConflictError(_ROLE_FILLED, code="INTERVIEW_ROLE_FILLED")
         raise ConflictError(_REPLACED, code="INTERVIEW_REPLACED")
     if _expired(interview):
         raise ConflictError(_EXPIRED, code="INTERVIEW_EXPIRED")
@@ -459,7 +528,7 @@ async def public_view(
     if subject is None:
         raise NotFoundError(_NO_LINK)
     return PublicInterview(
-        state=state_of(interview),
+        state=_public_state(interview, subject),
         first_name=_first_name(subject.candidate_name),
         job_title=subject.job_title,
         company=subject.company,
@@ -492,6 +561,10 @@ async def start(
     subject = await applications.interview_subject(db, scope, interview.application_id)
     if subject is None:
         raise NotFoundError(_NO_LINK)
+    # Only a start: a call already under way when the HR pauses is allowed
+    # to finish and be sent.
+    if not subject.job_recruiting:
+        raise ConflictError(_PAUSED, code="INTERVIEW_PAUSED")
 
     now = _now()
     interview.consented_at = interview.consented_at or now

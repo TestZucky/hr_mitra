@@ -199,6 +199,14 @@ def last_decided(decided: Select[tuple[UUID]]) -> ColumnExpressionArgument[bool]
     return Application.id.in_(decided)
 
 
+def ids_of_job(scope: Scope, job_id: UUID) -> Select[tuple[UUID]]:
+    """This opening's applications, as a subquery for another feature to narrow
+    its own rows by. Filtered on the owner by hand, as every subquery is."""
+    return select(Application.id).where(
+        Application.hr_user_id == scope.hr_user_id, Application.job_id == job_id
+    )
+
+
 def named_by(subquery: Select[tuple[UUID]]) -> ColumnExpressionArgument[bool]:
     """Applications in the set another feature's subquery names."""
     return Application.id.in_(subquery)
