@@ -6,23 +6,27 @@ much runs at once, what a CV costs, and how dev and prod differ.
 
 ## Prod
 
-Prod runs on GCP. **None of it is provisioned yet** (T27.3), so this is the
-target, not something running today.
+Prod is **one VM** on GCP (e2-medium, Mumbai) running the compose stack with
+prod settings, to save money until there is real usage
+([cost reduction plan](../.claude/docs/cost-reduction-plan.md)). **It is not
+provisioned yet** (T27.3), so this is the target, not something running today.
+There is no deployed dev: dev is the local stack below.
 
 ```mermaid
 flowchart LR
     hr(["HR in a browser"])
 
-    subgraph gcp["GCP (prod)"]
+    subgraph vm["One VM (prod), docker compose"]
         web["web<br/>nginx + React bundle"]
         api["api<br/>FastAPI, 1 process"]
         worker["worker<br/>taskiq, 4 tasks at once"]
         scheduler["scheduler<br/>exactly one"]
-        sql[("Cloud SQL<br/>PostgreSQL 16")]
-        redis[("Memorystore<br/>Redis")]
-        gcs[("GCS bucket<br/>hr-mitra-prod, private")]
-        secrets["Secret Manager"]
+        sql[("postgres:16")]
+        redis[("redis:7")]
+        secrets["root-only env file"]
     end
+
+    gcs[("GCS bucket<br/>hr-mitra-prod, private")]
 
     openai["OpenAI<br/>gpt-5.4-mini"]
     resend["Resend<br/>send.hrmitra.online"]
@@ -320,5 +324,5 @@ attached. At most 500 per night.
 ## Not built yet
 
 - AI phone screens (the `calls` table and the telephony provider, T22 onwards)
-- The GCP environments themselves (T27.2 dev, T27.3 prod)
+- The prod VM itself (T27.3). A deployed dev (T27.2) was dropped
 - Payment. The free CV allowance is the stand-in

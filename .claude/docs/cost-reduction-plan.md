@@ -24,7 +24,7 @@ USD, before 18% GST. About ₹88 to the dollar.
 | Dev environment on GCP | **Dropped.** Dev stays the local compose stack (`make up`), which is what it already is. Own OpenAI key with a small cap (about $10 a month). |
 | Prod hosting | **One e2-medium VM in Mumbai (asia-south1)** running the existing compose stack, instead of Cloud Run + Cloud SQL + Memorystore. |
 | Free plan | **50 CVs, 5 openings, 5 AI phone screens.** |
-| Paid plans (later) | Two, set 2026-09-28 (replacing the 2026-09-27 Weekly Boost and Pay As You Go). **Weekly: ₹299 for 7 days**, with 500 CVs, 10 openings and 50 AI phone screens. **1-Day Boost: ₹150 for 24 hours**, with 150 CVs, 10 openings and 20 AI phone screens. **Pay As You Go is set aside.** Billing is not built (T33); until then the free limits simply stop further use, and the landing page shows both as "coming soon". Same limits in prod and any deployed dev; **local has none**. |
+| Paid plans (later) | Two, set 2026-09-28 (replacing the 2026-09-27 Weekly Boost and Pay As You Go). **Weekly: ₹299 for 7 days**, with 500 CVs, 10 openings and 50 AI phone screens. **1-Day Boost: ₹150 for 24 hours**, with 150 CVs, 10 openings and 20 AI phone screens. **Pay As You Go is set aside.** Billing is not built (T33); until then the free limits simply stop further use, and the landing page shows both as "coming soon". These limits are for prod; **local has none**. |
 | Shipping | **Two PRs:** free plan limits first, then the VM deployment and plan update. |
 
 ## Cost after the change
@@ -112,7 +112,7 @@ rewrite. The first thing to move when revenue allows is Postgres to Cloud SQL.
 | `compose.prod.yaml` | The existing services with prod settings; HTTPS in front of `web` (Caddy or nginx with Let's Encrypt); no seed, no dev tools; Prometheus and Grafana left out at first. |
 | Backups | Nightly `pg_dump` to a GCS bucket with a retention window; daily disk snapshots. |
 | Runbook | In `docs/environments.md`: create the VM, install Docker, secrets, first deploy, updating, restoring from a backup. |
-| Plan update | `.claude/docs/implementation-plan-v1.md`: drop T27.2 (dev on GCP) and change T27.3 from Cloud Run to the single VM. Update the prod diagram in `docs/architecture-detailed.md`. |
+| Plan update | **Done 2026-09-28**, ahead of the deploy: T27.2 (dev on GCP) is dropped and T27.3 is the single VM in the implementation plan, and every doc, the prod diagram in `docs/architecture-detailed.md` included, says local and prod only. |
 
 ## Also worth doing (not in the two PRs)
 

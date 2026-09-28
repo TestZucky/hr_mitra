@@ -78,7 +78,7 @@ idempotent on the payment row, locked `FOR UPDATE`, and a grant has a unique
 | Capture | A payment is `authorized`, then `captured`; deliver only once captured | **Auto-capture on** in the dashboard; confirm needs the order `paid` |
 | Webhook | `X-Razorpay-Signature`: HMAC-SHA256 of the **raw** body with the webhook secret, hex; `X-Razorpay-Event-Id` unique per event; duplicates are expected | `order.paid` confirms, `payment.failed` is recorded, refund events update; event ids kept to drop repeats |
 | Refund | `POST /payments/{payment_id}/refund`, full or partial | Owner only, from `/admin` |
-| Test and live | Separate key pairs from the dashboard's Test and Live modes | **Real money in production only** (2026-09-28): production refuses a `rzp_test_` key, and every other environment (local, dev) refuses a `rzp_live_` key |
+| Test and live | Separate key pairs from the dashboard's Test and Live modes | **Real money in production only** (2026-09-28): production refuses a `rzp_test_` key, and every other environment (local) refuses a `rzp_live_` key |
 
 ## Data
 
@@ -165,8 +165,8 @@ flowchart TD
   `RAZORPAY_WEBHOOK_SECRET`) are secrets like the OpenAI key. **Real payments
   happen in production only**: production refuses to start with a `rzp_test_`
   key (or without keys when billing is on), and every other environment
-  refuses to start with a `rzp_live_` key, so a laptop or a dev deployment can
-  never charge anybody.
+  refuses to start with a `rzp_live_` key, so a laptop can never charge
+  anybody.
 - **CSP**: `script-src` adds `https://checkout.razorpay.com` and the modal's
   frame and API origins (checked in test mode), on the billing page only.
 - Every payment state change and every grant is written to the audit trail.

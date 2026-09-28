@@ -1,8 +1,11 @@
-# HR Mitra — Environments
+# HR Mitra: Environments
 
 Two environments, **dev** and **prod**, running the same code with different
-configuration. No staging (D9). Nothing is shared between them: not the
-database, Redis, the storage bucket, the secrets, nor any provider account.
+configuration. **Dev is the compose stack on your machine and nothing else**:
+there is no deployed dev and no staging, to save money until there is real
+usage ([cost reduction plan](../.claude/docs/cost-reduction-plan.md),
+2026-09-27). Nothing is shared between the two: not the database, Redis, the
+storage bucket, the secrets, nor any provider account.
 
 The point of having dev at all is that **almost all testing happens there and
 prod stays clean**. Prod holds real HRs and real candidates from the first
@@ -14,26 +17,28 @@ Be clear about this before reading further:
 
 | | Status |
 | --- | --- |
-| **dev, locally** | The compose stack on your machine. This is the only environment that exists. |
-| **dev, on GCP** | Not provisioned. Arrives with **T27.2**. |
-| **prod, on GCP** | Not provisioned. Arrives with **T27.3**. The pilot runs here. |
+| **dev** | The compose stack on your machine (`make up`), `APP_ENV=dev`. Exists, and is the only dev there will be. |
+| **prod** | **One VM** (e2-medium, Mumbai) running the compose stack with prod settings. Not provisioned yet (T27.3). The pilot runs here. |
 
-So today "deploy to dev" means `make up`. Everything below describes the model
-both environments follow; where something is not built yet, it says so.
+A deployed dev on GCP (T27.2) was planned and **dropped**. Test locally, then
+deploy to prod. Everything below describes the model both environments follow;
+where something is not built yet, it says so. What prod still needs is tracked
+in [production readiness](../.claude/docs/production-readiness.md).
 
 ## What lives where
 
 | | **dev** | **prod** |
 | --- | --- | --- |
+| Where | Your machine, `make up` | One VM, the compose stack with prod settings (T27.3) |
 | Purpose | Development, manual testing, demos, trying prompts and providers | Real HRs and real candidates |
 | Data | Seeded demo HRs, jobs and synthetic CVs. Wiped and rebuilt with one command | Real data only. No seed data, no test accounts, no reset command |
-| Database | Its own: `hr_mitra` in the local stack, later its own Cloud SQL instance | Separate instance and credentials, least-privilege user |
-| Redis | Its own. Rate-limit counters (T06.3) and the task queue (T11.1) | Its own Memorystore instance |
+| Database | Its own: `hr_mitra` in the local stack | PostgreSQL in a container on the VM, its own credentials and a least-privilege user, nightly `pg_dump` to GCS. Cloud SQL is the first thing to move to when revenue allows |
+| Redis | Its own. Rate-limit counters (T06.3) and the task queue (T11.1) | Redis in a container on the VM |
 | Object storage | Its own. A `fake-gcs-server` container, holding the uploaded JDs (T09) | Its own private GCS bucket |
 | LLM | OpenAI `gpt-5.4-mini`, the same as prod, on a key with a low spend cap. The fake client is for the test suite only | OpenAI `gpt-5.4-mini` |
 | Email | **Sends nothing, ever.** `EMAIL_PROVIDER=log` writes each code (confirmation, owner sign-in) to the API's log; compose hardcodes it and there is no key — T34 | Resend, from `send.hrmitra.online`. The only environment that sends |
 | Telephony | Provider sandbox; calls only to an allow-list of team numbers — T22 | Verified HR numbers, real candidates |
-| Secrets | Local values in `.env`, safe to read | Secret Manager. Nothing real is ever in a file |
+| Secrets | Local values in `.env`, safe to read | A root-only env file on the VM, never in the repo |
 | Safety | Debug helpers allowed; DEV badge in the UI | Debug off; destructive commands refuse to run; refuses to boot with dev-style config |
 
 ## One origin, and why
@@ -92,10 +97,10 @@ Two things follow that are easy to get wrong:
   they are given and by which provider implementation is wired in at startup.
   A service that asks which environment it is in has a branch that only one
   environment ever tests.
-- **The frontend does not use Vite's `import.meta.env.PROD`.** Every deployed
-  environment is a production *build*, dev included, so `PROD` is true in both
-  and cannot tell them apart. A dev build passes `VITE_APP_ENV=dev` as a Docker
-  build argument.
+- **The frontend does not use Vite's `import.meta.env.PROD`.** The `web` image
+  is a production *build* in both environments, the local stack included, so
+  `PROD` is true in both and cannot tell them apart. Compose passes
+  `VITE_APP_ENV=dev` as a Docker build argument.
 
 `test` is not a deployment. It is the mode the automated suite runs under, and
 it is refused by the dev-only commands for the same reason prod is.
@@ -171,8 +176,9 @@ want.
 
 ### Test in dev, not in prod
 
-Prod only ever receives a build that is already running and verified in dev
-(T27.3 makes this the deploy path). Trying a prompt, a provider, a migration or
+Prod only ever receives a build that is already running and verified on the
+local stack; with no deployed dev, that is the whole of the testing before a
+deploy (T27.3 makes this the deploy path). Trying a prompt, a provider, a migration or
 a "quick check" against prod is how a pilot customer finds your bug first.
 
 ### Real data never leaves prod
@@ -303,7 +309,7 @@ the sandbox later", because there is no safe way to develop in between.
    key with a low spend cap, never the prod key.
 6. **Document every new variable** in `backend/.env.dev.example` *and*
    `backend/.env.prod.example`, with a dummy value. Never commit a real one;
-   prod reads its credentials from Secret Manager.
+   prod reads its credentials from the root-only env file on the VM.
 7. **Separate accounts, projects and buckets per environment.** Sharing one
    provider account between dev and prod re-couples what this whole document
    exists to keep apart.

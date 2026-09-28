@@ -12,7 +12,7 @@ for when it comes back. Decisions still open are listed at the end.
 
 ## The plans
 
-The same numbers in production and in the deployed dev environment. **Local
+These are the numbers in production, the only deployed environment. **Local
 (`docker compose` on a laptop) has no limits**, for testing: see "Local" below.
 
 | | Free | Weekly | 1-Day Boost |
@@ -57,7 +57,7 @@ An unreadable CV (`FAILED`) still counts: it was accepted and read.
 
 `compose.override.yaml`, which only local `docker compose` reads, sets all
 three allowances to 100000, so nothing on a laptop stops at a limit. CI and
-the deployed environments use `compose.yaml` and the numbers above. A value
+prod use `compose.yaml` and the numbers above. A value
 in `.env` still wins, to test a limit on purpose.
 
 ## The design: grants and a usage ledger

@@ -23,7 +23,7 @@ the API telling a client no, which is it working.
 - If it started with a deploy: **roll back to the previous revision**. The
   images are tagged with the commit (T27.1), so the previous one is still there.
 - If the database is refusing connections: check the connection count. Both
-  processes have small pools on purpose, and Cloud SQL counts them together.
+  processes have small pools on purpose, and PostgreSQL counts them together.
 - If one route is failing: the trace id on the report ties it to the request's
   own log line, which has the route, the status and nothing about the person.
 
