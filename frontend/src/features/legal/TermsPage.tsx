@@ -5,7 +5,7 @@ import { LegalLayout, LegalSection } from './LegalLayout';
 /** The agreement for using HR Mitra, short enough to actually be read. */
 export function TermsPage() {
   return (
-    <LegalLayout title="Terms of Service" intro="Last updated 27 September 2026.">
+    <LegalLayout title="Terms of Service" intro="Last updated 28 September 2026.">
       <LegalSection title="The agreement">
         <p>
           These terms apply when you create an HR Mitra account or use the service. By signing up
@@ -66,8 +66,11 @@ export function TermsPage() {
         <p>
           The free plan and paid options are described on our pricing section. Prices are in Indian
           rupees and may change; a change never applies to something you have already paid for. Paid
-          credits are not refundable unless the service failed to deliver them, or the law says
-          otherwise.
+          plans are one-off purchases that never renew by themselves, and are refunded as our{' '}
+          <Link to={paths.refunds} className="font-medium text-primary underline">
+            Refund and Cancellation Policy
+          </Link>{' '}
+          says.
         </p>
       </LegalSection>
 

@@ -4,6 +4,7 @@ import { paths } from '@/routes/paths';
 const LINKS = [
   { label: 'Privacy', to: paths.privacy },
   { label: 'Terms', to: paths.terms },
+  { label: 'Refunds', to: paths.refunds },
   { label: 'Contact', to: paths.contact },
 ];
 
