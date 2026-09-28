@@ -99,7 +99,7 @@ describe('InterviewCard', () => {
     );
     render(<Card applicationId="app-1" />);
 
-    expect(await screen.findByText('Passed, moved to physical interview')).toBeVisible();
+    expect(await screen.findByText('Passed, shortlisted')).toBeVisible();
     expect(screen.getByText(/thirty days notice/)).toBeVisible();
     expect(screen.getByText('I write buyer guides for finance teams.')).toBeVisible();
     expect(screen.getByText('8/10')).toBeVisible();

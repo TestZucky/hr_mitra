@@ -40,7 +40,7 @@ export function activityOf(candidate: CandidateSummary): Activity {
     case 'TELEPHONIC_ROUND':
       return { icon: Phone, text: 'Moved to the telephonic round', tone: PASS };
     case 'SHORTLISTED':
-      return { icon: CalendarCheck, text: 'Moved to the physical interview', tone: PASS };
+      return { icon: CalendarCheck, text: 'Shortlisted', tone: PASS };
     case 'REJECTED':
       return { icon: UserX, text: 'Rejected', tone: REJECT };
     case 'SCREENED':

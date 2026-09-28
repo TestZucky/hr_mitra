@@ -161,7 +161,7 @@ def test_each_pile_is_counted_exactly_and_matches_its_list() -> None:
                 "toReview": 1,
                 "interviewsToDecide": 1,
                 "expiredInterviews": 1,
-                "physicalInterview": 1,
+                "shortlisted": 1,
                 "unreadable": 0,
             }
 

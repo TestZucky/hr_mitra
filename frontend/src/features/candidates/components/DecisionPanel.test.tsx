@@ -144,10 +144,10 @@ describe('DecisionPanel', () => {
     expect(decide).toHaveBeenCalledWith('app-1', 'TELEPHONIC_ROUND', '2026-09-22T10:00:00Z');
   });
 
-  it('offers the physical interview only from the telephonic round', () => {
+  it('offers shortlisting only from the telephonic round', () => {
     renderPanel({ status: 'TELEPHONIC_ROUND', screening: run('PASS') });
 
-    expect(screen.getByRole('button', { name: /move to physical interview/i })).toBeVisible();
+    expect(screen.getByRole('button', { name: /^shortlist/i })).toBeVisible();
     expect(screen.getByRole('button', { name: /^reject/i })).toBeVisible();
     expect(screen.queryByRole('button', { name: /telephonic/i })).not.toBeInTheDocument();
   });

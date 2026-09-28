@@ -44,8 +44,8 @@ export interface JobRequirements {
  * `UPLOADED` the moment the file is stored, `PROCESSING` while the worker has
  * it, then `SCREENED` with a decision or `FAILED` with a reason. After that
  * the candidate's own line (D23): `TELEPHONIC_ROUND` (a PASS goes there by
- * itself, a REVIEW when the HR says), then `SHORTLISTED`, the physical
- * interview, the last step, or `REJECTED`.
+ * itself, a REVIEW when the HR says), then `SHORTLISTED`, the last step, or
+ * `REJECTED`.
  */
 export type ApplicationStatus =
   | 'UPLOADED'
@@ -142,7 +142,7 @@ export interface AttentionCounts {
   toReview: number;
   interviewsToDecide: number;
   expiredInterviews: number;
-  physicalInterview: number;
+  shortlisted: number;
   unreadable: number;
 }
 
@@ -407,7 +407,7 @@ export interface QueueTaskRun {
  * page, `GET /applications/{id}/interview`.
  */
 export type InterviewStatus = 'INVITED' | 'COMPLETED' | 'CANCELLED' | 'EXPIRED';
-/** PASS moved them to the physical interview, FAIL rejected them, UNSURE is the HR's. */
+/** PASS shortlisted them, FAIL rejected them, UNSURE is the HR's. */
 export type InterviewResult = 'PASS' | 'UNSURE' | 'FAIL';
 
 export interface InterviewAnswer {

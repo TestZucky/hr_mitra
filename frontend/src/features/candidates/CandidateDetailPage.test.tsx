@@ -271,7 +271,7 @@ describe('CandidateDetailPage', () => {
       await within(name.parentElement as HTMLElement).findByText('Telephonic round'),
     ).toBeVisible();
     // And the step from there, which is the only one left to offer.
-    expect(screen.getByRole('button', { name: /move to physical interview/i })).toBeVisible();
+    expect(screen.getByRole('button', { name: /^shortlist/i })).toBeVisible();
     // The decision answers with the whole application, so asking again would
     // only leave a moment showing the verdict that was just replaced.
     expect(fetchApplication).toHaveBeenCalledTimes(1);
@@ -324,7 +324,7 @@ describe('CandidateDetailPage', () => {
 
     const name = await screen.findByRole('heading', { name: 'Priya Sharma' });
     const badges = within(name.parentElement as HTMLElement);
-    expect(badges.getByText('Physical interview')).toBeVisible();
+    expect(badges.getByText('Shortlisted')).toBeVisible();
     // The engine said REVIEW; once the candidate has moved on, that is not the status.
     expect(badges.queryByText('REVIEW')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /move to/i })).not.toBeInTheDocument();

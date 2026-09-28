@@ -13,7 +13,7 @@ Code: `backend/app/features/interviews/`, `backend/app/core/voice.py`,
 
 | Question | Answer |
 | --- | --- |
-| Does a strong candidate still need the HR to reach the physical round? | **No.** A PASS moves them to the physical interview by itself. Only an UNSURE result waits for the HR. A FAIL is rejected by itself. The HR is emailed every result. |
+| Does a strong candidate still need the HR to be shortlisted? | **No.** A PASS shortlists them by itself. Only an UNSURE result waits for the HR. A FAIL is rejected by itself. The HR is emailed every result. |
 | How is a call judged good? | The candidate's own recording is transcribed on our server, one model call marks each answer 0 to 10 with a quote, and **code** turns the marks into PASS, UNSURE or FAIL. |
 | How do we know the candidate is busy? | The interviewer asks "Is now a good time?" before any question. If they say no, the model ends the call with the reason `not_a_good_time`; nothing is uploaded and the link keeps working. |
 | When does a link expire? | 10 days after it is sent (`INTERVIEW_LINK_DAYS`), or as soon as one interview is completed. The HR can send a new link at any time. |
@@ -97,7 +97,7 @@ sequenceDiagram
     W->>W: take what the server heard (or, if it did not hear it all, the upload, and leave it to the HR)
     W->>OAI: one call: mark each answer 0 to 10, with quotes
     W->>W: code decides PASS / UNSURE / FAIL
-    W->>W: PASS to physical interview, FAIL rejected, UNSURE stays
+    W->>W: PASS shortlisted, FAIL rejected, UNSURE stays
     W-->>HR: result email, every time
 ```
 
@@ -131,7 +131,7 @@ flowchart TD
     A --> D["One model call: per question<br/>answered?, score 0-10, reason, quote"]
     D --> E["Drop any quote the candidate never said"]
     E --> F{"All questions answered<br/>and average at least 7?"}
-    F -->|yes| P["PASS<br/>moved to physical interview"]
+    F -->|yes| P["PASS<br/>shortlisted"]
     F -->|no| G{"Average under 4, or fewer<br/>than half answered?"}
     G -->|yes| R["FAIL<br/>rejected"]
     G -->|no| U["UNSURE<br/>HR decides"]

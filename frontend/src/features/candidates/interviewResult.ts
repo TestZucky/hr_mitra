@@ -4,7 +4,7 @@ import type { InterviewResult } from '@/types';
  * telephonic round's card and its digest on the overview. */
 export const RESULT: Record<InterviewResult, { label: string; tone: string }> = {
   PASS: {
-    label: 'Passed, moved to physical interview',
+    label: 'Passed, shortlisted',
     tone: 'border-pass-line bg-pass-tint text-pass',
   },
   UNSURE: { label: 'Needs your decision', tone: 'border-review-line bg-review-tint text-review' },

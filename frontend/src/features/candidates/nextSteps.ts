@@ -30,7 +30,7 @@ export function nextSteps(application: ApplicationDetail): Choice[] {
     return [
       {
         verdict: 'SHORTLISTED',
-        label: 'Move to physical interview',
+        label: 'Shortlist',
         icon: Check,
         variant: 'primary',
       },
