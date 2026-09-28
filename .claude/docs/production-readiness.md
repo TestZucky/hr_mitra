@@ -62,6 +62,8 @@ which no real HR can sign up.
   (`VerificationEmailsFailing` in `ops/alerts.yaml`) fires only when sends fail.
 - [ ] Optional: refuse disposable email domains (mailinator and similar). A B2B
   product loses almost nothing by it.
+- [ ] **Say whether an account exists**, on signup, login and forgot password.
+  See the decision below; best shipped with Turnstile.
 
 ## Known issues, not blocking
 
@@ -97,43 +99,44 @@ above are for. All counted in Redis (`backend/app/features/auth/rate_limit.py`).
 
 ### Signing up with an address that already has an account
 
-Decided 2026-09-28: **keep it as built.**
+Decided 2026-09-28: **say it plainly**, and make login and forgot password
+just as direct. Not built yet; tracked under "Say whether an account exists"
+above.
 
-The signup screen is the same whether the address is new or already has an
-account, and the email tells them apart: a new address gets a 6-digit code, an
-existing one gets a note saying it already has an account. This is so the form
-cannot be used to find out whether somebody uses HR Mitra (account
-enumeration), and it matches login and forgot password, which do not say
-whether an address exists either. Capital letters do not matter: `email` is
-`citext`, so `Neeraj@gmail.com` is the same account as `neeraj@gmail.com`, and
-no second account or code is made.
+**Today** the signup screen is the same whether the address is new or already
+has an account, and the email tells them apart: a new address gets a 6-digit
+code, an existing one gets a note saying it already has an account. Capital
+letters do not matter: `email` is `citext`, so `Neeraj@gmail.com` is the same
+account as `neeraj@gmail.com`, and no second account or code is made. But the
+screen says "We've sent a 6-digit code" even when only the note was sent
+(`frontend/src/features/auth/SignupPage.tsx:103`), which reads as wrong to the
+person who already has an account.
 
-How other products handle it, for when this is revisited:
+How other products handle it:
 
 | Approach | Used by | Trade-off |
 | --- | --- | --- |
-| Say it: "An account with this email already exists. Sign in?" | GitHub, Amazon, most consumer apps | Clearest; anyone can check whether an address is registered, held back only by rate limits and a CAPTCHA |
-| Same screen, the email explains (**ours**) | Banks, password managers, OWASP guidance | Nothing leaks and the owner hears of the attempt; the screen must not claim anything specific happened |
+| Say it: "An account with this email already exists. Sign in?" (**chosen**) | GitHub, Amazon, most consumer apps | Clearest; anyone can check whether an address is registered, held back only by rate limits and a CAPTCHA |
+| Same screen, the email explains (built today) | Banks, password managers, OWASP guidance | Nothing leaks and the owner hears of the attempt, but it confuses the person who already has an account |
 | One email box, a code signs in or signs up | Notion, Slack, Linear | The question never comes up; suits apps without passwords, so a redesign here |
 
-If it is revisited:
+Why saying it is acceptable here:
 
-- Saying it plainly is acceptable for HR Mitra: that an address uses an HR tool
-  is worth little to an attacker.
-- If signup says it, **login and forgot password should say it too** ("No
-  account with this email"). Keeping those two vague protects nothing once
-  signup has said it.
-- It saves very little email. An address gets at most 5 emails an hour already,
-  so the "you already have an account" note seldom goes out more than a few
-  times.
-- The owner would no longer be told that somebody tried their address.
+- That an address uses an HR tool is worth little to an attacker.
+- Checking addresses in bulk is what the per-IP limits and Turnstile (above)
+  are for, so Turnstile matters more once this is built.
 
-Open wording nit, left as is by choice: the screen says "We've sent a 6-digit
-code" even when the address already has an account and only the note was sent
-(`frontend/src/features/auth/SignupPage.tsx:103`). Forgot password already
-words it neutrally ("If this address has an account, a 6-digit code is on its
-way"). The signup screen could say "If this email is new, we've sent a 6-digit
-code. If it already has an account, we've emailed you how to sign in."
+What building it means:
+
+- **Signup**: "An account with this email already exists. Sign in?" with a
+  link to sign in. No code and no email are sent.
+- **Login and forgot password say it too**, "No account with this email". Once
+  signup says it, keeping those two vague protects nothing.
+- The owner is no longer emailed when somebody tries to sign up with their
+  address. That is the one thing given up.
+- It saves very little email: an address gets at most 5 emails an hour
+  already, so the "you already have an account" note seldom went out more than
+  a few times.
 
 ### Database connections
 
