@@ -30,15 +30,14 @@ interface Plan {
  *
  * The free numbers are the server's (`FREE_CV_ALLOWANCE`, `FREE_JOB_ALLOWANCE`,
  * `FREE_INTERVIEW_ALLOWANCE`), copied here because this page is public and
- * asks the API nothing. The two paid plans were decided on 2026-09-27 and are
- * not billed yet (T33): **Weekly Boost** has limits rather than "unlimited",
- * because an AI phone screen costs about ₹12 and an unlimited week at ₹299
- * could cost more than it earns; **Pay As You Go** is priced per CV, and the
- * ₹20 includes that candidate's AI phone screen if they pass.
+ * asks the API nothing. The two paid plans were set on 2026-09-28 and are not
+ * billed yet (T33): **Weekly** and the **1-Day Boost** both have limits rather
+ * than "unlimited", because an AI phone screen costs about ₹12 and an
+ * unlimited plan could cost more than it earns. Pay As You Go is set aside
+ * for now.
  */
 const CAPABILITIES = [
   'Bulk CV upload, 100 at a time',
-  'AI screening report with evidence',
   'PASS / REVIEW / REJECT shortlist ranking',
   'Candidate pipeline tracking',
   'Email support',
@@ -56,25 +55,21 @@ const PLANS: Plan[] = [
     available: true,
   },
   {
-    name: 'Weekly Boost',
+    name: 'Weekly',
     price: '₹299',
     per: '/week',
-    note: 'For a hiring push. Valid for 7 days. Coming soon.',
-    allowance: ['300 CVs screened', '10 job openings', '20 AI phone screens'],
+    note: 'For steady hiring. Valid for 7 days. Coming soon.',
+    allowance: ['500 CVs screened', '10 job openings', '50 AI phone screens'],
     action: COMING_SOON,
     available: false,
     featured: true,
   },
   {
-    name: 'Pay As You Go',
-    price: '₹20',
-    per: '/CV',
-    note: 'Pay only for the CVs you screen. Coming soon.',
-    allowance: [
-      '₹20 for each CV screened',
-      'AI phone screen free for each pass',
-      'No limit on job openings',
-    ],
+    name: '1-Day Boost',
+    price: '₹150',
+    per: '/day',
+    note: 'For a busy day. Valid 24 hours. Coming soon.',
+    allowance: ['150 CVs screened', '10 job openings', '20 AI phone screens'],
     action: COMING_SOON,
     available: false,
   },
@@ -92,7 +87,7 @@ function PlanCard({ plan }: { plan: Plan }) {
     >
       {dark && (
         <span className="absolute top-3 right-3 rounded-full bg-primary px-2.5 py-[3px] text-[10px] font-bold tracking-[0.4px] text-white">
-          Best for a hiring push
+          Best value
         </span>
       )}
 
@@ -188,7 +183,7 @@ export function Pricing() {
                 shouldn't be expensive.
               </>
             }
-            lead="Start free with 50 CVs, 5 openings and 5 AI phone screens. Weekly Boost and paying per CV are coming soon."
+            lead="Start free with 50 CVs, 5 openings and 5 AI phone screens. Weekly and 1-Day Boost are coming soon."
             center
             className="mb-13"
           />
