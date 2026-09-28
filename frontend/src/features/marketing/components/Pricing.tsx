@@ -198,6 +198,13 @@ export function Pricing() {
             </Reveal>
           ))}
         </div>
+        <p className="mt-6 text-center text-[13px] text-ink-muted">
+          One-off purchases, never renewed by themselves. See the{' '}
+          <Link to={paths.refunds} className="font-medium text-primary underline">
+            refund and cancellation policy
+          </Link>
+          .
+        </p>
       </div>
     </section>
   );
