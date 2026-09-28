@@ -24,7 +24,7 @@ USD, before 18% GST. About ₹88 to the dollar.
 | Dev environment on GCP | **Dropped.** Dev stays the local compose stack (`make up`), which is what it already is. Own OpenAI key with a small cap (about $10 a month). |
 | Prod hosting | **One e2-medium VM in Mumbai (asia-south1)** running the existing compose stack, instead of Cloud Run + Cloud SQL + Memorystore. |
 | Free plan | **50 CVs, 5 openings, 5 AI phone screens.** |
-| Paid plans (later) | Two, decided 2026-09-27. **Weekly Boost: ₹299 for 7 days**, with 300 CVs, 10 openings and 20 AI phone screens. **Pay As You Go: ₹20 per CV**, which includes that candidate's AI phone screen if they pass, and no limit on openings. Billing is not built (T33); until then the free limits simply stop further use, and the landing page shows both as "coming soon". |
+| Paid plans (later) | Two, set 2026-09-28 (replacing the 2026-09-27 Weekly Boost and Pay As You Go). **Weekly: ₹299 for 7 days**, with 500 CVs, 10 openings and 50 AI phone screens. **1-Day Boost: ₹150 for 24 hours**, with 150 CVs, 10 openings and 20 AI phone screens. **Pay As You Go is set aside.** Billing is not built (T33); until then the free limits simply stop further use, and the landing page shows both as "coming soon". Same limits in prod and any deployed dev; **local has none**. |
 | Shipping | **Two PRs:** free plan limits first, then the VM deployment and plan update. |
 
 ## Cost after the change
@@ -53,22 +53,28 @@ Dev: **$0** on GCP (local only), plus the small OpenAI dev key.
 How the plans are counted, when a week ends and what happens to work under
 way: [`docs/plans-and-credits.md`](../../docs/plans-and-credits.md).
 
-### Why Weekly Boost has limits, not "unlimited"
+### What each plan costs us, used in full
 
-An unlimited week at ₹299 could cost more than it earns: 300 CVs (about ₹105)
-and 30 AI phone screens (about ₹360) is about ₹465. With the limits, the worst
-week costs about ₹105 + ₹240 = ₹345, and a typical week far less.
+At the costs above (a CV ≈ ₹0.35, a phone screen ≈ ₹12):
 
-### What that means for pricing
+| Plan | Price | CVs | Phone screens | Cost if used in full | Margin |
+| --- | --- | --- | --- | --- | --- |
+| Free | ₹0 | 50 (₹17.50) | 5 (₹60) | ~₹80 | -₹80 |
+| Weekly | ₹299 | 500 (₹175) | 50 (₹600) | ~₹775 | **-₹476** |
+| 1-Day Boost | ₹150 | 150 (₹52.50) | 20 (₹240) | ~₹293 | **-₹143** |
 
-| | Cost to us |
-| --- | --- |
-| One free account used in full (50 CVs, 5 phone screens) | ~₹80 |
-| Paid CVs a month that cover the whole VM (at ₹20 each) | ~175 |
-| A paid CV that also gets a phone screen | ~₹12.35 of the ₹20 |
+**Both paid plans lose money when used in full** (recorded 2026-09-28, for a
+decision). The phone screen is the cost that matters: with every CV used, a
+Weekly plan breaks even at about 10 phone screens and a 1-Day Boost at about
+8. Most buyers will not use a whole plan, and the ₹12 is an estimate still to
+be measured on real calls (range ₹7 to ₹21), but the worst case is a loss on
+every full plan. Ways to close it, not decided:
 
-The phone screen, not CV screening, is the cost that matters. That is why the
-free plan caps it separately.
+- fewer phone screens in each paid plan (about 10 in Weekly, 8 in the boost);
+- a higher price for the phone-screen-heavy use;
+- phone screens sold separately, per call.
+
+The free plan caps phone screens separately for the same reason.
 
 ## What we give up with one VM
 
@@ -130,7 +136,7 @@ VM. Nothing has been load-tested. What else the release needs:
 | --- | --- | --- |
 | 1 | **The deploy (PR 2)** | The VM, the domain pointed at it, HTTPS, prod secrets in a root-only env file. The last two T29 items in VM form: a least-privilege database user, and **one real restore from a backup**. |
 | 2 | **Free plan limits (PR 1)** | Without them every account gets 500 free CVs (today's prod setting) and unlimited AI calls. |
-| 3 | **Landing page honesty** | The pricing card calls AI phone screening "Coming soon" though it is built and in the free plan (5 calls). The free plan should read "50 CVs, 5 openings, 5 AI calls". Pay as you go at ₹20 stays "coming soon" until billing exists (T33). |
+| 3 | **Landing page honesty** | The pricing card calls AI phone screening "Coming soon" though it is built and in the free plan (5 calls). The free plan should read "50 CVs, 5 openings, 5 AI calls". The paid plans stay "coming soon" until billing exists (T33). |
 | 4 | **Privacy Policy and Terms** | The footer links are placeholders. We hold candidates' CVs and voice recordings (DPDP Act). A draft can be written from `docs/data-processing.md`; the final text needs a lawyer. |
 | 5 | **Accounts and keys** | Prod OpenAI key with a spend limit and a usage tier that allows realtime; Sentry (free plan); Resend's sending domain is already verified (T34). |
 | 6 | **Basic monitoring** | With Prometheus and Grafana off the VM, the rules in `ops/alerts.yaml` do not run. At least a free Google Cloud uptime check on the site, plus Sentry for errors. |
@@ -155,7 +161,7 @@ voice interview after the pilot. The interview is already built and merged
 
 ### Not needed for Release 1
 
-- Billing (₹20 per CV, T33): the free allowance is how Release 1 ships, as
+- Billing (T33): the free allowance is how Release 1 ships, as
   already planned.
 - High availability, Cloud SQL, a staging environment.
 
