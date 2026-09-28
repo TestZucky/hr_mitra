@@ -446,6 +446,32 @@ class Stats:
     review: int
     rejected: int
     pending: int
+    # The telephonic round (D21), per candidate. Invited splits three ways:
+    # attended, still holding a link that works, and not attended (the link
+    # ran out, or the HR moved them before a call).
+    invited: int
+    attended: int
+    waiting: int
+    not_attended: int
+    # The latest completed call's score. Attended less these three is still
+    # being scored.
+    call_passed: int
+    call_unsure: int
+    call_failed: int
+    shortlisted: int
+
+
+@dataclass(frozen=True, slots=True)
+class Calls:
+    """The telephonic round's sets, as subqueries, built by `interviews`, which
+    owns what each means and which this feature cannot import."""
+
+    invited: Select[tuple[UUID]]
+    attended: Select[tuple[UUID]]
+    still_open: Select[tuple[UUID]]
+    passed: Select[tuple[UUID]]
+    unsure: Select[tuple[UUID]]
+    failed: Select[tuple[UUID]]
 
 
 async def list_page(
@@ -610,14 +636,15 @@ async def standings_of(
     }
 
 
-async def stats(scope: Scope, job_id: UUID) -> Stats:
-    """How this opening's CVs are doing, counted in the database.
+async def stats(scope: Scope, job_id: UUID, calls: Calls) -> Stats:
+    """How this opening's CVs are doing, counted in the database, from the
+    upload to the shortlist.
 
-    Five counts rather than one grouped query. A single statement would need a
-    join `Scope` does not build, and `Scope` building every statement itself is
-    what makes the owner filter impossible to leave off, five scoped counts of
-    an indexed column is a cheap price for not opening that door. They are also
-    five counts an HR reads once per page, not per row.
+    Scoped counts rather than one grouped query. A single statement would need
+    a join `Scope` does not build, and `Scope` building every statement itself
+    is what makes the owner filter impossible to leave off, a dozen scoped
+    counts of indexed columns is a cheap price for not opening that door. They
+    are also counts an HR reads once per page, not per row.
 
     Raises `NotFoundError` for an opening that is not the caller's, like the
     list it sits above.
@@ -630,12 +657,27 @@ async def stats(scope: Scope, job_id: UUID) -> Stats:
             scope, mine, *Filters(decision=narrowing).criteria(scope)
         )
 
+    async def among(*criteria: Any) -> int:
+        return await repository.count_matching(scope, mine, *criteria)
+
+    invited = await among(repository.named_by(calls.invited))
+    attended = await among(repository.named_by(calls.attended))
+    # Not attended yet but may still: a completed call wins over a new link.
+    waiting = await among(repository.named_by(calls.still_open), repository.not_in(calls.attended))
     return Stats(
         total=await counted(),
         passed=await counted(Narrowing.PASS),
         review=await counted(Narrowing.REVIEW),
         rejected=await counted(Narrowing.REJECT),
         pending=await counted(Narrowing.PENDING),
+        invited=invited,
+        attended=attended,
+        waiting=waiting,
+        not_attended=invited - attended - waiting,
+        call_passed=await among(repository.named_by(calls.passed)),
+        call_unsure=await among(repository.named_by(calls.unsure)),
+        call_failed=await among(repository.named_by(calls.failed)),
+        shortlisted=await among(repository.with_status(ApplicationStatus.SHORTLISTED)),
     )
 
 
@@ -1661,7 +1703,7 @@ MOVED_BY_INTERVIEW = "application.moved_by_interview"
 async def move_after_interview(
     db: AsyncSession, scope: Scope, application_id: UUID, *, passed: bool
 ) -> bool:
-    """Take the candidate on to the physical interview, or reject them, **only
+    """Shortlist the candidate, or reject them, **only
     from the telephonic round**: a candidate a person has moved since is
     theirs. Returns whether anything moved."""
     application = await repository.get_by_id(scope, application_id)
@@ -1691,7 +1733,7 @@ class HrVerdict(StrEnum):
     """
 
     TELEPHONIC_ROUND = "TELEPHONIC_ROUND"
-    # The physical interview: the last step the product takes a candidate to.
+    # Shortlisted: the last step the product takes a candidate to.
     SHORTLISTED = "SHORTLISTED"
     REJECTED = "REJECTED"
 
@@ -1914,7 +1956,7 @@ class Attention:
     to_review: int
     interviews_to_decide: int
     expired_interviews: int
-    physical_interview: int
+    shortlisted: int
     unreadable: int
 
 
@@ -1934,6 +1976,6 @@ async def attention(
         ),
         interviews_to_decide=await counted(Filters(interviewed=unsure)),
         expired_interviews=await counted(Filters(interviewed=expired)),
-        physical_interview=await counted(Filters(status=ApplicationStatus.SHORTLISTED)),
+        shortlisted=await counted(Filters(status=ApplicationStatus.SHORTLISTED)),
         unreadable=await counted(Filters(status=ApplicationStatus.FAILED)),
     )

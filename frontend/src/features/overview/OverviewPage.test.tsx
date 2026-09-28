@@ -65,7 +65,7 @@ beforeEach(() => {
     toReview: 3,
     interviewsToDecide: 1,
     expiredInterviews: 0,
-    physicalInterview: 0,
+    shortlisted: 0,
     unreadable: 240,
   });
   fetchCandidates.mockReset().mockResolvedValue({ items: rows(1), nextCursor: null });
@@ -82,7 +82,7 @@ describe('OverviewPage', () => {
     // Exact, however many there are.
     expect(within(band).getByText('240 CVs could not be read')).toBeVisible();
     expect(within(band).queryByText(/expired/)).not.toBeInTheDocument();
-    expect(within(band).queryByText(/physical interview/)).not.toBeInTheDocument();
+    expect(within(band).queryByText(/shortlisted/)).not.toBeInTheDocument();
     // Each card opens the candidates list narrowed the way it was counted.
     expect(within(band).getByRole('link', { name: /decide/i })).toHaveAttribute(
       'href',

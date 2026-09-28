@@ -4,7 +4,7 @@ What is worth protecting: **the link** (sent once, hashed, used up only by a
 completed call, replaced by a resend); **the call's setup** (our questions and
 our instructions, minted server-side); **the score** (made from the candidate's
 own recording, never from text the browser sends, and decided by code); and
-**what it does to the candidate** (a clear pass to the physical interview, a
+**what it does to the candidate** (a clear pass shortlisted, a
 clear fail rejected, anything else left for the HR, emailed every time).
 """
 

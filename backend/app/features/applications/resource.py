@@ -211,7 +211,7 @@ class AttentionCounts(BaseModel):
     to_review: int
     interviews_to_decide: int
     expired_interviews: int
-    physical_interview: int
+    shortlisted: int
     unreadable: int
 
     @classmethod
@@ -220,7 +220,7 @@ class AttentionCounts(BaseModel):
             to_review=attention.to_review,
             interviews_to_decide=attention.interviews_to_decide,
             expired_interviews=attention.expired_interviews,
-            physical_interview=attention.physical_interview,
+            shortlisted=attention.shortlisted,
             unreadable=attention.unreadable,
         )
 
@@ -236,6 +236,10 @@ class ApplicationStats(BaseModel):
     `pending` is every CV without a decision, waiting, being read, or one that
     could not be read. One number because the question it answers is "how many
     do I still have no answer for", and the rows below say which is which.
+
+    The rest follow a candidate through the telephonic round (D21):
+    `invited` is `attended` + `waiting` + `notAttended`; the `call*` counts are
+    the latest completed call's score, and `shortlisted` is where it ends.
     """
 
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
@@ -245,6 +249,14 @@ class ApplicationStats(BaseModel):
     review: int
     rejected: int
     pending: int
+    invited: int
+    attended: int
+    waiting: int
+    not_attended: int
+    call_passed: int
+    call_unsure: int
+    call_failed: int
+    shortlisted: int
 
     @classmethod
     def of(cls, stats: Stats) -> "ApplicationStats":
@@ -254,6 +266,14 @@ class ApplicationStats(BaseModel):
             review=stats.review,
             rejected=stats.rejected,
             pending=stats.pending,
+            invited=stats.invited,
+            attended=stats.attended,
+            waiting=stats.waiting,
+            not_attended=stats.not_attended,
+            call_passed=stats.call_passed,
+            call_unsure=stats.call_unsure,
+            call_failed=stats.call_failed,
+            shortlisted=stats.shortlisted,
         )
 
 

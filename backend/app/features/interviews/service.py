@@ -13,8 +13,8 @@ afterwards.
 
 **The score** is made on the worker from the candidate's own voice,
 transcribed here, never from anything the browser sends as text; one model
-call marks the answers, and `assessment.result_of` decides. A clear pass goes on
-to the physical interview, a clear fail is rejected, and the rest is left for
+call marks the answers, and `assessment.result_of` decides. A clear pass is
+shortlisted, a clear fail is rejected, and the rest is left for
 the HR, who is emailed the result every time.
 """
 
@@ -141,6 +141,18 @@ def narrowed_to(scope: Scope, narrowing: Narrowing) -> Select[tuple[UUID]]:
     if narrowing is Narrowing.UNSURE:
         return repository.unsure_undecided(scope)
     return repository.expired_unused(scope, _now())
+
+
+def calls_of(scope: Scope) -> applications.Calls:
+    """The telephonic round's sets, as subqueries for an opening's funnel."""
+    return applications.Calls(
+        invited=repository.invited(scope),
+        attended=repository.attended(scope),
+        still_open=repository.still_open(scope, _now()),
+        passed=repository.last_call_scored(scope, InterviewResult.PASS),
+        unsure=repository.last_call_scored(scope, InterviewResult.UNSURE),
+        failed=repository.last_call_scored(scope, InterviewResult.FAIL),
+    )
 
 
 def _first_name(full_name: str | None) -> str | None:
@@ -718,7 +730,7 @@ async def finish(
 UNSCORED_SUMMARY = "The call could not be scored automatically. Listen to the recording and decide."
 
 _RESULT_WORDS = {
-    InterviewResult.PASS: "Passed, moved to the physical interview",
+    InterviewResult.PASS: "Passed, shortlisted",
     InterviewResult.UNSURE: "Needs your decision",
     InterviewResult.FAIL: "Did not pass, rejected",
 }

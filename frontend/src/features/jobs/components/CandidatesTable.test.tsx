@@ -202,7 +202,7 @@ describe('CandidatesTable', () => {
     // One status per row: the engine's advice beside the HR's decision read
     // as a second, competing one.
     const row = screen.getByText('Priya Sharma').closest('tr') as HTMLElement;
-    expect(within(row).getByText('Physical interview')).toBeVisible();
+    expect(within(row).getByText('Shortlisted')).toBeVisible();
     expect(within(row).queryByText(/REJECT/)).not.toBeInTheDocument();
   });
 

@@ -107,6 +107,18 @@ function renderPage(query = '', state?: unknown) {
  *
  * A test that cares about a particular answer overrides it below.
  */
+/** Nobody past the AI analysis yet. */
+const NO_CALLS = {
+  invited: 0,
+  attended: 0,
+  waiting: 0,
+  notAttended: 0,
+  callPassed: 0,
+  callUnsure: 0,
+  callFailed: 0,
+  shortlisted: 0,
+};
+
 beforeEach(() => {
   for (const mock of [
     fetchJob,
@@ -129,6 +141,7 @@ beforeEach(() => {
     review: 0,
     rejected: 0,
     pending: 0,
+    ...NO_CALLS,
   });
 });
 
@@ -141,6 +154,7 @@ describe('JobDetailPage', () => {
       review: 80,
       rejected: 200,
       pending: 12,
+      ...NO_CALLS,
     });
 
     renderPage();
@@ -151,10 +165,38 @@ describe('JobDetailPage', () => {
     expect(within(total as HTMLElement).getByText('412')).toBeVisible();
     const passed = screen.getByText('Passed', { selector: 'dt' }).closest('div');
     expect(within(passed as HTMLElement).getByText('120')).toBeVisible();
-    // Screened is everything with a decision: 412 less the 12 still waiting.
-    const funnel = screen.getByRole('list', { name: 'Screening funnel' });
-    expect(within(funnel).getByText('400')).toBeVisible();
     expect(screen.getByText(/waiting for the AI analysis/)).toHaveTextContent('12');
+  });
+
+  it('follows candidates past the AI analysis to the shortlist', async () => {
+    fetchApplicationStats.mockResolvedValue({
+      total: 412,
+      passed: 120,
+      review: 80,
+      rejected: 200,
+      pending: 12,
+      invited: 90,
+      attended: 60,
+      waiting: 10,
+      notAttended: 20,
+      callPassed: 30,
+      callUnsure: 5,
+      callFailed: 20,
+      shortlisted: 28,
+    });
+
+    renderPage();
+
+    const funnel = await screen.findByRole('list', { name: 'Candidate funnel' });
+    const step = (label: string) =>
+      within(within(funnel).getByText(label).closest('li') as HTMLElement);
+    expect(step('Sent AI call').getByText('90')).toBeVisible();
+    // Under each step, whoever stopped short of it.
+    expect(step('AI passed').getByText('200 rejected')).toBeVisible();
+    expect(step('AI passed').getByText('80 to review')).toBeVisible();
+    expect(step('Took the call').getByText('20 did not attend')).toBeVisible();
+    expect(step('Shortlisted').getByText('20 failed the call')).toBeVisible();
+    expect(step('Shortlisted').getByText('5 being scored')).toBeVisible();
   });
 
   it('pages the list, with the opening’s total only while nothing narrows it', async () => {
@@ -165,6 +207,7 @@ describe('JobDetailPage', () => {
       review: 80,
       rejected: 200,
       pending: 12,
+      ...NO_CALLS,
     });
 
     renderPage();
@@ -191,6 +234,7 @@ describe('JobDetailPage', () => {
       review: 0,
       rejected: 0,
       pending: 0,
+      ...NO_CALLS,
     });
 
     // Exactly what a reload hands the page back.
@@ -221,6 +265,7 @@ describe('JobDetailPage', () => {
       review: 0,
       rejected: 0,
       pending: 0,
+      ...NO_CALLS,
     });
 
     // Hand-edited, or a stale link from a version that spelled it differently.
@@ -242,6 +287,7 @@ describe('JobDetailPage', () => {
       review: 0,
       rejected: 0,
       pending: 0,
+      ...NO_CALLS,
     });
 
     renderPage();
@@ -267,6 +313,7 @@ describe('JobDetailPage', () => {
       review: 10,
       rejected: 20,
       pending: 0,
+      ...NO_CALLS,
     });
 
     renderPage('?decision=PASS&q=nobody');
@@ -286,6 +333,7 @@ describe('JobDetailPage', () => {
       review: 5,
       rejected: 30,
       pending: 0,
+      ...NO_CALLS,
     });
 
     renderPage();

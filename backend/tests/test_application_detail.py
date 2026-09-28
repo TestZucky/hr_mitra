@@ -482,7 +482,7 @@ class TestTheDecision:
 
         asyncio.run(check())
 
-    def test_a_candidate_goes_to_the_telephonic_round_then_the_physical_interview(
+    def test_a_candidate_goes_to_the_telephonic_round_then_shortlisted(
         self,
     ) -> None:
         """D23: the two steps a person takes a candidate through, in order."""
@@ -510,7 +510,7 @@ class TestTheDecision:
 
         asyncio.run(check())
 
-    def test_the_physical_interview_is_not_a_step_from_the_ai_analysis(self) -> None:
+    def test_shortlisting_is_not_a_step_from_the_ai_analysis(self) -> None:
         """Nobody skips the telephonic round, and nothing moves on from the
         last step or from a rejection."""
 

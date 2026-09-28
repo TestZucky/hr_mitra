@@ -52,6 +52,18 @@ function renderPage() {
   );
 }
 
+/** Nobody past the AI analysis yet. */
+const NO_CALLS = {
+  invited: 0,
+  attended: 0,
+  waiting: 0,
+  notAttended: 0,
+  callPassed: 0,
+  callUnsure: 0,
+  callFailed: 0,
+  shortlisted: 0,
+};
+
 beforeEach(() => {
   fetchJobs.mockReset();
   fetchApplicationStats.mockReset();
@@ -63,6 +75,7 @@ beforeEach(() => {
     review: 1,
     rejected: 1,
     pending: 1,
+    ...NO_CALLS,
   });
 });
 

@@ -66,6 +66,44 @@ def expired_unused(scope: Scope, now: datetime) -> Select[tuple[UUID]]:
     )
 
 
+def invited(scope: Scope) -> Select[tuple[UUID]]:
+    """The applications ever sent a link, as a subquery, whatever came of it."""
+    return select(Interview.application_id).where(Interview.hr_user_id == scope.hr_user_id)
+
+
+def attended(scope: Scope) -> Select[tuple[UUID]]:
+    """The applications with a completed call, as a subquery."""
+    return select(Interview.application_id).where(
+        Interview.hr_user_id == scope.hr_user_id, Interview.status == InterviewStatus.COMPLETED
+    )
+
+
+def still_open(scope: Scope, now: datetime) -> Select[tuple[UUID]]:
+    """The applications holding a link that has not run out yet, as a subquery."""
+    return select(Interview.application_id).where(
+        Interview.hr_user_id == scope.hr_user_id,
+        Interview.status == InterviewStatus.INVITED,
+        Interview.expires_at > now,
+    )
+
+
+def last_call_scored(scope: Scope, result: InterviewResult) -> Select[tuple[UUID]]:
+    """The applications whose latest completed call was scored `result`, as a
+    subquery. The latest because an UNSURE call can be followed by a resend
+    and a second call, and that second one is where the candidate stands."""
+    latest = (
+        select(Interview.application_id, Interview.result)
+        .where(
+            Interview.hr_user_id == scope.hr_user_id,
+            Interview.status == InterviewStatus.COMPLETED,
+        )
+        .distinct(Interview.application_id)
+        .order_by(Interview.application_id, Interview.completed_at.desc())
+        .subquery()
+    )
+    return select(latest.c.application_id).where(latest.c.result == result)
+
+
 async def get(scope: Scope, interview_id: UUID) -> Interview | None:
     return await scope.first(Interview, Interview.id == interview_id)
 

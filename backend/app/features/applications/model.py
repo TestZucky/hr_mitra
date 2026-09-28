@@ -17,7 +17,7 @@ class ApplicationStatus(StrEnum):
 
     After that the candidate's own line (D23): a PASS moves on to
     `TELEPHONIC_ROUND` by itself, a REVIEW when the HR says so; from there the
-    HR moves them to the physical interview (`SHORTLISTED`, the last step) or
+    HR shortlists them (`SHORTLISTED`, the last step) or
     `REJECTED`. Here and not on the screening because a screening records what
     the model decided, and these record where the person has got to.
     """

@@ -264,11 +264,11 @@ function Attention({ overview }: { overview: Overview }) {
       action: 'See CVs',
     },
     {
-      count: attention.physicalInterview,
+      count: attention.shortlisted,
       icon: UserCheck,
-      title: (count) => `${count} ready for a physical interview`,
+      title: (count) => `${count} shortlisted`,
       detail: 'Passed every round. Time to schedule them in.',
-      to: candidatesWith(ATTENTION_QUERIES.physicalInterview),
+      to: candidatesWith(ATTENTION_QUERIES.shortlisted),
       action: 'See candidates',
     },
   ];
