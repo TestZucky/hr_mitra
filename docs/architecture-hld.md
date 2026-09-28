@@ -110,7 +110,7 @@ environments are still to be provisioned.
 
 - [How screening decides](how-screening-decides.md) — rules vs LLM, PASS / REVIEW / REJECT
 - [Architecture in detail](architecture-detailed.md) — LLM calls, concurrency, cost, dev vs prod
-- [Plans, credits and expiry](plans-and-credits.md): Free, Weekly Boost and Pay As You Go, how usage is counted, when a week ends
+- [Plans, credits and expiry](plans-and-credits.md): Free, Weekly and 1-Day Boost, how usage is counted, when a paid plan ends
 - [The AI phone screen](voice-interview.md): the call, how it is judged, busy candidates, expiry, scale
 - [Environments](environments.md)
 - [Database schema](database-schema.md)
