@@ -23,6 +23,7 @@ import { CANDIDATES_PAGE_SIZE, useCandidates } from './useCandidates';
 const INTERVIEW_FILTERS: Record<InterviewNarrowing, string> = {
   UNSURE: 'Interview needs your decision',
   EXPIRED: 'Interview link expired',
+  NO_LINK: 'No AI interview link',
 };
 
 /**

@@ -142,9 +142,10 @@ export interface ApplicationStats {
 }
 
 /** Where a candidate's interview is, as the candidates list is narrowed by
- * it: a call scored UNSURE that waits for the HR, or a link that ran out
- * before a completed call. Both only in the telephonic round. */
-export type InterviewNarrowing = 'UNSURE' | 'EXPIRED';
+ * it: a call scored UNSURE that waits for the HR, a link that ran out before
+ * a completed call, or no link ever sent (most often, the free AI phone
+ * screens ran out). All only in the telephonic round. */
+export type InterviewNarrowing = 'UNSURE' | 'EXPIRED' | 'NO_LINK';
 
 /**
  * What is waiting on the HR across every opening, for the overview. Exact,
@@ -154,6 +155,7 @@ export interface AttentionCounts {
   toReview: number;
   interviewsToDecide: number;
   expiredInterviews: number;
+  noAiCall: number;
   shortlisted: number;
   unreadable: number;
 }

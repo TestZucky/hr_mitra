@@ -256,8 +256,8 @@ async def list_candidates(
     jobs list that matched none (T35.1). `opening` narrows to one opening (404
     if it is not the caller's) or to `none`; `decision`, `status`, `search`
     and `sort` are an opening's own list's, and combine with it and each other
-    by AND. `interview` narrows to the telephonic round's UNSURE calls or its
-    expired links.
+    by AND. `interview` narrows to the telephonic round's UNSURE calls, its
+    expired links, or its candidates never sent a link (NO_LINK).
 
     Not audited, like every list: an HR looking at their own dashboard.
     """
@@ -270,7 +270,14 @@ async def list_candidates(
             decision=decision,
             status=application_status,
             search=search,
-            interviewed=interviews.narrowed_to(scope, interview) if interview else None,
+            interviewed=(
+                interviews.narrowed_to(scope, interview)
+                if interview and interview is not InterviewNarrowing.NO_LINK
+                else None
+            ),
+            never_invited=(
+                interviews.ever_invited(scope) if interview is InterviewNarrowing.NO_LINK else None
+            ),
         ),
         oldest_first=sort is SortOrder.OLDEST,
     )
@@ -290,6 +297,7 @@ async def attention(scope: CallerScope) -> AttentionCounts:
             scope,
             unsure=interviews.narrowed_to(scope, InterviewNarrowing.UNSURE),
             expired=interviews.narrowed_to(scope, InterviewNarrowing.EXPIRED),
+            invited=interviews.ever_invited(scope),
         )
     )
 

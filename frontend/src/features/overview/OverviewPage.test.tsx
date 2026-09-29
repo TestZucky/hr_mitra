@@ -67,6 +67,7 @@ beforeEach(() => {
     toReview: 3,
     interviewsToDecide: 1,
     expiredInterviews: 0,
+    noAiCall: 0,
     shortlisted: 0,
     unreadable: 240,
   });
@@ -93,6 +94,25 @@ describe('OverviewPage', () => {
     expect(within(band).getByRole('link', { name: /review candidates/i })).toHaveAttribute(
       'href',
       '/candidates?status=SCREENED&decision=REVIEW',
+    );
+  });
+
+  it('names the candidates who got no AI call, and lists just them', async () => {
+    fetchAttention.mockResolvedValue({
+      toReview: 0,
+      interviewsToDecide: 0,
+      expiredInterviews: 0,
+      noAiCall: 3,
+      shortlisted: 0,
+      unreadable: 0,
+    });
+    renderPage();
+
+    const band = await screen.findByRole('region', { name: /1 thing needs your attention/ });
+    expect(within(band).getByText('3 candidates got no AI call')).toBeVisible();
+    expect(within(band).getByRole('link', { name: /see candidates/i })).toHaveAttribute(
+      'href',
+      '/candidates?interview=NO_LINK',
     );
   });
 

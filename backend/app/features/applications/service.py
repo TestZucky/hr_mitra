@@ -388,6 +388,10 @@ class Filters:
     # what "unsure" and "expired" mean. Only a candidate still in the
     # telephonic round: one the HR has moved since has been decided.
     interviewed: Select[tuple[UUID]] | None = None
+    # The other way round: in the telephonic round and never sent a link, so
+    # the HR has to call them (NO_LINK). The set is every candidate ever sent
+    # one, from `interviews`, and the list keeps the ones outside it.
+    never_invited: Select[tuple[UUID]] | None = None
 
     def criteria(self, scope: Scope) -> list[Any]:
         """As predicates on `applications`.
@@ -424,6 +428,9 @@ class Filters:
             found.append(repository.matching_text(self.search))
         if self.interviewed is not None:
             found.append(repository.named_by(self.interviewed))
+            found.append(repository.with_status(ApplicationStatus.TELEPHONIC_ROUND))
+        if self.never_invited is not None:
+            found.append(repository.not_in(self.never_invited))
             found.append(repository.with_status(ApplicationStatus.TELEPHONIC_ROUND))
         return found
 
@@ -2044,15 +2051,20 @@ class Attention:
     to_review: int
     interviews_to_decide: int
     expired_interviews: int
+    no_ai_call: int
     shortlisted: int
     unreadable: int
 
 
 async def attention(
-    scope: Scope, *, unsure: Select[tuple[UUID]], expired: Select[tuple[UUID]]
+    scope: Scope,
+    *,
+    unsure: Select[tuple[UUID]],
+    expired: Select[tuple[UUID]],
+    invited: Select[tuple[UUID]],
 ) -> Attention:
     """Counted in the database, one scoped count each, for the reason `stats`
-    is. `unsure` and `expired` are the interview subqueries, which
+    is. `unsure`, `expired` and `invited` are the interview subqueries, which
     `interviews` builds and this feature cannot import."""
 
     async def counted(filters: Filters) -> int:
@@ -2064,6 +2076,7 @@ async def attention(
         ),
         interviews_to_decide=await counted(Filters(interviewed=unsure)),
         expired_interviews=await counted(Filters(interviewed=expired)),
+        no_ai_call=await counted(Filters(never_invited=invited)),
         shortlisted=await counted(Filters(status=ApplicationStatus.SHORTLISTED)),
         unreadable=await counted(Filters(status=ApplicationStatus.FAILED)),
     )
