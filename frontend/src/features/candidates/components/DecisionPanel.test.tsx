@@ -3,12 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/lib/api';
-import type {
-  ApplicationDetail,
-  InterviewAllowance,
-  ScreeningDecision,
-  ScreeningRun,
-} from '@/types';
+import type { ApplicationDetail, Allowance, ScreeningDecision, ScreeningRun } from '@/types';
 import { DecisionPanel } from './DecisionPanel';
 
 /**
@@ -74,7 +69,7 @@ function renderPanel(overrides: Partial<ApplicationDetail> = {}) {
   return { onDecided, onStale };
 }
 
-function renderWithAllowance(interviewAllowance: InterviewAllowance) {
+function renderWithAllowance(interviewAllowance: Allowance) {
   render(
     <MemoryRouter>
       <DecisionPanel

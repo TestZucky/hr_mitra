@@ -15,25 +15,11 @@ from pydantic.alias_generators import to_camel
 
 from app.features.interviews.model import Interview
 from app.features.interviews.service import (
-    Allowance,
     PublicInterview,
     Started,
     awaiting_result,
     state_of,
 )
-
-
-class AllowanceResponse(BaseModel):
-    """The free plan's AI phone screens, sent and allowed."""
-
-    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
-
-    used: int
-    allowance: int
-
-    @classmethod
-    def of(cls, allowance: Allowance) -> "AllowanceResponse":
-        return cls(used=allowance.used, allowance=allowance.allowance)
 
 
 class InterviewAnswer(BaseModel):

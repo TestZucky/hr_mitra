@@ -1,16 +1,15 @@
 import { Loader } from 'lucide-react';
 import { useState } from 'react';
-import { Link } from 'react-router';
 import { buttonStyles } from '@/components/ui/buttonStyles';
 import { Card } from '@/components/ui/Card';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { cn } from '@/lib/cn';
 import { ApiError, ErrorCode } from '@/lib/api';
-import { paths } from '@/routes/paths';
-import type { ApplicationDetail, HrVerdict, InterviewAllowance } from '@/types';
+import { PaidPlanLink } from '@/features/plan/PaidPlanLink';
+import { usedUp } from '@/features/plan/useFreePlan';
+import type { ApplicationDetail, HrVerdict, Allowance } from '@/types';
 import { decide } from '../api';
 import { nextSteps } from '../nextSteps';
-import { aiPhoneScreensUsedUp } from '../useInterviewAllowance';
 
 /**
  * The next step for a candidate, and only where there is one to take (D23).
@@ -57,7 +56,7 @@ interface DecisionPanelProps {
    * Deciding cancels it, so the step out of the round asks first. */
   unusedLink?: boolean;
   /** The free plan's AI phone screens, null until known. */
-  interviewAllowance?: InterviewAllowance | null;
+  interviewAllowance?: Allowance | null;
   /** The application as it stands after a decision, the server sends the whole
    * thing back, so nothing here has to guess what changed. */
   onDecided: (application: ApplicationDetail) => void;
@@ -85,7 +84,7 @@ export function DecisionPanel({
 
   const choices = nextSteps(application);
   const offersTheRound = choices.some((choice) => choice.verdict === 'TELEPHONIC_ROUND');
-  const usedUp = aiPhoneScreensUsedUp(interviewAllowance);
+  const callsUsedUp = usedUp(interviewAllowance);
 
   const choose = (verdict: HrVerdict) => {
     setDeciding(verdict);
@@ -116,7 +115,7 @@ export function DecisionPanel({
               type="button"
               className={cn(buttonStyles({ variant: choice.variant }), 'font-medium')}
               onClick={() => {
-                if (choice.verdict === 'TELEPHONIC_ROUND' && usedUp) setConfirmingNoCall(true);
+                if (choice.verdict === 'TELEPHONIC_ROUND' && callsUsedUp) setConfirmingNoCall(true);
                 else if (cancelsLink) setCancellingLink(choice.verdict);
                 else choose(choice.verdict);
               }}
@@ -137,7 +136,7 @@ export function DecisionPanel({
 
       {offersTheRound && interviewAllowance !== null && (
         <p className={cn('mt-2 text-[12px] text-ink-muted', bare && 'text-right')}>
-          {usedUp
+          {callsUsedUp
             ? `All ${interviewAllowance.allowance} free AI phone screens used`
             : `${interviewAllowance.allowance - interviewAllowance.used} of ${interviewAllowance.allowance} free AI phone screens left`}
         </p>
@@ -161,14 +160,7 @@ export function DecisionPanel({
             no AI call link will be sent, so you will need to call them yourself.
           </p>
           <p className="mt-2">
-            Want more AI phone screens?{' '}
-            <Link
-              to={`${paths.contact}?topic=BILLING`}
-              className="font-medium text-primary underline"
-            >
-              Ask us about a paid plan
-            </Link>
-            .
+            Want more AI phone screens? <PaidPlanLink />.
           </p>
         </ConfirmDialog>
       )}

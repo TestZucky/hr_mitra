@@ -442,11 +442,19 @@ export interface InterviewAnswer {
   quote: string | null;
 }
 
-/** The free plan's AI phone screens (D21): sent, of how many. Past the
- * allowance a candidate still reaches the telephonic round, with no call. */
-export interface InterviewAllowance {
+/** One of the free plan's limits (D10): used, of how many. */
+export interface Allowance {
   used: number;
   allowance: number;
+}
+
+/** Past `cvs` a batch is refused, past `jobs` a new opening is, and past
+ * `aiPhoneScreens` a candidate still reaches the telephonic round, with no
+ * call (D21). */
+export interface FreePlan {
+  cvs: Allowance;
+  jobs: Allowance;
+  aiPhoneScreens: Allowance;
 }
 
 export interface Interview {

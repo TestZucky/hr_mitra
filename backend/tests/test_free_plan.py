@@ -101,6 +101,31 @@ def test_an_opening_past_the_free_plan_is_refused_and_archiving_frees_nothing(
     asyncio.run(check())
 
 
+def test_the_hr_reads_what_is_left_of_each_limit(monkeypatch: pytest.MonkeyPatch) -> None:
+    """What the pages read to warn before a limit refuses something, counted
+    from the same numbers the refusals are."""
+    monkeypatch.setenv("FREE_CV_ALLOWANCE", "10")
+    monkeypatch.setenv("FREE_JOB_ALLOWANCE", "3")
+    monkeypatch.setenv("FREE_INTERVIEW_ALLOWANCE", "4")
+
+    async def check() -> None:
+        async with committing_api() as (client, db):
+            await _signed_in(client, db)
+            before = (await client.get("/free-plan")).json()
+            await _two_in_the_telephonic_round(client, db)
+            after = (await client.get("/free-plan")).json()
+
+        assert before == {
+            "cvs": {"used": 0, "allowance": 10},
+            "jobs": {"used": 0, "allowance": 3},
+            "aiPhoneScreens": {"used": 0, "allowance": 4},
+        }
+        assert after["cvs"] == {"used": 2, "allowance": 10}
+        assert after["jobs"] == {"used": 1, "allowance": 3}
+
+    asyncio.run(check())
+
+
 async def _two_in_the_telephonic_round(client: AsyncClient, db: AsyncSession) -> list[UUID]:
     job_id = (await post_open_job(client, A_JOB)).json()["id"]
     uploaded = await client.post(
@@ -191,7 +216,7 @@ def test_erasing_a_candidate_gives_back_none_of_the_free_plan(
                 files=[("files", ("again.pdf", b"%PDF-1.7 again\n%%EOF", PDF_TYPE))],
             )
             assert refused.json()["code"] == "FREE_ALLOWANCE_EXHAUSTED"
-            allowance = (await client.get("/interview-allowance")).json()
+            allowance = (await client.get("/free-plan")).json()["aiPhoneScreens"]
             assert allowance == {"used": 1, "allowance": 1}
 
     asyncio.run(check())

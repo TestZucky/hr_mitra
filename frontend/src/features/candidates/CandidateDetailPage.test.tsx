@@ -32,9 +32,16 @@ vi.mock('./api', () => ({
   decide,
   retryScreening,
   fetchInterview,
-  fetchInterviewAllowance: () => Promise.resolve({ used: 0, allowance: 5 }),
   resendInterview: vi.fn(),
   interviewRecordingUrl: () => '',
+}));
+vi.mock('@/features/plan/api', () => ({
+  fetchFreePlan: () =>
+    Promise.resolve({
+      cvs: { used: 0, allowance: 50 },
+      jobs: { used: 0, allowance: 5 },
+      aiPhoneScreens: { used: 0, allowance: 5 },
+    }),
 }));
 
 function run(overrides: Partial<ScreeningRun> = {}): ScreeningRun {

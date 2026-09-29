@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/Button';
 import { buttonStyles } from '@/components/ui/buttonStyles';
 import { Card, CardHeader } from '@/components/ui/Card';
 import { ComboBox, Dropdown, FormField, NumberField } from '@/components/ui/FormControls';
+import { PaidPlanLink } from '@/features/plan/PaidPlanLink';
 import { ApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { paths } from '@/routes/paths';
@@ -235,6 +236,8 @@ export function OpeningForm({
   const [isSaving, setIsSaving] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
+  // Refused for the free plan's openings, when the way on is a paid plan.
+  const [atLimit, setAtLimit] = useState(false);
   // Set once the opening exists. From here the screen is a celebration of
   // something already true, and the only thing left is when the list appears.
   const [launched, setLaunched] = useState<Job | null>(null);
@@ -261,6 +264,7 @@ export function OpeningForm({
     setIsSaving(true);
     setFieldErrors({});
     setFormError(null);
+    setAtLimit(false);
 
     let job: Job;
     try {
@@ -279,6 +283,7 @@ export function OpeningForm({
         return;
       }
       setFormError(cause instanceof ApiError ? cause.message : 'Something went wrong.');
+      setAtLimit(cause instanceof ApiError && cause.code === 'FREE_JOB_LIMIT_REACHED');
       return;
     }
 
@@ -496,6 +501,12 @@ export function OpeningForm({
             className="mt-5 rounded-control border border-reject-line bg-reject-tint px-3.5 py-3 text-[13px] text-reject"
           >
             {formError}
+            {atLimit && (
+              <>
+                {' '}
+                <PaidPlanLink />.
+              </>
+            )}
           </p>
         )}
 

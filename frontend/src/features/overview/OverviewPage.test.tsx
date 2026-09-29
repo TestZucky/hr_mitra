@@ -2,7 +2,7 @@ import { render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthContext, type AuthContextValue } from '@/features/auth/authContext';
-import type { CandidateSummary } from '@/types';
+import type { CandidateSummary, FreePlan } from '@/types';
 import { OverviewPage } from './OverviewPage';
 
 /**
@@ -11,25 +11,27 @@ import { OverviewPage } from './OverviewPage';
  * of none is left out.
  */
 
-const {
-  fetchAttention,
-  fetchCandidates,
-  fetchInterviewAllowance,
-  fetchJobs,
-  fetchApplicationStats,
-} = vi.hoisted(() => ({
-  fetchAttention: vi.fn(),
-  fetchInterviewAllowance: vi.fn(),
-  fetchCandidates: vi.fn(),
-  fetchJobs: vi.fn(),
-  fetchApplicationStats: vi.fn(),
-}));
-vi.mock('@/features/candidates/api', () => ({
-  fetchAttention,
-  fetchCandidates,
-  fetchInterviewAllowance,
-}));
+const { fetchAttention, fetchCandidates, fetchFreePlan, fetchJobs, fetchApplicationStats } =
+  vi.hoisted(() => ({
+    fetchAttention: vi.fn(),
+    fetchFreePlan: vi.fn(),
+    fetchCandidates: vi.fn(),
+    fetchJobs: vi.fn(),
+    fetchApplicationStats: vi.fn(),
+  }));
+vi.mock('@/features/candidates/api', () => ({ fetchAttention, fetchCandidates }));
 vi.mock('@/features/jobs/api', () => ({ fetchJobs, fetchApplicationStats }));
+vi.mock('@/features/plan/api', () => ({ fetchFreePlan }));
+
+/** A plan with room in every limit, but for the ones given. */
+function plan(overrides: Partial<FreePlan> = {}): FreePlan {
+  return {
+    cvs: { used: 12, allowance: 50 },
+    jobs: { used: 2, allowance: 5 },
+    aiPhoneScreens: { used: 2, allowance: 5 },
+    ...overrides,
+  };
+}
 
 function rows(count: number): CandidateSummary[] {
   return Array.from({ length: count }, (_, index) => ({
@@ -69,7 +71,7 @@ beforeEach(() => {
     unreadable: 240,
   });
   fetchCandidates.mockReset().mockResolvedValue({ items: rows(1), nextCursor: null });
-  fetchInterviewAllowance.mockReset().mockResolvedValue({ used: 2, allowance: 5 });
+  fetchFreePlan.mockReset().mockResolvedValue(plan());
 });
 
 describe('OverviewPage', () => {
@@ -106,7 +108,7 @@ describe('OverviewPage', () => {
   });
 
   it('says when the free AI phone screens are used up, and where to get more', async () => {
-    fetchInterviewAllowance.mockResolvedValue({ used: 5, allowance: 5 });
+    fetchFreePlan.mockResolvedValue(plan({ aiPhoneScreens: { used: 5, allowance: 5 } }));
     renderPage();
 
     const notice = await screen.findByRole('status');
@@ -119,16 +121,28 @@ describe('OverviewPage', () => {
   });
 
   it('warns at the last one, and says nothing while there are more', async () => {
-    fetchInterviewAllowance.mockResolvedValue({ used: 4, allowance: 5 });
+    fetchFreePlan.mockResolvedValue(plan({ aiPhoneScreens: { used: 4, allowance: 5 } }));
     renderPage();
     expect(await screen.findByRole('status')).toHaveTextContent(
       '1 of 5 free AI phone screens left',
     );
   });
 
-  it('shows no notice while several are left', async () => {
+  it('warns about CVs in the last fifth, and about openings when they are used up', async () => {
+    fetchFreePlan.mockResolvedValue(
+      plan({ cvs: { used: 41, allowance: 50 }, jobs: { used: 5, allowance: 5 } }),
+    );
+    renderPage();
+
+    const notice = await screen.findByRole('status');
+    expect(notice).toHaveTextContent('9 of 50 free CVs left');
+    expect(notice).toHaveTextContent('All 5 free job openings are used');
+    expect(notice).not.toHaveTextContent(/AI phone screens/);
+  });
+
+  it('shows no notice while several of each are left', async () => {
     renderPage();
     await screen.findByText(/Candidate 0/);
-    expect(screen.queryByText(/free AI phone screens/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 });

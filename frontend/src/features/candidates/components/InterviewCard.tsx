@@ -1,17 +1,16 @@
 import { Loader, Mail, Play, RefreshCw } from 'lucide-react';
 import { useRef, useState } from 'react';
-import { Link } from 'react-router';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { ReportButton } from '@/features/feedback/ReportButton';
 import { ApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
-import { paths } from '@/routes/paths';
-import type { Interview, InterviewAllowance, InterviewAnswer } from '@/types';
+import { PaidPlanLink } from '@/features/plan/PaidPlanLink';
+import { usedUp } from '@/features/plan/useFreePlan';
+import type { Interview, Allowance, InterviewAnswer } from '@/types';
 import { interviewRecordingUrl, resendInterview } from '../api';
 import { RESULT } from '../interviewResult';
 import type { InterviewState } from '../useInterview';
-import { aiPhoneScreensUsedUp } from '../useInterviewAllowance';
 
 /**
  * The telephonic round on the candidate page (D21): where the link is, and
@@ -38,7 +37,7 @@ export function InterviewCard({
 }: {
   applicationId: string;
   state: InterviewState;
-  allowance?: InterviewAllowance | null;
+  allowance?: Allowance | null;
 }) {
   const { interview, status, error, refresh, apply } = state;
 
@@ -60,20 +59,14 @@ export function InterviewCard({
           </button>
         </p>
       )}
-      {status === 'ready' && interview === null && aiPhoneScreensUsedUp(allowance) && (
+      {status === 'ready' && interview === null && usedUp(allowance) && (
         <p className="text-[13px] text-ink-muted">
           No AI interview link was sent: you have used all {allowance?.allowance} free AI phone
           screens. Call the candidate yourself, then move them on or reject them. Want more?{' '}
-          <Link
-            to={`${paths.contact}?topic=BILLING`}
-            className="font-medium text-primary underline"
-          >
-            Ask us about a paid plan
-          </Link>
-          .
+          <PaidPlanLink />.
         </p>
       )}
-      {status === 'ready' && interview === null && !aiPhoneScreensUsedUp(allowance) && (
+      {status === 'ready' && interview === null && !usedUp(allowance) && (
         <p className="text-[13px] text-ink-muted">
           No AI interview link has been sent. One goes out when a candidate reaches the telephonic
           round, if they have an email address and your free AI phone screens are not used up (5 on

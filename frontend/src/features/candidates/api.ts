@@ -9,7 +9,6 @@ import type {
   CandidateSummary,
   HrVerdict,
   Interview,
-  InterviewAllowance,
   InterviewNarrowing,
   ScreeningNarrowing,
 } from '@/types';
@@ -122,11 +121,6 @@ export function fetchInterview(
   return request<Interview | null>(`/applications/${encodeURIComponent(applicationId)}/interview`, {
     signal,
   });
-}
-
-/** How many AI phone screens the HR has sent, of how many the free plan allows. */
-export function fetchInterviewAllowance(signal?: AbortSignal): Promise<InterviewAllowance> {
-  return request<InterviewAllowance>('/interview-allowance', { signal });
 }
 
 /** A new link for the candidate; the old one stops working. Rejects 409 for a

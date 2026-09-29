@@ -7,6 +7,7 @@ import { buttonStyles } from '@/components/ui/buttonStyles';
 import { Card } from '@/components/ui/Card';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Tabs } from '@/components/ui/Tabs';
+import { useFreePlan } from '@/features/plan/useFreePlan';
 import { ApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { paths } from '@/routes/paths';
@@ -25,7 +26,6 @@ import { ScreeningSummaryCard } from './components/ScreeningSummaryCard';
 import { nextSteps } from './nextSteps';
 import { useApplication, type ApplicationState } from './useApplication';
 import { useInterview } from './useInterview';
-import { useInterviewAllowance } from './useInterviewAllowance';
 
 /**
  * One candidate, on what the API knows about them.
@@ -46,7 +46,7 @@ export function CandidateDetailPage() {
   // Read here rather than by the interview section alone: the decision
   // buttons wait on its result (D21), and the two must agree.
   const interview = useInterview(applicationId);
-  const interviewAllowance = useInterviewAllowance();
+  const interviewAllowance = useFreePlan().freePlan?.aiPhoneScreens ?? null;
   const [requestedTab, setTab] = useTabParam();
 
   // Only when there is nothing to show. A refresh, after a decision conflict,

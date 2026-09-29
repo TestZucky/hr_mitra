@@ -202,24 +202,6 @@ def _first_name(full_name: str | None) -> str | None:
 # --- The invite ---------------------------------------------------------------
 
 
-@dataclass(frozen=True, slots=True)
-class Allowance:
-    """The free plan's AI phone screens: how many the HR has sent, of how many."""
-
-    used: int
-    allowance: int
-
-
-async def allowance_of(db: AsyncSession, scope: Scope, settings: Settings) -> Allowance:
-    """What the free plan has left, for the page to say so before a move that
-    would reach the telephonic round without a call. The counter the invite
-    claims from, so the two never disagree."""
-    return Allowance(
-        used=await hr_users.used(db, scope.hr_user_id, Usage.AI_CALLS),
-        allowance=settings.free_interview_allowance,
-    )
-
-
 async def _technical_questions(
     scope: Scope, llm: LlmClient, application_id: UUID, previous: Interview | None
 ) -> list[str]:

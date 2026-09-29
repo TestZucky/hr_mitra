@@ -1014,9 +1014,9 @@ def test_the_hr_reads_how_many_free_ai_phone_screens_are_left() -> None:
         inbox = Inbox()
         async with committing_api(mailer=inbox) as (client, db):
             hr_user_id, application_id = await _in_telephonic_round(client, db)
-            before = (await client.get("/interview-allowance")).json()
+            before = (await client.get("/free-plan")).json()["aiPhoneScreens"]
             await _invite(db, hr_user_id, application_id, inbox)
-            after = (await client.get("/interview-allowance")).json()
+            after = (await client.get("/free-plan")).json()["aiPhoneScreens"]
 
             assert before == {"used": 0, "allowance": _settings().free_interview_allowance}
             assert after["used"] == 1

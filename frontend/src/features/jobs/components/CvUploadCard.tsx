@@ -2,8 +2,10 @@ import { Check, CircleAlert, FileText, Loader, Trash2, Upload, X } from 'lucide-
 import { useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
+import { PaidPlanLink } from '@/features/plan/PaidPlanLink';
+import { leftOf, runningLow, useFreePlan, usedUp } from '@/features/plan/useFreePlan';
 import { cn } from '@/lib/cn';
-import type { JobStatus } from '@/types';
+import type { Allowance, JobStatus } from '@/types';
 import { MAX_CV_FILES } from '../constants';
 import { filesFromDrop } from '../filesFromDrop';
 import { useCvUpload, type CvState, type PickedCv } from '../useCvUpload';
@@ -55,6 +57,28 @@ const STATE_LABEL: Record<CvState, string> = {
   failed: 'Not sent',
 };
 
+/** The free plan's CVs, so a batch too big for what is left is known before
+ * it is picked, not only when the upload is refused. */
+function FreeCvsLeft({ cvs }: { cvs: Allowance }) {
+  if (usedUp(cvs)) {
+    return (
+      <p className="mt-3 text-[12px] text-review max-sm:w-full">
+        All {cvs.allowance} free CVs are used. <PaidPlanLink />.
+      </p>
+    );
+  }
+  return (
+    <p
+      className={cn(
+        'mt-3 text-[12px] max-sm:w-full',
+        runningLow(cvs) ? 'text-review' : 'text-ink-subtle',
+      )}
+    >
+      {leftOf(cvs)} of {cvs.allowance} free CVs left
+    </p>
+  );
+}
+
 function megabytes(bytes: number): string {
   const mb = bytes / (1024 * 1024);
   return mb < 0.1 ? '<0.1 MB' : `${mb.toFixed(1)} MB`;
@@ -104,6 +128,7 @@ export function CvUploadCard({
     send,
     reset,
   } = useCvUpload(jobId);
+  const { freePlan, refresh: refreshFreePlan } = useFreePlan();
   const [dragging, setDragging] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -241,6 +266,7 @@ export function CvUploadCard({
                 // still added the rest, and there is no outcome where asking
                 // the list again is wrong.
                 onUploaded?.();
+                refreshFreePlan();
               }}
               disabled={uploading || batchProblem !== null}
             >
@@ -260,6 +286,7 @@ export function CvUploadCard({
           Whole folder? Open it in Choose files and press{' '}
           <span className="whitespace-nowrap">{SELECT_ALL}</span>.
         </p>
+        {freePlan !== null && <FreeCvsLeft cvs={freePlan.cvs} />}
       </div>
 
       {(batchProblem !== null || error !== null) && (
@@ -269,7 +296,15 @@ export function CvUploadCard({
             {/* The server's own wording. A 403 over the free allowance says how
                 many are left, which is more useful than anything this screen
                 could invent. */}
-            <span>{batchProblem ?? error?.message}</span>
+            <span>
+              {batchProblem ?? error?.message}
+              {batchProblem === null && error?.code === 'FREE_ALLOWANCE_EXHAUSTED' && (
+                <>
+                  {' '}
+                  <PaidPlanLink />.
+                </>
+              )}
+            </span>
           </p>
           {/* A reference is for reporting a fault. Running out of free CVs is
               not one, and a trace ID under it reads as if something broke. */}
