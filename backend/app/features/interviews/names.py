@@ -12,6 +12,9 @@ from app.core.queue import TaskQueue
 
 INVITE_TASK = "interviews.invite"
 SCORE_TASK = "interviews.score"
+# The sweep that completes a call the server heard to its end but whose
+# recording never arrived: our failure, never the candidate's.
+UNSENT_TASK = "interviews.complete_unsent"
 
 # Labels, not `application_id`: `FailApplicationMiddleware` marks an
 # application FAILED when a task carrying *its* labels runs out of retries, and

@@ -65,6 +65,7 @@ RESENT = "interview.resent"
 STARTED = "interview.started"
 HEARD = "interview.heard"
 COMPLETED = "interview.completed"
+COMPLETED_UNSENT = "interview.completed_unsent"
 SCORED = "interview.scored"
 UNSCORED = "interview.unscored"
 RECORDING_PLAYED = "interview.recording_played"
@@ -899,12 +900,92 @@ async def finish(
     return interview
 
 
+# --- A whole call whose recording never came ----------------------------------
+
+# How long after the server's line closed on a call the page's upload may still
+# arrive: its own retries, and a slow connection sending two files.
+UPLOAD_WAITED = timedelta(minutes=5)
+# Past this a call is no longer looked at. Most calls the sweep reads are ones
+# the candidate left before the end, which stay theirs to start again.
+UPLOAD_GIVEN_UP = timedelta(minutes=30)
+UNSENT_BATCH = 100
+
+
+async def heard_not_sent(db: AsyncSession) -> list[tuple[UUID, UUID]]:
+    """The calls `complete_unsent` may complete, as `(id, owner)`."""
+    return await repository.heard_not_sent(db, UPLOAD_WAITED, UPLOAD_GIVEN_UP, UNSENT_BATCH)
+
+
+def _heard_to_the_end(interview: Interview, max_seconds: int) -> bool:
+    """Whether the call the server heard was a whole interview: the candidate
+    answered the last question, or the time ran out. A call they left before
+    either is not one, and the link stays theirs to start again."""
+    last = len(interview.questions) - 1
+    if any(item.get("question") == last for item in interview.heard or []):
+        return True
+    started, ended = interview.started_at, interview.heard_until
+    return (
+        started is not None
+        and ended is not None
+        and ended - started >= timedelta(seconds=max_seconds)
+    )
+
+
+async def complete_unsent(
+    db: AsyncSession, scope: Scope, settings: Settings, interview_id: UUID
+) -> bool:
+    """Complete a call the server heard to its end whose recording never
+    arrived (2026-09-29). **Our failure, not the candidate's**: an upload that
+    failed, or a tab closed on it, used to leave the link unused, and the
+    candidate had to sit the whole interview again. The score is made from
+    the server's hearing either way, so it needs nothing from the page; the HR
+    only has no recording to play, and is told so (`score`).
+
+    Locked, as `finish` is, so an upload that lands at the same moment
+    completes it once. Returns whether it completed it, for the caller to
+    queue the score."""
+    interview = await repository.get(scope, interview_id, for_update=True)
+    if (
+        interview is None
+        or interview.status != InterviewStatus.INVITED
+        or interview.heard_state != HeardState.HEARD
+        or not _heard_to_the_end(interview, settings.interview_max_seconds)
+    ):
+        return False
+    interview.status = InterviewStatus.COMPLETED
+    # When the call ended, as the server heard it, so the hearing is whole.
+    interview.completed_at = interview.heard_until
+    await audit_logs.record(
+        db,
+        action=COMPLETED,
+        hr_user_id=interview.hr_user_id,
+        ip_address=None,
+        entity_type=ENTITY,
+        entity_id=interview.id,
+    )
+    await db.flush()
+    logger.warning(
+        "an interview was completed without its recording",
+        extra={
+            "event": COMPLETED_UNSENT,
+            "hrUserId": str(interview.hr_user_id),
+            "interviewId": str(interview.id),
+        },
+    )
+    return True
+
+
 # --- The score, on the worker -------------------------------------------------
 
 
 # What the HR reads when the call could not be scored, on the page and in the
 # email.
 UNSCORED_SUMMARY = "The call could not be scored automatically. Listen to the recording and decide."
+# Before the summary of a call completed without its recording.
+NO_RECORDING_NOTE = (
+    "The call's recording did not reach us, so there is none to play. "
+    "This is marked from what our server heard on the call."
+)
 
 _RESULT_WORDS = {
     InterviewResult.PASS: "Passed, shortlisted",
@@ -1009,7 +1090,8 @@ async def score(
         )
 
     interview.answers = assessment.stored(marked, heard)
-    interview.summary = (f"{doubt} " if doubt else "") + marked.summary.strip()
+    note = doubt or (None if interview.recording_uri else NO_RECORDING_NOTE)
+    interview.summary = (f"{note} " if note else "") + marked.summary.strip()
     interview.result = result
     interview.scored_at = _now()
     # The candidate-only track has done its job; the call's recording stays.

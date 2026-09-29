@@ -10,8 +10,9 @@ failed task would hold a slot for the length of the wait, and lose the retry
 entirely if the container stopped. Filing it means the wait survives a restart,
 and means something has to read the file back. That is this.
 
-**Two periodic jobs**, declared below: T30.1's purge, and the sweep that sends
-a CV whose screening was never queued. The purge found this process already
+**Three periodic jobs**, declared below: T30.1's purge, the sweep that sends
+a CV whose screening was never queued, and the one that completes an interview
+call whose recording never arrived. The purge found this process already
 running, which is what D12 bought.
 
 The same image as the API and the worker, with a different command, so there is
@@ -28,6 +29,7 @@ from app.core.error_reporting import init_error_reporting
 from app.core.logs import configure_logging
 from app.core.queue import create_broker, create_schedule_source
 from app.features.applications.screening import REQUEUE_TASK
+from app.features.interviews.names import UNSENT_TASK
 from app.features.retention.tasks import PURGE_TASK
 
 logger = logging.getLogger(__name__)
@@ -45,6 +47,11 @@ PURGE_CRON = "30 3 * * *"
 # only acts on one that has waited ten minutes, so this bounds how long such a
 # CV waits past that, and an idle sweep is one Redis read.
 REQUEUE_CRON = "*/5 * * * *"
+
+# Every five minutes, offset from the requeue, the sweep that completes an
+# interview call whose recording never arrived. It waits five minutes for the
+# upload, so a candidate's result is at most ten minutes behind their call.
+UNSENT_CRON = "2-59/5 * * * *"
 
 
 class PeriodicJobs(ScheduleSource):
@@ -77,6 +84,13 @@ class PeriodicJobs(ScheduleSource):
                 args=[],
                 kwargs={},
                 cron=REQUEUE_CRON,
+            ),
+            ScheduledTask(
+                task_name=UNSENT_TASK,
+                labels={},
+                args=[],
+                kwargs={},
+                cron=UNSENT_CRON,
             ),
         ]
 
