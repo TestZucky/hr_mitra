@@ -5,7 +5,9 @@ password sent alongside it, and lets it sign in; it works once; a wrong code
 confirms nothing, and a handful of them end it; a new code replaces the old;
 an address nobody has is refused in exactly the words a wrong code is; wrong
 codes count against the caller like wrong passwords; and an account made
-before the change and never confirmed goes to whoever confirms it.
+before the change and never confirmed goes to whoever confirms it. Once
+confirmed, the HR is welcomed by email, once, and a welcome the provider
+refuses does not undo the account.
 """
 
 import asyncio
@@ -18,6 +20,7 @@ from httpx import AsyncClient
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.mailer import MailerError
 from app.features.audit_logs.model import AuditLog
 from app.features.auth.one_time_code import MAX_ATTEMPTS
 from app.features.auth.rate_limit import MAX_FAILURES
@@ -75,6 +78,42 @@ def test_the_code_a_signup_sends_makes_the_account() -> None:
             trail = (await db.scalars(select(AuditLog).order_by(AuditLog.id))).all()
             assert [entry.action for entry in trail[:2]] == [SIGNED_UP, VERIFIED]
             assert all(entry.ip_address for entry in trail)
+
+    asyncio.run(check())
+
+
+def test_a_confirmed_address_is_welcomed_once() -> None:
+    async def check() -> None:
+        inbox = Inbox()
+        async with committing_api(mailer=inbox) as (client, _):
+            await _register(client)
+            code = inbox.verification_codes[-1]
+
+            assert (await _verify(client, code)).status_code == HTTPStatus.NO_CONTENT
+            await _verify(client, code)
+
+            [(to, name, link)] = inbox.welcomes
+            assert (to, name) == (EMAIL, "Asha Menon")
+            assert link.endswith("/overview")
+
+    asyncio.run(check())
+
+
+class _WelcomeRefused(Inbox):
+    async def send_welcome(self, **_: str | int) -> None:
+        raise MailerError("the provider refused the send with HTTP 500")
+
+
+def test_a_welcome_that_does_not_go_out_leaves_the_account_made() -> None:
+    async def check() -> None:
+        inbox = _WelcomeRefused()
+        async with committing_api(mailer=inbox) as (client, db):
+            await _register(client)
+
+            response = await _verify(client, inbox.verification_codes[-1])
+
+            assert response.status_code == HTTPStatus.NO_CONTENT
+            assert await _verified_at(db) is not None
 
     asyncio.run(check())
 

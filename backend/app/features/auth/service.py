@@ -16,6 +16,7 @@ from fastapi import BackgroundTasks
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.core.config import Settings
 from app.core.errors import (
     ForbiddenError,
     ServiceUnavailableError,
@@ -491,12 +492,16 @@ async def verify(
     email: str,
     code: str,
     *,
+    mailer: Mailer,
+    later: BackgroundTasks,
+    settings: Settings,
     password: str,
     name: str | None = None,
     company_name: str | None = None,
 ) -> None:
     """Confirm an address from the code emailed to it, and **make the account
     with the password sent alongside the code** (D4, revised 2026-09-27).
+    A welcome email follows, once, after the commit.
 
     The code proves who reads the address, so the password that arrives with
     it is the one the account gets. For an address that has never had an
@@ -546,6 +551,27 @@ async def verify(
     await verification_code.clear_pending(client, email)
     await audit_logs.record(db, action=VERIFIED, hr_user_id=hr_user_id, ip_address=ip)
     logger.info("address verified", extra={"event": VERIFIED, "hrUserId": str(hr_user_id)})
+
+    # **Once**: a confirmed address cannot be confirmed again (the refusal
+    # above), so this is the only time it goes. After the commit, like every
+    # signup email (`_deliver`): a provider having a bad minute must not undo
+    # an account that was just made.
+    profile = await hr_users.profile_for(db, hr_user_id)
+    welcome_name = profile.name if profile else (name or "there")
+    # The overview, which is where a signed-in HR lands.
+    link = settings.public_base_url.rstrip("/") + "/overview"
+    later.add_task(
+        _deliver,
+        lambda: mailer.send_welcome(
+            email=email,
+            name=welcome_name,
+            link=link,
+            cvs=settings.free_cv_allowance,
+            openings=settings.free_job_allowance,
+            phone_screens=settings.free_interview_allowance,
+        ),
+        "auth.welcome_email_failed",
+    )
 
 
 _WRONG_PASSWORD = "That is not your current password."  # noqa: S105 - a message, not a credential

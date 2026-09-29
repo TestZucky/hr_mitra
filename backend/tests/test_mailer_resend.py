@@ -180,3 +180,28 @@ def test_the_sign_in_code_email_carries_the_code_and_no_link() -> None:
     assert "042917" in body["text"]
     assert "042917" in body["html"]
     assert "http" not in body["text"]
+
+
+def test_the_welcome_email_links_the_app_and_keeps_a_typed_name_as_text() -> None:
+    """The name is whatever the signup form was given, so markup in it must
+    reach the reader as text, and the free plan's numbers are the ones passed."""
+    mailer, seen = _mailer(httpx2.Response(200, json={"id": "msg_3"}))
+
+    asyncio.run(
+        mailer.send_welcome(
+            email=EMAIL,
+            name="<b>Asha</b>",
+            link="https://app.test/overview",
+            cvs=50,
+            openings=5,
+            phone_screens=5,
+        )
+    )
+
+    (request,) = seen
+    body = json.loads(request.content)
+    assert body["to"] == [EMAIL]
+    assert "https://app.test/overview" in body["html"]
+    assert "&lt;b&gt;Asha&lt;/b&gt;" in body["html"]
+    assert "<b>Asha</b>" not in body["html"]
+    assert "50 CVs, 5 openings and 5 AI" in body["text"]

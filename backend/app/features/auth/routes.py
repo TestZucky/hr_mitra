@@ -97,7 +97,14 @@ async def password_rules() -> PasswordRules:
 
 
 @router.post("/verify", status_code=status.HTTP_204_NO_CONTENT, responses=problems(422, 429, 503))
-async def verify(db: Session, client: RedisClient, request: Request, body: VerifyRequest) -> None:
+async def verify(
+    db: Session,
+    client: RedisClient,
+    settings: AppSettings,
+    mailer: Annotated[Mailer, Depends(mailer_of)],
+    request: Request,
+    body: VerifyRequest,
+) -> None:
     """Confirm an address from the six-digit code emailed to it, and make the
     account with the password sent alongside (D4, revised 2026-09-27).
 
@@ -113,6 +120,9 @@ async def verify(db: Session, client: RedisClient, request: Request, body: Verif
         client_ip(request),
         body.email,
         body.code,
+        mailer=mailer,
+        later=after_commit(request),
+        settings=settings,
         password=body.password,
         name=body.name,
         company_name=body.company_name,

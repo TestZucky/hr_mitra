@@ -138,6 +138,63 @@ EXISTS_HTML_BODY = """<!doctype html>
 """
 
 
+WELCOME_SUBJECT = "Welcome to HR Mitra"
+
+# Sent once, when an address is confirmed and the account is made. What the
+# product does and the first three steps, because a new HR otherwise meets an
+# empty overview and has to guess where to begin. **One link, to the app**:
+# this is the email most likely to be read as marketing, and every extra link
+# and image makes that likelier.
+WELCOME_TEXT_BODY = """Hello {name},
+
+Welcome to HR Mitra. Your account is ready.
+
+HR Mitra screens CVs for you. You add an opening with its job description,
+upload the CVs you have, and every CV is read against the role: how well it
+matches, and the reasons why. Candidates who pass can take a short AI phone
+screen in their browser, and you get the recording and the result.
+
+To get started:
+1. Create an opening and add its job description.
+2. Upload the CVs you have for it.
+3. Send the AI phone screen to the candidates who pass, then shortlist the best.
+
+Your free plan includes {cvs} CVs, {openings} openings and {phone_screens} AI
+phone screens.
+
+Open HR Mitra: {link}
+
+Something not working, or an idea for us? Choose "Report a problem" in the
+menu under your name. Every report is read.
+"""
+
+WELCOME_HTML_BODY = """<!doctype html>
+<html>
+  <body style="margin: 0; padding: 24px; font-family: system-ui, sans-serif; color: #18181b;">
+    <p style="margin: 0 0 16px;">Hello {name},</p>
+    <p style="margin: 0 0 16px;">Welcome to HR Mitra. Your account is ready.</p>
+    <p style="margin: 0 0 16px;">HR Mitra screens CVs for you. You add an opening with its job
+      description, upload the CVs you have, and every CV is read against the role: how well it
+      matches, and the reasons why. Candidates who pass can take a short AI phone screen in
+      their browser, and you get the recording and the result.</p>
+    <p style="margin: 0 0 8px;">To get started:</p>
+    <ol style="margin: 0 0 16px; padding-left: 20px;">
+      <li>Create an opening and add its job description.</li>
+      <li>Upload the CVs you have for it.</li>
+      <li>Send the AI phone screen to the candidates who pass, then shortlist the best.</li>
+    </ol>
+    <p style="margin: 0 0 24px;">Your free plan includes {cvs} CVs, {openings} openings and
+      {phone_screens} AI phone screens.</p>
+    <p style="margin: 0 0 24px;"><a href="{link}" style="display: inline-block; padding: 10px
+      18px; border-radius: 8px; background: #166534; color: #fff; text-decoration: none;">Open
+      HR Mitra</a></p>
+    <p style="margin: 0; color: #52525b;">Something not working, or an idea for us? Choose
+      "Report a problem" in the menu under your name. Every report is read.</p>
+  </body>
+</html>
+"""
+
+
 INVITE_SUBJECT = "Your interview for {job_title} at {company}"
 # A link this time, because the link is the whole point, and one only: the
 # interview. Written as what it is (an AI, spoken, recorded, ten minutes) so
@@ -224,6 +281,17 @@ class Mailer(Protocol):
 
     async def send_password_reset_code(self, *, email: str, code: str, minutes: int) -> None: ...
 
+    async def send_welcome(
+        self,
+        *,
+        email: str,
+        name: str,
+        link: str,
+        cvs: int,
+        openings: int,
+        phone_screens: int,
+    ) -> None: ...
+
     async def send_interview_invite(
         self,
         *,
@@ -281,6 +349,18 @@ class LoggingMailer:
             "password reset code not sent",
             extra={"event": "auth.password_reset_code", "code": code},
         )
+
+    async def send_welcome(
+        self,
+        *,
+        email: str,
+        name: str,
+        link: str,
+        cvs: int,
+        openings: int,
+        phone_screens: int,
+    ) -> None:
+        logger.info("welcome email not sent", extra={"event": "auth.welcome"})
 
     async def send_interview_invite(
         self,
@@ -362,6 +442,26 @@ class ResendMailer:
             RESET_SUBJECT,
             RESET_TEXT_BODY.format(code=code, minutes=minutes),
             RESET_HTML_BODY.format(code=code, minutes=minutes),
+        )
+
+    async def send_welcome(
+        self,
+        *,
+        email: str,
+        name: str,
+        link: str,
+        cvs: int,
+        openings: int,
+        phone_screens: int,
+    ) -> None:
+        counts = {"cvs": cvs, "openings": openings, "phone_screens": phone_screens}
+        await self._send(
+            "welcome",
+            email,
+            WELCOME_SUBJECT,
+            WELCOME_TEXT_BODY.format(name=name, link=link, **counts),
+            # The name is whatever was typed on the signup form.
+            WELCOME_HTML_BODY.format(name=escape(name), link=escape(link), **counts),
         )
 
     async def send_interview_invite(
