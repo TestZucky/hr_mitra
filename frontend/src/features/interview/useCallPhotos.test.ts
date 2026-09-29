@@ -1,36 +1,34 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { useCallPhotos } from './useCallPhotos';
+import { firstPhoto, useCallPhotos } from './useCallPhotos';
 import type { CallPhase } from './useInterviewCall';
 
 /**
- * Photos during a call (2026-09-29). Worth protecting: three are taken (soon
- * after the call is live, in the middle, as it closes), the camera goes off
- * when the call does, and no camera means no photos and nothing else changes.
+ * Photos during a call (2026-09-29). Worth protecting: after the first one
+ * (taken on Start), one more in the middle and one as the call closes; the
+ * camera goes off when the call does; and each photo is a small JPEG.
  */
 
 const stop = vi.fn();
-const stream = { getTracks: () => [{ stop }] } as unknown as MediaStream;
-
-function withCamera(camera: MediaStream | null) {
-  Object.defineProperty(navigator, 'mediaDevices', {
-    configurable: true,
-    value: {
-      getUserMedia: camera
-        ? vi.fn().mockResolvedValue(camera)
-        : vi.fn().mockRejectedValue(new DOMException('denied', 'NotAllowedError')),
-    },
-  });
-}
+const camera = { getTracks: () => [{ stop }] } as unknown as MediaStream;
+let quality: unknown;
+let width = 0;
 
 beforeEach(() => {
   vi.useFakeTimers();
   stop.mockReset();
   vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
-  vi.spyOn(HTMLVideoElement.prototype, 'videoWidth', 'get').mockReturnValue(640);
-  vi.spyOn(HTMLVideoElement.prototype, 'videoHeight', 'get').mockReturnValue(480);
+  vi.spyOn(HTMLVideoElement.prototype, 'videoWidth', 'get').mockReturnValue(1280);
+  vi.spyOn(HTMLVideoElement.prototype, 'videoHeight', 'get').mockReturnValue(720);
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
-  vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation(function (callback) {
+  vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation(function (
+    this: HTMLCanvasElement,
+    callback,
+    _type,
+    q,
+  ) {
+    width = this.width;
+    quality = q;
     callback(new Blob(['jpeg'], { type: 'image/jpeg' }));
   });
 });
@@ -40,56 +38,35 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-async function settle() {
-  await act(async () => {
-    await vi.advanceTimersByTimeAsync(0);
-  });
-}
-
 describe('useCallPhotos', () => {
-  it('takes three photos, and turns the camera off when the call ends', async () => {
-    withCamera(stream);
+  it('takes the middle and the last photo, then turns the camera off', async () => {
     const send = vi.fn().mockResolvedValue(undefined);
-    const { result, rerender } = renderHook(({ phase }) => useCallPhotos(phase, send), {
-      initialProps: { phase: 'live' as CallPhase },
+    const { rerender } = renderHook(({ phase }) => useCallPhotos(phase, camera, send), {
+      initialProps: { phase: 'connecting' as CallPhase },
     });
-    await settle();
-    expect(result.current).toBe(stream);
 
+    rerender({ phase: 'live' });
     await act(async () => {
       await vi.advanceTimersByTimeAsync(180_000);
     });
-    expect(send).toHaveBeenCalledTimes(2);
+    expect(send).toHaveBeenCalledTimes(1);
 
     rerender({ phase: 'closing' });
-    await settle();
-    expect(send).toHaveBeenCalledTimes(3);
-    expect(send.mock.calls[0][0]).toBeInstanceOf(Blob);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(stop).not.toHaveBeenCalled();
 
     rerender({ phase: 'sending' });
-    await settle();
     expect(stop).toHaveBeenCalled();
-    expect(result.current).toBeNull();
   });
 
-  it('carries on without photos when the camera is turned down', async () => {
-    withCamera(null);
-    const send = vi.fn();
-    const { result } = renderHook(() => useCallPhotos('live', send));
+  it('keeps photos small: 320 pixels wide, modest quality', async () => {
+    const photo = await firstPhoto(camera);
 
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(200_000);
-    });
-
-    expect(result.current).toBeNull();
-    expect(send).not.toHaveBeenCalled();
-  });
-
-  it('never asks for the camera before the call is live', async () => {
-    withCamera(stream);
-    renderHook(() => useCallPhotos('connecting', vi.fn()));
-    await settle();
-
-    expect(navigator.mediaDevices.getUserMedia).not.toHaveBeenCalled();
+    expect(photo).toBeInstanceOf(Blob);
+    expect(width).toBe(320);
+    expect(quality).toBeLessThanOrEqual(0.6);
   });
 });
