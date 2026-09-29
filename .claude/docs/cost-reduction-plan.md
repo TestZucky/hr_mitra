@@ -48,26 +48,28 @@ Dev: **$0** on GCP (local only), plus the small OpenAI dev key.
 | One CV screened (gpt-5.4-mini, about 2,600 tokens in, 430 out, measured) | ~$0.004 (≈ ₹0.35) |
 | One opening's JD read | ~$0.004 |
 | Pre-screen questions for one candidate | ~$0.006 (estimate) |
-| One completed 5-minute AI phone screen (realtime mini, whisper, one scoring call) | ~$0.14 (≈ ₹12), likely range $0.08 to $0.25; to be measured on real calls |
+| Technical questions for one interview link (gpt-5.4-mini; reused on a resend) | ~$0.006 (estimate) |
+| One completed AI phone screen, up to 10 minutes since 2026-09-29 (realtime mini, whisper, one scoring call) | ~$0.28 (≈ ₹24), likely range $0.16 to $0.50; to be measured on real calls. Was ~₹12 at 5 minutes; a call that finishes early costs less |
 
 How the plans are counted, when a week ends and what happens to work under
 way: [`docs/plans-and-credits.md`](../../docs/plans-and-credits.md).
 
 ### What each plan costs us, used in full
 
-At the costs above (a CV ≈ ₹0.35, a phone screen ≈ ₹12):
+At the costs above (a CV ≈ ₹0.35, a 10-minute phone screen ≈ ₹24):
 
 | Plan | Price | CVs | Phone screens | Cost if used in full | Margin |
 | --- | --- | --- | --- | --- | --- |
-| Free | ₹0 | 50 (₹17.50) | 5 (₹60) | ~₹80 | -₹80 |
-| Weekly | ₹299 | 500 (₹175) | 50 (₹600) | ~₹775 | **-₹476** |
-| 1-Day Boost | ₹150 | 150 (₹52.50) | 20 (₹240) | ~₹293 | **-₹143** |
+| Free | ₹0 | 50 (₹17.50) | 5 (₹120) | ~₹140 | -₹140 |
+| Weekly | ₹299 | 500 (₹175) | 50 (₹1,200) | ~₹1,375 | **-₹1,076** |
+| 1-Day Boost | ₹150 | 150 (₹52.50) | 20 (₹480) | ~₹533 | **-₹383** |
 
 **Both paid plans lose money when used in full** (recorded 2026-09-28, for a
-decision). The phone screen is the cost that matters: with every CV used, a
-Weekly plan breaks even at about 10 phone screens and a 1-Day Boost at about
-8. Most buyers will not use a whole plan, and the ₹12 is an estimate still to
-be measured on real calls (range ₹7 to ₹21), but the worst case is a loss on
+decision; figures redone 2026-09-29 for the 10-minute call). The phone screen
+is the cost that matters: with every CV used, a Weekly plan breaks even at
+about 5 phone screens and a 1-Day Boost at about 4 (at 5 minutes it was 10 and
+8). Most buyers will not use a whole plan, and the ₹24 is an estimate still to
+be measured on real calls (range ₹14 to ₹42), but the worst case is a loss on
 every full plan.
 
 **Decided 2026-09-28: accepted for the first one to two months.** The owner
@@ -75,7 +77,7 @@ chose to launch at these prices and take the loss on heavy use while real
 usage and the real cost of a phone screen are measured. **Revisit by the end
 of November 2026**, with the measured cost per call, using one of these:
 
-- fewer phone screens in each paid plan (about 10 in Weekly, 8 in the boost);
+- fewer phone screens in each paid plan (about 5 in Weekly, 4 in the boost, at ₹24 a call);
 - a higher price for the phone-screen-heavy use;
 - phone screens sold separately, per call.
 
