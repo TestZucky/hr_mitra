@@ -6,14 +6,19 @@ link's token, the link is their only credential, and it opens exactly one row.
 """
 
 from collections.abc import Sequence
-from datetime import datetime
+from datetime import datetime, timedelta
 from uuid import UUID
 
-from sqlalchemy import Select, select
+from sqlalchemy import Select, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.ownership import Scope
-from app.features.interviews.model import Interview, InterviewResult, InterviewStatus
+from app.features.interviews.model import (
+    HeardState,
+    Interview,
+    InterviewResult,
+    InterviewStatus,
+)
 
 
 async def insert(scope: Scope, interview: Interview) -> Interview:
@@ -116,8 +121,34 @@ def last_call_scored(scope: Scope, result: InterviewResult) -> Select[tuple[UUID
     return select(latest.c.application_id).where(latest.c.result == result)
 
 
-async def get(scope: Scope, interview_id: UUID) -> Interview | None:
-    return await scope.first(Interview, Interview.id == interview_id)
+async def get(scope: Scope, interview_id: UUID, *, for_update: bool = False) -> Interview | None:
+    return await scope.first(Interview, Interview.id == interview_id, for_update=for_update)
+
+
+async def heard_not_sent(
+    db: AsyncSession, waited: timedelta, gave_up: timedelta, limit: int
+) -> list[tuple[UUID, UUID]]:
+    """Calls the server heard whole whose link is still unused, their line
+    closed between `gave_up` and `waited` ago, as `(id, owner)`.
+
+    **Deliberately not scoped**, like `applications.repository.stranded`: the
+    sweep that reads this is a fact about the pipeline, not an action on
+    anybody's behalf. Most rows are calls the candidate left before the end,
+    which the sweep passes over, so the window is what stops them being read
+    every run for good. The age is the database's own clock.
+    """
+    rows = await db.execute(
+        select(Interview.id, Interview.hr_user_id)
+        .where(
+            Interview.status == InterviewStatus.INVITED,
+            Interview.heard_state == HeardState.HEARD,
+            Interview.heard_until < func.now() - waited,
+            Interview.heard_until >= func.now() - gave_up,
+        )
+        .order_by(Interview.heard_until)
+        .limit(limit)
+    )
+    return [(interview_id, hr_user_id) for interview_id, hr_user_id in rows.all()]
 
 
 async def by_token_hash(

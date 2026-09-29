@@ -59,6 +59,11 @@ type Send = (recording: Recording) => Promise<void>;
 /** Hands the page's WebRTC offer to our server, which opens the call with its
  * own key and returns OpenAI's answer. The page never holds a key. */
 type OpenCall = (offerSdp: string) => Promise<string>;
+// What the candidate reads when the recording could not be sent: it is kept
+// in the browser (`delivery.ts`), so closing the page loses nothing.
+export const KEPT_NOTE =
+  'Your interview could not be sent yet. Check your connection and try again. ' +
+  'If you close this page, it will be sent the next time you open this link on this device.';
 // If the goodbye's end never arrives, the line closes anyway after this.
 const GOODBYE_FALLBACK_MS = 10_000;
 // How long a dropped connection may take to come back before the call is paused.
@@ -135,7 +140,7 @@ export function useInterviewCall(
       } catch {
         update({
           phase: 'failed',
-          error: 'Your interview could not be saved. Check your connection and try again.',
+          error: KEPT_NOTE,
         });
       }
     },

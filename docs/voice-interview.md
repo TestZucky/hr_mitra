@@ -225,6 +225,13 @@ stateDiagram-v2
 - **Dropped line or closed tab.** Treated like busy: paused, link still valid.
 - **A call that never reached a question** has nothing to score and is
   treated as paused.
+- **A whole call whose recording never arrives** (the upload failed and the
+  tab was closed, or every retry failed) is **our failure, not the
+  candidate's**. If the server heard the call to its end (the last question
+  answered, or the time ran out), a sweep every five minutes completes it
+  once the upload is five minutes late and scores it from what the server
+  heard, which is what it is scored from anyway. The HR has no recording to
+  play and the summary says so. A call left before the end stays paused.
 - **Limits.** 10 attempts per link, 20 starts and 60 look-ups per IP address
   per hour. Each attempt costs a realtime session, so these stop a link being
   leaned on.
@@ -239,6 +246,7 @@ there is no reminder email to the candidate.
 stateDiagram-v2
     [*] --> INVITED: link emailed (expires_at = now + 10 days)
     INVITED --> COMPLETED: recording uploaded
+    INVITED --> COMPLETED: heard to its end, no upload after 5 minutes
     INVITED --> CANCELLED: HR sends a new link
     INVITED --> CANCELLED: HR decides before the call
     INVITED --> CANCELLED: opening closed (not a call under way)
