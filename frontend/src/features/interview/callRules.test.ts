@@ -102,6 +102,33 @@ describe('InterviewFlow', () => {
     expect(next?.question).toBe(1);
   });
 
+  it('asks no more follow-ups after the one on a technical answer, and then moves on', () => {
+    // Measured live 2026-09-29: "if unclear, ask a follow-up" on every turn
+    // gave six follow-ups on one question.
+    const flow = new InterviewFlow({ ...SCRIPT, technical: [0] });
+    through(flow, SCRIPT.greeting);
+    flow.candidateSpoke();
+    through(flow, SCRIPT.opening);
+    flow.candidateSpoke();
+    through(flow, SCRIPT.questions[0], 1000);
+    flow.candidateSpoke();
+    through(flow, 'Got it. What was the hardest decision you made there?');
+
+    // The probe has been asked: no further follow-up is offered.
+    const next = flow.candidateSpoke();
+    expect(next?.instructions).toContain('Do not ask anything more about it.');
+    expect(next?.instructions).not.toContain('ask one short follow-up');
+
+    // She asks one anyway, twice: the next question, and nothing else.
+    through(flow, 'Okay, but which decision exactly?');
+    flow.candidateSpoke();
+    through(flow, 'And why that one?');
+    const forced = flow.candidateSpoke();
+    expect(forced?.instructions).toContain(`ask: "${SCRIPT.questions[1]}" Say nothing else.`);
+    expect(forced?.instructions).toContain('do not answer it');
+    expect(forced?.question).toBe(1);
+  });
+
   it('asks for the follow-up word for word when the reply stalls', () => {
     const flow = new InterviewFlow({ ...SCRIPT, technical: [0] });
     through(flow, SCRIPT.greeting);
@@ -200,6 +227,15 @@ describe('InterviewFlow, like a real conversation', () => {
   it('takes the disclosure in her own words, as long as the recording is mentioned', () => {
     const flow = atFirstQuestion();
     expect(flow.current?.number).toBe(1);
+  });
+
+  it('allows one clarifying follow-up on any other answer, and only one', () => {
+    const flow = atFirstQuestion();
+
+    expect(flow.candidateSpoke()?.instructions).toContain('ask one short follow-up');
+    through(flow, 'Sorry, which team is that?');
+
+    expect(flow.candidateSpoke()?.instructions).toContain('Do not ask anything more about it.');
   });
 
   it('never moves on past an off-topic question, it asks the same question again', () => {

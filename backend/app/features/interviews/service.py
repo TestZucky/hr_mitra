@@ -808,7 +808,8 @@ class OpenedInterviewCall:
     interview_id: UUID
     hr_user_id: UUID
     max_seconds: int
-    asked: int
+    # The link's questions, for telling which one the interviewer asked.
+    questions: list[str]
 
 
 async def open_call(
@@ -864,7 +865,7 @@ async def open_call(
         interview_id=interview.id,
         hr_user_id=interview.hr_user_id,
         max_seconds=settings.interview_max_seconds,
-        asked=len(interview.questions),
+        questions=list(interview.questions),
     )
 
 

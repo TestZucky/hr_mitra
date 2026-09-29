@@ -38,6 +38,7 @@ from app.features.audit_logs.model import AuditLog
 from app.features.hr_users.model import HrUser
 from app.features.interviews import assessment, listener, script, service, tasks
 from app.features.interviews.assessment import Assessment, MarkedAnswer
+from app.features.interviews.hearing import Hearing
 from app.features.interviews.listener import CallListeners
 from app.features.interviews.model import HeardState, Interview, InterviewResult, InterviewStatus
 from app.features.interviews.names import INTERVIEW_LABEL, SCORE_TASK
@@ -647,6 +648,52 @@ def test_the_server_hears_the_call_under_each_question() -> None:
             ]
 
     asyncio.run(check())
+
+
+def _replies(reply: str, index: int, said: str) -> list[dict[str, Any]]:
+    """A reply the page tagged as asking question `index`, and what the
+    interviewer actually said in it."""
+    return [
+        {
+            "type": "response.created",
+            "response": {"id": reply, "metadata": {"step": "question", "index": str(index)}},
+        },
+        {
+            "type": "response.done",
+            "response": {
+                "id": reply,
+                "status": "completed",
+                "output": [{"type": "message", "content": [{"transcript": said}]}],
+            },
+        },
+    ]
+
+
+def test_a_follow_up_keeps_its_answers_under_the_question_it_follows_up() -> None:
+    """Measured live 2026-09-29: the page asked for the next question, the
+    interviewer asked another follow-up instead, and every answer to it was
+    scored against the next question. Only a reply that asks its question
+    moves the interview on."""
+    index_question = "What index change most improved a slow query?"
+    debug_question = "How did you debug the failed container in production?"
+    hearing = Hearing(questions=[index_question, debug_question])
+    events = [
+        *_replies("r1", 0, f"Thanks. {index_question}"),
+        *_speech("i1", "I added an index.", 1000, 2000),
+        # Tagged as the debugging question, but a follow-up was asked.
+        *_replies("r2", 1, "Okay, but which index exactly?"),
+        *_speech("i2", "A B-tree index on status.", 3000, 4000),
+        *_replies("r3", 1, f"Got it. {debug_question}"),
+        *_speech("i3", "I read the pod logs.", 5000, 6000),
+    ]
+    for event in events:
+        hearing.take(event)
+
+    assert [(item["question"], item["text"]) for item in hearing.heard()] == [
+        (0, "I added an index."),
+        (0, "A B-tree index on status."),
+        (1, "I read the pod logs."),
+    ]
 
 
 def test_a_page_that_rewrites_the_session_is_hung_up_on() -> None:

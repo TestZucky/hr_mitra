@@ -58,7 +58,7 @@ class CallListeners:
 
     async def hear(self, call: service.OpenedInterviewCall) -> None:
         """Hear `call` to its end, and store what was heard."""
-        hearing = Hearing(asked=call.asked)
+        hearing = Hearing(questions=call.questions)
         state = HeardState.HEARD
         try:
             async with asyncio.timeout(call.max_seconds + OVERRUN_SECONDS):

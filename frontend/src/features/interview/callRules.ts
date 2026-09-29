@@ -149,6 +149,9 @@ export class InterviewFlow {
   /** They asked Maya to wait: the next reply welcomes them back, and asks
    * the last thing again unless they answered it on their way back. */
   private holding = false;
+  /** Replies since the last line landed that asked something of their own
+   * instead: a follow-up, a repeat, or a question asked again. */
+  private followUps = 0;
   readonly marks: number[] = [];
 
   constructor(private readonly script: CallScript) {}
@@ -261,6 +264,7 @@ export class InterviewFlow {
     if (target.landed(transcript)) {
       this.before = { step: this.step, lastAsked: this.lastAsked };
       this.step = target.step;
+      this.followUps = 0;
       // A reply that landed by asking its own question (the budget, the
       // counter) is what the candidate was asked; otherwise it is the line.
       if (target.otherwise) this.lastAsked = lastQuestion(transcript);
@@ -274,6 +278,7 @@ export class InterviewFlow {
       // A question of its own: the budget, the counter, a follow-up, or the
       // last question again after an off-topic one. The candidate answers it.
       if (target.asked) this.step = target.asked;
+      else this.followUps += 1;
       this.lastAsked = lastQuestion(transcript);
       return null;
     }
@@ -393,8 +398,24 @@ export class InterviewFlow {
   private toQuestion(index: number, previous: string): Turn {
     const question = this.script.questions[index];
     this.aim({ kind: 'question', index }, question, saying(question));
+    // One follow-up per question, at most: a technical answer has had its
+    // probe, and any other has had one once a reply asked something of its
+    // own. Measured live 2026-09-29: allowed "if unclear, ask a follow-up" on
+    // every turn, she asked six about one index change, and never moved on.
+    // Told not to, and still asking: the next question, and nothing else.
+    if (this.followUps >= 2) {
+      return {
+        instructions: `${VOICE} ${UNRELATED}, then ask: "${question}" ${HOLD} Otherwise: ${REACT} Then ask: "${question}" Say nothing else.`,
+        mayEnd: false,
+        question: index,
+      };
+    }
+    const followUp =
+      this.step.kind === 'probe' || this.followUps > 0
+        ? 'Do not ask anything more about it.'
+        : 'If their answer was unclear, ask one short follow-up about it and stop there.';
     return {
-      instructions: `${VOICE} Your last question was: "${previous}". Now look at their reply. ${OFF_TOPIC} If they asked you to repeat it, repeat it more simply. If their answer was unclear, ask one short follow-up about it. In those cases stop there. ${HOLD} ${aboutTheRole(this.script.roleFacts)} Otherwise: ${REACT} Then ask: "${question}"`,
+      instructions: `${VOICE} Your last question was: "${previous}". Now look at their reply. ${OFF_TOPIC} If they asked you to repeat it, repeat it more simply and stop. ${followUp} ${HOLD} ${aboutTheRole(this.script.roleFacts)} Otherwise: ${REACT} Then ask: "${question}"`,
       mayEnd: false,
       question: index,
     };
