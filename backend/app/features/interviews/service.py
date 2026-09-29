@@ -100,9 +100,11 @@ RECORDING_PER_IP = 20
 PUBLIC_WINDOW = timedelta(hours=1)
 
 # Camera photos during a call (2026-09-29): at the start, somewhere in the
-# middle, and at the end. A JPEG a few hundred pixels wide is tens of KB.
+# middle, and at the end. **The camera is required** (2026-09-29): the first
+# photo is what lets the call open (`open_call`). Small on purpose, 320 pixels
+# wide, about 10 KB: enough to know a face, not worth a candidate's data.
 PHOTOS_PER_ATTEMPT = 3
-MAX_PHOTO_BYTES = 300 * 1024
+MAX_PHOTO_BYTES = 100 * 1024
 PHOTO_TYPE = "image/jpeg"
 PHOTO_FOLDER = "interview-photos"
 PHOTO_PER_IP = 60
@@ -115,7 +117,8 @@ _EXPIRED = "This interview link has expired."
 _REPLACED = "This interview link was replaced by a newer one. Please use the latest email."
 _TOO_MANY = "This link has been started too many times. Please contact the hiring team."
 _NOT_STARTED = "Start the interview before sending a recording."
-_NO_CALL = "Photos are taken during the call, once it is connected."
+_NO_CALL = "Photos are taken during the interview, once it has started."
+_CAMERA_REQUIRED = "The interview needs your camera. Allow it in your browser, then start again."
 _PHOTOS_TAKEN = "This call already has its photos."
 _START_FIRST = "Start the interview again to connect."
 _ALREADY_CONNECTED = "This attempt is already connected. Start the interview again to reconnect."
@@ -832,6 +835,11 @@ async def open_call(
         raise ConflictError(_START_FIRST, code="INTERVIEW_NOT_STARTED")
     if interview.call_id is not None:
         raise ConflictError(_ALREADY_CONNECTED, code="CALL_ALREADY_OPEN")
+    # **No camera, no interview** (2026-09-29): this attempt's first photo is
+    # in before a paid session is opened, so somebody else answering for the
+    # candidate is on camera, or there is no call.
+    if not any(item.get("attempt") == interview.attempts for item in interview.photos or []):
+        raise ConflictError(_CAMERA_REQUIRED, code="CAMERA_REQUIRED")
 
     scope = Scope(db, interview.hr_user_id)
     subject = await applications.interview_subject(db, scope, interview.application_id)
@@ -931,18 +939,18 @@ async def admit_photo(db: AsyncSession, client: Redis, ip: str, token: str) -> N
 async def add_photo(
     db: AsyncSession, store: ObjectStore, settings: Settings, token: str, photo: Upload
 ) -> None:
-    """Keep one camera photo from the call under way (2026-09-29). Only for an
-    attempt whose call was opened, within its length and a little after (the
-    last photo is taken as the call closes), and a few per attempt: a page
-    that could send photos at will would be a way to fill the bucket.
+    """Keep one camera photo from the attempt under way (2026-09-29). From its
+    start, since the first photo is what opens the call, to its length and a
+    little after (the last photo is taken as the call closes), and a few per
+    attempt: a page that could send photos at will would be a way to fill the
+    bucket.
 
     **Checked to be a JPEG by its bytes**, not by what the browser says it is:
     it is shown to the HR as an image, and nothing else should be."""
     interview = await _usable(db, token, for_update=True)
     started_at = interview.started_at
     if (
-        interview.call_id is None
-        or started_at is None
+        started_at is None
         or _now() - started_at > timedelta(seconds=settings.interview_max_seconds) + PHOTO_GRACE
     ):
         raise ConflictError(_NO_CALL, code="INTERVIEW_NOT_CONNECTED")
@@ -952,7 +960,7 @@ async def add_photo(
     ):
         raise ConflictError(_PHOTOS_TAKEN, code="INTERVIEW_PHOTOS_TAKEN")
     if not photo.data.startswith(b"\xff\xd8\xff") or len(photo.data) > MAX_PHOTO_BYTES:
-        raise UnprocessableError("The photo must be a JPEG of at most 300 KB.")
+        raise UnprocessableError("The photo must be a JPEG of at most 100 KB.")
 
     uri = await store.put(folder=PHOTO_FOLDER, data=photo.data, content_type=PHOTO_TYPE)
     photos.append({"uri": uri, "attempt": interview.attempts, "takenAt": _now().isoformat()})

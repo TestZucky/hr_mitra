@@ -1,29 +1,26 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import type { CallPhase } from './useInterviewCall';
 
 /**
- * Three camera photos during a call (2026-09-29), so the hiring team can see
- * who they spoke to: soon after it is live, at a random moment in the middle,
- * and as it closes. **Optional**: no camera, or one turned down, and the call
- * goes on exactly as before; the HR is told the camera was off.
+ * Three camera photos per attempt (2026-09-29), so the hiring team can see who
+ * they spoke to: the first as the attempt starts, one at a random moment in
+ * the middle, and one as the call closes. **The camera is required**: the page
+ * opens it on Start, and the server opens no call until the first photo is in.
  *
- * Its own hook, apart from the call: the camera is not part of the audio
- * path, and nothing here can stop or slow the interview. A photo that fails
- * to send is simply not there.
+ * Small on purpose: 320 pixels wide at modest quality, about 10 KB each,
+ * enough to know a face without costing a candidate on mobile data.
  */
 
-// After the call goes live: long enough for the candidate to be settled in
-// frame, well before the first question is answered.
-const FIRST_AFTER_MS = 5_000;
+const WIDTH = 320;
+const QUALITY = 0.6;
 // The middle one, at a moment the candidate cannot know in advance.
 const MIDDLE_FROM_MS = 60_000;
 const MIDDLE_TO_MS = 180_000;
-const WIDTH = 480;
-const QUALITY = 0.7;
+// How long a camera may take to show its first picture.
+const FIRST_FRAME_MS = 5_000;
 
-type SendPhoto = (photo: Blob) => Promise<void>;
-
-async function openCamera(): Promise<MediaStream | null> {
+/** The camera, or null when there is none or it was turned down. */
+export async function openCamera(): Promise<MediaStream | null> {
   try {
     return await navigator.mediaDevices.getUserMedia({
       video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
@@ -31,6 +28,10 @@ async function openCamera(): Promise<MediaStream | null> {
   } catch {
     return null;
   }
+}
+
+export function stopCamera(camera: MediaStream | null): void {
+  camera?.getTracks().forEach((track) => track.stop());
 }
 
 /** One frame of `video` as a small JPEG, or null before it has a picture. */
@@ -44,13 +45,37 @@ export function frameOf(video: HTMLVideoElement): Promise<Blob | null> {
   return new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', QUALITY));
 }
 
-/** The camera for a call in `phase`, taking its photos; the stream, for the
- * candidate to see themselves, or null when there is no camera. */
-export function useCallPhotos(phase: CallPhase, send: SendPhoto): MediaStream | null {
-  const [camera, setCamera] = useState<MediaStream | null>(null);
+/** A playing, silent video of `camera`, to take frames from. */
+function viewerOf(camera: MediaStream): HTMLVideoElement {
+  const video = document.createElement('video');
+  video.muted = true;
+  video.playsInline = true;
+  video.srcObject = camera;
+  void video.play().catch(() => {});
+  return video;
+}
+
+/** The first photo of an attempt, once the camera shows a picture. */
+export async function firstPhoto(camera: MediaStream): Promise<Blob | null> {
+  const video = viewerOf(camera);
+  const until = Date.now() + FIRST_FRAME_MS;
+  while (!video.videoWidth && Date.now() < until) {
+    await new Promise((resolve) => window.setTimeout(resolve, 100));
+  }
+  return frameOf(video);
+}
+
+/** The middle and the last photo of a call in `phase`, from `camera`, which
+ * is turned off once the call is over. A photo that fails to send is simply
+ * not there: the first one already opened the call. */
+export function useCallPhotos(
+  phase: CallPhase,
+  camera: MediaStream | null,
+  send: (photo: Blob) => Promise<void>,
+): void {
   const video = useRef<HTMLVideoElement | null>(null);
-  const asked = useRef(false);
-  const onCall = phase === 'live' || phase === 'closing';
+  const live = phase === 'live';
+  const onCall = phase === 'connecting' || live || phase === 'closing';
 
   const take = () => {
     const current = video.current;
@@ -58,50 +83,27 @@ export function useCallPhotos(phase: CallPhase, send: SendPhoto): MediaStream | 
     void frameOf(current).then((photo) => (photo ? send(photo).catch(() => {}) : undefined));
   };
 
-  // Asked for once, when the call is live: the microphone comes first, and a
-  // camera turned down must not be what stops the call connecting.
   useEffect(() => {
-    if (phase !== 'live' || asked.current) return;
-    asked.current = true;
-    let cancelled = false;
-    void openCamera().then((stream) => {
-      if (!stream) return;
-      if (cancelled) {
-        stream.getTracks().forEach((track) => track.stop());
-        return;
-      }
-      const element = document.createElement('video');
-      element.muted = true;
-      element.playsInline = true;
-      element.srcObject = stream;
-      void element.play().catch(() => {});
-      video.current = element;
-      setCamera(stream);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [phase]);
-
-  // The first and the middle photo, once there is a camera.
-  useEffect(() => {
-    if (!camera) return;
-    const middle = MIDDLE_FROM_MS + Math.random() * (MIDDLE_TO_MS - MIDDLE_FROM_MS);
-    const timers = [window.setTimeout(take, FIRST_AFTER_MS), window.setTimeout(take, middle)];
-    return () => timers.forEach((timer) => window.clearTimeout(timer));
-    // Scheduled once per camera; `take` reads the refs it needs.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    video.current = camera ? viewerOf(camera) : null;
   }, [camera]);
+
+  // The middle one, timed from the moment the call is live.
+  useEffect(() => {
+    if (!live) return;
+    const at = MIDDLE_FROM_MS + Math.random() * (MIDDLE_TO_MS - MIDDLE_FROM_MS);
+    const timer = window.setTimeout(take, at);
+    return () => window.clearTimeout(timer);
+    // Once per live call; `take` reads the refs it needs.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [live]);
 
   // The last one as the call closes, then the camera goes off.
   useEffect(() => {
     if (phase === 'closing') take();
-    if (!onCall) camera?.getTracks().forEach((track) => track.stop());
+    if (!onCall) stopCamera(camera);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase]);
 
   // Off when the page leaves the call, however it does.
-  useEffect(() => () => camera?.getTracks().forEach((track) => track.stop()), [camera]);
-
-  return onCall ? camera : null;
+  useEffect(() => () => stopCamera(camera), [camera]);
 }

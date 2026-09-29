@@ -19,6 +19,7 @@ import { DecisionPanel } from './components/DecisionPanel';
 import { DownloadCvButton } from './components/DownloadCvButton';
 import { InterviewCard } from './components/InterviewCard';
 import { InterviewDigestCard } from './components/InterviewDigestCard';
+import { InterviewPhotosCard } from './components/InterviewPhotosCard';
 import { PrescreenQuestionsCard } from './components/PrescreenQuestionsCard';
 import { RecommendationCard } from './components/RecommendationCard';
 import { ScreeningHistoryCard } from './components/ScreeningHistoryCard';
@@ -212,6 +213,13 @@ export function CandidateDetailPage() {
           <div className="flex min-w-0 flex-col gap-4 lg:col-span-2">
             {hasInterview && (
               <InterviewDigestCard state={interview} onOpen={() => setTab('telephonic')} />
+            )}
+            {/* Who took the call, beside what the CV says (2026-09-29). */}
+            {!!interview.interview?.photoCount && (
+              <InterviewPhotosCard
+                applicationId={application.id}
+                count={interview.interview.photoCount}
+              />
             )}
             <ContactCard application={application} />
             <FromTheCvCard application={application} />

@@ -541,6 +541,13 @@ def test_the_link_opens_the_page_and_starts_a_session_we_configured() -> None:
             assert "goes up to 10 LPA" in body["notes"][salary_at]
             assert voice.opened == []
 
+            # No camera, no call (2026-09-29): nothing is opened, nothing paid.
+            unseen = await client.post(f"/interviews/{token}/call", json={"sdp": "v=0 offer"})
+            assert unseen.status_code == HTTPStatus.CONFLICT
+            assert unseen.json()["code"] == "CAMERA_REQUIRED"
+            assert voice.opened == []
+            await client.post(f"/interviews/{token}/photo", **_photo())
+
             # The server opens the call from the page's offer, with our key.
             call = await client.post(f"/interviews/{token}/call", json={"sdp": "v=0 offer"})
             assert call.status_code == HTTPStatus.OK
@@ -587,6 +594,8 @@ async def _connected(
     await _invite(db, hr_user_id, application_id, inbox)
     token = _token(inbox)
     await client.post(f"/interviews/{token}/start", json={"consent": True})
+    # The first photo, which the call needs to open.
+    await client.post(f"/interviews/{token}/photo", **_photo())
     opened = await client.post(f"/interviews/{token}/call", json={"sdp": "v=0 offer"})
     assert opened.status_code == HTTPStatus.OK
     for _ in range(50):
@@ -686,6 +695,7 @@ def test_a_call_is_ended_by_the_server_at_its_time_limit(
             await _invite(db, hr_user_id, application_id, inbox)
             token = _token(inbox)
             await client.post(f"/interviews/{token}/start", json={"consent": True})
+            await client.post(f"/interviews/{token}/photo", **_photo())
             over_at_once = _settings().model_copy(update={"interview_max_seconds": 0})
             opened = await service.open_call(
                 db, await emptied_redis(), voice, over_at_once, "203.0.113.5", token, "v=0"
@@ -1671,7 +1681,8 @@ def test_photos_from_the_call_are_kept_for_the_hr_and_forgotten_with_the_candida
         async with committing_api(object_store=store, voice=voice) as (client, db):
             token, interview_id = await _connected(client, db, voice)
 
-            for _ in range(service.PHOTOS_PER_ATTEMPT):
+            # The first was taken before the call opened.
+            for _ in range(service.PHOTOS_PER_ATTEMPT - 1):
                 sent = await client.post(f"/interviews/{token}/photo", **_photo())
                 assert sent.status_code == HTTPStatus.NO_CONTENT
             extra = await client.post(f"/interviews/{token}/photo", **_photo())
@@ -1706,7 +1717,7 @@ def test_photos_from_the_call_are_kept_for_the_hr_and_forgotten_with_the_candida
     asyncio.run(check())
 
 
-def test_a_photo_is_taken_only_during_a_call_and_only_as_a_jpeg() -> None:
+def test_a_photo_is_taken_only_during_an_attempt_and_only_as_a_small_jpeg() -> None:
     async def check() -> None:
         store = InMemoryObjectStore()
         voice = FakeVoiceClient()
@@ -1715,13 +1726,12 @@ def test_a_photo_is_taken_only_during_a_call_and_only_as_a_jpeg() -> None:
             inbox = Inbox()
             await _invite(db, hr_user_id, application_id, inbox)
             token = _token(inbox)
-            await client.post(f"/interviews/{token}/start", json={"consent": True})
 
             early = await client.post(f"/interviews/{token}/photo", **_photo())
             assert early.status_code == HTTPStatus.CONFLICT
             assert early.json()["code"] == "INTERVIEW_NOT_CONNECTED"
 
-            await client.post(f"/interviews/{token}/call", json={"sdp": "v=0 offer"})
+            await client.post(f"/interviews/{token}/start", json={"consent": True})
             not_a_photo = await client.post(
                 f"/interviews/{token}/photo", **_photo(b"<svg onload=alert(1)>")
             )

@@ -256,9 +256,7 @@ function Scored({ applicationId, interview }: { applicationId: string; interview
         </div>
       ) : (
         interview.status === 'COMPLETED' && (
-          <p className="mt-4 text-[12px] text-ink-muted">
-            Camera was off: there are no photos from this call.
-          </p>
+          <p className="mt-4 text-[12px] text-ink-muted">No photos from this call.</p>
         )
       )}
       {interview.hasRecording && (

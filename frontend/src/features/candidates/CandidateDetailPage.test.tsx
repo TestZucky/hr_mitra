@@ -34,6 +34,7 @@ vi.mock('./api', () => ({
   fetchInterview,
   resendInterview: vi.fn(),
   interviewRecordingUrl: () => '',
+  interviewPhotoUrl: (id: string, index: number) => `/applications/${id}/interview/photos/${index}`,
 }));
 vi.mock('@/features/plan/api', () => ({
   fetchFreePlan: () =>
@@ -337,6 +338,32 @@ describe('CandidateDetailPage', () => {
     expect(badges.queryByText('REVIEW')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /move to/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^reject/i })).not.toBeInTheDocument();
+  });
+
+  it('shows the photos from the AI interview beside the CV details', async () => {
+    fetchApplication.mockResolvedValue(detail({ status: 'SHORTLISTED' }));
+    fetchInterview.mockResolvedValueOnce({
+      id: 'int-1',
+      status: 'COMPLETED',
+      awaitingResult: false,
+      createdAt: '2026-09-26T10:00:00Z',
+      emailSentAt: '2026-09-26T10:00:00Z',
+      expiresAt: '2026-10-06T10:00:00Z',
+      attempts: 1,
+      completedAt: '2026-09-27T10:00:00Z',
+      hasRecording: true,
+      photoCount: 3,
+      questions: [],
+      answers: [],
+      summary: null,
+      result: 'PASS',
+    });
+
+    renderPage();
+
+    const photos = await screen.findAllByRole('img', { name: /from the AI interview/ });
+    expect(photos).toHaveLength(3);
+    expect(photos[0]).toHaveAttribute('src', '/applications/app-1/interview/photos/0');
   });
 
   it('says a candidate is not here rather than redirecting somewhere else', async () => {

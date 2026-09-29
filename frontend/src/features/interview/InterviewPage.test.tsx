@@ -17,7 +17,18 @@ const { fetchPublicInterview, startInterview, sendRecording } = vi.hoisted(() =>
   startInterview: vi.fn(),
   sendRecording: vi.fn(),
 }));
-vi.mock('./api', () => ({ fetchPublicInterview, startInterview, sendRecording }));
+const { sendPhoto } = vi.hoisted(() => ({ sendPhoto: vi.fn() }));
+vi.mock('./api', () => ({ fetchPublicInterview, startInterview, sendRecording, sendPhoto }));
+const { openCamera, firstPhoto } = vi.hoisted(() => ({
+  openCamera: vi.fn(),
+  firstPhoto: vi.fn(),
+}));
+vi.mock('./useCallPhotos', () => ({
+  openCamera,
+  firstPhoto,
+  stopCamera: vi.fn(),
+  useCallPhotos: vi.fn(),
+}));
 const { keptRecording, keepRecording, forgetRecording } = vi.hoisted(() => ({
   keptRecording: vi.fn(),
   keepRecording: vi.fn(),
@@ -48,6 +59,9 @@ beforeEach(() => {
   fetchPublicInterview.mockReset();
   startInterview.mockReset();
   sendRecording.mockReset();
+  sendPhoto.mockReset().mockResolvedValue(undefined);
+  openCamera.mockReset().mockResolvedValue(null);
+  firstPhoto.mockReset().mockResolvedValue(new Blob(['jpeg']));
   keptRecording.mockReset().mockResolvedValue(null);
   keepRecording.mockReset().mockResolvedValue(undefined);
   forgetRecording.mockReset().mockResolvedValue(undefined);
@@ -100,7 +114,33 @@ describe('InterviewPage', () => {
     expect(screen.getByText('This interview link is not valid.')).toBeVisible();
   });
 
+  it('starts nothing without the camera, and uses no attempt', async () => {
+    fetchPublicInterview.mockResolvedValue(INVITED);
+    renderPage();
+
+    await userEvent.click(await screen.findByRole('checkbox'));
+    await userEvent.click(screen.getByRole('button', { name: /start interview/i }));
+
+    expect(await screen.findByText(/needs your camera/)).toBeVisible();
+    expect(startInterview).not.toHaveBeenCalled();
+  });
+
+  it('sends the first photo before the call, once the camera is on', async () => {
+    const camera = { getTracks: () => [] } as unknown as MediaStream;
+    openCamera.mockResolvedValue(camera);
+    fetchPublicInterview.mockResolvedValue(INVITED);
+    startInterview.mockResolvedValue({ attempt: 1, questions: ['First?'], maxSeconds: 600 });
+    renderPage();
+
+    await userEvent.click(await screen.findByRole('checkbox'));
+    await userEvent.click(screen.getByRole('button', { name: /start interview/i }));
+
+    await vi.waitFor(() => expect(sendPhoto).toHaveBeenCalledWith('a-token', expect.any(Blob)));
+    expect(firstPhoto).toHaveBeenCalledWith(camera);
+  });
+
   it('keeps the link usable when the call cannot connect', async () => {
+    openCamera.mockResolvedValue({ getTracks: () => [] } as unknown as MediaStream);
     fetchPublicInterview.mockResolvedValue(INVITED);
     startInterview.mockResolvedValue({
       clientSecret: 'ek_test',

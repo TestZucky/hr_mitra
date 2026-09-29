@@ -182,17 +182,41 @@ Only what they said, against the question it answered.
 ## Who took the call: photos (2026-09-29)
 
 Nothing else shows the HR that the person on the call is the candidate, so
-the page takes **three camera photos** during each attempt: when the call is
-connected, at a random moment in the middle, and as it closes. The consent
-line says so, and the candidate confirms they are the person named.
+the page takes **three camera photos** during each attempt: as it starts,
+at a random moment in the middle (1 to 3 minutes in), and as the call closes.
+The consent line says so, and the candidate confirms they are the person named.
 
-- **Optional.** No camera, or a camera turned down, and the interview goes
-  ahead; the HR sees "Camera was off". Nobody is lost for their device.
+```mermaid
+sequenceDiagram
+    actor C as Candidate
+    participant Page
+    participant API
+    C->>Page: Start (consent given)
+    Page->>C: asks for the camera
+    alt camera refused or missing
+        Page-->>C: "The interview needs your camera", no attempt used
+    else camera on
+        Page->>API: POST /start (an attempt)
+        Page->>API: POST /photo (the first)
+        Page->>API: POST /call
+        API-->>Page: the call opens, only because the first photo is in
+        Page->>API: POST /photo (middle, then as it closes)
+    end
+```
+
+- **Required** (2026-09-29, reversing "optional" the same day, so nobody
+  answers for the candidate off camera). The page asks for the camera before
+  the attempt starts, so turning it down costs no attempt; the server opens no
+  call (`409 CAMERA_REQUIRED`) until the attempt's first photo is in, so a
+  page that skips the camera gets no interview.
+- **Small**: 320 pixels wide, JPEG quality 0.6, about 10 KB each.
+- **Shown to the HR** on the candidate's overview beside the CV details, and
+  on the telephonic round tab. Calls from before this have none.
 - **No face matching.** The HR looks at the photos and compares them with the
   person they meet later. No model sees them.
-- **Checked on the way in**: only during an attempt whose call was opened
-  (up to its length plus three minutes), at most three per attempt, and only
-  a JPEG by its bytes, at most 300 KB.
+- **Checked on the way in**: only during a started attempt (up to its length
+  plus three minutes), at most three per attempt, and only a JPEG by its
+  bytes, at most 100 KB.
 - **Kept like the recording**: in our bucket, each view audit-logged
   (`interview.photo_viewed`), deleted on erasure and by the retention purge.
 

@@ -22,7 +22,7 @@ import { fetchPublicInterview, openInterviewCall, sendPhoto, startInterview } fr
 import { clock } from './callRules';
 import { deliverRecording } from './delivery';
 import { forgetRecording, keptRecording, type Recording } from './keptRecording';
-import { useCallPhotos } from './useCallPhotos';
+import { firstPhoto, openCamera, stopCamera, useCallPhotos } from './useCallPhotos';
 import { KEPT_NOTE, useInterviewCall } from './useInterviewCall';
 
 /**
@@ -34,11 +34,16 @@ import { KEPT_NOTE, useInterviewCall } from './useInterviewCall';
  * is used up only by a completed call: stopping for now, or a dropped line,
  * leaves it working, and starting again begins from the first question.
  */
+const CAMERA_NEEDED =
+  'The interview needs your camera. Allow it in your browser, then press Start again.';
+
 export function InterviewPage() {
   const { token = '' } = useParams();
   const [view, setView] = useState<PublicInterview | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [session, setSession] = useState<StartedInterview | null>(null);
+  // The candidate's camera for the attempt under way, opened on Start.
+  const [camera, setCamera] = useState<MediaStream | null>(null);
   const [starting, setStarting] = useState(false);
   // A finished call's recording this browser still holds: sent before
   // anything else, since the call is done and only the sending failed.
@@ -65,15 +70,31 @@ export function InterviewPage() {
     return () => controller.abort();
   }, [token]);
 
-  const start = useCallback(() => {
+  // **No camera, no interview** (2026-09-29): the camera first, so turning it
+  // down costs no attempt; then the attempt, and its first photo, which the
+  // server needs before it opens the call.
+  const start = useCallback(async () => {
     setStarting(true);
     setError(null);
-    startInterview(token)
-      .then(setSession)
-      .catch((cause: unknown) =>
-        setError(cause instanceof ApiError ? cause.message : 'Something went wrong.'),
-      )
-      .finally(() => setStarting(false));
+    const opened = await openCamera();
+    if (!opened) {
+      setError(CAMERA_NEEDED);
+      setStarting(false);
+      return;
+    }
+    try {
+      const started = await startInterview(token);
+      const photo = await firstPhoto(opened);
+      if (!photo) throw new Error('no picture');
+      await sendPhoto(token, photo);
+      setCamera(opened);
+      setSession(started);
+    } catch (cause) {
+      stopCamera(opened);
+      setError(cause instanceof ApiError ? cause.message : CAMERA_NEEDED);
+    } finally {
+      setStarting(false);
+    }
   }, [token]);
 
   let body: ReactNode;
@@ -85,9 +106,11 @@ export function InterviewPage() {
         token={token}
         firstName={view?.firstName ?? null}
         jobTitle={view?.jobTitle ?? ''}
+        camera={camera}
         onRestart={() => {
           setSession(null);
-          start();
+          setCamera(null);
+          void start();
         }}
       />
     );
@@ -155,7 +178,7 @@ export function InterviewPage() {
       />
     );
   } else {
-    body = <Welcome view={view} starting={starting} error={error} onStart={start} />;
+    body = <Welcome view={view} starting={starting} error={error} onStart={() => void start()} />;
   }
 
   return (
@@ -217,8 +240,8 @@ function Welcome({
           • You can stop and come back to this link later; it starts again from the beginning.
         </li>
         <li>
-          • If you allow your camera, it takes 3 photos during the call so the hiring team can see
-          who they spoke to. The interview works without it.
+          • <strong className="font-medium">Your camera is needed.</strong> It takes 3 photos during
+          the call so the hiring team can see who they spoke to.
         </li>
       </ul>
       <label className="mt-6 flex items-start gap-2.5 text-[13px] leading-[1.6] text-ink-muted">
@@ -234,8 +257,8 @@ function Welcome({
             {view.firstName ?? 'the person this interview was sent to'}
           </strong>
           . I understand the interview is held by an AI and is{' '}
-          <strong className="font-medium text-ink">recorded</strong>, with photos if I allow my
-          camera, so the hiring team can see and listen to it, and I agree.
+          <strong className="font-medium text-ink">recorded</strong>, with photos from my camera, so
+          the hiring team can see and listen to it, and I agree.
         </span>
       </label>
       <Button className="mt-5" fullWidth onClick={onStart} disabled={!agreed || starting}>
@@ -315,12 +338,14 @@ function LiveCall({
   token,
   firstName,
   jobTitle,
+  camera,
   onRestart,
 }: {
   session: StartedInterview;
   token: string;
   firstName: string | null;
   jobTitle: string;
+  camera: MediaStream | null;
   onRestart: () => void;
 }) {
   const send = useCallback((recording: Recording) => deliverRecording(token, recording), [token]);
@@ -330,7 +355,7 @@ function LiveCall({
   );
   const { state, toggleMute, leave, resend } = useInterviewCall(session, send, openCall);
   const photo = useCallback((image: Blob) => sendPhoto(token, image), [token]);
-  const camera = useCallPhotos(state.phase, photo);
+  useCallPhotos(state.phase, camera, photo);
 
   if (state.phase === 'done') {
     return (
@@ -420,7 +445,7 @@ function CallStage({
   muted: boolean;
   you: string | null;
   question: { number: number; of: number; text: string } | null;
-  /** The candidate's own camera, shown to them, when they allowed it. */
+  /** The candidate's own camera, shown to them. */
   camera: MediaStream | null;
   onToggleMute: () => void;
   onLeave: () => void;

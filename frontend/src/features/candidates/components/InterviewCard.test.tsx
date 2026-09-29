@@ -114,7 +114,7 @@ describe('InterviewCard', () => {
     expect(screen.getByRole('button', { name: /play answer/i })).toBeVisible();
   });
 
-  it('shows the photos from the call, or says the camera was off', async () => {
+  it('shows the photos from the call, or says there are none', async () => {
     fetchInterview.mockResolvedValue(
       interview({
         status: 'COMPLETED',
@@ -139,7 +139,7 @@ describe('InterviewCard', () => {
       }),
     );
     render(<Card applicationId="app-1" />);
-    expect(await screen.findByText(/Camera was off/)).toBeVisible();
+    expect(await screen.findByText(/No photos from this call/)).toBeVisible();
   });
 
   it('says no link was sent, and why one might not be', async () => {
