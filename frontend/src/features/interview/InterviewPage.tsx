@@ -8,7 +8,7 @@ import {
   PhoneOff,
   TriangleAlert,
 } from 'lucide-react';
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
 import { BrandMark } from '@/components/ui/BrandMark';
 import { Button } from '@/components/ui/Button';
@@ -18,9 +18,11 @@ import { ApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { paths } from '@/routes/paths';
 import type { PublicInterview, StartedInterview } from '@/types';
-import { fetchPublicInterview, openInterviewCall, sendRecording, startInterview } from './api';
+import { fetchPublicInterview, openInterviewCall, startInterview } from './api';
 import { clock } from './callRules';
-import { useInterviewCall } from './useInterviewCall';
+import { deliverRecording } from './delivery';
+import { forgetRecording, keptRecording, type Recording } from './keptRecording';
+import { KEPT_NOTE, useInterviewCall } from './useInterviewCall';
 
 /**
  * The page an interview link opens (D21). Public: no account and no sign-in,
@@ -37,11 +39,24 @@ export function InterviewPage() {
   const [error, setError] = useState<string | null>(null);
   const [session, setSession] = useState<StartedInterview | null>(null);
   const [starting, setStarting] = useState(false);
+  // A finished call's recording this browser still holds: sent before
+  // anything else, since the call is done and only the sending failed.
+  const [kept, setKept] = useState<Recording | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
     fetchPublicInterview(token, controller.signal)
-      .then(setView)
+      .then(async (found) => {
+        if (found.state === 'INVITED') {
+          const recording = await keptRecording(token);
+          if (controller.signal.aborted) return;
+          setKept(recording);
+        } else {
+          // Completed, or the link no longer takes one: nothing left to send.
+          void forgetRecording(token);
+        }
+        setView(found);
+      })
       .catch((cause: unknown) => {
         if (controller.signal.aborted) return;
         setError(cause instanceof ApiError ? cause.message : 'Something went wrong.');
@@ -72,6 +87,17 @@ export function InterviewPage() {
         onRestart={() => {
           setSession(null);
           start();
+        }}
+      />
+    );
+  } else if (kept) {
+    body = (
+      <SendKept
+        token={token}
+        recording={kept}
+        onGone={() => {
+          // Refused for good: the link is the candidate's to start again.
+          setKept(null);
         }}
       />
     );
@@ -216,6 +242,65 @@ function Welcome({
   );
 }
 
+/** Sends the recording of a finished call that this browser kept when it
+ * could not be sent. */
+function SendKept({
+  token,
+  recording,
+  onGone,
+}: {
+  token: string;
+  recording: Recording;
+  onGone: () => void;
+}) {
+  const [phase, setPhase] = useState<'sending' | 'done' | 'failed'>('sending');
+  const send = useCallback(() => {
+    deliverRecording(token, recording)
+      .then(() => setPhase('done'))
+      .catch((cause: unknown) => {
+        if (cause instanceof ApiError && !cause.isNetworkFailure && cause.status < 500) {
+          // Refused for good, and forgotten: say so on the page behind.
+          onGone();
+          return;
+        }
+        setPhase('failed');
+      });
+  }, [token, recording, onGone]);
+  // Once, on arrival: a second send in development's double mount would only
+  // be answered "already completed", but it is two uploads of the same call.
+  const sent = useRef(false);
+  useEffect(() => {
+    if (sent.current) return;
+    sent.current = true;
+    send();
+  }, [send]);
+  const again = () => {
+    setPhase('sending');
+    send();
+  };
+
+  if (phase === 'done') {
+    return (
+      <Message
+        icon={CircleCheck}
+        title="Thank you, your interview is complete"
+        detail="The hiring team will be in touch."
+      />
+    );
+  }
+  if (phase === 'failed') {
+    return (
+      <Message
+        icon={TriangleAlert}
+        title="Your interview was not sent yet"
+        detail={KEPT_NOTE}
+        action={<Button onClick={again}>Try again</Button>}
+      />
+    );
+  }
+  return <Message icon={Loader} spin title="Sending your interview…" />;
+}
+
 function LiveCall({
   session,
   token,
@@ -229,11 +314,7 @@ function LiveCall({
   jobTitle: string;
   onRestart: () => void;
 }) {
-  const send = useCallback(
-    (recording: { call: Blob; microphone: Blob; questionMarks: number[] }) =>
-      sendRecording(token, recording),
-    [token],
-  );
+  const send = useCallback((recording: Recording) => deliverRecording(token, recording), [token]);
   const openCall = useCallback(
     (sdp: string) => openInterviewCall(token, sdp).then((opened) => opened.answerSdp),
     [token],
@@ -271,7 +352,7 @@ function LiveCall({
       <Centered>
         <Message
           icon={TriangleAlert}
-          title="Your interview was not saved yet"
+          title="Your interview was not sent yet"
           detail={state.error}
           action={<Button onClick={resend}>Try again</Button>}
         />
