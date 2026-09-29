@@ -312,6 +312,7 @@ async def retry_screening(
     scope: CallerScope,
     client: RedisClient,
     queue: Queue,
+    settings: AppSettings,
     request: Request,
     application_id: UUID,
 ) -> ApplicationSummary:
@@ -324,12 +325,20 @@ async def retry_screening(
     The previous screening is kept, `cv_screenings` is append-only, so the
     old decision stays readable beside the new one.
 
-    409 for a CV already being screened, and for one the HR has already
-    shortlisted or rejected: `status` carries both the pipeline's state and the
-    person's verdict, and starting again would erase the second.
+    403 `FREE_ALLOWANCE_EXHAUSTED` for a CV whose credit was given back (it
+    could not be read) when no free CVs are left. 409 for a CV already being
+    screened, and for one the HR has already shortlisted or rejected:
+    `status` carries both the pipeline's state and the person's verdict, and
+    starting again would erase the second.
     """
     application = await service.retry_screening(
-        db, scope, client, queue, client_ip(request), application_id
+        db,
+        scope,
+        client,
+        queue,
+        client_ip(request),
+        application_id,
+        free_cv_allowance=settings.free_cv_allowance,
     )
     # The decision on it is still the *previous* one until the worker writes a
     # new row, which is the truth and is what the list would show anyway.

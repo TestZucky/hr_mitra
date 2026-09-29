@@ -31,7 +31,6 @@ from app.core.ownership import Scope
 from app.core.queue import depth as queue_depth
 from app.core.queue import out_of_attempts, trace_labels
 from app.core.storage import ObjectStore
-from app.features.applications import repository as applications
 from app.features.applications import service
 from app.features.applications.screening import (
     APPLICATION_ID_LABEL,
@@ -180,7 +179,7 @@ class FailApplicationMiddleware(TaskiqMiddleware):
         application_id, hr_user_id = identifiers
         async with self._session_factory() as session:
             scope = Scope(session, hr_user_id)
-            failed = await applications.mark_failed(scope, application_id, EXHAUSTED_REASON)
+            failed = await service.fail_screening(session, scope, application_id, EXHAUSTED_REASON)
             await session.commit()
 
         logger.warning(

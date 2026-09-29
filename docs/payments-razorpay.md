@@ -126,9 +126,9 @@ erDiagram
   is set to NULL on deletion, and the row, its amount and its invoice number
   stay. No CV or candidate data is in them.
 - **Usage on a grant is counted the way free usage is**: counters that only go
-  up, claimed with one conditional `UPDATE`. The one exception: a CV that ends
-  `FAILED` (unreadable) gives its CV back to the paid grant that paid for it,
-  once, in the same transaction that marks it failed (decided 2026-09-29).
+  up, claimed with one conditional `UPDATE`. The one exception: an unreadable
+  CV gives its CV back to the grant that paid for it, once, in the same
+  transaction that records it, as Free already does (decided 2026-09-29).
   Erasing a candidate gives nothing back.
 - **Webhook event ids** are kept (and purged after 30 days) so a repeated
   delivery is answered 200 and ignored.

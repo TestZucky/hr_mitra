@@ -96,6 +96,8 @@ async def _mark_screened(db: AsyncSession, application_id: UUID) -> None:
     application = await db.get(Application, application_id)
     assert application is not None
     application.status = ApplicationStatus.SCREENED
+    # Read, so not a CV whose credit was given back, which a retry pays for.
+    application.cv_parsed_text = "Priya Sharma, Backend Engineer"
     await db.commit()
 
 

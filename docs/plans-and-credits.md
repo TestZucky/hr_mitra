@@ -51,8 +51,12 @@ in `free_plan_usage`, keyed by a hash of the email address in one normal form
 | Openings | `FREE_JOB_ALLOWANCE` (5) | 403 `FREE_JOB_LIMIT_REACHED` |
 | AI phone screens | `FREE_INTERVIEW_ALLOWANCE` (5) | No link is sent; a resend for a new candidate is 403 `FREE_INTERVIEWS_USED`. The HR is told before and on the overview. |
 
-An unreadable CV (`FAILED`) still counts on Free: it was accepted and read.
-On a paid plan it will be given back (decided 2026-09-29, see the end).
+**An unreadable CV gives its CV back** (decided 2026-09-29): a file with no
+text in it (the REVIEW that says "open the file yourself"), a file that is
+gone, a CV the worker gave up on, or a duplicate found only once it was placed
+in an opening. The HR got nothing for it. **Retrying one of those takes the CV
+again**, and is refused with 403 `FREE_ALLOWANCE_EXHAUSTED` when none are
+left, so failing once does not make every retry free.
 
 ### Local
 
@@ -225,10 +229,9 @@ sequenceDiagram
 
 ## Decided (2026-09-29)
 
-1. **Unreadable CVs give their credit back on a paid plan.** A CV that ends
-   `FAILED` returns its CV to the paid grant that paid for it (its
-   `cvs_used` goes down by one), because the HR got nothing for it. The Free
-   plan keeps counting it, as today.
+1. **Unreadable CVs give their credit back, on every plan.** Built for Free
+   (see "Today"); on a paid plan the CV goes back to the grant that paid for
+   it (its `cvs_used` goes down by one). A retry of one takes it again.
 2. **Erasing a candidate gives nothing back**, on any plan. The counters only
    go up, so this is already how the grants work.
 3. **Refunds: an unused plan bought by mistake is refunded.** The `/refunds`

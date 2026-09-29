@@ -967,7 +967,8 @@ async def _send_to_a_human(db: AsyncSession, scope: Scope, application: Applicat
 
     SCREENED rather than FAILED: this *is* a decision, and it is the one the
     product is built to make when the evidence does not settle anything. The
-    HR sees a REVIEW with a reason telling them to open the file.
+    HR sees a REVIEW with a reason telling them to open the file, and gets
+    the CV back (`_give_cv_back`).
     """
     await cv_screenings.record(
         scope,
@@ -976,6 +977,7 @@ async def _send_to_a_human(db: AsyncSession, scope: Scope, application: Applicat
         reason=UNREADABLE_CV_REASON,
     )
     application.status = ApplicationStatus.SCREENED
+    await _give_cv_back(db, scope)
     await db.flush()
 
 
@@ -992,7 +994,33 @@ async def _mark_unreadable_file(db: AsyncSession, scope: Scope, application: App
     )
     application.status = ApplicationStatus.FAILED
     application.failure_reason = "We lost track of this CV file. Please upload it again."
+    await _give_cv_back(db, scope)
     await db.flush()
+
+
+async def _give_cv_back(db: AsyncSession, scope: Scope) -> None:
+    """Return the CV this application took from the allowance, because nothing
+    could be read from it: a file with no text, a file that is gone, a CV the
+    model never answered for, or a duplicate found only once it was placed
+    (decided 2026-09-29). The HR got nothing for it.
+
+    **Once per attempt, and a retry takes it again** (`retry_screening`): each
+    of these ends is reached only from a row this attempt claimed, which is
+    what keeps a redelivered task from giving it back twice, and a retry of
+    one of them is a new screening to pay for."""
+    await hr_users.release(db, scope.hr_user_id, Usage.CVS, 1)
+
+
+async def fail_screening(
+    db: AsyncSession, scope: Scope, application_id: UUID, reason: str
+) -> Application | None:
+    """Give up on a CV still in flight, with `reason` for the HR, and give its
+    CV back. `None`, and nothing given back, when there was nothing to fail
+    (`repository.mark_failed`)."""
+    application = await repository.mark_failed(scope, application_id, reason)
+    if application is not None:
+        await _give_cv_back(db, scope)
+    return application
 
 
 async def screen_cv(db: AsyncSession, scope: Scope, llm: LlmClient, application_id: UUID) -> None:
@@ -1178,6 +1206,7 @@ async def _place(
     if await repository.by_content_hash(scope, job.id, application.cv_content_hash):
         application.status = ApplicationStatus.FAILED
         application.failure_reason = f"This CV is already in {job.title}."
+        await _give_cv_back(db, scope)
         await db.flush()
         _log_not_matched(scope, application, "duplicate")
         return None
@@ -1277,6 +1306,24 @@ def _log_not_matched(scope: Scope, application: Application, cause: str) -> None
 # blip deserves another go.
 RETRYABLE = (ApplicationStatus.SCREENED, ApplicationStatus.FAILED)
 
+
+def _given_back(application: Application) -> bool:
+    """Whether this CV's last screening gave it back (`_give_cv_back`): it
+    failed, or it was decided with no text read from it, which only the
+    unreadable REVIEW does. A CV retention emptied also has no text, and its
+    retry fails for the missing file and gives it back again."""
+    return application.status == ApplicationStatus.FAILED or (
+        application.status == ApplicationStatus.SCREENED and application.cv_parsed_text is None
+    )
+
+
+def _no_cvs_to_retry(allowance: int) -> str:
+    return (
+        f"You've used all {allowance} free CVs on this account, so this CV can't be "
+        "screened again. Everything you've already screened is still here."
+    )
+
+
 _ALREADY_SCREENING = "This CV is already being screened."
 _STILL_SCREENING = "This CV is still being screened. Decide once it has finished."
 _ALREADY_DECIDED = (
@@ -1291,6 +1338,7 @@ async def retry_screening(
     queue: TaskQueue,
     ip: str,
     application_id: UUID,
+    free_cv_allowance: int,
 ) -> Application:
     """Screen one CV again, from the beginning (T17.4).
 
@@ -1314,6 +1362,10 @@ async def retry_screening(
     `status` carries both the pipeline's state and the person's verdict, so
     resetting it would erase a decision somebody made. T19.2 owns that verdict;
     if re-screening after one is ever wanted, that is the story to decide how.
+
+    **A CV that was given back is taken again** (`_given_back`), or the retry
+    is refused 403 `FREE_ALLOWANCE_EXHAUSTED` when none are left: otherwise
+    failing once would make every retry of that CV free.
     """
     # **The bound this endpoint did not have.** The free allowance counts
     # `applications` rows and a retry creates none, so asking for the same CV
@@ -1335,6 +1387,10 @@ async def retry_screening(
         raise ConflictError(_ALREADY_SCREENING, code="ALREADY_SCREENING")
     if application.status not in RETRYABLE:
         raise ConflictError(_ALREADY_DECIDED, code="ALREADY_DECIDED")
+    if _given_back(application) and not await hr_users.claim(
+        db, scope.hr_user_id, Usage.CVS, 1, free_cv_allowance
+    ):
+        raise ForbiddenError(_no_cvs_to_retry(free_cv_allowance), code="FREE_ALLOWANCE_EXHAUSTED")
 
     application.status = ApplicationStatus.UPLOADED
     # A reason left by the failure this is retrying would otherwise sit on a

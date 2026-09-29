@@ -22,7 +22,7 @@ from uuid import UUID
 
 import pytest
 from httpx import AsyncClient
-from sqlalchemy import text
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from app.core.config import Settings
@@ -31,6 +31,7 @@ from app.core.llm import FakeLlmClient
 from app.core.ownership import Scope
 from app.core.storage import InMemoryObjectStore
 from app.features.applications.model import Application, ApplicationStatus
+from app.features.applications.service import extract_cv_text, fail_screening
 from app.features.hr_users import service as hr_users
 from app.features.hr_users.email_key import normalized
 from app.features.hr_users.model import HrUser
@@ -370,6 +371,67 @@ def test_an_upload_that_fails_part_way_gives_its_claim_back() -> None:
             job_id = (await post_open_job(client, A_JOB)).json()["id"]
 
             assert await _upload_one(client, job_id) == HTTPStatus.INTERNAL_SERVER_ERROR
+
+            assert await hr_users.used(db, hr_user_id, Usage.CVS) == 0
+
+    asyncio.run(check())
+
+
+def test_an_unreadable_cv_gives_its_cv_back_and_a_retry_takes_it_again(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Decided 2026-09-29: a CV nothing could be read from costs the HR
+    nothing, and retrying it is a new screening, refused when none are left."""
+    monkeypatch.setenv("FREE_CV_ALLOWANCE", "1")
+
+    async def check() -> None:
+        store = InMemoryObjectStore()
+        async with committing_api(object_store=store) as (client, db):
+            hr_user_id = await _signed_in(client, db)
+            scope = Scope(db, hr_user_id)
+            job_id = (await post_open_job(client, A_JOB)).json()["id"]
+            uploaded = await client.post(
+                f"/jobs/{job_id}/applications",
+                files=[("files", ("scan.pdf", b"%PDF-1.7 no text\n%%EOF", PDF_TYPE))],
+            )
+            scan = uploaded.json()["accepted"][0]["applicationId"]
+            assert await hr_users.used(db, hr_user_id, Usage.CVS) == 1
+
+            await extract_cv_text(db, scope, store, UUID(scan))
+            await db.commit()
+            assert await hr_users.used(db, hr_user_id, Usage.CVS) == 0
+
+            retried = await client.post(f"/applications/{scan}/screening/retry")
+            assert retried.status_code == HTTPStatus.ACCEPTED
+            assert await hr_users.used(db, hr_user_id, Usage.CVS) == 1
+
+            await extract_cv_text(db, scope, store, UUID(scan))
+            await db.commit()
+            assert await _upload_one(client, job_id) == HTTPStatus.ACCEPTED
+            refused = await client.post(f"/applications/{scan}/screening/retry")
+            assert refused.status_code == HTTPStatus.FORBIDDEN
+            assert refused.json()["code"] == "FREE_ALLOWANCE_EXHAUSTED"
+            assert await hr_users.used(db, hr_user_id, Usage.CVS) == 1
+
+    asyncio.run(check())
+
+
+def test_a_screening_that_gives_up_gives_its_cv_back_once() -> None:
+    """The worker running out of retries is our failure, not the HR's, and a
+    second give-up on the same row, or one on a decided row, returns nothing."""
+
+    async def check() -> None:
+        async with committing_api() as (client, db):
+            hr_user_id = await _signed_in(client, db)
+            scope = Scope(db, hr_user_id)
+            job_id = (await post_open_job(client, A_JOB)).json()["id"]
+            assert await _upload_one(client, job_id) == HTTPStatus.ACCEPTED
+            application_id = await db.scalar(select(Application.id))
+            assert application_id is not None
+
+            assert await fail_screening(db, scope, application_id, "gave up") is not None
+            assert await fail_screening(db, scope, application_id, "gave up") is None
+            await db.commit()
 
             assert await hr_users.used(db, hr_user_id, Usage.CVS) == 0
 
