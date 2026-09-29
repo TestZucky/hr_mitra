@@ -13,7 +13,9 @@ import { createJob, uploadJd, type NewJob } from '../api';
 import {
   COMMON_DEPARTMENTS,
   COMMON_JOB_TITLES,
+  DEFAULT_MAX_HIKE_PERCENT,
   experienceText,
+  MAX_HIKE_PERCENT,
   MAX_REQUIREMENT_YEARS,
   MAX_SALARY_LPA,
   NOTICE_PERIODS,
@@ -52,6 +54,9 @@ interface JobForm {
   experienceMin: string;
   experienceMax: string;
   noticePeriod: string;
+  /** What the AI interviewer offers over current salary, in percent. Empty:
+   * she only notes the expectation. */
+  maxHike: string;
   jd: string;
   /** The strictness bar (T39.2). A number, not a string like the rest: it
    * comes from a slider, never from typing. */
@@ -69,6 +74,7 @@ const INITIAL_FORM: JobForm = {
   experienceMin: '',
   experienceMax: '',
   noticePeriod: '30 days',
+  maxHike: String(DEFAULT_MAX_HIKE_PERCENT),
   jd: '',
   // The server's default too, so leaving the slider alone sends what it shows.
   minMatchPercent: 60,
@@ -97,6 +103,7 @@ function toNewJob(form: JobForm, workMode: WorkMode): NewJob {
     salaryMaxLpa: form.salaryMax,
     ...(experience ? { experience } : {}),
     ...(form.noticePeriod ? { noticePeriod: form.noticePeriod } : {}),
+    ...(form.maxHike ? { maxHikePercent: Number(form.maxHike) } : {}),
     minMatchPercent: form.minMatchPercent,
   };
 }
@@ -112,6 +119,7 @@ const FIELD_LABELS: Record<string, string> = {
   salaryMinLpa: 'Salary min',
   salaryMaxLpa: 'Salary max',
   experience: 'Experience',
+  maxHikePercent: 'Max hike',
 };
 
 /**
@@ -455,6 +463,21 @@ export function OpeningForm({
                 value={form.noticePeriod}
                 options={NOTICE_PERIODS}
                 onValueChange={(value) => setField('noticePeriod', value)}
+              />
+            </FormField>
+            {/* What the AI interviewer says instead of the pay band, which
+                never reaches the candidate's browser (2026-09-30). */}
+            <FormField
+              label="Max hike on current salary (%)"
+              error={fieldErrors.maxHikePercent}
+              hint="What the AI interviewer offers if a candidate asks for more. Leave empty to just note their expectation."
+            >
+              <NumberField
+                value={form.maxHike}
+                onValueChange={(value) => setField('maxHike', value)}
+                max={MAX_HIKE_PERCENT}
+                placeholder="30"
+                aria-invalid={fieldErrors.maxHikePercent ? true : undefined}
               />
             </FormField>
           </div>

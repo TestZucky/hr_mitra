@@ -10,6 +10,7 @@ clear fail rejected, anything else left for the HR, emailed every time).
 
 import asyncio
 import json
+import re
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
@@ -61,6 +62,7 @@ A_JOB: dict[str, Any] = {
     "workMode": "HYBRID",
     "salaryMinLpa": "6.00",
     "salaryMaxLpa": "10.00",
+    "maxHikePercent": 30,
 }
 WEBM = "audio/webm"
 
@@ -201,18 +203,25 @@ def test_the_brief_introduces_maya_as_an_ai_and_leaves_the_moments_to_code() -> 
     assert "exactly" in brief
 
 
-def test_an_expectation_above_the_budget_is_met_once_and_respectfully() -> None:
-    """The top of the range, said once; never argued, handed over with the
-    salary question rather than trusted to the brief."""
-    note = script.salary_note(6, 10)
+def test_an_expectation_above_the_hike_cap_is_met_once_and_respectfully() -> None:
+    """The cap as a hike on their current salary, said once and never argued,
+    handed over with the salary question rather than trusted to the brief. No
+    salary figure of its own: the model gets sums wrong out loud."""
+    note = script.salary_note(30)
 
     assert note is not None
-    assert "goes up to 10 LPA" in note
-    assert "only the expected one" in note and "Thank you, noted." in note
-    haggle = script.negotiation(10)
-    assert haggle is not None and "negotiate once" in haggle and "10 LPA" in haggle
+    assert "30% hike on the current salary" in note
+    # One division against one number, with the sum done either side of it.
+    assert "1.3 or less" in note and "20 to 30 is 1.5" in note
+    # A small cap gets examples on the right side of it.
+    small = script.salary_note(5)
+    assert small is not None and "20 to 20.5 is 1.025, 40 to 42 is 1.05, both within" in small
+    assert "Never say a salary figure" in note and "do not ask for it" in note
+    haggle = script.negotiation(30)
+    assert haggle is not None and "negotiate once" in haggle and "30% hike" in haggle
+    # No cap, no negotiation: the expectation is only noted.
     assert script.negotiation(None) is None
-    assert script.salary_note(None, None) is None
+    assert script.salary_note(None) is None
     opening = script.opening(job_title="Content Writer", max_minutes=5)
     assert "AI assistant" in opening and "recorded" in opening and "good time" in opening
     assert script.CLOSING.endswith("Do you have any questions for the team?")
@@ -530,7 +539,7 @@ def test_the_link_opens_the_page_and_starts_a_session_we_configured() -> None:
             assert "clientSecret" not in body
             assert body["attempt"] == 1
             assert body["maxSeconds"] == 600
-            # The disclosure and the budget travel with the session, for the
+            # The disclosure and the hike cap travel with the session, for the
             # page to hand over at their moment.
             assert body["greeting"].startswith("Hi Priya, this is Maya")
             assert "AI assistant" in body["opening"]
@@ -538,7 +547,10 @@ def test_the_link_opens_the_page_and_starts_a_session_we_configured() -> None:
             # The opening in these tests is hybrid, in Mumbai.
             assert "hybrid" in body["roleFacts"] and "Mumbai" in body["roleFacts"]
             salary_at = str(len(body["questions"]) - 1)
-            assert "goes up to 10 LPA" in body["notes"][salary_at]
+            assert "30% hike" in body["notes"][salary_at]
+            # The pay band stays on the server (2026-09-30): nothing the page
+            # is sent carries the opening's 6 to 10 LPA.
+            assert not re.search(r"\b(6|10)(\.0+)? LPA", started.text)
             assert voice.opened == []
 
             # No camera, no call (2026-09-29): nothing is opened, nothing paid.

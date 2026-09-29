@@ -315,6 +315,9 @@ export interface Job {
   /** The strictness bar (T39.2): the match % a candidate needs to meet it. A
    * filter only, changing it screens nothing again. */
   minMatchPercent: number;
+  /** The most the AI interviewer offers over a candidate's current salary, in
+   * percent, or null when she only notes the expectation. */
+  maxHikePercent: number | null;
   /** The uploaded JD's name, or null when none was uploaded (T09.2b). */
   jdFileName: string | null;
   status: JobStatus;

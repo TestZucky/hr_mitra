@@ -79,6 +79,8 @@ export interface NewJob {
   noticePeriod?: string;
   /** 0–100; the server uses 60 when this is left out. */
   minMatchPercent?: number;
+  /** 1 to 200; left out, the interviewer does not negotiate salary. */
+  maxHikePercent?: number;
 }
 
 /**

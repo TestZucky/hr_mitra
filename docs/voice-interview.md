@@ -119,8 +119,13 @@ now is a good time. Then up to nine questions, frozen when the link is made:
 4. Notice period.
 5. Where the work is (on-site or hybrid, and the city) and relocation
    (skipped for a remote role).
-6. Salary: current and expected. An expectation above the range is met once,
-   politely, with the top of the range; whatever they say is accepted.
+6. Salary: current and expected. An expectation more than the opening's hike
+   cap (`jobs.max_hike_percent`, 30% on the form by default) above the current
+   salary is met once, politely, with the cap as a percentage, then one gentle
+   counter; whatever they say is accepted. No cap, or no current salary (a
+   fresher): the expectation is only noted. **The pay band never reaches the
+   candidate's page** (2026-09-30): Maya never says it, and only the scoring,
+   on the server, compares the expectation with it.
 
 **Questions about the role.** When a candidate asks whether the role is
 remote, hybrid or in the office, where it is, or what it is called, Maya

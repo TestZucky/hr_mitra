@@ -71,6 +71,7 @@ async def create_job(
         experience=body.experience,
         notice_period=body.notice_period,
         min_match_percent=body.min_match_percent,
+        max_hike_percent=body.max_hike_percent,
         free_job_allowance=settings.free_job_allowance,
     )
     # The canonical URL of what was just made. `GET` on it arrives with

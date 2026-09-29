@@ -122,6 +122,7 @@ erDiagram
         text work_mode "ONSITE, HYBRID or REMOTE; null only before 2026-09-29"
         numeric salary_min_lpa "T08.1a, lakhs per annum"
         numeric salary_max_lpa "T08.1a, CHECK: max >= min"
+        smallint max_hike_percent "1 to 200; what the AI interviewer offers over current salary; null: no negotiation"
         text experience "T08.1a, free text; T13 extracts the comparable form"
         text notice_period "T08.1a, nullable"
         text jd_storage_uri "T09.2b, private GCS object name, never public"

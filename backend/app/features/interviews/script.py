@@ -11,8 +11,9 @@
    (what they know of it and why they would join); the technical questions,
    written from the JD and their CV when the link is made, each followed by
    one follow-up on their answer; notice period; location; salary.
-4. **Salary, with respect.** An expectation above the opening's range is met
-   once, politely, with the top of the range and a question whether they
+4. **Salary, with respect.** An expectation more than the opening's hike
+   cap above the current salary is met once, politely, with the cap as a
+   percentage (never the pay band, 2026-09-30) and a question whether they
    would consider it, then whatever they say is accepted. Never argued.
 5. "Any questions for the team?", noted, and answered with "the hiring team
    will get back to you". Then goodbye.
@@ -97,44 +98,69 @@ def opening(*, job_title: str, max_minutes: int) -> str:
 CLOSING = "That's all my questions. Do you have any questions for the team?"
 
 
-def salary_note(salary_min_lpa: float | None, salary_max_lpa: float | None) -> str | None:
+def salary_note(max_hike_percent: int | None) -> str | None:
     """What to do with the salary answer, handed over with the salary question.
-    `None` without a budget, when there is nothing to compare with."""
-    if salary_max_lpa is None:
+    `None` without a cap, when there is nothing to hold the expectation to.
+
+    **A hike on their current salary, never the pay band** (2026-09-30): this
+    reaches the candidate's browser, and a percentage says far less than the
+    budget in lakhs does. It is also how an Indian recruiter says it."""
+    if max_hike_percent is None:
         return None
-    top = _lakhs(salary_max_lpa)
-    limit = f"{salary_max_lpa:g}"
+    hike = f"{max_hike_percent}%"
+    limit = f"{1 + max_hike_percent / 100:g}"
     # Measured live: told only "if above the budget…", the model answered an
     # expectation of 45 LPA with "$130,000 is within the budget… up to 40 LPA".
-    # So the currency is pinned, the comparison is spelled out, and this turn
-    # does nothing else: the closing comes after it, on its own.
+    # And told only "work out whether it is more than the hike" (2026-09-30),
+    # it raised the cap for 100 to 125 LPA under a 30% cap. So the sum is one
+    # division against one number, with worked examples either side of it.
+    within, above = _examples(max_hike_percent)
     return (
-        f"{LAKHS} The candidate just said two numbers: their current salary, then the salary "
-        "they expect. Use only the expected one, not the current one. The budget for this "
-        f"role goes up to {top}. If the expected number is more than {limit}, say warmly, in "
-        f"one or two sentences, that the budget for this role goes up to {top}, and ask "
-        f"whether they would be open to something in that range. If it is {limit} or less, "
-        'say only "Thank you, noted." If they did not say what they expect, just ask the '
-        "salary question again in a few words."
+        f"{LAKHS} The candidate just said their current salary, then the salary they expect. "
+        f"This role can offer up to about a {hike} hike on their current salary. Silently "
+        f"divide the expected salary by the current salary. If the result is {limit} or "
+        f'less, say only "Thank you, noted." For example: {within}. Only if the result is '
+        f"more than {limit}, for example {above}, say warmly, in one or two sentences, that "
+        f"for this role we can offer up to around a {hike} hike on the current salary, and "
+        "ask whether that would work for them. Never say a salary figure or the result, and "
+        "never mention a budget or a range. If they did not say a current salary (a "
+        'fresher, or they would rather not say), say only "Thank you, noted." and do not '
+        "ask for it. If they did not say what they expect, just ask the salary question "
+        "again in a few words."
     )
 
 
-def negotiation(salary_max_lpa: float | None) -> str | None:
-    """The one gentle counter, if they will not come into the budget, and then
+def _examples(max_hike_percent: int) -> tuple[str, str]:
+    """Worked pairs either side of the cap, for the salary note: half the hike
+    and the cap itself within it, and two clearly above, each with the
+    division done. Scaled to the cap, so a small one gets small examples."""
+
+    def pair(current: int, ratio: float) -> str:
+        return f"{current} to {current * ratio:g} is {ratio:g}"
+
+    cap = 1 + max_hike_percent / 100
+    half = round(1 + max_hike_percent / 200, 3)
+    return (
+        f"{pair(20, half)}, {pair(40, cap)}, both within",
+        f"{pair(20, round(cap + 0.2, 2))}, {pair(40, round(cap + 0.1, 2))}",
+    )
+
+
+def negotiation(max_hike_percent: int | None) -> str | None:
+    """The one gentle counter, if they will not come down to the cap, and then
     their answer is accepted. Two rounds at most, never a loop: pressing a
     candidate harder than that is not what a screening call is for."""
-    if salary_max_lpa is None:
+    if max_hike_percent is None:
         return None
-    top = _lakhs(salary_max_lpa)
     return (
         f"{LAKHS} Never call their number high, a stretch or a jump. They were told the "
-        "budget and are replying. If they agreed or said they are "
+        "hike this role can offer and are replying. If they agreed or said they are "
         "open, thank them in one short sentence. If they declined or asked for more, "
         "negotiate once, gently and "
         "respectfully, in one or two short sentences: mention the room to grow in the role, "
-        f"and ask whether they could consider something closer to {top}. Say nothing else "
-        "about the role or their experience. Then stop and let them answer. Never pressure "
-        "them."
+        f"and ask whether they could consider something closer to a {max_hike_percent}% "
+        "hike. Never say a salary figure or a budget. Say nothing else about the role or "
+        "their experience. Then stop and let them answer. Never pressure them."
     )
 
 
@@ -214,10 +240,6 @@ LAKHS = (
     "Salaries here are in lakhs per annum (LPA), in Indian rupees. Never convert them or "
     "mention any other currency."
 )
-
-
-def _lakhs(value: float) -> str:
-    return f"{value:g} LPA"
 
 
 def instructions(

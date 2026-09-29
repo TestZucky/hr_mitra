@@ -232,6 +232,11 @@ export const MAX_SALARY_LPA = 999.99;
  * Anything past it is a typo the form can refuse as it is typed. */
 export const MAX_REQUIREMENT_YEARS = 60;
 
+/** The hike cap's bounds, mirroring `MAX_HIKE_PERCENT` in `jobs/model.py`,
+ * and what a new opening starts with: a common offer on a switch in India. */
+export const MAX_HIKE_PERCENT = 200;
+export const DEFAULT_MAX_HIKE_PERCENT = 30;
+
 /** Lakhs per annum, to two places, which is what the column holds. */
 export const SALARY_DECIMALS = 2;
 
