@@ -16,7 +16,9 @@ from app.features.interviews.model import InterviewResult
 
 PROMPT_NAME = "assess_interview"
 # v2: the interview travels as its own message (T16.2), not inside the rules.
-PROMPT_VERSION = "v2"
+# v3: technical answers, each with its follow-up, are marked on work the
+# candidate did themselves, not on knowing the words.
+PROMPT_VERSION = "v3"
 
 # Marks out of ten. A PASS answers everything and averages this or better; a
 # FAIL averages under the lower one or leaves half the questions unanswered;

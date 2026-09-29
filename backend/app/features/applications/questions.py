@@ -30,6 +30,12 @@ from app.core.llm import ReasoningEffort
 PROMPT_NAME = "prescreen_questions"
 PROMPT_VERSION = "v2"
 
+# The interview's own technical questions (D21): the same inputs, a prompt of
+# its own, because a question read out by a voice agent and answered in a
+# minute is not the question an HR reads from a list.
+INTERVIEW_PROMPT_NAME = "interview_questions"
+INTERVIEW_PROMPT_VERSION = "v1"
+
 # Low: the HR is waiting on the button, and writing questions is not arithmetic,
 # but tailoring them to what a CV leaves open is a little more than copying.
 REASONING_EFFORT: ReasoningEffort = "low"
@@ -38,6 +44,7 @@ TITLE_PLACEHOLDER = "{{title}}"
 DESCRIPTION_PLACEHOLDER = "{{description}}"
 REQUIREMENTS_PLACEHOLDER = "{{requirements}}"
 UNSETTLED_PLACEHOLDER = "{{unsettled}}"
+COUNT_PLACEHOLDER = "{{count}}"
 
 # What the prompt says when the screening settled everything, or has not run.
 NOTHING_UNSETTLED = "nothing: every requirement was settled"
@@ -68,6 +75,13 @@ class Question(BaseModel):
     text: str = Field(description="The question, as the HR would ask it on the call.")
 
 
+class InterviewQuestions(BaseModel):
+    """The interview prompt's answer: the questions, in the order to ask them.
+    All technical, so no category."""
+
+    questions: list[str]
+
+
 class PrescreenQuestions(BaseModel):
     """The model's whole answer. A wrapper, because the schema a model is
     constrained to has to be an object rather than a bare list."""
@@ -82,6 +96,7 @@ def render(
     description: str,
     requirements: list[dict[str, Any]] | None,
     unsettled: list[str],
+    count: int = 0,
 ) -> str:
     """Put the opening, and what this candidate's screening left open, into
     the prompt. **The CV is not in it**, it goes as the message (T16.2).
@@ -106,6 +121,7 @@ def render(
         prompt_text.replace(TITLE_PLACEHOLDER, title)
         .replace(REQUIREMENTS_PLACEHOLDER, listed)
         .replace(UNSETTLED_PLACEHOLDER, ", ".join(unsettled) or NOTHING_UNSETTLED)
+        .replace(COUNT_PLACEHOLDER, str(count))
         # Last, so a description that happens to contain a placeholder's text
         # is left as the HR wrote it rather than filled in.
         .replace(DESCRIPTION_PLACEHOLDER, description)
@@ -125,3 +141,20 @@ def usable(answer: PrescreenQuestions) -> list[dict[str, str]]:
                 )
             )
     return kept[:MAX_QUESTIONS]
+
+
+def spoken(answer: InterviewQuestions, count: int) -> list[str]:
+    """The interview's questions: trimmed, the blank ones dropped, the rest cut
+    to `count` and to a length a voice can say."""
+    kept = [text.strip()[:MAX_QUESTION_LENGTH] for text in answer.questions if text.strip()]
+    return kept[:count]
+
+
+def technical(written: list[dict[str, Any]] | None) -> list[str]:
+    """The technical ones of the questions written for the HR, the interview's
+    fallback when its own could not be written."""
+    return [
+        str(item.get("text", "")).strip()
+        for item in written or []
+        if item.get("category") == QuestionCategory.TECHNICAL and str(item.get("text", "")).strip()
+    ]

@@ -80,6 +80,8 @@ CV_MATCHED = "application.matched"
 CV_NOT_MATCHED = "application.not_matched"
 QUESTIONS_WRITTEN = "application.prescreen_questions_written"
 QUESTIONS_FAILED = "application.prescreen_questions_failed"
+INTERVIEW_QUESTIONS_WRITTEN = "application.interview_questions_written"
+INTERVIEW_QUESTIONS_FAILED = "application.interview_questions_failed"
 
 # What a phone number keeps once the formatting a CV used is taken off. The
 # column wants E.164 because T22 dials it, and **this does not get all the way
@@ -1403,19 +1405,7 @@ async def write_prescreen_questions(
         raise ConflictError(_NO_CV_TEXT, code="NO_CV_TEXT")
 
     job = await jobs.get(scope, application.job_id)
-    screenings = await cv_screenings.history_of(scope, application.id)
-    unsettled = (
-        [
-            str(item.get("label", ""))
-            for item in [
-                *screenings[0].missing_requirements,
-                *screenings[0].uncertain_requirements,
-            ]
-            if isinstance(item, dict)
-        ]
-        if screenings
-        else []
-    )
+    unsettled = await _unsettled(scope, application.id)
 
     prompt = load_prompt(questions.PROMPT_NAME, questions.PROMPT_VERSION)
     try:
@@ -1475,6 +1465,81 @@ async def write_prescreen_questions(
     # Read back rather than built from what is in hand: `updated_at` is the
     # database's, and it has just moved.
     return await detail(scope, application_id)
+
+
+async def _unsettled(scope: Scope, application_id: UUID) -> list[str]:
+    """What the latest screening left open for this candidate: the
+    requirements a call most needs to settle."""
+    screenings = await cv_screenings.history_of(scope, application_id)
+    if not screenings:
+        return []
+    return [
+        str(item.get("label", ""))
+        for item in [*screenings[0].missing_requirements, *screenings[0].uncertain_requirements]
+        if isinstance(item, dict)
+    ]
+
+
+async def interview_questions(
+    scope: Scope, llm: LlmClient, application_id: UUID, count: int
+) -> list[str]:
+    """The technical questions for this candidate's voice interview (D21),
+    written when their link is made: skills the job needs that their CV
+    claims, then what the screening left open.
+
+    **Never refuses a link.** A model that does not answer falls back to the
+    technical ones of the questions written for the HR, if any, and the call
+    goes ahead with fewer; it is logged, so a run of them is seen.
+    """
+    application = await repository.get_by_id(scope, application_id)
+    if application is None or application.job_id is None:
+        return []
+    fallback = questions.technical(application.prescreen_questions)[:count]
+    if not application.cv_parsed_text:
+        return fallback
+    job = await jobs.get(scope, application.job_id)
+    prompt = load_prompt(questions.INTERVIEW_PROMPT_NAME, questions.INTERVIEW_PROMPT_VERSION)
+    try:
+        completion = await llm.complete(
+            prompt=questions.render(
+                prompt.text,
+                title=job.title,
+                description=job.description,
+                requirements=job.requirements,
+                unsettled=await _unsettled(scope, application.id),
+                count=count,
+            ),
+            # The CV as its own message, never spliced into the prompt (T16.2).
+            data=application.cv_parsed_text,
+            prompt_version=prompt.version,
+            expecting=questions.InterviewQuestions,
+            reasoning_effort=questions.REASONING_EFFORT,
+        )
+    except LlmError as exc:
+        logger.warning(
+            "could not write the interview's questions",
+            extra={
+                "event": INTERVIEW_QUESTIONS_FAILED,
+                "hrUserId": str(scope.hr_user_id),
+                "applicationId": str(application.id),
+                "cause": type(exc).__name__,
+                "fallback": len(fallback),
+            },
+        )
+        return fallback
+    written = questions.spoken(completion.content, count)
+    logger.info(
+        "interview questions written",
+        extra={
+            "event": INTERVIEW_QUESTIONS_WRITTEN,
+            "hrUserId": str(scope.hr_user_id),
+            "applicationId": str(application.id),
+            "questions": len(written),
+            "model": completion.model_name,
+            "promptVersion": completion.prompt_version,
+        },
+    )
+    return written or fallback
 
 
 async def detail(scope: Scope, application_id: UUID) -> ApplicationDetail:
@@ -1651,7 +1716,7 @@ async def advance_passing(
 class InterviewSubject:
     """What the interview (D21) needs to know about a candidate, and nothing
     else of the row: whether they are in the telephonic round, how to reach and
-    address them, the role, and the questions already written for them."""
+    address them, and the role."""
 
     application_id: UUID
     in_telephonic_round: bool
@@ -1665,7 +1730,6 @@ class InterviewSubject:
     # compare an expectation with (D21). Either may be unset.
     salary_min_lpa: float | None
     salary_max_lpa: float | None
-    prescreen_questions: list[str]
     # Where the opening is: a closed one has filled the role, and one that is
     # paused or archived takes no calls until the HR brings it back.
     job_closed: bool
@@ -1693,11 +1757,6 @@ async def interview_subject(
         company=profile.company_name if profile else None,
         salary_min_lpa=float(job.salary_min_lpa) if job.salary_min_lpa is not None else None,
         salary_max_lpa=float(job.salary_max_lpa) if job.salary_max_lpa is not None else None,
-        prescreen_questions=[
-            str(item.get("text", "")).strip()
-            for item in application.prescreen_questions or []
-            if str(item.get("text", "")).strip()
-        ],
         job_closed=job.status == JobStatus.CLOSED,
         job_recruiting=job.status == JobStatus.OPEN and job.archived_at is None,
     )

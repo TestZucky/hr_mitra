@@ -27,6 +27,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from app.core.config import Settings
 from app.core.documents import PDF_TYPE
+from app.core.llm import FakeLlmClient
 from app.core.ownership import Scope
 from app.core.storage import InMemoryObjectStore
 from app.features.applications.model import Application, ApplicationStatus
@@ -137,8 +138,14 @@ def test_past_the_free_calls_no_link_is_sent_and_a_resend_is_refused(
             called, over = await _two_in_the_telephonic_round(client, db)
             scope = Scope(db, hr_user_id)
 
-            assert await interviews.invite_if_due(db, scope, inbox, settings, called) is not None
-            assert await interviews.invite_if_due(db, scope, inbox, settings, over) is None
+            assert (
+                await interviews.invite_if_due(db, scope, inbox, FakeLlmClient(), settings, called)
+                is not None
+            )
+            assert (
+                await interviews.invite_if_due(db, scope, inbox, FakeLlmClient(), settings, over)
+                is None
+            )
             await db.commit()
             assert len(inbox.interview_links) == 1
 
@@ -170,7 +177,7 @@ def test_erasing_a_candidate_gives_back_none_of_the_free_plan(
             hr_user_id = await _signed_in(client, db)
             called, _ = await _two_in_the_telephonic_round(client, db)
             assert await interviews.invite_if_due(
-                db, Scope(db, hr_user_id), inbox, settings, called
+                db, Scope(db, hr_user_id), inbox, FakeLlmClient(), settings, called
             )
             await db.commit()
 
@@ -206,7 +213,7 @@ def test_a_link_a_call_was_started_on_is_not_resent_for_free(
             hr_user_id = await _signed_in(client, db)
             called, _ = await _two_in_the_telephonic_round(client, db)
             interview = await interviews.invite_if_due(
-                db, Scope(db, hr_user_id), inbox, settings, called
+                db, Scope(db, hr_user_id), inbox, FakeLlmClient(), settings, called
             )
             assert interview is not None
             interview.started_at = datetime.now(UTC)

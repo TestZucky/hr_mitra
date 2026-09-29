@@ -17,6 +17,7 @@ const SCRIPT = {
   notes: { '1': 'The budget for this role goes up to 10 LPA. If above, say so once and stop.' },
   negotiation: 'If they declined, negotiate once, gently, towards 10 LPA.',
   roleFacts: 'The role is Flask Developer. It is hybrid, based in Pune, India.',
+  technical: [] as number[],
 };
 
 function through(flow: InterviewFlow, reply: string, at = 0): void {
@@ -72,6 +73,48 @@ describe('InterviewFlow', () => {
     through(flow, 'Thank you, Rahul, have a good day.');
     expect(flow.finished).toBe(true);
     expect(flow.marks).toEqual([4200, 9000]);
+  });
+
+  it('follows up each technical answer once, then moves on', () => {
+    const flow = new InterviewFlow({ ...SCRIPT, technical: [0] });
+    through(flow, SCRIPT.greeting);
+    flow.candidateSpoke();
+    through(flow, SCRIPT.opening);
+    flow.candidateSpoke();
+    through(flow, SCRIPT.questions[0], 1000);
+
+    // Their answer: a follow-up on it, not the next question.
+    const probe = flow.candidateSpoke();
+    expect(probe?.instructions).toContain('follow-up question');
+    expect(probe?.instructions).not.toContain(SCRIPT.questions[1]);
+    expect(probe?.question).toBeUndefined();
+
+    // Asked to repeat, she repeats: still the question, and probed after.
+    through(flow, 'Sure. Could you tell me about your current role?');
+    expect(flow.candidateSpoke()?.instructions).toContain('follow-up question');
+
+    through(flow, 'Got it. What was the hardest decision you made there?');
+    expect(flow.current?.number).toBe(1);
+
+    // Their answer to the follow-up: the next question.
+    const next = flow.candidateSpoke();
+    expect(next?.instructions).toContain(SCRIPT.questions[1]);
+    expect(next?.question).toBe(1);
+  });
+
+  it('asks for the follow-up word for word when the reply stalls', () => {
+    const flow = new InterviewFlow({ ...SCRIPT, technical: [0] });
+    through(flow, SCRIPT.greeting);
+    flow.candidateSpoke();
+    through(flow, SCRIPT.opening);
+    flow.candidateSpoke();
+    through(flow, SCRIPT.questions[0]);
+    flow.candidateSpoke();
+
+    flow.replyStarted(0);
+    const again = flow.replySaid('Okay, thanks.');
+
+    expect(again?.instructions).toContain('one specific example');
   });
 
   it('stays on a question the model repeated or followed up instead of moving on', () => {

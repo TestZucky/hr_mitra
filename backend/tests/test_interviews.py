@@ -25,12 +25,14 @@ from taskiq import TaskiqMessage, TaskiqResult
 
 from app.core.config import Settings
 from app.core.documents import PDF_TYPE
-from app.core.llm import FakeLlmClient
+from app.core.llm import FakeLlmClient, load_prompt
 from app.core.ownership import Scope
 from app.core.queue import MAX_ATTEMPTS
 from app.core.storage import InMemoryObjectStore
 from app.core.voice import FakeVoiceClient, Segment
+from app.features.applications import questions
 from app.features.applications.model import Application, ApplicationStatus
+from app.features.applications.questions import InterviewQuestions
 from app.features.hr_users.model import HrUser
 from app.features.interviews import assessment, listener, script, service, tasks
 from app.features.interviews.assessment import Assessment, MarkedAnswer
@@ -77,7 +79,7 @@ def test_the_questions_follow_the_agreed_conversation() -> None:
         job_location="Mumbai",
         work_mode=None,
         company="Tijori Cloud",
-        prescreen_questions=["Q one?", "Q two?", "Q three?"],
+        technical=["Q one?", "Q two?", "Q three?"],
     )
 
     assert len(asked) == script.MAX_QUESTIONS
@@ -95,7 +97,7 @@ def test_without_a_company_the_role_is_asked_about_instead() -> None:
         job_location=None,
         work_mode=None,
         company=None,
-        prescreen_questions=[],
+        technical=[],
     )
 
     assert "Content Writer" in asked[1]
@@ -111,7 +113,7 @@ def test_a_remote_role_is_not_asked_about_relocating(location: str, work_mode: s
         job_location=location,
         work_mode=work_mode,
         company=None,
-        prescreen_questions=[],
+        technical=[],
     )
 
     assert not any("relocating" in question for question in asked)
@@ -123,7 +125,7 @@ def test_the_location_question_says_how_the_work_is_done() -> None:
         job_location="Pune, India",
         work_mode="HYBRID",
         company=None,
-        prescreen_questions=[],
+        technical=[],
     )
 
     assert any("hybrid" in question and "Pune, India" in question for question in asked)
@@ -151,6 +153,41 @@ def test_maya_may_say_where_the_work_is_as_the_hr_put_it(
     assert "Flask Developer" in facts
     assert all(phrase in facts for phrase in said)
     assert not any(phrase in facts for phrase in unsaid)
+
+
+def test_the_technical_questions_are_found_in_any_link_ever_made() -> None:
+    """Read from the frozen list, so an old link with its two questions and a
+    new one with more are both probed."""
+    asked = script.questions_for(
+        job_title="Flask Developer",
+        job_location="Pune, India",
+        work_mode="ONSITE",
+        company="Tijori Cloud",
+        technical=["How did you structure your Flask app?", "How did you test it?"],
+    )
+
+    assert script.technical_of(asked) == [
+        "How did you structure your Flask app?",
+        "How did you test it?",
+    ]
+    assert script.technical_positions(["Before notice periods were a question?"]) == []
+
+
+def test_the_interview_prompt_ships_and_nothing_is_left_unfilled() -> None:
+    prompt = load_prompt(questions.INTERVIEW_PROMPT_NAME, questions.INTERVIEW_PROMPT_VERSION)
+
+    rendered = questions.render(
+        prompt.text,
+        title="Flask Developer",
+        description="Flask and PostgreSQL.",
+        requirements=[{"kind": "SKILL", "label": "Flask", "necessity": "REQUIRED"}],
+        unsettled=["Celery"],
+        count=4,
+    )
+
+    assert "{{" not in rendered
+    assert "exactly 4 questions" in rendered
+    assert "Left open by the screening: Celery" in rendered
 
 
 def test_the_brief_introduces_maya_as_an_ai_and_leaves_the_moments_to_code() -> None:
@@ -333,7 +370,7 @@ async def _in_telephonic_round(client: AsyncClient, db: AsyncSession) -> tuple[U
     application.candidate_name = "Priya Sharma"
     application.candidate_email = "priya@example.test"
     application.status = ApplicationStatus.TELEPHONIC_ROUND
-    application.prescreen_questions = [{"category": "SKILL", "text": "Tell me about SEO."}]
+    application.prescreen_questions = [{"category": "TECHNICAL", "text": "Tell me about SEO."}]
     await db.commit()
     return hr_user_id, application_id
 
@@ -342,8 +379,18 @@ def _token(inbox: Inbox) -> str:
     return inbox.interview_links[-1].rsplit("/", 1)[-1]
 
 
-async def _invite(db: AsyncSession, hr_user_id: UUID, application_id: UUID, inbox: Inbox) -> None:
-    await service.invite_if_due(db, Scope(db, hr_user_id), inbox, _settings(), application_id)
+async def _invite(
+    db: AsyncSession,
+    hr_user_id: UUID,
+    application_id: UUID,
+    inbox: Inbox,
+    llm: FakeLlmClient | None = None,
+) -> None:
+    """A link, with the model down unless one is given: the call then asks
+    the technical questions written for the HR."""
+    await service.invite_if_due(
+        db, Scope(db, hr_user_id), inbox, llm or FakeLlmClient(), _settings(), application_id
+    )
     await db.commit()
 
 
@@ -375,6 +422,76 @@ def test_a_candidate_in_the_round_is_sent_one_link_stored_only_as_a_hash() -> No
             assert interview.email_sent_at is not None
             assert interview.expires_at > datetime.now(UTC) + timedelta(days=9)
             assert "Tell me about SEO." in interview.questions
+
+    asyncio.run(check())
+
+
+CV = "Priya Sharma\nContent writer at Zomato, 2020 to 2024. SEO briefs and buyer guides."
+WRITTEN = InterviewQuestions(
+    questions=[
+        "  How did you research keywords for the buyer guides at Zomato?  ",
+        "",
+        "How did you measure whether an SEO brief worked?",
+        "A third one, past what the call asks.",
+    ]
+)
+
+
+async def _with_cv(db: AsyncSession, application_id: UUID) -> None:
+    application = await db.get(Application, application_id)
+    assert application is not None
+    application.cv_parsed_text = CV
+    await db.commit()
+
+
+def test_the_link_asks_technical_questions_written_from_the_jd_and_cv() -> None:
+    """Written when the link is made, whether or not the HR ever pressed the
+    button: the CV goes as data, and the answer is trimmed to the call."""
+
+    async def check() -> None:
+        async with committing_api() as (client, db):
+            hr_user_id, application_id = await _in_telephonic_round(client, db)
+            await _with_cv(db, application_id)
+            llm = FakeLlmClient()
+            llm.script(WRITTEN)
+
+            await _invite(db, hr_user_id, application_id, Inbox(), llm)
+
+            interview = (await db.scalars(select(Interview))).one()
+            assert script.technical_of(interview.questions) == [
+                "How did you research keywords for the buyer guides at Zomato?",
+                "How did you measure whether an SEO brief worked?",
+            ]
+            assert "Tell me about SEO." not in interview.questions
+            assert llm.asked[0].data == CV
+            assert CV not in llm.asked[0].prompt
+            assert llm.asked[0].prompt_version == questions.INTERVIEW_PROMPT_VERSION
+
+    asyncio.run(check())
+
+
+def test_a_model_that_does_not_answer_falls_back_to_the_technical_ones_only() -> None:
+    """The link still goes; it asks what was written for the HR, and only the
+    technical questions of those, never "what draws you to this role?"."""
+
+    async def check() -> None:
+        async with committing_api() as (client, db):
+            hr_user_id, application_id = await _in_telephonic_round(client, db)
+            application = await db.get(Application, application_id)
+            assert application is not None
+            application.cv_parsed_text = CV
+            application.prescreen_questions = [
+                {"category": "HR", "text": "What draws you to this role?"},
+                {"category": "TECHNICAL", "text": "Tell me about SEO."},
+            ]
+            await db.commit()
+            inbox = Inbox()
+
+            await _invite(db, hr_user_id, application_id, inbox)
+
+            assert len(inbox.interview_links) == 1
+            interview = (await db.scalars(select(Interview))).one()
+            assert script.technical_of(interview.questions) == ["Tell me about SEO."]
 
     asyncio.run(check())
 
@@ -727,6 +844,33 @@ def test_a_resend_replaces_the_link() -> None:
             gone = await client.post(f"/interviews/{old}/start", json={"consent": True})
             assert gone.json()["code"] == "INTERVIEW_REPLACED"
             assert (await client.get(f"/interviews/{_token(inbox)}")).json()["state"] == "INVITED"
+
+    asyncio.run(check())
+
+
+def test_a_resend_asks_the_same_technical_questions_without_a_model_call() -> None:
+    async def check() -> None:
+        inbox = Inbox()
+        async with committing_api(mailer=inbox) as (client, db):
+            hr_user_id, application_id = await _in_telephonic_round(client, db)
+            await _with_cv(db, application_id)
+            llm = FakeLlmClient()
+            llm.script(WRITTEN)
+            await _invite(db, hr_user_id, application_id, inbox, llm)
+
+            # The API's model has nothing scripted: a call to it would fall
+            # back to "Tell me about SEO.", which is how this would show.
+            resent = await client.post(f"/applications/{application_id}/interview")
+
+            assert resent.status_code == HTTPStatus.CREATED
+            started = await client.post(
+                f"/interviews/{_token(inbox)}/start", json={"consent": True}
+            )
+            body = started.json()
+            assert [body["questions"][index] for index in body["technical"]] == [
+                "How did you research keywords for the buyer guides at Zomato?",
+                "How did you measure whether an SEO brief worked?",
+            ]
 
     asyncio.run(check())
 
