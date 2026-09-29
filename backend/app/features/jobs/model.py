@@ -40,6 +40,16 @@ class JobStatus(StrEnum):
     CLOSED = "CLOSED"
 
 
+class WorkMode(StrEnum):
+    """Where the work is done. Its own field rather than read out of the JD, so
+    the interviewer can tell a candidate who asks, in words the HR chose, and
+    a remote role is not a place called "Remote"."""
+
+    ONSITE = "ONSITE"
+    HYBRID = "HYBRID"
+    REMOTE = "REMOTE"
+
+
 class RequirementsStatus(StrEnum):
     """Whether the requirements have been extracted from the JD yet (T13)."""
 
@@ -59,6 +69,7 @@ class Job(Owned, TimestampMixin, Base):
     __table_args__ = (
         allowed_values("status", JobStatus),
         allowed_values("requirements_status", RequirementsStatus),
+        allowed_values("work_mode", WorkMode),
         # A pay band that runs backwards is a typo, and one the database can
         # catch for every writer, the API, a fix-up script, a future importer.
         # `NULL` on either side makes this unknown rather than false, which is
@@ -78,6 +89,8 @@ class Job(Owned, TimestampMixin, Base):
     # them on the way in, so new rows are complete.
     department: Mapped[str | None]
     location: Mapped[str | None]
+    # Null only on openings made before the field existed and not remote.
+    work_mode: Mapped[str | None]
 
     # Lakhs per annum, the unit Indian job posts are written in, named on the
     # column so nobody has to guess whether 18 means rupees or lakhs. `numeric`

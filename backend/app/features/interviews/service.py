@@ -379,6 +379,7 @@ async def _create_and_send(
             questions=script.questions_for(
                 job_title=subject.job_title,
                 job_location=subject.job_location,
+                work_mode=subject.job_work_mode,
                 company=subject.company,
                 prescreen_questions=subject.prescreen_questions,
             ),
@@ -522,6 +523,7 @@ class Started:
     closing: str
     notes: dict[int, str]
     negotiation: str | None
+    role_facts: str
 
 
 async def _limit(client: Redis, key: str, quota: int) -> None:
@@ -651,6 +653,11 @@ async def start(
         ),
         closing=script.CLOSING,
         negotiation=script.negotiation(subject.salary_max_lpa),
+        role_facts=script.role_facts(
+            job_title=subject.job_title,
+            work_mode=subject.job_work_mode,
+            job_location=subject.job_location,
+        ),
         # What to do once a question is answered, by its position, the
         # budget, with the salary question.
         notes={

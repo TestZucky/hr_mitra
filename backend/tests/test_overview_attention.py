@@ -36,6 +36,7 @@ A_JOB: dict[str, Any] = {
     "description": "Long-form writing for a B2B audience.",
     "department": "Marketing",
     "location": "Mumbai",
+    "workMode": "HYBRID",
     "salaryMinLpa": "6.00",
     "salaryMaxLpa": "10.00",
 }

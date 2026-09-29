@@ -54,6 +54,7 @@ A_JOB: dict[str, Any] = {
     "description": "ICU staff nurse, BSc Nursing, registered with the state council.",
     "department": "Nursing",
     "location": "Jabalpur, India",
+    "workMode": "ONSITE",
     "salaryMinLpa": "4.00",
     "salaryMaxLpa": "6.00",
 }

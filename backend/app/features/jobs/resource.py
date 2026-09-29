@@ -13,6 +13,7 @@ from app.features.jobs.model import (
     MAX_DESCRIPTION_LENGTH,
     Job,
     JobStatus,
+    WorkMode,
 )
 from app.features.jobs.requirements import (
     MAX_ALTERNATIVES,
@@ -56,6 +57,7 @@ class NewJob(BaseModel):
     description: str = Field(default="", max_length=MAX_DESCRIPTION_LENGTH)
     department: str = Field(min_length=1, max_length=MAX_SHORT_TEXT_LENGTH)
     location: str = Field(min_length=1, max_length=MAX_SHORT_TEXT_LENGTH)
+    work_mode: WorkMode
 
     # Lakhs per annum, named so on the wire as well as on the column: `18` is
     # meaningless without it. `ge=0` because a negative band is not a band.
@@ -101,6 +103,7 @@ class JobResponse(BaseModel):
     description: str
     department: str | None
     location: str | None
+    work_mode: str | None
     salary_min_lpa: Decimal | None
     salary_max_lpa: Decimal | None
     experience: str | None
@@ -129,6 +132,7 @@ class JobResponse(BaseModel):
             description=job.description,
             department=job.department,
             location=job.location,
+            work_mode=job.work_mode,
             salary_min_lpa=job.salary_min_lpa,
             salary_max_lpa=job.salary_max_lpa,
             experience=job.experience,
@@ -290,6 +294,7 @@ class JobChanges(BaseModel):
     description: str | None = Field(default=None, min_length=1, max_length=MAX_DESCRIPTION_LENGTH)
     department: str | None = Field(default=None, min_length=1, max_length=MAX_SHORT_TEXT_LENGTH)
     location: str | None = Field(default=None, min_length=1, max_length=MAX_SHORT_TEXT_LENGTH)
+    work_mode: WorkMode | None = None
     salary_min_lpa: Decimal | None = Field(default=None, ge=0, le=MAX_SALARY_LPA)
     salary_max_lpa: Decimal | None = Field(default=None, ge=0, le=MAX_SALARY_LPA)
     experience: str | None = Field(default=None, max_length=MAX_SHORT_TEXT_LENGTH)
@@ -309,6 +314,15 @@ class JobChanges(BaseModel):
         the field was sent: leaving it out still means "leave it alone"."""
         if value is None:
             raise ValueError("must be a number from 0 to 100")
+        return value
+
+    @field_validator("work_mode")
+    @classmethod
+    def _a_mode_once_set(cls, value: WorkMode | None) -> WorkMode:
+        """Like the bar: an explicit null is a 422, not a way back to "not
+        said". Only the openings made before the field have none."""
+        if value is None:
+            raise ValueError("must be ONSITE, HYBRID or REMOTE")
         return value
 
     def changes(self) -> dict[str, Any]:

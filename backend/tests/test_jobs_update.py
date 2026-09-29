@@ -27,6 +27,7 @@ A_JOB: dict[str, Any] = {
     "description": "Python and PostgreSQL.",
     "department": "Engineering",
     "location": "Pune",
+    "workMode": "HYBRID",
     "salaryMinLpa": "18.00",
     "salaryMaxLpa": "24.00",
     "experience": "5 to 8 years",
@@ -275,6 +276,24 @@ def test_the_strictness_bar_starts_at_sixty_and_can_be_set_and_changed() -> None
 
             assert changed.status_code == HTTPStatus.OK
             assert changed.json()["minMatchPercent"] == 40
+
+    asyncio.run(check())
+
+
+def test_the_work_mode_can_be_changed_but_not_cleared() -> None:
+    """What Maya tells a candidate who asks, so once said it stays said."""
+
+    async def check() -> None:
+        async with committing_api() as (client, db):
+            await _sign_in(client, db)
+            job_id = await _a_job(client)
+
+            changed = await _patch(client, job_id, workMode="REMOTE")
+            cleared = await _patch(client, job_id, workMode=None)
+
+            assert changed.json()["workMode"] == "REMOTE"
+            assert cleared.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
+            assert "workMode" in cleared.text
 
     asyncio.run(check())
 

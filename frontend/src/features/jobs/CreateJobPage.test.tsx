@@ -29,6 +29,7 @@ const SAVED: Job = {
   description: 'Python and PostgreSQL.',
   department: 'Engineering',
   location: 'Pune',
+  workMode: 'HYBRID',
   salaryMinLpa: '18.00',
   salaryMaxLpa: '24.00',
   experience: null,
@@ -65,10 +66,17 @@ const AFTER_LAUNCH = { timeout: 4000 };
  * one in use disables the other, so a helper that did both would be arranging
  * a state the form deliberately cannot reach.
  */
+async function pickWorkMode(mode: string) {
+  const user = userEvent.setup();
+  await user.click(screen.getByRole('combobox', { name: /work mode/i }));
+  await user.click(screen.getByRole('option', { name: mode }));
+}
+
 async function fillAndSubmit({ file }: { file?: File } = {}) {
   const user = userEvent.setup();
   await user.type(screen.getByLabelText(/job title/i), 'Senior Backend Engineer');
   await user.type(screen.getByLabelText(/department/i), 'Engineering');
+  await pickWorkMode('Hybrid');
   await user.type(screen.getByLabelText(/city or town/i), 'Indore');
   await user.type(screen.getByLabelText(/salary from/i), '18');
   await user.type(screen.getByLabelText(/salary to/i), '24');
@@ -96,6 +104,7 @@ describe('CreateJobPage', () => {
       department: 'Engineering',
       description: 'Python and PostgreSQL.',
       location: 'Indore, India',
+      workMode: 'HYBRID',
       salaryMinLpa: '18',
       salaryMaxLpa: '24',
     });
@@ -136,9 +145,9 @@ describe('CreateJobPage', () => {
     renderForm();
     const user = userEvent.setup();
 
-    await user.click(screen.getByRole('combobox', { name: /country/i }));
-    await user.click(screen.getByRole('option', { name: 'Remote' }));
+    await pickWorkMode('Remote');
     expect(screen.getByLabelText(/city or town/i)).toBeDisabled();
+    expect(screen.getByRole('combobox', { name: /country/i })).toBeDisabled();
 
     await user.type(screen.getByLabelText(/job title/i), 'Content Writer');
     await user.type(screen.getByLabelText(/department/i), 'Marketing');
@@ -148,7 +157,24 @@ describe('CreateJobPage', () => {
     await user.click(screen.getByRole('button', { name: /save as draft/i }));
 
     await waitFor(() => expect(createJob).toHaveBeenCalled());
-    expect(createJob.mock.calls[0][0]).toMatchObject({ location: 'Remote' });
+    expect(createJob.mock.calls[0][0]).toMatchObject({ location: 'Remote', workMode: 'REMOTE' });
+  });
+
+  it('asks how the work is done rather than assuming it', async () => {
+    // Maya tells candidates this, so it is never a default.
+    renderForm();
+    const user = userEvent.setup();
+
+    await user.type(screen.getByLabelText(/job title/i), 'Content Writer');
+    await user.type(screen.getByLabelText(/department/i), 'Marketing');
+    await user.type(screen.getByLabelText(/city or town/i), 'Indore');
+    await user.type(screen.getByLabelText(/salary from/i), '6');
+    await user.type(screen.getByLabelText(/salary to/i), '9');
+    await user.type(screen.getByLabelText(/^job description$/i), 'Writing.');
+    await user.click(screen.getByRole('button', { name: /save as draft/i }));
+
+    expect(await screen.findByText('Pick how the work is done.')).toBeVisible();
+    expect(createJob).not.toHaveBeenCalled();
   });
 
   it('asks how strict to be, and sends the bar it was left at or moved to', async () => {

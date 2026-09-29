@@ -9,6 +9,7 @@ import type {
   JobStatus,
   Requirement,
   ScreeningNarrowing,
+  WorkMode,
 } from '@/types';
 
 /** One page of openings, and how to ask for the next. */
@@ -71,6 +72,7 @@ export interface NewJob {
   description: string;
   department: string;
   location: string;
+  workMode: WorkMode;
   salaryMinLpa: string;
   salaryMaxLpa: string;
   experience?: string;

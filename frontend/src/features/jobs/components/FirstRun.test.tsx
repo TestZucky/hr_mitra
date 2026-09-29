@@ -32,6 +32,7 @@ const SAVED: Job = {
   description: 'Python and PostgreSQL.',
   department: 'Engineering',
   location: 'Pune',
+  workMode: 'HYBRID',
   salaryMinLpa: '18.00',
   salaryMaxLpa: '24.00',
   experience: null,
@@ -65,6 +66,8 @@ describe('FirstRun', () => {
     const user = userEvent.setup();
     await user.type(screen.getByLabelText(/job title/i), 'Senior Backend Engineer');
     await user.type(screen.getByLabelText(/department/i), 'Engineering');
+    await user.click(screen.getByRole('combobox', { name: /work mode/i }));
+    await user.click(screen.getByRole('option', { name: 'On-site' }));
     await user.type(screen.getByLabelText(/city or town/i), 'Indore');
     await user.type(screen.getByLabelText(/city or town/i), 'Indore');
     await user.type(screen.getByLabelText(/salary from/i), '18');

@@ -1,3 +1,5 @@
+import type { WorkMode } from '@/types';
+
 /**
  * Where an opening can be, as the form offers it: a country, then a place in it.
  *
@@ -10,7 +12,7 @@
  * about as often as the map does, and the server stores the answer as text.
  */
 
-/** Chosen instead of a country when the work can be done from anywhere. */
+/** The location a remote opening stores: the work is done from anywhere. */
 export const REMOTE = 'Remote';
 
 export const DEFAULT_COUNTRY = 'India';
@@ -338,18 +340,25 @@ export const PLACES_BY_COUNTRY: Record<string, readonly string[]> = {
   ],
 };
 
-/** India first, because most openings are there; the rest by name, then
- * the choice that is not a place at all. */
+/** India first, because most openings are there; the rest by name. A remote
+ * role is a work mode, not a country. */
 export const COUNTRIES = [
   DEFAULT_COUNTRY,
   ...Object.keys(PLACES_BY_COUNTRY)
     .filter((country) => country !== DEFAULT_COUNTRY)
     .sort((a, b) => a.localeCompare(b)),
-  REMOTE,
 ];
 
+/** Where an opening's work is, as a line on screen: "Pune, India (hybrid)",
+ * or "Remote". An opening from before work mode was asked shows its place. */
+export function whereText(location: string | null, workMode: WorkMode | null): string | null {
+  if (workMode === 'REMOTE') return REMOTE;
+  if (!location || !workMode) return location;
+  return `${location} (${workMode === 'HYBRID' ? 'hybrid' : 'on-site'})`;
+}
+
 /** The text stored on the opening: "Pune, India", or "Remote". */
-export function locationText(country: string, place: string): string {
-  if (country === REMOTE) return REMOTE;
+export function locationText(remote: boolean, country: string, place: string): string {
+  if (remote) return REMOTE;
   return `${place.trim()}, ${country}`;
 }

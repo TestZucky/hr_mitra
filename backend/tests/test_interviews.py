@@ -55,6 +55,7 @@ A_JOB: dict[str, Any] = {
     "description": "Long-form writing for a B2B audience.",
     "department": "Marketing",
     "location": "Mumbai",
+    "workMode": "HYBRID",
     "salaryMinLpa": "6.00",
     "salaryMaxLpa": "10.00",
 }
@@ -74,6 +75,7 @@ def test_the_questions_follow_the_agreed_conversation() -> None:
     asked = script.questions_for(
         job_title="Content Writer",
         job_location="Mumbai",
+        work_mode=None,
         company="Tijori Cloud",
         prescreen_questions=["Q one?", "Q two?", "Q three?"],
     )
@@ -89,19 +91,66 @@ def test_the_questions_follow_the_agreed_conversation() -> None:
 
 def test_without_a_company_the_role_is_asked_about_instead() -> None:
     asked = script.questions_for(
-        job_title="Content Writer", job_location=None, company=None, prescreen_questions=[]
+        job_title="Content Writer",
+        job_location=None,
+        work_mode=None,
+        company=None,
+        prescreen_questions=[],
     )
 
     assert "Content Writer" in asked[1]
     assert asked[-1] == script.SALARY_QUESTION
 
 
-def test_a_remote_role_is_not_asked_about_relocating() -> None:
+@pytest.mark.parametrize(
+    ("location", "work_mode"), [("Remote", None), ("Remote", "REMOTE"), ("India", "REMOTE")]
+)
+def test_a_remote_role_is_not_asked_about_relocating(location: str, work_mode: str | None) -> None:
     asked = script.questions_for(
-        job_title="Content Writer", job_location="Remote", company=None, prescreen_questions=[]
+        job_title="Content Writer",
+        job_location=location,
+        work_mode=work_mode,
+        company=None,
+        prescreen_questions=[],
     )
 
-    assert not any("based in" in question for question in asked)
+    assert not any("relocating" in question for question in asked)
+
+
+def test_the_location_question_says_how_the_work_is_done() -> None:
+    asked = script.questions_for(
+        job_title="Content Writer",
+        job_location="Pune, India",
+        work_mode="HYBRID",
+        company=None,
+        prescreen_questions=[],
+    )
+
+    assert any("hybrid" in question and "Pune, India" in question for question in asked)
+
+
+@pytest.mark.parametrize(
+    ("work_mode", "location", "said", "unsaid"),
+    [
+        ("HYBRID", "Pune, India", ["hybrid", "Pune, India"], ["has not been said"]),
+        ("ONSITE", "Pune, India", ["in the office", "Pune, India"], ["hybrid"]),
+        ("REMOTE", "Remote", ["fully remote"], ["office"]),
+        (None, "Remote", ["fully remote"], ["has not been said"]),
+        (None, "Pune, India", ["based in Pune, India", "has not been said"], ["fully"]),
+    ],
+)
+def test_maya_may_say_where_the_work_is_as_the_hr_put_it(
+    work_mode: str | None, location: str, said: list[str], unsaid: list[str]
+) -> None:
+    """The one thing about the role a candidate most often asks, and the one
+    she may answer, from the opening, never guessed."""
+    facts = script.role_facts(
+        job_title="Flask Developer", work_mode=work_mode, job_location=location
+    )
+
+    assert "Flask Developer" in facts
+    assert all(phrase in facts for phrase in said)
+    assert not any(phrase in facts for phrase in unsaid)
 
 
 def test_the_brief_introduces_maya_as_an_ai_and_leaves_the_moments_to_code() -> None:
@@ -363,6 +412,8 @@ def test_the_link_opens_the_page_and_starts_a_session_we_configured() -> None:
             assert body["greeting"].startswith("Hi Priya, this is Maya")
             assert "AI assistant" in body["opening"]
             assert "recorded" in body["opening"]
+            # The opening in these tests is hybrid, in Mumbai.
+            assert "hybrid" in body["roleFacts"] and "Mumbai" in body["roleFacts"]
             salary_at = str(len(body["questions"]) - 1)
             assert "goes up to 10 LPA" in body["notes"][salary_at]
             assert voice.opened == []

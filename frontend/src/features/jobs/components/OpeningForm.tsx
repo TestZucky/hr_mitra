@@ -7,7 +7,7 @@ import { ComboBox, Dropdown, FormField, NumberField } from '@/components/ui/Form
 import { ApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { paths } from '@/routes/paths';
-import type { Job } from '@/types';
+import type { Job, WorkMode } from '@/types';
 import { createJob, uploadJd, type NewJob } from '../api';
 import {
   COMMON_DEPARTMENTS,
@@ -17,8 +17,9 @@ import {
   MAX_SALARY_LPA,
   NOTICE_PERIODS,
   SALARY_DECIMALS,
+  WORK_MODE_LABELS,
 } from '../constants';
-import { COUNTRIES, DEFAULT_COUNTRY, locationText, PLACES_BY_COUNTRY, REMOTE } from '../locations';
+import { COUNTRIES, DEFAULT_COUNTRY, locationText, PLACES_BY_COUNTRY } from '../locations';
 import { JdInput } from './JdInput';
 import { MatchBarField } from './MatchBarField';
 import { RocketLaunch } from './RocketLaunch';
@@ -40,8 +41,10 @@ import { RocketLaunch } from './RocketLaunch';
 interface JobForm {
   title: string;
   department: string;
+  /** Empty until picked: Maya tells candidates this, so it is never assumed. */
+  workMode: WorkMode | '';
   country: string;
-  /** The city or town in `country`. Unused when the country is `REMOTE`. */
+  /** The city or town in `country`. Unused for a remote role. */
   place: string;
   salaryMin: string;
   salaryMax: string;
@@ -57,6 +60,7 @@ interface JobForm {
 const INITIAL_FORM: JobForm = {
   title: '',
   department: '',
+  workMode: '',
   country: DEFAULT_COUNTRY,
   place: '',
   salaryMin: '',
@@ -69,10 +73,16 @@ const INITIAL_FORM: JobForm = {
   minMatchPercent: 60,
 };
 
+const WORK_MODES = Object.keys(WORK_MODE_LABELS) as WorkMode[];
+const WORK_MODE_BY_LABEL = Object.fromEntries(
+  WORK_MODES.map((mode) => [WORK_MODE_LABELS[mode], mode]),
+) as Record<string, WorkMode>;
+
 /** The request body. Optional fields are left out rather than sent empty: the
  * API treats a blank string as something somebody meant. No `status`, a new
- * opening is always a draft, which the API decides and the one button says. */
-function toNewJob(form: JobForm): NewJob {
+ * opening is always a draft, which the API decides and the one button says.
+ * Only called once `localProblems` has found a work mode. */
+function toNewJob(form: JobForm, workMode: WorkMode): NewJob {
   const experience = experienceText(form.experienceMin, form.experienceMax);
   return {
     title: form.title.trim(),
@@ -80,7 +90,8 @@ function toNewJob(form: JobForm): NewJob {
     // instead, `PUT /jobs/{id}/jd` reads the document's text into it.
     description: form.jd.trim(),
     department: form.department.trim(),
-    location: locationText(form.country, form.place),
+    location: locationText(workMode === 'REMOTE', form.country, form.place),
+    workMode,
     salaryMinLpa: form.salaryMin,
     salaryMaxLpa: form.salaryMax,
     ...(experience ? { experience } : {}),
@@ -95,6 +106,7 @@ const FIELD_LABELS: Record<string, string> = {
   title: 'Job title',
   description: 'Job description',
   department: 'Department',
+  workMode: 'Work mode',
   location: 'City or town',
   salaryMinLpa: 'Salary min',
   salaryMaxLpa: 'Salary max',
@@ -133,7 +145,11 @@ function localProblems(
       : 'Paste the job description, or attach the document.';
   }
 
-  if (form.country !== REMOTE && form.place.trim() === '') {
+  if (form.workMode === '') {
+    problems.workMode = 'Pick how the work is done.';
+  }
+
+  if (form.workMode !== 'REMOTE' && form.place.trim() === '') {
     problems.location = 'Pick or type the city or town.';
   }
 
@@ -223,16 +239,16 @@ export function OpeningForm({
   // something already true, and the only thing left is when the list appears.
   const [launched, setLaunched] = useState<Job | null>(null);
 
-  const remote = form.country === REMOTE;
+  const remote = form.workMode === 'REMOTE';
 
-  const setField = (key: Exclude<keyof JobForm, 'minMatchPercent'>, value: string) =>
+  const setField = (key: Exclude<keyof JobForm, 'minMatchPercent' | 'workMode'>, value: string) =>
     setForm((previous) => ({ ...previous, [key]: value }));
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
 
     const problems = localProblems(form, jdFile, documentOnly);
-    if (Object.keys(problems).length > 0) {
+    if (Object.keys(problems).length > 0 || form.workMode === '') {
       setFieldErrors(problems);
       setFormError(
         `Check ${Object.keys(problems)
@@ -248,7 +264,7 @@ export function OpeningForm({
 
     let job: Job;
     try {
-      job = await createJob(toNewJob(form));
+      job = await createJob(toNewJob(form, form.workMode));
     } catch (cause) {
       setIsSaving(false);
       if (cause instanceof ApiError && cause.fieldErrors.length > 0) {
@@ -333,17 +349,22 @@ export function OpeningForm({
                 required
               />
             </FormField>
-            <FormField label="Notice period accepted" error={fieldErrors.noticePeriod}>
+            <FormField label="Work mode" error={fieldErrors.workMode} required>
               <Dropdown
-                value={form.noticePeriod}
-                options={NOTICE_PERIODS}
-                onValueChange={(value) => setField('noticePeriod', value)}
+                value={form.workMode ? WORK_MODE_LABELS[form.workMode] : ''}
+                options={WORK_MODES.map((mode) => WORK_MODE_LABELS[mode])}
+                onValueChange={(label) =>
+                  setForm((previous) => ({ ...previous, workMode: WORK_MODE_BY_LABEL[label] }))
+                }
+                placeholder="On-site, hybrid or remote"
+                aria-invalid={fieldErrors.workMode ? true : undefined}
               />
             </FormField>
-            <FormField label="Country" required>
+            <FormField label="Country" required={!remote}>
               <Dropdown
                 value={form.country}
                 options={COUNTRIES}
+                disabled={remote}
                 // A place belongs to its country: a new country starts empty.
                 onValueChange={(value) =>
                   setForm((previous) => ({ ...previous, country: value, place: '' }))
@@ -422,6 +443,13 @@ export function OpeningForm({
                 max={MAX_REQUIREMENT_YEARS}
                 placeholder="4"
                 aria-invalid={fieldErrors.experience ? true : undefined}
+              />
+            </FormField>
+            <FormField label="Notice period accepted" error={fieldErrors.noticePeriod}>
+              <Dropdown
+                value={form.noticePeriod}
+                options={NOTICE_PERIODS}
+                onValueChange={(value) => setField('noticePeriod', value)}
               />
             </FormField>
           </div>

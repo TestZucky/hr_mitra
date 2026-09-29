@@ -241,6 +241,7 @@ export function useInterviewCall(
         closing: started.closing,
         notes: started.notes,
         negotiation: started.negotiation,
+        roleFacts: started.roleFacts,
       });
       call.current = {
         pc,

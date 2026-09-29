@@ -53,6 +53,7 @@ const JOB: Job = {
   description: 'Python and PostgreSQL.',
   department: 'Engineering',
   location: 'Pune',
+  workMode: 'HYBRID',
   salaryMinLpa: '18.00',
   salaryMaxLpa: '24.00',
   experience: '5+ years',

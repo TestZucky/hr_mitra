@@ -29,6 +29,7 @@ from app.features.jobs.model import (
     Job,
     JobStatus,
     RequirementsStatus,
+    WorkMode,
 )
 
 logger = logging.getLogger(__name__)
@@ -118,6 +119,7 @@ async def create(
     description: str,
     department: str,
     location: str,
+    work_mode: WorkMode,
     salary_min_lpa: Decimal,
     salary_max_lpa: Decimal,
     experience: str | None,
@@ -157,6 +159,7 @@ async def create(
         status=JobStatus.DRAFT,
         department=department,
         location=location,
+        work_mode=work_mode,
         salary_min_lpa=salary_min_lpa,
         salary_max_lpa=salary_max_lpa,
         experience=experience,

@@ -3,6 +3,7 @@ import type {
   ApplicationStatus,
   ScreeningNarrowing,
   ScreeningStatus,
+  WorkMode,
 } from '@/types';
 
 /**
@@ -242,6 +243,13 @@ export const NOTICE_PERIODS = [
   '60 days',
   '90 days',
 ] as const;
+
+/** How each work mode reads, on the form and on the opening. */
+export const WORK_MODE_LABELS: Record<WorkMode, string> = {
+  ONSITE: 'On-site',
+  HYBRID: 'Hybrid',
+  REMOTE: 'Remote',
+};
 
 /**
  * What one bulk CV upload may carry, mirroring `applications/service.py` and

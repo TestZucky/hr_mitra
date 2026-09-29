@@ -119,6 +119,7 @@ erDiagram
         text description "the pasted JD"
         text department "T08.1a, nullable"
         text location "T08.1a, nullable"
+        text work_mode "ONSITE, HYBRID or REMOTE; null only before 2026-09-29"
         numeric salary_min_lpa "T08.1a, lakhs per annum"
         numeric salary_max_lpa "T08.1a, CHECK: max >= min"
         text experience "T08.1a, free text; T13 extracts the comparable form"
