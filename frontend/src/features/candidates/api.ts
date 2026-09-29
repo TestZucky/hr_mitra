@@ -137,6 +137,12 @@ export function interviewRecordingUrl(applicationId: string): string {
   return `${apiBaseUrl}/applications/${encodeURIComponent(applicationId)}/interview/recording`;
 }
 
+/** One camera photo from the candidate's calls (2026-09-29), by its place in
+ * `photoCount`. Served through the API, and every view is audit-logged. */
+export function interviewPhotoUrl(applicationId: string, index: number): string {
+  return `${apiBaseUrl}/applications/${encodeURIComponent(applicationId)}/interview/photos/${index}`;
+}
+
 /** The value of the opening filter that means "matched none", the API's own. */
 export const NO_OPENING = 'none';
 

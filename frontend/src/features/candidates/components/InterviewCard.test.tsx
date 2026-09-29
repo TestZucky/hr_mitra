@@ -42,6 +42,7 @@ vi.mock('../api', () => ({
   fetchInterview,
   resendInterview,
   interviewRecordingUrl: (id: string) => `/applications/${id}/interview/recording`,
+  interviewPhotoUrl: (id: string, index: number) => `/applications/${id}/interview/photos/${index}`,
 }));
 
 function interview(overrides: Partial<Interview> = {}): Interview {
@@ -55,6 +56,7 @@ function interview(overrides: Partial<Interview> = {}): Interview {
     attempts: 0,
     completedAt: null,
     hasRecording: false,
+    photoCount: 0,
     questions: ['What do you do?'],
     answers: null,
     summary: null,
@@ -110,6 +112,34 @@ describe('InterviewCard', () => {
     expect(screen.getByText('I write buyer guides for finance teams.')).toBeVisible();
     expect(screen.getByText('8/10')).toBeVisible();
     expect(screen.getByRole('button', { name: /play answer/i })).toBeVisible();
+  });
+
+  it('shows the photos from the call, or says the camera was off', async () => {
+    fetchInterview.mockResolvedValue(
+      interview({
+        status: 'COMPLETED',
+        completedAt: '2026-09-27T10:00:00Z',
+        result: 'UNSURE',
+        photoCount: 3,
+      }),
+    );
+    const { unmount } = render(<Card applicationId="app-1" />);
+
+    const photos = await screen.findAllByRole('img', { name: /from the call/ });
+    expect(photos).toHaveLength(3);
+    expect(photos[2]).toHaveAttribute('src', '/applications/app-1/interview/photos/2');
+    unmount();
+
+    fetchInterview.mockResolvedValue(
+      interview({
+        status: 'COMPLETED',
+        completedAt: '2026-09-27T10:00:00Z',
+        result: 'UNSURE',
+        photoCount: 0,
+      }),
+    );
+    render(<Card applicationId="app-1" />);
+    expect(await screen.findByText(/Camera was off/)).toBeVisible();
   });
 
   it('says no link was sent, and why one might not be', async () => {

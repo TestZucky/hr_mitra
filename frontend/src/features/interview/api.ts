@@ -52,6 +52,14 @@ export function sendRecording(
   return request<void>(`${base(token)}/recording`, { method: 'POST', formData: form });
 }
 
+/** One camera photo from the call under way (2026-09-29). Best effort: the
+ * page sends it and moves on, whatever the answer. */
+export function sendPhoto(token: string, photo: Blob): Promise<void> {
+  const form = new FormData();
+  form.append('photo', photo, 'photo.jpg');
+  return request<void>(`${base(token)}/photo`, { method: 'POST', formData: form });
+}
+
 function extensionOf(blob: Blob): string {
   if (blob.type.includes('ogg')) return 'ogg';
   if (blob.type.includes('mp4')) return 'm4a';
