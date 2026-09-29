@@ -768,7 +768,7 @@ async def start(
     )
     await db.flush()
     questions = list(interview.questions)
-    note = script.salary_note(subject.salary_min_lpa, subject.salary_max_lpa)
+    note = script.salary_note(subject.max_hike_percent)
     return Started(
         attempt=interview.attempts,
         questions=questions,
@@ -781,7 +781,7 @@ async def start(
             max_minutes=max(1, settings.interview_max_seconds // 60),
         ),
         closing=script.CLOSING,
-        negotiation=script.negotiation(subject.salary_max_lpa),
+        negotiation=script.negotiation(subject.max_hike_percent),
         technical=script.technical_positions(questions),
         role_facts=script.role_facts(
             job_title=subject.job_title,

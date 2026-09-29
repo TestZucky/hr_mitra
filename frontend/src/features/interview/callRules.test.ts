@@ -14,8 +14,8 @@ const SCRIPT = {
     "Just so you know, I'm an AI assistant, and this call is recorded. Is this a good time to talk?",
   questions: ['Could you tell me about your current role?', 'What is your salary expectation?'],
   closing: "That's all my questions. Do you have any questions for the team?",
-  notes: { '1': 'The budget for this role goes up to 10 LPA. If above, say so once and stop.' },
-  negotiation: 'If they declined, negotiate once, gently, towards 10 LPA.',
+  notes: { '1': 'This role can offer up to about a 30% hike. If more, say so once and stop.' },
+  negotiation: 'If they declined, negotiate once, gently, towards a 30% hike.',
   roleFacts: 'The role is Flask Developer. It is hybrid, based in Pune, India.',
   technical: [] as number[],
 };
@@ -55,8 +55,8 @@ describe('InterviewFlow', () => {
 
     // Salary answered: the budget note, in its own reply.
     const budget = flow.candidateSpoke();
-    expect(budget?.instructions).toContain('10 LPA');
-    through(flow, 'The budget for this role goes up to 10 LPA. Would you be open to that?');
+    expect(budget?.instructions).toContain('30% hike');
+    through(flow, 'We can offer up to around a 30% hike on your current salary. Would that work?');
 
     // They agree: a thank-you, which says no closing and asks nothing, so the
     // closing follows straight away, on its own.
@@ -264,10 +264,10 @@ describe('InterviewFlow, like a real conversation', () => {
     through(flow, `Got it. ${SCRIPT.questions[1]}`, 9000);
 
     flow.candidateSpoke();
-    through(flow, 'The budget goes up to 10 LPA. Would you be open to that?');
+    through(flow, 'We can offer up to around a 30% hike on that. Would that work for you?');
     // They decline: one gentle counter.
     expect(flow.candidateSpoke()?.instructions).toContain('negotiate once');
-    through(flow, 'The role has real room to grow. Could you consider closer to 10 LPA?');
+    through(flow, 'The role has real room to grow. Could you consider closer to a 30% hike?');
     // They decline again: accepted, noted, and on to the close. No third round.
     const settle = flow.candidateSpoke();
     expect(settle?.instructions).toContain('Never argue');
@@ -279,12 +279,12 @@ describe('InterviewFlow, like a real conversation', () => {
     flow.candidateSpoke();
     through(flow, `Got it. ${SCRIPT.questions[1]}`, 9000);
     flow.candidateSpoke();
-    through(flow, 'The budget goes up to 10 LPA. Would you be open to that?');
+    through(flow, 'We can offer up to around a 30% hike on that. Would that work for you?');
 
     // Measured live: "Who is the Prime Minister of India?" here was answered.
     const counter = flow.candidateSpoke();
     expect(counter?.instructions).toContain('do not answer it');
-    through(flow, 'The role has real room to grow. Could you consider closer to 10 LPA?');
+    through(flow, 'The role has real room to grow. Could you consider closer to a 30% hike?');
 
     const settle = flow.candidateSpoke();
     expect(settle?.instructions).toContain('do not answer it');

@@ -30,9 +30,10 @@ export interface CallScript {
   opening: string;
   questions: string[];
   closing: string;
-  /** What to do once a question is answered, by its position, the budget. */
+  /** What to do once a question is answered, by its position: the hike cap,
+   * with the salary question. */
   notes: Record<string, string>;
-  /** The one gentle counter on salary, when there is a budget to hold to. */
+  /** The one gentle counter on salary, when there is a hike cap to hold to. */
   negotiation?: string | null;
   /** What she may say about the role when asked: its title and where the
    * work is, as the HR put them on the opening. */
@@ -128,9 +129,11 @@ interface Target {
 
 const saying = (line: string) => (transcript: string) => sounds(transcript, line);
 const asks = (transcript: string) => transcript.includes('?');
-// The budget raised, not the salary question asked again after an off-topic one.
+// The hike cap raised, not the salary question asked again after an off-topic
+// one. Said as a percentage since 2026-09-30: the pay band never reaches the
+// page, so "budget" and "range" are no longer what she says.
 const asksAboutBudget = (transcript: string) =>
-  asks(transcript) && /budget|range/i.test(transcript);
+  asks(transcript) && /hike|percent|%/i.test(transcript);
 const discloses = (transcript: string) =>
   /record/i.test(transcript) && /\bA\.?I\b/.test(transcript);
 

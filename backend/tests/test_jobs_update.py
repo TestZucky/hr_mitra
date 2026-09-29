@@ -342,3 +342,27 @@ def test_an_unknown_field_is_rejected() -> None:
             assert response.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
 
     asyncio.run(check())
+
+
+def test_the_hike_cap_is_optional_bounded_and_can_be_turned_off() -> None:
+    """What Maya offers over a candidate's current salary instead of the pay
+    band. Left out, or cleared, she only notes the expectation."""
+
+    async def check() -> None:
+        async with committing_api() as (client, db):
+            await _sign_in(client, db)
+            left_out = await _a_job(client)
+            chosen = await client.post("/jobs", json={**A_JOB, "maxHikePercent": 30})
+            absurd = await client.post("/jobs", json={**A_JOB, "maxHikePercent": 500})
+
+            assert (await client.get(f"/jobs/{left_out}")).json()["maxHikePercent"] is None
+            assert chosen.json()["maxHikePercent"] == 30
+            assert absurd.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
+            assert "maxHikePercent" in absurd.text
+
+            cleared = await _patch(client, chosen.json()["id"], maxHikePercent=None)
+
+            assert cleared.status_code == HTTPStatus.OK
+            assert cleared.json()["maxHikePercent"] is None
+
+    asyncio.run(check())

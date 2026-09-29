@@ -11,6 +11,7 @@ from pydantic.alias_generators import to_camel
 from app.features.jobs.model import (
     DEFAULT_MIN_MATCH_PERCENT,
     MAX_DESCRIPTION_LENGTH,
+    MAX_HIKE_PERCENT,
     Job,
     JobStatus,
     WorkMode,
@@ -71,6 +72,10 @@ class NewJob(BaseModel):
     # D17). Asked on the form, and 60 when the caller leaves it out.
     min_match_percent: int = Field(default=DEFAULT_MIN_MATCH_PERCENT, ge=0, le=100)
 
+    # The most the interviewer says this opening offers over a candidate's
+    # current salary. Left out: no negotiation on the call.
+    max_hike_percent: int | None = Field(default=None, ge=1, le=MAX_HIKE_PERCENT)
+
     @field_validator("salary_max_lpa")
     @classmethod
     def _band_runs_forwards(cls, maximum: Decimal, info: ValidationInfo) -> Decimal:
@@ -109,6 +114,7 @@ class JobResponse(BaseModel):
     experience: str | None
     notice_period: str | None
     min_match_percent: int
+    max_hike_percent: int | None
 
     # The name HR uploaded, so a client can say which file is attached.
     # `jd_storage_uri` is deliberately **not** here: the object's name is ours,
@@ -138,6 +144,7 @@ class JobResponse(BaseModel):
             experience=job.experience,
             notice_period=job.notice_period,
             min_match_percent=job.min_match_percent,
+            max_hike_percent=job.max_hike_percent,
             jd_file_name=job.jd_file_name,
             status=job.status,
             requirements_status=job.requirements_status,
@@ -300,6 +307,8 @@ class JobChanges(BaseModel):
     experience: str | None = Field(default=None, max_length=MAX_SHORT_TEXT_LENGTH)
     notice_period: str | None = Field(default=None, max_length=MAX_SHORT_TEXT_LENGTH)
     min_match_percent: int | None = Field(default=None, ge=0, le=100)
+    # Null is allowed here: it turns the negotiation off.
+    max_hike_percent: int | None = Field(default=None, ge=1, le=MAX_HIKE_PERCENT)
 
     # An unknown value here is a typo, and 422 says which field. Whether a
     # *known* one is reachable from where the job is now is a rule, not a

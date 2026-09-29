@@ -1792,10 +1792,14 @@ class InterviewSubject:
     job_location: str | None
     job_work_mode: str | None
     company: str | None
-    # The opening's salary range in lakhs a year, for the interviewer to
-    # compare an expectation with (D21). Either may be unset.
+    # The opening's salary range in lakhs a year, for the interview's scoring
+    # to compare an expectation with (D21). Either may be unset. Never sent to
+    # the candidate's page: the interviewer holds them to the hike cap instead.
     salary_min_lpa: float | None
     salary_max_lpa: float | None
+    # The most the interviewer says the opening offers over a candidate's
+    # current salary, in percent, or `None` for no negotiation.
+    max_hike_percent: int | None
     # Where the opening is: a closed one has filled the role, and one that is
     # paused or archived takes no calls until the HR brings it back.
     job_closed: bool
@@ -1823,6 +1827,7 @@ async def interview_subject(
         company=profile.company_name if profile else None,
         salary_min_lpa=float(job.salary_min_lpa) if job.salary_min_lpa is not None else None,
         salary_max_lpa=float(job.salary_max_lpa) if job.salary_max_lpa is not None else None,
+        max_hike_percent=job.max_hike_percent,
         job_closed=job.status == JobStatus.CLOSED,
         job_recruiting=job.status == JobStatus.OPEN and job.archived_at is None,
     )

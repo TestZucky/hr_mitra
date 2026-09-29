@@ -41,6 +41,8 @@ class DemoJob(NamedTuple):
     salary_max_lpa: Decimal
     experience: str
     notice_period: str
+    # The form's prefill, so seeded openings negotiate like new ones do.
+    max_hike_percent: int = 30
 
 
 class DemoHr(NamedTuple):
@@ -178,6 +180,7 @@ async def seed(session: AsyncSession) -> Created:
                     salary_max_lpa=job.salary_max_lpa,
                     experience=job.experience,
                     notice_period=job.notice_period,
+                    max_hike_percent=job.max_hike_percent,
                 )
                 jobs_created += 1
 

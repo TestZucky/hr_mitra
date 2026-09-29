@@ -22,6 +22,10 @@ MAX_DESCRIPTION_LENGTH = 20_000
 # and this is the answer when the HR leaves it alone.
 DEFAULT_MIN_MATCH_PERCENT = 60
 
+# The biggest hike on a candidate's current salary an opening can say it
+# offers. Above this it is a typo, not a policy.
+MAX_HIKE_PERCENT = 200
+
 
 class JobStatus(StrEnum):
     """Where an opening is in its life. A row in `jobs` is a job; work on the
@@ -76,6 +80,9 @@ class Job(Owned, TimestampMixin, Base):
         # what lets the columns stay nullable below.
         CheckConstraint("salary_max_lpa >= salary_min_lpa", name="salary_range"),
         CheckConstraint("min_match_percent BETWEEN 0 AND 100", name="min_match_percent_range"),
+        CheckConstraint(
+            f"max_hike_percent BETWEEN 1 AND {MAX_HIKE_PERCENT}", name="max_hike_percent_range"
+        ),
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid7)
@@ -97,6 +104,12 @@ class Job(Owned, TimestampMixin, Base):
     # rather than a float: money never rounds the way a float does.
     salary_min_lpa: Mapped[Decimal | None] = mapped_column(Numeric(5, 2))
     salary_max_lpa: Mapped[Decimal | None] = mapped_column(Numeric(5, 2))
+    # The most the interviewer says this opening offers over a candidate's
+    # current salary, in percent (D21). What reaches the candidate's browser
+    # instead of the pay band, which stays on the server: a percentage says
+    # far less than the budget does. Null: she notes the expectation and
+    # does not negotiate.
+    max_hike_percent: Mapped[int | None] = mapped_column(SmallInteger)
 
     # Free text - "4 to 7 years", "Immediate", "60 days". The structured
     # version a machine can compare against lives in `requirements` (T13).

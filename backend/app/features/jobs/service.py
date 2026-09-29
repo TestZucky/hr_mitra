@@ -126,6 +126,7 @@ async def create(
     notice_period: str | None,
     free_job_allowance: int,
     min_match_percent: int = DEFAULT_MIN_MATCH_PERCENT,
+    max_hike_percent: int | None = None,
 ) -> Job:
     """Open a job, as a draft.
 
@@ -165,6 +166,7 @@ async def create(
         experience=experience,
         notice_period=notice_period,
         min_match_percent=min_match_percent,
+        max_hike_percent=max_hike_percent,
     )
 
     # The caller's transaction: the row and the record of it being written

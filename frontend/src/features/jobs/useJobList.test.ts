@@ -30,6 +30,7 @@ function job(id: string): Job {
     experience: null,
     noticePeriod: null,
     minMatchPercent: 60,
+    maxHikePercent: 30,
     jdFileName: null,
     status: 'OPEN',
     requirementsStatus: 'PENDING',

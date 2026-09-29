@@ -109,6 +109,7 @@ async def insert(
     experience: str | None = None,
     notice_period: str | None = None,
     min_match_percent: int = DEFAULT_MIN_MATCH_PERCENT,
+    max_hike_percent: int | None = None,
 ) -> Job:
     """The detail fields default to `None` because the rows that existed before
     those columns did have none, and a caller that does not know them should
@@ -126,6 +127,7 @@ async def insert(
             experience=experience,
             notice_period=notice_period,
             min_match_percent=min_match_percent,
+            max_hike_percent=max_hike_percent,
         )
     )
 

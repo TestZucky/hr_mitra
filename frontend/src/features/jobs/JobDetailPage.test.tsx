@@ -59,6 +59,7 @@ const JOB: Job = {
   experience: '5+ years',
   noticePeriod: '30 days',
   minMatchPercent: 60,
+  maxHikePercent: 30,
   jdFileName: null,
   status: 'OPEN',
   requirementsStatus: 'READY',

@@ -48,6 +48,7 @@ const SAVED: Job = {
   experience: null,
   noticePeriod: '30 days',
   minMatchPercent: 60,
+  maxHikePercent: 30,
   jdFileName: null,
   status: 'DRAFT',
   requirementsStatus: 'PENDING',
@@ -122,6 +123,7 @@ describe('CreateJobPage', () => {
       workMode: 'HYBRID',
       salaryMinLpa: '18',
       salaryMaxLpa: '24',
+      maxHikePercent: 30,
     });
     // Blank is not an answer, and the API rejects an unknown field, so an
     // untouched optional one is absent rather than an empty string.
@@ -190,6 +192,20 @@ describe('CreateJobPage', () => {
 
     expect(await screen.findByText('Pick how the work is done.')).toBeVisible();
     expect(createJob).not.toHaveBeenCalled();
+  });
+
+  it('offers a 30% hike by default, and sends none once the field is cleared', async () => {
+    createJob.mockResolvedValue(SAVED);
+    renderForm();
+
+    const hike = screen.getByLabelText(/max hike on current salary/i);
+    expect(hike).toHaveValue('30');
+    // Cleared: the interviewer only notes the expectation.
+    await userEvent.clear(hike);
+    await fillAndSubmit();
+
+    await waitFor(() => expect(createJob).toHaveBeenCalled());
+    expect(createJob.mock.calls[0][0]).not.toHaveProperty('maxHikePercent');
   });
 
   it('asks how strict to be, and sends the bar it was left at or moved to', async () => {
