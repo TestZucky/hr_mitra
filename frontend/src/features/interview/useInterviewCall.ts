@@ -23,7 +23,7 @@ import {
  *   a tool round trip.
  * - **Two recordings**: the whole call, for the HR to listen to, and the
  *   candidate's voice alone, which the server transcribes and scores.
- * - **Five minutes at most**, counted here; at zero Maya says goodbye.
+ * - **Ten minutes at most**, counted here; at zero Maya says goodbye.
  *
  * A call ends one of three ways: **completed**, the goodbye after the last
  * question, or time up, and the recording is sent; **paused**, not a good

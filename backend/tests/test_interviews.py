@@ -72,22 +72,22 @@ def _settings() -> Settings:
 
 
 def test_the_questions_follow_the_agreed_conversation() -> None:
-    """Their role, the company, two technical questions from the JD and CV, notice
-    period, location, and salary last."""
+    """Their role, the company, four technical questions from the JD and CV,
+    notice period, location, and salary last."""
     asked = script.questions_for(
         job_title="Content Writer",
         job_location="Mumbai",
         work_mode=None,
         company="Tijori Cloud",
-        technical=["Q one?", "Q two?", "Q three?"],
+        technical=["Q one?", "Q two?", "Q three?", "Q four?", "Q five?"],
     )
 
     assert len(asked) == script.MAX_QUESTIONS
     assert "current role" in asked[0]
     assert "Tijori Cloud" in asked[1]
-    assert asked[2:4] == ["Q one?", "Q two?"]
-    assert "notice period" in asked[4]
-    assert "Mumbai" in asked[5]
+    assert asked[2:6] == ["Q one?", "Q two?", "Q three?", "Q four?"]
+    assert "notice period" in asked[6]
+    assert "Mumbai" in asked[7]
     assert asked[-1] == script.SALARY_QUESTION
 
 
@@ -432,9 +432,17 @@ WRITTEN = InterviewQuestions(
         "  How did you research keywords for the buyer guides at Zomato?  ",
         "",
         "How did you measure whether an SEO brief worked?",
-        "A third one, past what the call asks.",
+        "How did you choose which guides to update first?",
+        "How did you work with the product team on a launch page?",
+        "A fifth one, past what the call asks.",
     ]
 )
+ASKED = [
+    "How did you research keywords for the buyer guides at Zomato?",
+    "How did you measure whether an SEO brief worked?",
+    "How did you choose which guides to update first?",
+    "How did you work with the product team on a launch page?",
+]
 
 
 async def _with_cv(db: AsyncSession, application_id: UUID) -> None:
@@ -458,10 +466,7 @@ def test_the_link_asks_technical_questions_written_from_the_jd_and_cv() -> None:
             await _invite(db, hr_user_id, application_id, Inbox(), llm)
 
             interview = (await db.scalars(select(Interview))).one()
-            assert script.technical_of(interview.questions) == [
-                "How did you research keywords for the buyer guides at Zomato?",
-                "How did you measure whether an SEO brief worked?",
-            ]
+            assert script.technical_of(interview.questions) == ASKED
             assert "Tell me about SEO." not in interview.questions
             assert llm.asked[0].data == CV
             assert CV not in llm.asked[0].prompt
@@ -523,7 +528,7 @@ def test_the_link_opens_the_page_and_starts_a_session_we_configured() -> None:
             # A script and no key: the page cannot open a session by itself.
             assert "clientSecret" not in body
             assert body["attempt"] == 1
-            assert body["maxSeconds"] == 300
+            assert body["maxSeconds"] == 600
             # The disclosure and the budget travel with the session, for the
             # page to hand over at their moment.
             assert body["greeting"].startswith("Hi Priya, this is Maya")
@@ -867,10 +872,7 @@ def test_a_resend_asks_the_same_technical_questions_without_a_model_call() -> No
                 f"/interviews/{_token(inbox)}/start", json={"consent": True}
             )
             body = started.json()
-            assert [body["questions"][index] for index in body["technical"]] == [
-                "How did you research keywords for the buyer guides at Zomato?",
-                "How did you measure whether an SEO brief worked?",
-            ]
+            assert [body["questions"][index] for index in body["technical"]] == ASKED
 
     asyncio.run(check())
 

@@ -83,7 +83,7 @@ sequenceDiagram
     OAI-->>API: answer and the call's id (never sent to the page)
     API-->>C: answer, then audio flows between page and OpenAI
     API->>OAI: the server's own line into the call (sideband)
-    loop every turn, 5 minutes at most
+    loop every turn, 10 minutes at most
         C->>OAI: response.create with the exact next line, tagged with its question
         OAI-->>C: speech, then its transcript
         OAI-->>API: the candidate's words as OpenAI heard them, the question tags
@@ -104,12 +104,12 @@ sequenceDiagram
 ### The conversation
 
 Maya (the interviewer) greets the candidate by name, then says she is an AI,
-that the call is recorded, that it takes about five minutes, and asks whether
-now is a good time. Then up to seven questions, frozen when the link is made:
+that the call is recorded, that it takes about ten minutes, and asks whether
+now is a good time. Then up to nine questions, frozen when the link is made:
 
 1. Their current role.
 2. What they know of the company and why they would join.
-3. Technical questions written for this candidate when the link is made, by
+3. Four technical questions written for this candidate when the link is made, by
    their own prompt (`interview_questions`): skills the job needs that their
    CV claims first ("you wrote Flask; this role needs Flask"), then what the
    screening left open. Each answer gets **one follow-up** on what they said,
@@ -153,7 +153,7 @@ flowchart TD
 
 - The average is the total of the marks over **every question asked**, so an
   unanswered question counts as zero.
-- **A question the call never reached counts neither way.** Five minutes can
+- **A question the call never reached counts neither way.** Ten minutes can
   run out with questions left. Counting those as unanswered used to reject a
   candidate who answered three of seven well. Now the FAIL test looks only at
   the questions asked, and a call with questions left can never PASS, so at
@@ -190,7 +190,7 @@ stateDiagram-v2
     Connecting --> Paused: microphone or connection failed
     Live --> Paused: not a good time
     Live --> Paused: left, or line dropped
-    Live --> Closing: last question done, or 5 minutes up
+    Live --> Closing: last question done, or 10 minutes up
     Closing --> Sending: goodbye said
     Sending --> Done: recordings saved (link used up)
     Sending --> Failed: upload failed
@@ -272,8 +272,8 @@ cannot be used.
 | --- | --- | --- |
 | Look-up and start | API | Two small requests, one outbound HTTPS call to mint the secret |
 | The call itself | Browser and OpenAI only | Nothing on our servers |
-| Upload | API, then object storage | Two files at 24 kbit/s: about 0.9 MB each for 5 minutes (15 MB cap each) |
-| Scoring | Worker | One transcription of up to 5 minutes, one text model call |
+| Upload | API, then object storage | Two files at 24 kbit/s: about 1.8 MB each for 10 minutes (15 MB cap each) |
+| Scoring | Worker | One transcription of up to 10 minutes, one text model call |
 
 Because the audio never touches our infrastructure, the number of calls
 running **at the same moment** is not limited by our servers. It is limited by:
@@ -298,7 +298,7 @@ environment and a realtime quota to spend (D7).
 | Setting | Default | What it does |
 | --- | --- | --- |
 | `INTERVIEW_LINK_DAYS` | 10 | How long a link works if nobody completes it |
-| `INTERVIEW_MAX_SECONDS` | 300 | Length of one attempt; the page counts it down |
+| `INTERVIEW_MAX_SECONDS` | 600 | Length of one attempt; the page counts it down |
 | `OPENAI_REALTIME_MODEL` | `gpt-realtime-2.1-mini` | The voice model the browser talks to |
 | `OPENAI_REALTIME_VOICE` | `marin` | Maya's voice |
 | `OPENAI_TRANSCRIPTION_MODEL` | `whisper-1` | Transcribes the candidate's track for scoring |

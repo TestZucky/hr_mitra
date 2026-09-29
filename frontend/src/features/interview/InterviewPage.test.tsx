@@ -25,7 +25,7 @@ const INVITED: PublicInterview = {
   jobTitle: 'Content Writer',
   company: 'Tijori Cloud',
   questionCount: 5,
-  maxSeconds: 300,
+  maxSeconds: 600,
 };
 
 function renderPage() {
@@ -50,7 +50,7 @@ describe('InterviewPage', () => {
 
     expect(await screen.findByText(/Hi Priya/)).toBeVisible();
     expect(screen.getByText('Content Writer')).toBeVisible();
-    expect(screen.getByText(/5 minutes/)).toBeVisible();
+    expect(screen.getByText(/10 minutes/)).toBeVisible();
     const start = screen.getByRole('button', { name: /start interview/i });
     expect(start).toBeDisabled();
 
@@ -93,7 +93,7 @@ describe('InterviewPage', () => {
       clientSecret: 'ek_test',
       model: 'gpt-realtime-2.1-mini',
       questions: ['First?'],
-      maxSeconds: 300,
+      maxSeconds: 600,
     });
     renderPage();
 

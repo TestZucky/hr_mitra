@@ -228,7 +228,7 @@ class Settings(BaseSettings):
     # How long an interview link lasts if nobody completes it, and how long one
     # attempt may run (D21): the link is used up only by a completed interview.
     interview_link_days: int = Field(default=10, ge=1, le=60)
-    interview_max_seconds: int = Field(default=300, ge=60, le=1800)
+    interview_max_seconds: int = Field(default=600, ge=60, le=1800)
 
     # What that model charges, per million tokens, so a screening's cost can be
     # logged (T12.3). **Configuration rather than a table in the code**: a table

@@ -41,7 +41,7 @@ const STEPS: Step[] = [
   {
     icon: PhoneCall,
     title: '3. AI phone round',
-    body: 'Candidates who pass get a link to a 5 minute AI voice interview. You get the recording, the answers and a result, without making the calls.',
+    body: 'Candidates who pass get a link to a 10 minute AI voice interview. You get the recording, the answers and a result, without making the calls.',
   },
   {
     icon: Flag,
