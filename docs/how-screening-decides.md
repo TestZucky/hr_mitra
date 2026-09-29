@@ -296,9 +296,13 @@ the bar to 80% and Meena drops into the grey area for the HR to decide.
   rejected, when the HR says — and **once moved on it reads as a PASS**, in the
   row, the tabs and the counts, whatever the bar does later. From the
   telephonic round the HR shortlists them
-  or rejects them. A REJECT has nothing to press: the
-  API refuses (`AI_REJECTED`), as it refuses any step out of order
-  (`NOT_A_NEXT_STEP`).
+  or rejects them. **The HR may overrule the AI** (2026-09-29): a REJECT
+  offers only *Move to telephonic round anyway* (a rejection of it is refused,
+  `AI_REJECTED`), and a candidate the AI interview failed offers *Shortlist
+  anyway*. Each asks first, is audit-logged as
+  `application.ai_rejection_overridden`, and the candidate then shows
+  "Overridden by you". The HR's own rejection is final. Any other step out of
+  order is refused (`NOT_A_NEXT_STEP`).
 - If a screening failed or looks wrong (say the HR edited the requirements),
   they can **retry** it. The old decision is kept in the history.
 

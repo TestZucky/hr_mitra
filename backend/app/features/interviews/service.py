@@ -461,6 +461,17 @@ async def had_a_call(scope: Scope, application_id: UUID) -> bool:
     return interview is not None and interview.completed_at is not None
 
 
+async def rejected_by_call(scope: Scope, application_id: UUID) -> bool:
+    """Whether this candidate's latest AI interview failed them, which is the
+    rejection the HR may overrule to shortlisted (2026-09-29)."""
+    interview = await repository.latest_for(scope, application_id)
+    return (
+        interview is not None
+        and interview.status == InterviewStatus.COMPLETED
+        and interview.result == InterviewResult.FAIL
+    )
+
+
 _AWAITING_RESULT = (
     "The AI interview for this candidate has not finished yet. Decide once its result is in, "
     "or when the link has expired."

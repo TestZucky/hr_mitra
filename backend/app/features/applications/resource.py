@@ -475,6 +475,8 @@ class ApplicationDetailResponse(BaseModel):
     cv_file_name: str
     status: str
     failure_reason: str | None
+    # When the HR moved this candidate on against the AI's rejection, if ever.
+    overridden_at: datetime | None
 
     # **The token a decision is made against** (T19.2). The same HR may have
     # this candidate open in two tabs; sending back what they last saw is what
@@ -505,6 +507,7 @@ class ApplicationDetailResponse(BaseModel):
             cv_file_name=application.cv_file_name,
             status=application.status,
             failure_reason=application.failure_reason,
+            overridden_at=application.overridden_at,
             updated_at=application.updated_at,
             candidate_name=application.candidate_name,
             candidate_email=application.candidate_email,

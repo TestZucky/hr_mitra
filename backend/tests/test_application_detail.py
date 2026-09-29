@@ -533,12 +533,19 @@ class TestTheDecision:
                 )
                 assert again.status_code == HTTPStatus.CONFLICT
                 assert again.json()["code"] == "NOT_A_NEXT_STEP"
+                # Their own rejection is not the AI's to overrule.
+                undone = await self.decide(
+                    client, application_id, "SHORTLISTED", rejected.json()["updatedAt"]
+                )
+                assert undone.status_code == HTTPStatus.CONFLICT
+                assert undone.json()["code"] == "NOT_A_NEXT_STEP"
 
         asyncio.run(check())
 
-    def test_a_candidate_the_ai_rejected_has_nothing_to_decide(self) -> None:
-        """A REJECT is out (D23): no telephonic round, and no second rejection
-        to record."""
+    def test_the_hr_may_overrule_the_ai_analysis_into_the_telephonic_round(self) -> None:
+        """A REJECT is the AI's advice, not the last word (2026-09-29): the HR
+        may move the candidate on, and it is recorded as an override. There is
+        still no second rejection to record."""
 
         async def check() -> None:
             async with committing_api() as (client, db):
@@ -552,10 +559,26 @@ class TestTheDecision:
                 await db.commit()
                 seen = (await _detail(client, application_id)).json()
 
-                for verdict in ("TELEPHONIC_ROUND", "REJECTED"):
-                    response = await self.decide(client, application_id, verdict, seen["updatedAt"])
-                    assert response.status_code == HTTPStatus.CONFLICT
-                    assert response.json()["code"] == "AI_REJECTED"
+                again = await self.decide(client, application_id, "REJECTED", seen["updatedAt"])
+                assert again.status_code == HTTPStatus.CONFLICT
+                assert again.json()["code"] == "AI_REJECTED"
+                assert seen["overriddenAt"] is None
+
+                moved = await self.decide(
+                    client, application_id, "TELEPHONIC_ROUND", seen["updatedAt"]
+                )
+
+                assert moved.status_code == HTTPStatus.OK
+                assert moved.json()["status"] == ApplicationStatus.TELEPHONIC_ROUND
+                assert moved.json()["overriddenAt"] is not None
+                db.expire_all()
+                actions = (
+                    await db.scalars(
+                        select(AuditLog.action).where(AuditLog.entity_id == application_id)
+                    )
+                ).all()
+                assert "application.ai_rejection_overridden" in actions
+                assert "application.moved_to_telephonic_round" not in actions
 
         asyncio.run(check())
 

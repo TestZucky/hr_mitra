@@ -133,7 +133,10 @@ export function CandidateDetailPage() {
   // The next step belongs at the foot of the page, and only while there is
   // one to take: not before the AI analysis has finished, and not where
   // nothing is offered (a PASS already moved on, a REJECT, the last step).
-  const deciding = !inFlight(application) && nextSteps(application).length > 0;
+  // Their latest AI interview failed them, which the HR may overrule.
+  const interviewFailed =
+    interview.interview?.status === 'COMPLETED' && interview.interview.result === 'FAIL';
+  const deciding = !inFlight(application) && nextSteps(application, interviewFailed).length > 0;
 
   return (
     <div className="mx-auto max-w-[1180px] p-4 sm:p-6 lg:px-10 lg:pt-4 lg:pb-10">
@@ -250,6 +253,7 @@ export function CandidateDetailPage() {
               interview.status !== 'ready' || !!interview.interview?.awaitingResult
             }
             unusedLink={interview.interview?.status === 'INVITED'}
+            interviewFailed={interviewFailed}
             bare
           />
         </div>
