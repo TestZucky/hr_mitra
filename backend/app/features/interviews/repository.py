@@ -151,6 +151,30 @@ async def heard_not_sent(
     return [(interview_id, hr_user_id) for interview_id, hr_user_id in rows.all()]
 
 
+async def expired_holding_a_screen(
+    db: AsyncSession, now: datetime, limit: int
+) -> Sequence[Interview]:
+    """Links that ran out with no call ever started and still hold the AI
+    phone screen they were paid with, locked, skipping any row another
+    transaction holds.
+
+    **Deliberately not scoped**: the sweep that reads this is a fact about
+    the pipeline, not an action on anybody's behalf."""
+    found = await db.scalars(
+        select(Interview)
+        .where(
+            Interview.status == InterviewStatus.INVITED,
+            Interview.expires_at <= now,
+            Interview.started_at.is_(None),
+            Interview.allowance_released_at.is_(None),
+        )
+        .order_by(Interview.expires_at)
+        .limit(limit)
+        .with_for_update(skip_locked=True)
+    )
+    return found.all()
+
+
 async def by_token_hash(
     db: AsyncSession, token_hash: str, *, for_update: bool = False
 ) -> Interview | None:

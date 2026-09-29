@@ -1742,3 +1742,124 @@ def test_a_photo_is_taken_only_during_a_call_and_only_as_a_jpeg() -> None:
             assert not any(name.startswith(service.PHOTO_FOLDER) for name in store.objects)
 
     asyncio.run(check())
+
+
+async def _screens_used(client: AsyncClient) -> int:
+    used: int = (await client.get("/free-plan")).json()["aiPhoneScreens"]["used"]
+    return used
+
+
+async def _expire(db: AsyncSession) -> None:
+    db.expire_all()
+    interview = (await db.scalars(select(Interview))).one()
+    interview.expires_at = datetime.now(UTC) - timedelta(minutes=1)
+    await db.commit()
+
+
+def test_a_link_that_ran_out_unused_gives_its_screen_back_once() -> None:
+    """The HR paid for a screen, not for an email (2026-09-29): a link nobody
+    started a call on gives it back when it runs out, once however many sweeps
+    reach it. A resend of it after that is a new screen."""
+
+    async def check() -> None:
+        inbox = Inbox()
+        async with (
+            committing_api(mailer=inbox) as (client, db),
+            _worker_sessions() as sessions,
+        ):
+            hr_user_id, application_id = await _in_telephonic_round(client, db)
+            await _invite(db, hr_user_id, application_id, inbox)
+            assert await _screens_used(client) == 1
+            await _expire(db)
+
+            sweep = tasks.give_back_expired_task(sessions)
+            await sweep()
+            await sweep()
+
+            assert await _screens_used(client) == 0
+            resent = await client.post(f"/applications/{application_id}/interview")
+            assert resent.status_code == HTTPStatus.CREATED
+            assert await _screens_used(client) == 1
+
+    asyncio.run(check())
+
+
+def test_a_link_a_call_was_started_on_keeps_its_screen_spent() -> None:
+    """A started call is a paid session, whatever became of it."""
+
+    async def check() -> None:
+        inbox = Inbox()
+        async with (
+            committing_api(mailer=inbox) as (client, db),
+            _worker_sessions() as sessions,
+        ):
+            hr_user_id, application_id = await _in_telephonic_round(client, db)
+            await _invite(db, hr_user_id, application_id, inbox)
+            await client.post(f"/interviews/{_token(inbox)}/start", json={"consent": True})
+            await _expire(db)
+
+            await tasks.give_back_expired_task(sessions)()
+
+            assert await _screens_used(client) == 1
+
+    asyncio.run(check())
+
+
+def test_a_resend_moves_the_screen_and_the_old_link_never_gives_it_back() -> None:
+    async def check() -> None:
+        inbox = Inbox()
+        async with (
+            committing_api(mailer=inbox) as (client, db),
+            _worker_sessions() as sessions,
+        ):
+            hr_user_id, application_id = await _in_telephonic_round(client, db)
+            await _invite(db, hr_user_id, application_id, inbox)
+
+            resent = await client.post(f"/applications/{application_id}/interview")
+            assert resent.status_code == HTTPStatus.CREATED
+            assert await _screens_used(client) == 1
+            db.expire_all()
+            old = (
+                await db.scalars(
+                    select(Interview).where(Interview.status == InterviewStatus.CANCELLED)
+                )
+            ).one()
+            assert old.allowance_released_at is not None
+
+            # The new link runs out unused: one screen back, not two.
+            live = (
+                await db.scalars(
+                    select(Interview).where(Interview.status == InterviewStatus.INVITED)
+                )
+            ).one()
+            live.expires_at = datetime.now(UTC) - timedelta(minutes=1)
+            await db.commit()
+            await tasks.give_back_expired_task(sessions)()
+            assert await _screens_used(client) == 0
+
+    asyncio.run(check())
+
+
+@pytest.mark.parametrize("how", ["closing the opening", "deciding before the call"])
+def test_a_link_cancelled_before_any_call_gives_its_screen_back(how: str) -> None:
+    async def check() -> None:
+        inbox = Inbox()
+        async with committing_api(mailer=inbox) as (client, db):
+            hr_user_id, application_id = await _in_telephonic_round(client, db)
+            await _invite(db, hr_user_id, application_id, inbox)
+            assert await _screens_used(client) == 1
+
+            if how == "closing the opening":
+                await client.patch(
+                    f"/jobs/{await _job_of(db, application_id)}", json={"status": "CLOSED"}
+                )
+            else:
+                seen = (await client.get(f"/applications/{application_id}")).json()
+                await client.put(
+                    f"/applications/{application_id}/decision",
+                    json={"decision": "SHORTLISTED", "expectedUpdatedAt": seen["updatedAt"]},
+                )
+
+            assert await _screens_used(client) == 0
+
+    asyncio.run(check())

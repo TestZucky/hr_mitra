@@ -15,6 +15,8 @@ SCORE_TASK = "interviews.score"
 # The sweep that completes a call the server heard to its end but whose
 # recording never arrived: our failure, never the candidate's.
 UNSENT_TASK = "interviews.complete_unsent"
+# The sweep that gives back the AI phone screen of a link that ran out unused.
+GIVE_BACK_TASK = "interviews.give_back_expired"
 
 # Labels, not `application_id`: `FailApplicationMiddleware` marks an
 # application FAILED when a task carrying *its* labels runs out of retries, and

@@ -182,12 +182,13 @@ async def claim_usage(
 
 
 async def release_usage(db: AsyncSession, hr_user_id: UUID, usage: str, amount: int) -> None:
-    """Give back part of a claim that was made and not used."""
+    """Give back part of a claim that was made and not used. Never below
+    nothing: a link sent before these counters existed was never counted."""
     column = _usage_column(usage)
     await db.execute(
         update(FreePlanUsage)
         .where(FreePlanUsage.email_key == _key_of_account(hr_user_id))
-        .values({column: column - amount})
+        .values({column: func.greatest(column - amount, 0)})
     )
 
 

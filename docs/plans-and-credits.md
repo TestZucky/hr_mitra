@@ -39,6 +39,12 @@ in `free_plan_usage`, keyed by a hash of the email address in one normal form
 
 - **Erasing a candidate gives nothing back**, and neither does archiving an
   opening or replacing an interview link that was started.
+- **An AI phone screen is paid for when its link is sent, and given back if
+  no call is ever started on it** (2026-09-29): the link runs out (an hourly
+  sweep), its opening is closed, or the HR decides before the call. Once per
+  link (`interviews.allowance_released_at`). A call that was started is a paid
+  session and stays spent, however it ended. Replacing an unused link moves
+  its screen to the new one, so that is free too.
 - **Deleting the account and signing up again, or a second address for the
   same inbox, lands on the same row**, with the numbers already on it.
 - **A claim is one conditional `UPDATE`** (`used + n <= allowance`), so two
@@ -177,7 +183,7 @@ stateDiagram-v2
 | --- | --- |
 | CVs accepted while the plan was live | Screened, even if the screening finishes after `ends_at`. The CV was paid for when it was accepted. |
 | Openings created while it was live | Stay open. An opening is paid for once, when it is created. |
-| AI call links already sent | Keep working until the link's own 10 days are up. |
+| AI call links already sent | Keep working until the link's own 10 days are up. A link that runs out, or is cancelled, with no call started gives its screen back to the grant that paid for it **only while that grant is still live**; once the plan has ended there is nothing to give it back to, and it lapses (decided 2026-09-29). |
 | A candidate who passes after it has ended | Their AI call is paid for by whatever grant has room **at that moment**, in the order above. If none has, no link goes, exactly as when Free runs out today, and the candidate page says to call them. |
 
 ## Pay As You Go: the balance (set aside, 2026-09-28)
@@ -244,3 +250,8 @@ sequenceDiagram
 6. **India only at launch.** Prices are in INR and Razorpay takes Indian
    payment methods only. Selling abroad is revisited after GST registration:
    see "International customers" in [`payments-razorpay.md`](payments-razorpay.md).
+7. **An AI phone screen whose link was never used comes back** (expired, or
+   cancelled before any call started), to the grant that paid for it, while
+   that grant is live. Built for Free, which never ends; a Weekly or 1-Day
+   Boost screen sent on its last day keeps working after it ends, and lapses
+   unused.

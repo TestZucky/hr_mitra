@@ -105,6 +105,25 @@ def complete_unsent_task(
     return complete_unsent
 
 
+def give_back_expired_task(
+    session_factory: async_sessionmaker[AsyncSession],
+) -> Callable[[], Awaitable[None]]:
+    """Build the sweep that gives back the AI phone screen of every link that
+    ran out with no call started on it (2026-09-29)."""
+
+    async def give_back_expired() -> None:
+        async with session_factory() as session:
+            given = await service.give_back_expired(session)
+            await session.commit()
+        if given:
+            logger.info(
+                "expired interview links gave their AI phone screens back",
+                extra={"event": "interview.calls_given_back", "links": given},
+            )
+
+    return give_back_expired
+
+
 class UnscoredInterviewMiddleware(TaskiqMiddleware):
     """Hands an interview to the HR once its score task has no retries left.
 
