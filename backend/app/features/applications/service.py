@@ -1659,6 +1659,7 @@ class InterviewSubject:
     candidate_email: str | None
     job_title: str
     job_location: str | None
+    job_work_mode: str | None
     company: str | None
     # The opening's salary range in lakhs a year, for the interviewer to
     # compare an expectation with (D21). Either may be unset.
@@ -1688,6 +1689,7 @@ async def interview_subject(
         candidate_email=application.candidate_email,
         job_title=job.title,
         job_location=job.location,
+        job_work_mode=job.work_mode,
         company=profile.company_name if profile else None,
         salary_min_lpa=float(job.salary_min_lpa) if job.salary_min_lpa is not None else None,
         salary_max_lpa=float(job.salary_max_lpa) if job.salary_max_lpa is not None else None,

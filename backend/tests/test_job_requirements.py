@@ -43,7 +43,7 @@ from app.core.storage import InMemoryObjectStore
 from app.features.hr_users.model import HrUser
 from app.features.jobs import repository as jobs
 from app.features.jobs import requirements, service
-from app.features.jobs.model import JobStatus, RequirementsStatus
+from app.features.jobs.model import JobStatus, RequirementsStatus, WorkMode
 from app.features.jobs.requirements import (
     ExtractedRequirements,
     Necessity,
@@ -148,6 +148,7 @@ A_JOB: dict[str, Any] = {
     "description": SAMPLE_JD,
     "department": "Engineering",
     "location": "Pune",
+    "workMode": "HYBRID",
     "salaryMinLpa": "18.00",
     "salaryMaxLpa": "24.00",
     "experience": "4 to 7 years",
@@ -408,6 +409,7 @@ def test_creating_a_job_queues_the_extraction() -> None:
                 description=SAMPLE_JD,
                 department="Engineering",
                 location="Pune",
+                work_mode=WorkMode.HYBRID,
                 salary_min_lpa=Decimal("18.00"),
                 salary_max_lpa=Decimal("24.00"),
                 experience=None,
@@ -676,6 +678,7 @@ def test_a_job_created_with_no_description_waits_for_the_file() -> None:
                 description="",
                 department="Engineering",
                 location="Pune",
+                work_mode=WorkMode.HYBRID,
                 salary_min_lpa=Decimal("18.00"),
                 salary_max_lpa=Decimal("24.00"),
                 experience=None,

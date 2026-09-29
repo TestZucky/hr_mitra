@@ -288,6 +288,9 @@ export type ScreeningStatus = 'PASS' | 'REJECT' | 'REVIEW' | 'Pending';
  * nullable fields really can be absent: they were added to `jobs` after rows
  * already existed (T08.1a).
  */
+/** Where an opening's work is done. What Maya tells a candidate who asks. */
+export type WorkMode = 'ONSITE' | 'HYBRID' | 'REMOTE';
+
 export interface Job {
   id: string;
   title: string;
@@ -295,6 +298,8 @@ export interface Job {
   description: string;
   department: string | null;
   location: string | null;
+  /** Null only on openings made before it was asked. */
+  workMode: WorkMode | null;
   /** Lakhs per annum, as a decimal string, `"18.00"`. A string because that is
    * what `numeric` serialises to, and parsing it to a float to display it is how
    * money starts drifting. */
@@ -496,4 +501,7 @@ export interface StartedInterview {
   notes: Record<string, string>;
   /** The one gentle counter on salary, when there is a budget to hold to. */
   negotiation: string | null;
+  /** What Maya may say when asked about the role: the title and where the
+   * work is. Anything else goes to the hiring team. */
+  roleFacts: string;
 }

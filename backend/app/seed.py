@@ -25,7 +25,7 @@ from app.core.ownership import Scope
 from app.features.hr_users import repository as hr_users
 from app.features.hr_users.passwords import hash_password
 from app.features.jobs import repository as jobs
-from app.features.jobs.model import JobStatus
+from app.features.jobs.model import JobStatus, WorkMode
 
 logger = logging.getLogger(__name__)
 
@@ -36,6 +36,7 @@ class DemoJob(NamedTuple):
     status: JobStatus
     department: str
     location: str
+    work_mode: WorkMode
     salary_min_lpa: Decimal
     salary_max_lpa: Decimal
     experience: str
@@ -70,6 +71,7 @@ DEMO_HRS = (
                 JobStatus.OPEN,
                 "Engineering",
                 "Pune",
+                WorkMode.HYBRID,
                 Decimal("18.00"),
                 Decimal("24.00"),
                 "5 to 8 years",
@@ -81,6 +83,7 @@ DEMO_HRS = (
                 JobStatus.DRAFT,
                 "Analytics",
                 "Remote",
+                WorkMode.REMOTE,
                 Decimal("12.00"),
                 Decimal("18.00"),
                 "2 to 5 years",
@@ -99,6 +102,7 @@ DEMO_HRS = (
                 JobStatus.OPEN,
                 "Engineering",
                 "Bengaluru",
+                WorkMode.ONSITE,
                 Decimal("15.00"),
                 Decimal("22.00"),
                 "3 to 6 years",
@@ -110,6 +114,7 @@ DEMO_HRS = (
                 JobStatus.CLOSED,
                 "Platform",
                 "Hyderabad",
+                WorkMode.ONSITE,
                 Decimal("20.00"),
                 Decimal("30.00"),
                 "4 to 8 years",
@@ -168,6 +173,7 @@ async def seed(session: AsyncSession) -> Created:
                     status=job.status,
                     department=job.department,
                     location=job.location,
+                    work_mode=job.work_mode,
                     salary_min_lpa=job.salary_min_lpa,
                     salary_max_lpa=job.salary_max_lpa,
                     experience=job.experience,

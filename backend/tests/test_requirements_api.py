@@ -32,6 +32,7 @@ A_JOB: dict[str, Any] = {
     "description": "4+ years, Python, REST APIs, Pune.",
     "department": "Engineering",
     "location": "Pune",
+    "workMode": "HYBRID",
     "salaryMinLpa": "18.00",
     "salaryMaxLpa": "24.00",
 }

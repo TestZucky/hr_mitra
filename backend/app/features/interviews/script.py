@@ -43,8 +43,15 @@ END_INTERVIEW = "end_interview"
 COMPLETED = "completed"
 NOT_A_GOOD_TIME = "not_a_good_time"
 
-# What the opening form stores for a role that can be done from anywhere.
+# What the opening form stored as the location of a remote role, before work
+# mode was its own field.
 REMOTE = "remote"
+
+# The work modes an opening may have (`jobs.WorkMode`), by value: this module
+# takes plain values so the rules can be tested without the jobs feature.
+ONSITE_MODE = "ONSITE"
+HYBRID_MODE = "HYBRID"
+REMOTE_MODE = "REMOTE"
 
 SALARY_QUESTION = "What is your current CTC, and what are you expecting for this role?"
 
@@ -125,10 +132,42 @@ def negotiation(salary_max_lpa: float | None) -> str | None:
     )
 
 
+def _remote(work_mode: str | None, job_location: str | None) -> bool:
+    return work_mode == REMOTE_MODE or (
+        job_location is not None and job_location.strip().lower() == REMOTE
+    )
+
+
+def _where(work_mode: str | None, job_location: str | None) -> str | None:
+    """Where the work is, as one clause, or `None` when the HR has not said."""
+    if _remote(work_mode, job_location):
+        return "fully remote"
+    if work_mode == HYBRID_MODE:
+        return f"hybrid, part in the office and part from home, based in {job_location}"
+    if work_mode == ONSITE_MODE:
+        return f"in the office, in {job_location}"
+    return f"based in {job_location}" if job_location else None
+
+
+def role_facts(*, job_title: str, work_mode: str | None, job_location: str | None) -> str:
+    """What Maya may tell a candidate who asks about the role, and nothing
+    more: the title and where the work is, as the HR put them on the opening.
+    Anything else (pay, team, next steps) goes to the hiring team, so she never
+    says what the HR did not."""
+    where = _where(work_mode, job_location)
+    facts = f"The role is {job_title}."
+    if where:
+        facts += f" It is {where}."
+    if work_mode is None and not _remote(work_mode, job_location):
+        facts += " Whether it is remote, hybrid or in the office has not been said."
+    return facts
+
+
 def questions_for(
     *,
     job_title: str,
     job_location: str | None,
+    work_mode: str | None,
     company: str | None,
     prescreen_questions: list[str],
 ) -> list[str]:
@@ -145,10 +184,9 @@ def questions_for(
         "What is your notice period?",
     ]
     # A remote role is based nowhere, so there is nothing to relocate to.
-    if job_location and job_location.strip().lower() != REMOTE:
-        asked.append(
-            f"This role is based in {job_location}. Are you there already, or open to relocating?"
-        )
+    where = _where(work_mode, job_location)
+    if job_location and where and not _remote(work_mode, job_location):
+        asked.append(f"This role is {where}. Are you there already, or open to relocating?")
     asked.append(SALARY_QUESTION)
     return asked[:MAX_QUESTIONS]
 

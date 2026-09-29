@@ -162,6 +162,9 @@ class StartResponse(BaseModel):
     notes: dict[int, str]
     # The one gentle counter on salary, when there is a budget to hold to.
     negotiation: str | None
+    # What Maya may say when the candidate asks about the role: the title and
+    # where the work is. Anything else goes to the hiring team.
+    role_facts: str
 
     @classmethod
     def of(cls, started: Started) -> "StartResponse":
@@ -174,6 +177,7 @@ class StartResponse(BaseModel):
             closing=started.closing,
             notes=started.notes,
             negotiation=started.negotiation,
+            role_facts=started.role_facts,
         )
 
 

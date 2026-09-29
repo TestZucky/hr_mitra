@@ -292,6 +292,7 @@ interface DropdownProps {
   options: readonly string[];
   /** What the control says while nothing is picked. */
   placeholder?: string;
+  disabled?: boolean;
   'aria-invalid'?: boolean;
 }
 
@@ -308,6 +309,7 @@ export function Dropdown({
   onValueChange,
   options,
   placeholder,
+  disabled,
   'aria-invalid': invalid,
 }: DropdownProps) {
   const listId = useId();
@@ -333,6 +335,7 @@ export function Dropdown({
         aria-haspopup="listbox"
         aria-activedescendant={open && active >= 0 ? `${listId}-${active}` : undefined}
         aria-invalid={invalid}
+        disabled={disabled}
         onClick={() => (open ? setOpen(false) : show())}
         onBlur={() => setOpen(false)}
         onKeyDown={(event) => {

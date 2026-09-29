@@ -29,6 +29,7 @@ A_JOB: dict[str, Any] = {
     "description": "Python and PostgreSQL, five years or more.",
     "department": "Engineering",
     "location": "Pune",
+    "workMode": "HYBRID",
     "salaryMinLpa": "18.00",
     "salaryMaxLpa": "24.00",
     "experience": "5 to 8 years",
@@ -86,6 +87,7 @@ def test_a_job_is_created_as_a_draft_and_comes_back() -> None:
             body = response.json()
             assert body["title"] == "Senior Backend Engineer"
             assert body["salaryMinLpa"] == "18.00"
+            assert body["workMode"] == "HYBRID"
             # A new opening is a draft; publishing is a change to one that exists.
             assert body["status"] == JobStatus.DRAFT
             assert body["requirementsStatus"] == "PENDING"
@@ -192,8 +194,17 @@ def test_a_pay_band_that_runs_backwards_names_the_field() -> None:
         ({"salaryMinLpa": "-1"}, "salaryMinLpa"),
         ({"salaryMaxLpa": "10000"}, "salaryMaxLpa"),
         ({"salaryMinLpa": "not a number"}, "salaryMinLpa"),
+        ({"workMode": "SOMETIMES"}, "workMode"),
+        ({"workMode": None}, "workMode"),
     ],
-    ids=["empty title", "negative pay", "absurd pay", "pay not a number"],
+    ids=[
+        "empty title",
+        "negative pay",
+        "absurd pay",
+        "pay not a number",
+        "unknown work mode",
+        "no work mode",
+    ],
 )
 def test_an_invalid_field_is_rejected_and_named(
     overrides: dict[str, Any], expected_field: str

@@ -111,9 +111,17 @@ now is a good time. Then up to seven questions, frozen when the link is made:
 2. What they know of the company and why they would join.
 3. Two role-skill questions written for this candidate from the JD and their CV.
 4. Notice period.
-5. Location and relocation (skipped for a remote role).
+5. Where the work is (on-site or hybrid, and the city) and relocation
+   (skipped for a remote role).
 6. Salary: current and expected. An expectation above the range is met once,
    politely, with the top of the range; whatever they say is accepted.
+
+**Questions about the role.** When a candidate asks whether the role is
+remote, hybrid or in the office, where it is, or what it is called, Maya
+answers from the opening's own fields (title, work mode, location), handed to
+her as `roleFacts`. Anything else about the role, the pay or the next steps
+goes to "the hiring team will get back to you", so she never says what the HR
+did not.
 
 **The page drives every turn, not the model.** After each answer the page
 sends the model one request with the exact next line, and reads back what the

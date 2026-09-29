@@ -65,6 +65,7 @@ async def create_job(
         description=body.description,
         department=body.department,
         location=body.location,
+        work_mode=body.work_mode,
         salary_min_lpa=body.salary_min_lpa,
         salary_max_lpa=body.salary_max_lpa,
         experience=body.experience,

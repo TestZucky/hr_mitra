@@ -24,6 +24,7 @@ function job(id: string): Job {
     description: '',
     department: null,
     location: null,
+    workMode: null,
     salaryMinLpa: null,
     salaryMaxLpa: null,
     experience: null,

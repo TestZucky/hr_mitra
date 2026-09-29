@@ -16,6 +16,7 @@ const SCRIPT = {
   closing: "That's all my questions. Do you have any questions for the team?",
   notes: { '1': 'The budget for this role goes up to 10 LPA. If above, say so once and stop.' },
   negotiation: 'If they declined, negotiate once, gently, towards 10 LPA.',
+  roleFacts: 'The role is Flask Developer. It is hybrid, based in Pune, India.',
 };
 
 function through(flow: InterviewFlow, reply: string, at = 0): void {
@@ -46,6 +47,9 @@ describe('InterviewFlow', () => {
     // Each question's reply says which it asks, for the server's line into
     // the call to place the answer under; the greeting and opening say none.
     expect([opening?.question, first?.question, second?.question]).toEqual([undefined, 0, 1]);
+    // Asked mid-call about the role, she may answer from the facts, and
+    // only those.
+    expect(second?.instructions).toContain(SCRIPT.roleFacts);
     through(flow, `Thank you. ${SCRIPT.questions[1]}`, 9000);
 
     // Salary answered: the budget note, in its own reply.
@@ -61,8 +65,10 @@ describe('InterviewFlow', () => {
     expect(closing?.instructions).toContain(SCRIPT.closing);
     through(flow, SCRIPT.closing);
 
+    // Asked at the end whether it is remote, she answers from the opening.
     const goodbye = flow.candidateSpoke();
     expect(goodbye?.instructions).toContain('thank them by name');
+    expect(goodbye?.instructions).toContain(SCRIPT.roleFacts);
     through(flow, 'Thank you, Rahul, have a good day.');
     expect(flow.finished).toBe(true);
     expect(flow.marks).toEqual([4200, 9000]);

@@ -6,6 +6,7 @@ import { cn } from '@/lib/cn';
 import { paths } from '@/routes/paths';
 import type { ApplicationStats, Job } from '@/types';
 import { jobIconFor } from '../jobIcon';
+import { whereText } from '../locations';
 
 /** A picture of the kind of role, from its title, see `jobIconFor`. */
 export function JobIcon({ title, className }: { title: string; className?: string }) {
@@ -48,7 +49,7 @@ export function JobCard({
   stats: ApplicationStats | null | undefined;
   layout?: 'tile' | 'row';
 }) {
-  const meta = [job.location, job.experience].filter(Boolean).join(' · ');
+  const meta = [whereText(job.location, job.workMode), job.experience].filter(Boolean).join(' · ');
   const isDraft = job.status === 'DRAFT';
   const screened = stats ? stats.total - stats.pending : 0;
 

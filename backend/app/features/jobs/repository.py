@@ -13,7 +13,7 @@ from sqlalchemy import ColumnExpressionArgument, Select, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.ownership import Scope
-from app.features.jobs.model import DEFAULT_MIN_MATCH_PERCENT, Job, JobStatus
+from app.features.jobs.model import DEFAULT_MIN_MATCH_PERCENT, Job, JobStatus, WorkMode
 
 # The most openings one CV is matched against, the newest ones, if an HR ever
 # has more open at once.
@@ -103,6 +103,7 @@ async def insert(
     status: JobStatus,
     department: str | None = None,
     location: str | None = None,
+    work_mode: WorkMode | None = None,
     salary_min_lpa: Decimal | None = None,
     salary_max_lpa: Decimal | None = None,
     experience: str | None = None,
@@ -119,6 +120,7 @@ async def insert(
             status=status,
             department=department,
             location=location,
+            work_mode=work_mode,
             salary_min_lpa=salary_min_lpa,
             salary_max_lpa=salary_max_lpa,
             experience=experience,

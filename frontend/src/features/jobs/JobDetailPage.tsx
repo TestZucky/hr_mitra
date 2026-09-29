@@ -46,6 +46,7 @@ import {
   SCREENING_STATUS_FILTERS,
   type ScreeningFilter,
 } from './constants';
+import { whereText } from './locations';
 import { useApplicationStats } from './useApplicationStats';
 import { useRequirements } from './useRequirements';
 import { APPLICATIONS_PAGE_SIZE, useApplications, type ApplicationsState } from './useApplications';
@@ -195,7 +196,9 @@ export function JobDetailPage() {
             {/* All three were added to `jobs` after rows existed, so an older
                 opening genuinely has none, better a shorter line than "null". */}
             {job.department && <MetaItem icon={Building2}>{job.department}</MetaItem>}
-            {job.location && <MetaItem icon={MapPin}>{job.location}</MetaItem>}
+            {whereText(job.location, job.workMode) && (
+              <MetaItem icon={MapPin}>{whereText(job.location, job.workMode)}</MetaItem>
+            )}
             <MetaItem icon={Banknote}>
               {formatSalaryRange(job.salaryMinLpa, job.salaryMaxLpa)} LPA
             </MetaItem>

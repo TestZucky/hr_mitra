@@ -34,6 +34,9 @@ export interface CallScript {
   notes: Record<string, string>;
   /** The one gentle counter on salary, when there is a budget to hold to. */
   negotiation?: string | null;
+  /** What she may say about the role when asked: its title and where the
+   * work is, as the HR put them on the opening. */
+  roleFacts: string;
 }
 
 /** One reply the page asks the model for. */
@@ -60,8 +63,10 @@ const VOICE =
 const OFF_TOPIC =
   'If they asked you anything unrelated to this interview or the role (general knowledge, maths, news, famous people, anything else), do not answer it: say kindly that you can only talk about this interview and the role, and ask your last question again.';
 
-const ROLE_QUESTION =
-  'If they asked about the role, the pay or the next steps, say the hiring team will get back to them on that.';
+// Asked "is this remote?", she answers from what the HR put on the opening,
+// and only that: anything else about the role would be her guess.
+const aboutTheRole = (facts: string) =>
+  `If they asked whether the role is remote, hybrid or in the office, where it is, or what it is called, answer briefly from these facts only: ${facts} If they asked anything else about the role, the pay or the next steps, say the hiring team will get back to them on that.`;
 
 // Not "Okay, thanks." every time: a reaction that shows she listened, but a
 // few words, not a speech. Measured live: "Got it. Thanks for sharing that.
@@ -149,7 +154,7 @@ export class InterviewFlow {
   }
 
   private next(): Turn | null {
-    const { questions, notes, closing, opening, negotiation } = this.script;
+    const { questions, notes, closing, opening, negotiation, roleFacts } = this.script;
     const step = this.step;
     switch (step.kind) {
       case 'greeting':
@@ -200,7 +205,7 @@ export class InterviewFlow {
       case 'closing':
         this.aim({ kind: 'goodbye' }, '', () => true);
         return {
-          instructions: `${VOICE} If they asked about the role, the pay or the next steps, say the hiring team will get back to them on it. If they said something more about salary, say you have noted it for the team. Only if they asked something clearly unrelated to the job, say kindly you can only help with this interview. If they had no questions, do not mention questions. Then thank them by name and wish them a good day, in one or two short sentences. Ask nothing else.`,
+          instructions: `${VOICE} ${aboutTheRole(roleFacts)} If they said something more about salary, say you have noted it for the team. Only if they asked something clearly unrelated to the job, say kindly you can only help with this interview. If they had no questions, do not mention questions. Then thank them by name and wish them a good day, in one or two short sentences. Ask nothing else.`,
           mayEnd: false,
         };
       default:
@@ -343,7 +348,7 @@ export class InterviewFlow {
     const question = this.script.questions[index];
     this.aim({ kind: 'question', index }, question, saying(question));
     return {
-      instructions: `${VOICE} Your last question was: "${previous}". Now look at their reply. ${OFF_TOPIC} If they asked you to repeat it, repeat it more simply. If their answer was unclear, ask one short follow-up about it. In those cases stop there. ${HOLD} ${ROLE_QUESTION} Otherwise: ${REACT} Then ask: "${question}"`,
+      instructions: `${VOICE} Your last question was: "${previous}". Now look at their reply. ${OFF_TOPIC} If they asked you to repeat it, repeat it more simply. If their answer was unclear, ask one short follow-up about it. In those cases stop there. ${HOLD} ${aboutTheRole(this.script.roleFacts)} Otherwise: ${REACT} Then ask: "${question}"`,
       mayEnd: false,
       question: index,
     };
