@@ -109,6 +109,11 @@ class Interview(Owned, TimestampMixin, Base):
     # until it has been, then deleted and nulled.
     microphone_uri: Mapped[str | None]
 
+    # Camera photos from the calls, with consent (2026-09-29): `{uri, attempt,
+    # takenAt}` each, a few per attempt, so the HR can see who they spoke to.
+    # Null or empty when the candidate had no camera or turned it down.
+    photos: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONB)
+
     # The latest attempt's call, as the server opened it, and what the
     # server's line into it heard: `{question, text, start_ms, end_ms}` per
     # stretch of the candidate's speech, `question` the index asked before it

@@ -179,6 +179,23 @@ flowchart TD
 What is **not** judged: network quality, accent, or how the candidate sounds.
 Only what they said, against the question it answered.
 
+## Who took the call: photos (2026-09-29)
+
+Nothing else shows the HR that the person on the call is the candidate, so
+the page takes **three camera photos** during each attempt: when the call is
+connected, at a random moment in the middle, and as it closes. The consent
+line says so, and the candidate confirms they are the person named.
+
+- **Optional.** No camera, or a camera turned down, and the interview goes
+  ahead; the HR sees "Camera was off". Nobody is lost for their device.
+- **No face matching.** The HR looks at the photos and compares them with the
+  person they meet later. No model sees them.
+- **Checked on the way in**: only during an attempt whose call was opened
+  (up to its length plus three minutes), at most three per attempt, and only
+  a JPEG by its bytes, at most 300 KB.
+- **Kept like the recording**: in our bucket, each view audit-logged
+  (`interview.photo_viewed`), deleted on erasure and by the retention purge.
+
 ## Busy, silent, or cut off
 
 A call ends one of three ways. Only a **completed** call uses the link up.

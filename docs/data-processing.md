@@ -33,7 +33,10 @@ being written as though it were permanent.
 The interview is the one place audio reaches OpenAI, and the one place a
 candidate's browser talks to OpenAI directly — with a secret we mint per
 attempt that is good for two minutes and one session. Recordings are kept in
-our bucket, never theirs, and deleted with the candidate (T30).
+our bucket, never theirs, and deleted with the candidate (T30). **Camera
+photos** taken during the call (2026-09-29, up to three per attempt, with the
+candidate's consent) never reach OpenAI: they go from the browser to our API
+and bucket only, and are deleted with the recording.
 
 No CV file is uploaded. A CV reaches OpenAI as text in a request body, never as an
 object they store on our behalf — which is why there is nothing at OpenAI for
