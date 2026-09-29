@@ -46,7 +46,8 @@ export function CandidateDetailPage() {
   // Read here rather than by the interview section alone: the decision
   // buttons wait on its result (D21), and the two must agree.
   const interview = useInterview(applicationId);
-  const interviewAllowance = useFreePlan().freePlan?.aiPhoneScreens ?? null;
+  const { freePlan, refresh: refreshFreePlan } = useFreePlan();
+  const interviewAllowance = freePlan?.aiPhoneScreens ?? null;
   const [requestedTab, setTab] = useTabParam();
 
   // Only when there is nothing to show. A refresh, after a decision conflict,
@@ -223,6 +224,8 @@ export function CandidateDetailPage() {
           applicationId={application.id}
           state={interview}
           allowance={interviewAllowance}
+          canSend={application.status === 'TELEPHONIC_ROUND' && !!application.candidateEmail}
+          onSent={refreshFreePlan}
         />
       )}
       {tab === 'questions' && (

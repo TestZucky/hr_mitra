@@ -185,6 +185,25 @@ def test_past_the_free_calls_no_link_is_sent_and_a_resend_is_refused(
     asyncio.run(check())
 
 
+def test_the_hr_can_send_a_first_link_to_a_candidate_who_got_none() -> None:
+    """A candidate in the round with no link, from the candidate page's button:
+    the link goes out and spends one of the free AI phone screens."""
+
+    async def check() -> None:
+        inbox = Inbox()
+        async with committing_api(mailer=inbox) as (client, db):
+            await _signed_in(client, db)
+            never_sent, _ = await _two_in_the_telephonic_round(client, db)
+
+            sent = await client.post(f"/applications/{never_sent}/interview")
+            assert sent.status_code == HTTPStatus.CREATED, sent.text
+            assert len(inbox.interview_links) == 1
+            used = (await client.get("/free-plan")).json()["aiPhoneScreens"]["used"]
+            assert used == 1
+
+    asyncio.run(check())
+
+
 def test_erasing_a_candidate_gives_back_none_of_the_free_plan(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

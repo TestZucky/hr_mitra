@@ -30,6 +30,7 @@ export const ATTENTION_QUERIES = {
   toReview: { status: 'SCREENED', decision: 'REVIEW' },
   interviewsToDecide: { interview: 'UNSURE' },
   expiredInterviews: { interview: 'EXPIRED' },
+  noAiCall: { interview: 'NO_LINK' },
   shortlisted: { status: 'SHORTLISTED' },
   unreadable: { status: 'FAILED' },
 } as const satisfies Record<keyof AttentionCounts, CandidateQuery>;

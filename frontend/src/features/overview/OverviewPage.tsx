@@ -5,6 +5,7 @@ import {
   Gauge,
   Phone,
   PhoneMissed,
+  PhoneOff,
   Plus,
   Sparkles,
   TriangleAlert,
@@ -242,6 +243,7 @@ const COLUMNS: Record<number, string> = {
   3: 'md:grid-cols-3',
   4: 'md:grid-cols-2',
   5: 'md:grid-cols-2 lg:grid-cols-3',
+  6: 'md:grid-cols-2 lg:grid-cols-3',
 };
 
 /** Where each card's button goes: the candidates list, narrowed the same way
@@ -283,6 +285,15 @@ function Attention({ overview }: { overview: Overview }) {
       title: (count, one) => `${count} interview link${one ? '' : 's'} expired`,
       detail: 'The candidate never finished the call. Resend the link or decide.',
       to: candidatesWith(ATTENTION_QUERIES.expiredInterviews),
+      action: 'See candidates',
+    },
+    {
+      count: attention.noAiCall,
+      icon: PhoneOff,
+      title: (count, one) => `${count} candidate${one ? '' : 's'} got no AI call`,
+      detail:
+        'They reached the telephonic round without an AI interview link. Call them, or send one.',
+      to: candidatesWith(ATTENTION_QUERIES.noAiCall),
       action: 'See candidates',
     },
     {

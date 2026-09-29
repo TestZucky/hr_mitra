@@ -211,6 +211,7 @@ class AttentionCounts(BaseModel):
     to_review: int
     interviews_to_decide: int
     expired_interviews: int
+    no_ai_call: int
     shortlisted: int
     unreadable: int
 
@@ -220,6 +221,7 @@ class AttentionCounts(BaseModel):
             to_review=attention.to_review,
             interviews_to_decide=attention.interviews_to_decide,
             expired_interviews=attention.expired_interviews,
+            no_ai_call=attention.no_ai_call,
             shortlisted=attention.shortlisted,
             unreadable=attention.unreadable,
         )

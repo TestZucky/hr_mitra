@@ -10,15 +10,21 @@ import { InterviewCard } from './InterviewCard';
 function Card({
   applicationId,
   allowance = null,
+  canSend = false,
+  onSent,
 }: {
   applicationId: string;
   allowance?: Allowance | null;
+  canSend?: boolean;
+  onSent?: () => void;
 }) {
   return (
     <InterviewCard
       applicationId={applicationId}
       state={useInterview(applicationId)}
       allowance={allowance}
+      canSend={canSend}
+      onSent={onSent}
     />
   );
 }
@@ -132,5 +138,41 @@ describe('InterviewCard', () => {
       'href',
       '/contact?topic=BILLING',
     );
+  });
+
+  it('sends a first link to a candidate who got none, once there are calls left', async () => {
+    fetchInterview.mockResolvedValue(null);
+    resendInterview.mockResolvedValue(interview());
+    const onSent = vi.fn();
+    render(
+      <Card applicationId="app-1" allowance={{ used: 3, allowance: 5 }} canSend onSent={onSent} />,
+    );
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Send AI interview link' }));
+
+    expect(resendInterview).toHaveBeenCalledWith('app-1');
+    expect(await screen.findByText(/Link emailed/)).toBeVisible();
+    // It spent one, so the page asks the free plan again.
+    expect(onSent).toHaveBeenCalled();
+  });
+
+  it('offers no send button when the calls are used up', async () => {
+    fetchInterview.mockResolvedValue(null);
+    render(
+      <MemoryRouter>
+        <Card applicationId="app-1" allowance={{ used: 5, allowance: 5 }} canSend />
+      </MemoryRouter>,
+    );
+
+    await screen.findByText(/No AI interview link was sent/);
+    expect(screen.queryByRole('button', { name: /send/i })).not.toBeInTheDocument();
+  });
+
+  it('offers no send button for a candidate it cannot reach', async () => {
+    fetchInterview.mockResolvedValue(null);
+    render(<Card applicationId="app-1" allowance={{ used: 0, allowance: 5 }} />);
+
+    await screen.findByText(/No AI interview link has been sent/);
+    expect(screen.queryByRole('button', { name: /send/i })).not.toBeInTheDocument();
   });
 });

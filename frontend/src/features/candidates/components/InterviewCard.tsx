@@ -29,17 +29,29 @@ const DATE = new Intl.DateTimeFormat(undefined, {
 
 /** `state` is the page's, shared with the decision buttons, which wait for
  * the result this card shows. `allowance`, the free plan's AI phone screens,
- * says why there is no link when that is the reason. */
+ * says why there is no link when that is the reason. `canSend`, the candidate
+ * is in the telephonic round with an email address, is when a candidate with
+ * no link can be sent one from here: the one the free plan could not cover
+ * when they passed, once there are calls again. `onSent` follows every link
+ * sent from here, which may have spent one. */
 export function InterviewCard({
   applicationId,
   state,
   allowance = null,
+  canSend = false,
+  onSent,
 }: {
   applicationId: string;
   state: InterviewState;
   allowance?: Allowance | null;
+  canSend?: boolean;
+  onSent?: () => void;
 }) {
   const { interview, status, error, refresh, apply } = state;
+  const sent = (link: Interview) => {
+    apply(link);
+    onSent?.();
+  };
 
   return (
     <Card className="mb-4 p-4 sm:p-6">
@@ -66,7 +78,21 @@ export function InterviewCard({
           <PaidPlanLink />.
         </p>
       )}
-      {status === 'ready' && interview === null && !usedUp(allowance) && (
+      {status === 'ready' && interview === null && !usedUp(allowance) && canSend && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-[13px] leading-[1.6] text-ink-muted">
+            No AI interview link has been sent. Send one and the candidate is emailed a link to the
+            AI voice interview, or call them yourself.
+          </p>
+          <ResendButton
+            applicationId={applicationId}
+            onResent={sent}
+            fresh
+            label="Send AI interview link"
+          />
+        </div>
+      )}
+      {status === 'ready' && interview === null && !usedUp(allowance) && !canSend && (
         <p className="text-[13px] text-ink-muted">
           No AI interview link has been sent. One goes out when a candidate reaches the telephonic
           round, if they have an email address and your free AI phone screens are not used up (5 on
@@ -77,7 +103,7 @@ export function InterviewCard({
         <InterviewBody
           applicationId={applicationId}
           interview={interview}
-          onResent={apply}
+          onResent={sent}
           onRefresh={refresh}
         />
       )}
@@ -134,10 +160,12 @@ function ResendButton({
   applicationId,
   onResent,
   fresh,
+  label,
 }: {
   applicationId: string;
   onResent: (interview: Interview) => void;
   fresh: boolean;
+  label?: string;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -159,7 +187,7 @@ function ResendButton({
         }}
       >
         {fresh ? <Mail size={13} /> : <RefreshCw size={13} />}
-        {fresh ? 'Send a new link' : 'Resend link'}
+        {label ?? (fresh ? 'Send a new link' : 'Resend link')}
       </Button>
       {error && (
         <p role="alert" className="text-[12px] text-reject">

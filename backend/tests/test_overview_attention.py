@@ -3,7 +3,8 @@
 What is worth protecting: **each count is exact and is the size of the list
 its card links to**, and the interview piles mean what the HR reads them as.
 An UNSURE call waits for the HR only until they move the candidate or send a
-new link, and an expired link is one that ran out before a completed call.
+new link, an expired link is one that ran out before a completed call, and a
+candidate with no AI call is one in the round who was never sent a link.
 """
 
 import asyncio
@@ -93,7 +94,12 @@ async def _files(client: AsyncClient, query: str) -> list[str]:
     return sorted(row["cvFileName"] for row in response.json()["items"])
 
 
-def test_each_pile_is_counted_exactly_and_matches_its_list() -> None:
+def test_each_pile_is_counted_exactly_and_matches_its_list(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Six CVs, one past the allowance the tests run under.
+    monkeypatch.setenv("FREE_CV_ALLOWANCE", "10")
+
     async def check() -> None:
         async with committing_api() as (client, db):
             hr_user_id = await _sign_in(client, db)
@@ -105,6 +111,7 @@ def test_each_pile_is_counted_exactly_and_matches_its_list() -> None:
                     "unsure-resent.pdf",
                     "unsure-decided.pdf",
                     "expired.pdf",
+                    "no-link.pdf",
                 ],
             )
             db.expire_all()
@@ -115,6 +122,8 @@ def test_each_pile_is_counted_exactly_and_matches_its_list() -> None:
                 # The HR moved them on after the UNSURE call: decided.
                 "unsure-decided.pdf": ApplicationStatus.SHORTLISTED,
                 "expired.pdf": ApplicationStatus.TELEPHONIC_ROUND,
+                # In the round with no link ever sent: the free calls ran out.
+                "no-link.pdf": ApplicationStatus.TELEPHONIC_ROUND,
             }
             for name, status in statuses.items():
                 application = await db.get(Application, ids[name])
@@ -162,12 +171,14 @@ def test_each_pile_is_counted_exactly_and_matches_its_list() -> None:
                 "toReview": 1,
                 "interviewsToDecide": 1,
                 "expiredInterviews": 1,
+                "noAiCall": 1,
                 "shortlisted": 1,
                 "unreadable": 0,
             }
 
             assert await _files(client, "?interview=UNSURE") == ["unsure.pdf"]
             assert await _files(client, "?interview=EXPIRED") == ["expired.pdf"]
+            assert await _files(client, "?interview=NO_LINK") == ["no-link.pdf"]
 
             # Another HR's counts are their own.
             await client.post("/auth/logout")

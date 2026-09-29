@@ -169,18 +169,29 @@ def _public_state(interview: Interview, subject: applications.InterviewSubject) 
 
 class Narrowing(StrEnum):
     """What a candidate list may be narrowed to on the interview: a call scored
-    UNSURE that waits for the HR, or a link that ran out unused."""
+    UNSURE that waits for the HR, a link that ran out unused, or no link ever
+    sent, most often because the free plan's AI phone screens ran out."""
 
     UNSURE = "UNSURE"
     EXPIRED = "EXPIRED"
+    NO_LINK = "NO_LINK"
 
 
 def narrowed_to(scope: Scope, narrowing: Narrowing) -> Select[tuple[UUID]]:
     """The applications at this point of the interview, as a subquery for
-    `applications` to filter and count its own list with."""
+    `applications` to filter and count its own list with. Not NO_LINK, which
+    is the candidates *outside* a set: see `ever_invited`."""
     if narrowing is Narrowing.UNSURE:
         return repository.unsure_undecided(scope)
-    return repository.expired_unused(scope, _now())
+    if narrowing is Narrowing.EXPIRED:
+        return repository.expired_unused(scope, _now())
+    raise ValueError(f"{narrowing} names no interviews; use ever_invited")
+
+
+def ever_invited(scope: Scope) -> Select[tuple[UUID]]:
+    """The applications ever sent a link, as a subquery. A candidate in the
+    telephonic round outside it got no AI call (NO_LINK)."""
+    return repository.invited(scope)
 
 
 def calls_of(scope: Scope) -> applications.Calls:
