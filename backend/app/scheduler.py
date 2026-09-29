@@ -10,10 +10,11 @@ failed task would hold a slot for the length of the wait, and lose the retry
 entirely if the container stopped. Filing it means the wait survives a restart,
 and means something has to read the file back. That is this.
 
-**Three periodic jobs**, declared below: T30.1's purge, the sweep that sends
-a CV whose screening was never queued, and the one that gives back the AI
-phone screen of an interview link that ran out unused. The purge found this process already
-running, which is what D12 bought.
+**Four periodic jobs**, declared below: T30.1's purge, the sweep that sends
+a CV whose screening was never queued, the one that completes an interview
+call whose recording never arrived, and the one that gives back the AI phone
+screen of an interview link that ran out unused. The purge found this process
+already running, which is what D12 bought.
 
 The same image as the API and the worker, with a different command, so there is
 one thing to build and one place a bug can be.
@@ -29,7 +30,7 @@ from app.core.error_reporting import init_error_reporting
 from app.core.logs import configure_logging
 from app.core.queue import create_broker, create_schedule_source
 from app.features.applications.screening import REQUEUE_TASK
-from app.features.interviews.names import GIVE_BACK_TASK
+from app.features.interviews.names import GIVE_BACK_TASK, UNSENT_TASK
 from app.features.retention.tasks import PURGE_TASK
 
 logger = logging.getLogger(__name__)
@@ -47,6 +48,11 @@ PURGE_CRON = "30 3 * * *"
 # only acts on one that has waited ten minutes, so this bounds how long such a
 # CV waits past that, and an idle sweep is one Redis read.
 REQUEUE_CRON = "*/5 * * * *"
+
+# Every five minutes, offset from the requeue, the sweep that completes an
+# interview call whose recording never arrived. It waits five minutes for the
+# upload, so a candidate's result is at most ten minutes behind their call.
+UNSENT_CRON = "2-59/5 * * * *"
 
 # Hourly, the sweep that gives back the AI phone screen of a link that ran out
 # unused. A link lasts days, so an hour late is nothing to the HR.
@@ -83,6 +89,13 @@ class PeriodicJobs(ScheduleSource):
                 args=[],
                 kwargs={},
                 cron=REQUEUE_CRON,
+            ),
+            ScheduledTask(
+                task_name=UNSENT_TASK,
+                labels={},
+                args=[],
+                kwargs={},
+                cron=UNSENT_CRON,
             ),
             ScheduledTask(
                 task_name=GIVE_BACK_TASK,

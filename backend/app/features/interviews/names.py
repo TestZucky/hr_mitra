@@ -12,6 +12,9 @@ from app.core.queue import TaskQueue
 
 INVITE_TASK = "interviews.invite"
 SCORE_TASK = "interviews.score"
+# The sweep that completes a call the server heard to its end but whose
+# recording never arrived: our failure, never the candidate's.
+UNSENT_TASK = "interviews.complete_unsent"
 # The sweep that gives back the AI phone screen of a link that ran out unused.
 GIVE_BACK_TASK = "interviews.give_back_expired"
 

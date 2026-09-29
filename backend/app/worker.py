@@ -51,7 +51,7 @@ from app.features.applications.tasks import (
 )
 from app.features.interviews import service as interviews
 from app.features.interviews import tasks as interview_tasks
-from app.features.interviews.names import GIVE_BACK_TASK, INVITE_TASK, SCORE_TASK
+from app.features.interviews.names import GIVE_BACK_TASK, INVITE_TASK, SCORE_TASK, UNSENT_TASK
 from app.features.jobs.requirements import EXTRACTION_TASK
 from app.features.jobs.tasks import extract_requirements_task
 from app.features.retention.tasks import PURGE_TASK, purge_task
@@ -167,6 +167,11 @@ def build_broker() -> AsyncBroker:
         requeue_stranded_task(session_factory, broker, create_redis_client(redis_url)),
         task_name=REQUEUE_TASK,
     )
+    # The third: a whole interview call whose recording never arrived.
+    broker.register_task(
+        interview_tasks.complete_unsent_task(session_factory, broker, settings),
+        task_name=UNSENT_TASK,
+    )
     # Hourly: an AI phone screen back for every link that ran out unused.
     broker.register_task(
         interview_tasks.give_back_expired_task(session_factory), task_name=GIVE_BACK_TASK
@@ -180,6 +185,7 @@ def build_broker() -> AsyncBroker:
             INVITE_TASK,
             SCORE_TASK,
             REQUEUE_TASK,
+            UNSENT_TASK,
             GIVE_BACK_TASK,
         )
     )

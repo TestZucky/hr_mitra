@@ -8,7 +8,7 @@ import {
   PhoneOff,
   TriangleAlert,
 } from 'lucide-react';
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
 import { BrandMark } from '@/components/ui/BrandMark';
 import { Button } from '@/components/ui/Button';
@@ -18,9 +18,12 @@ import { ApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { paths } from '@/routes/paths';
 import type { PublicInterview, StartedInterview } from '@/types';
-import { fetchPublicInterview, openInterviewCall, sendRecording, startInterview } from './api';
+import { fetchPublicInterview, openInterviewCall, sendPhoto, startInterview } from './api';
 import { clock } from './callRules';
-import { useInterviewCall } from './useInterviewCall';
+import { deliverRecording } from './delivery';
+import { forgetRecording, keptRecording, type Recording } from './keptRecording';
+import { useCallPhotos } from './useCallPhotos';
+import { KEPT_NOTE, useInterviewCall } from './useInterviewCall';
 
 /**
  * The page an interview link opens (D21). Public: no account and no sign-in,
@@ -37,11 +40,24 @@ export function InterviewPage() {
   const [error, setError] = useState<string | null>(null);
   const [session, setSession] = useState<StartedInterview | null>(null);
   const [starting, setStarting] = useState(false);
+  // A finished call's recording this browser still holds: sent before
+  // anything else, since the call is done and only the sending failed.
+  const [kept, setKept] = useState<Recording | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
     fetchPublicInterview(token, controller.signal)
-      .then(setView)
+      .then(async (found) => {
+        if (found.state === 'INVITED') {
+          const recording = await keptRecording(token);
+          if (controller.signal.aborted) return;
+          setKept(recording);
+        } else {
+          // Completed, or the link no longer takes one: nothing left to send.
+          void forgetRecording(token);
+        }
+        setView(found);
+      })
       .catch((cause: unknown) => {
         if (controller.signal.aborted) return;
         setError(cause instanceof ApiError ? cause.message : 'Something went wrong.');
@@ -72,6 +88,17 @@ export function InterviewPage() {
         onRestart={() => {
           setSession(null);
           start();
+        }}
+      />
+    );
+  } else if (kept) {
+    body = (
+      <SendKept
+        token={token}
+        recording={kept}
+        onGone={() => {
+          // Refused for good: the link is the candidate's to start again.
+          setKept(null);
         }}
       />
     );
@@ -189,6 +216,10 @@ function Welcome({
         <li>
           • You can stop and come back to this link later; it starts again from the beginning.
         </li>
+        <li>
+          • If you allow your camera, it takes 3 photos during the call so the hiring team can see
+          who they spoke to. The interview works without it.
+        </li>
       </ul>
       <label className="mt-6 flex items-start gap-2.5 text-[13px] leading-[1.6] text-ink-muted">
         <input
@@ -198,9 +229,13 @@ function Welcome({
           className="mt-1"
         />
         <span>
-          I understand the interview is held by an AI and is{' '}
-          <strong className="font-medium text-ink">recorded</strong> so the hiring team can listen
-          to it, and I agree.
+          I confirm I am{' '}
+          <strong className="font-medium text-ink">
+            {view.firstName ?? 'the person this interview was sent to'}
+          </strong>
+          . I understand the interview is held by an AI and is{' '}
+          <strong className="font-medium text-ink">recorded</strong>, with photos if I allow my
+          camera, so the hiring team can see and listen to it, and I agree.
         </span>
       </label>
       <Button className="mt-5" fullWidth onClick={onStart} disabled={!agreed || starting}>
@@ -216,6 +251,65 @@ function Welcome({
   );
 }
 
+/** Sends the recording of a finished call that this browser kept when it
+ * could not be sent. */
+function SendKept({
+  token,
+  recording,
+  onGone,
+}: {
+  token: string;
+  recording: Recording;
+  onGone: () => void;
+}) {
+  const [phase, setPhase] = useState<'sending' | 'done' | 'failed'>('sending');
+  const send = useCallback(() => {
+    deliverRecording(token, recording)
+      .then(() => setPhase('done'))
+      .catch((cause: unknown) => {
+        if (cause instanceof ApiError && !cause.isNetworkFailure && cause.status < 500) {
+          // Refused for good, and forgotten: say so on the page behind.
+          onGone();
+          return;
+        }
+        setPhase('failed');
+      });
+  }, [token, recording, onGone]);
+  // Once, on arrival: a second send in development's double mount would only
+  // be answered "already completed", but it is two uploads of the same call.
+  const sent = useRef(false);
+  useEffect(() => {
+    if (sent.current) return;
+    sent.current = true;
+    send();
+  }, [send]);
+  const again = () => {
+    setPhase('sending');
+    send();
+  };
+
+  if (phase === 'done') {
+    return (
+      <Message
+        icon={CircleCheck}
+        title="Thank you, your interview is complete"
+        detail="The hiring team will be in touch."
+      />
+    );
+  }
+  if (phase === 'failed') {
+    return (
+      <Message
+        icon={TriangleAlert}
+        title="Your interview was not sent yet"
+        detail={KEPT_NOTE}
+        action={<Button onClick={again}>Try again</Button>}
+      />
+    );
+  }
+  return <Message icon={Loader} spin title="Sending your interview…" />;
+}
+
 function LiveCall({
   session,
   token,
@@ -229,16 +323,14 @@ function LiveCall({
   jobTitle: string;
   onRestart: () => void;
 }) {
-  const send = useCallback(
-    (recording: { call: Blob; microphone: Blob; questionMarks: number[] }) =>
-      sendRecording(token, recording),
-    [token],
-  );
+  const send = useCallback((recording: Recording) => deliverRecording(token, recording), [token]);
   const openCall = useCallback(
     (sdp: string) => openInterviewCall(token, sdp).then((opened) => opened.answerSdp),
     [token],
   );
   const { state, toggleMute, leave, resend } = useInterviewCall(session, send, openCall);
+  const photo = useCallback((image: Blob) => sendPhoto(token, image), [token]);
+  const camera = useCallPhotos(state.phase, photo);
 
   if (state.phase === 'done') {
     return (
@@ -271,7 +363,7 @@ function LiveCall({
       <Centered>
         <Message
           icon={TriangleAlert}
-          title="Your interview was not saved yet"
+          title="Your interview was not sent yet"
           detail={state.error}
           action={<Button onClick={resend}>Try again</Button>}
         />
@@ -296,6 +388,7 @@ function LiveCall({
       muted={state.muted}
       you={firstName}
       question={state.question}
+      camera={camera}
       onToggleMute={toggleMute}
       onLeave={leave}
     />
@@ -316,6 +409,7 @@ function CallStage({
   muted,
   you,
   question,
+  camera,
   onToggleMute,
   onLeave,
 }: {
@@ -326,6 +420,8 @@ function CallStage({
   muted: boolean;
   you: string | null;
   question: { number: number; of: number; text: string } | null;
+  /** The candidate's own camera, shown to them, when they allowed it. */
+  camera: MediaStream | null;
   onToggleMute: () => void;
   onLeave: () => void;
 }) {
@@ -365,6 +461,7 @@ function CallStage({
             initial={(you ?? 'Y').charAt(0).toUpperCase()}
             speaking={speaking === 'candidate' && !muted}
             muted={muted}
+            camera={camera}
             tone="bg-[#81c995] text-[#0d652d]"
           />
         </div>
@@ -428,6 +525,7 @@ function Tile({
   initial,
   speaking,
   muted = false,
+  camera = null,
   tone,
 }: {
   name: string;
@@ -435,10 +533,12 @@ function Tile({
   initial: string;
   speaking: boolean;
   muted?: boolean;
+  camera?: MediaStream | null;
   tone: string;
 }) {
   return (
-    <div className="relative flex aspect-[4/3] items-center justify-center rounded-2xl bg-[#3c4043] pb-8 sm:aspect-video">
+    <div className="relative flex aspect-[4/3] items-center justify-center overflow-hidden rounded-2xl bg-[#3c4043] pb-8 sm:aspect-video">
+      {camera && <SelfView stream={camera} />}
       <span
         aria-hidden
         className={cn(
@@ -463,6 +563,24 @@ function Tile({
       )}
       {speaking && <span className="sr-only">{name} is speaking</span>}
     </div>
+  );
+}
+
+/** The candidate's own camera, mirrored as a mirror is, over their tile. */
+function SelfView({ stream }: { stream: MediaStream }) {
+  const video = useRef<HTMLVideoElement>(null);
+  useEffect(() => {
+    if (video.current) video.current.srcObject = stream;
+  }, [stream]);
+  return (
+    <video
+      ref={video}
+      autoPlay
+      muted
+      playsInline
+      aria-label="Your camera"
+      className="absolute inset-0 size-full -scale-x-100 object-cover"
+    />
   );
 }
 
