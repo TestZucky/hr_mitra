@@ -396,7 +396,9 @@ async def decide_about_candidate(
     application_id: UUID,
     body: HrDecision,
 ) -> ApplicationDetailResponse:
-    """Move this candidate to interview, or reject them.
+    """Move this candidate to interview, or reject them. Also the HR
+    overruling the AI: a CV it rejected into the telephonic round, or a
+    candidate its interview rejected to shortlisted (2026-09-29).
 
     `PUT`, because the body is the whole decision: sending it twice leaves the
     same candidate in the same place, which is what a button a flaky connection
@@ -418,6 +420,11 @@ async def decide_about_candidate(
     # Asked of that feature here, because it reads this one.
     if body.decision in (HrVerdict.SHORTLISTED, HrVerdict.REJECTED):
         await interviews.clear_for_decision(db, scope, application_id)
+    # Shortlisting a candidate the AI interview rejected is an override
+    # (2026-09-29), and only that feature knows whether it did.
+    rejected_by_call = body.decision == HrVerdict.SHORTLISTED and (
+        await interviews.rejected_by_call(scope, application_id)
+    )
     detail = await service.decide(
         db,
         scope,
@@ -425,6 +432,7 @@ async def decide_about_candidate(
         application_id,
         verdict=body.decision,
         expected_updated_at=body.expected_updated_at,
+        rejected_by_call=rejected_by_call,
     )
     # Into the telephonic round means an interview link (D21), sent by the
     # worker once this has committed, so it is never about a move rolled back.

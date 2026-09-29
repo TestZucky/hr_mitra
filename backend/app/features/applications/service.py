@@ -3,7 +3,7 @@
 import logging
 from collections.abc import Awaitable, Callable, Collection, Sequence
 from dataclasses import dataclass, replace
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from enum import StrEnum
 from typing import Any, Literal
 from uuid import UUID
@@ -50,6 +50,9 @@ CANDIDATE_ERASED = "application.candidate_erased"
 SHORTLISTED = "application.shortlisted"
 REJECTED_BY_HR = "application.rejected"
 MOVED_TO_TELEPHONIC_ROUND = "application.moved_to_telephonic_round"
+# The HR moving on a candidate the AI rejected (2026-09-29), in place of the
+# step's own action, so every override can be counted.
+OVERRODE_AI = "application.ai_rejection_overridden"
 # A PASS moving itself on (D23): not a person's decision, so not in the audit
 # trail, logged, so the move is still traceable to the screening behind it.
 ADVANCED_ON_PASS = "application.advanced_on_pass"  # noqa: S105 - an event name
@@ -1899,15 +1902,20 @@ _DECISION_ACTIONS = {
 }
 
 # Where each move may be made from (D23). The telephonic round and a rejection
-# after the AI analysis are only for a REVIEW, a PASS has moved on by itself
-# and a REJECT is out, which `decide` checks against the bar as it is now.
+# after the AI analysis are only for a REVIEW, a PASS has moved on by itself;
+# a REJECT may only be moved on, as an override, which `decide` checks against
+# the bar as it is now. Shortlisted from rejected is only an override of the AI
+# interview, never the HR undoing their own rejection.
 _MOVES = {
     HrVerdict.TELEPHONIC_ROUND: (ApplicationStatus.SCREENED,),
-    HrVerdict.SHORTLISTED: (ApplicationStatus.TELEPHONIC_ROUND,),
+    HrVerdict.SHORTLISTED: (ApplicationStatus.TELEPHONIC_ROUND, ApplicationStatus.REJECTED),
     HrVerdict.REJECTED: (ApplicationStatus.SCREENED, ApplicationStatus.TELEPHONIC_ROUND),
 }
 _NOT_A_NEXT_STEP = "That is not a step this candidate can take from where they are."
-_AI_REJECTED = "The AI analysis rejected this candidate, so there is nothing to decide."
+_AI_REJECTED = (
+    "The AI analysis already rejected this candidate. "
+    "Move them to the telephonic round if you disagree."
+)
 
 _STALE = (
     "Someone else already updated this candidate. "
@@ -1923,8 +1931,14 @@ async def decide(
     *,
     verdict: HrVerdict,
     expected_updated_at: datetime,
+    rejected_by_call: bool = False,
 ) -> ApplicationDetail:
     """Record what a person decided about a candidate (T19.2).
+
+    **The HR may overrule the AI** (2026-09-29): a CV the analysis rejected
+    may be moved to the telephonic round, and a candidate the AI interview
+    rejected (`rejected_by_call`, asked of that feature by the caller) may be
+    shortlisted. Each is audit-logged as an override and stamped on the row.
 
     Raises `NotFoundError` for an application that is not the caller's, and
     `ConflictError` when the row has changed since the caller last read it.
@@ -1962,15 +1976,25 @@ async def decide(
 
     if application.status not in _MOVES[verdict]:
         raise ConflictError(_NOT_A_NEXT_STEP, code="NOT_A_NEXT_STEP")
+    overriding = False
+    if application.status == ApplicationStatus.REJECTED:
+        if not rejected_by_call:
+            raise ConflictError(_NOT_A_NEXT_STEP, code="NOT_A_NEXT_STEP")
+        overriding = True
     if application.status == ApplicationStatus.SCREENED:
         standing = (await standings_of(scope, [application])).get(application.id)
         if standing is not None and standing.decision == ScreeningDecision.REJECT:
-            raise ConflictError(_AI_REJECTED, code="AI_REJECTED")
+            if verdict != HrVerdict.TELEPHONIC_ROUND:
+                raise ConflictError(_AI_REJECTED, code="AI_REJECTED")
+            overriding = True
 
     application.status = ApplicationStatus(verdict.value)
+    action = OVERRODE_AI if overriding else _DECISION_ACTIONS[verdict]
+    if overriding:
+        application.overridden_at = datetime.now(UTC)
     await audit_logs.record(
         db,
-        action=_DECISION_ACTIONS[verdict],
+        action=action,
         hr_user_id=scope.hr_user_id,
         ip_address=ip,
         entity_type=ENTITY,
@@ -1981,7 +2005,7 @@ async def decide(
     logger.info(
         "an HR decided about a candidate",
         extra={
-            "event": _DECISION_ACTIONS[verdict],
+            "event": action,
             "hrUserId": str(scope.hr_user_id),
             "applicationId": str(application.id),
             "decision": verdict,

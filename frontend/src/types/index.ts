@@ -260,6 +260,9 @@ export interface ApplicationDetail {
   cvFileName: string;
   status: ApplicationStatus;
   failureReason: string | null;
+  /** When the HR moved this candidate on against the AI's rejection, if ever
+   * (2026-09-29): a CV it rejected, or a call it failed. */
+  overriddenAt: string | null;
   /** ISO date-time, and **the token a decision is made against** (T19.2): the
    * same HR may have this candidate open in two tabs, and sending back what
    * they last saw is what lets the second be told rather than silently win. */

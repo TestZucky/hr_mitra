@@ -1,3 +1,4 @@
+from datetime import datetime
 from enum import StrEnum
 from typing import Any
 from uuid import UUID
@@ -90,6 +91,10 @@ class Application(Owned, TimestampMixin, Base):
     # What the HR is shown when `status` is FAILED, "the PDF has no text in
     # it", not a stack trace. Null at every other status.
     failure_reason: Mapped[str | None]
+    # When the HR moved this candidate on against the AI (2026-09-29): a CV the
+    # analysis rejected, into the telephonic round, or a call the AI interview
+    # failed, to shortlisted. Null for every step the AI agreed with.
+    overridden_at: Mapped[datetime | None]
 
     # Personal data, and all nullable: they are extracted from the CV (T16),
     # which happens after the upload that creates the row. Null here means not

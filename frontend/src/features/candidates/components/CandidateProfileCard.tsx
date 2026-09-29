@@ -73,6 +73,9 @@ export function CandidateHeader({
           ) : (
             application.screening !== null && <Badge status={application.screening.decision} />
           )}
+          {application.overriddenAt !== null && (
+            <span className="text-[12px] text-ink-muted">Overridden by you</span>
+          )}
         </div>
         {facts.length > 0 && <p className="text-[13px] text-ink-muted">{facts.join(' · ')}</p>}
         {/* No opening for a CV sent from the jobs list that matched none

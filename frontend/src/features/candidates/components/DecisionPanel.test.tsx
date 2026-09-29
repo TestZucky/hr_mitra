@@ -42,6 +42,7 @@ function application(overrides: Partial<ApplicationDetail> = {}): ApplicationDet
     cvFileName: 'priya-sharma-cv.pdf',
     status: 'SCREENED',
     failureReason: null,
+    overriddenAt: null,
     updatedAt: '2026-09-22T10:00:00Z',
     candidateName: 'Priya Sharma',
     candidateEmail: 'priya@example.test',
@@ -169,9 +170,8 @@ describe('DecisionPanel', () => {
   it.each([
     // Moved on by itself: nobody needs to decide what the bar already has.
     ['a PASS', { screening: run('PASS') }],
-    // Out: the AI analysis rejected them.
-    ['a REJECT', { screening: run('REJECT') }],
     ['the last step', { status: 'SHORTLISTED' as const }],
+    // The HR's own rejection, or one with no failed AI interview behind it.
     ['a rejection', { status: 'REJECTED' as const }],
   ])('offers nothing for %s', (_, overrides) => {
     const { container } = render(
@@ -180,6 +180,45 @@ describe('DecisionPanel', () => {
 
     expect(container).toBeEmptyDOMElement();
   });
+
+  it.each([
+    [
+      'a CV the AI analysis rejected',
+      { screening: run('REJECT') },
+      false,
+      /move to telephonic round anyway/i,
+      'TELEPHONIC_ROUND',
+    ],
+    [
+      'a candidate the AI interview rejected',
+      { status: 'REJECTED' as const, screening: run('PASS') },
+      true,
+      /shortlist anyway/i,
+      'SHORTLISTED',
+    ],
+  ])(
+    'lets the HR overrule %s, once confirmed, and nothing else',
+    async (_, overrides, interviewFailed, label, verdict) => {
+      decide.mockResolvedValue(application());
+      render(
+        <DecisionPanel
+          application={application(overrides)}
+          onDecided={vi.fn()}
+          onStale={vi.fn()}
+          interviewFailed={interviewFailed}
+        />,
+      );
+
+      expect(screen.getAllByRole('button')).toHaveLength(1);
+      await userEvent.click(screen.getByRole('button', { name: label }));
+      expect(decide).not.toHaveBeenCalled();
+      expect(screen.getByText('Overrule the AI?')).toBeVisible();
+
+      await userEvent.click(screen.getAllByRole('button', { name: label }).at(-1)!);
+
+      expect(decide).toHaveBeenCalledWith('app-1', verdict, '2026-09-22T10:00:00Z');
+    },
+  );
 
   it('shows the refusal and reloads when somebody else got there first', async () => {
     decide.mockRejectedValue(

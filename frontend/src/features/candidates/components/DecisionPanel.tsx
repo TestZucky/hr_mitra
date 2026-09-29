@@ -9,7 +9,7 @@ import { PaidPlanLink } from '@/features/plan/PaidPlanLink';
 import { usedUp } from '@/features/plan/useFreePlan';
 import type { ApplicationDetail, HrVerdict, Allowance } from '@/types';
 import { decide } from '../api';
-import { nextSteps } from '../nextSteps';
+import { nextSteps, type Choice } from '../nextSteps';
 
 /**
  * The next step for a candidate, and only where there is one to take (D23).
@@ -17,14 +17,16 @@ import { nextSteps } from '../nextSteps';
  * | Where they are | What is offered |
  * | --- | --- |
  * | AI analysis done, **REVIEW** | Move to telephonic round · Reject |
+ * | AI analysis done, **REJECT** | Move to telephonic round anyway |
  * | **Telephonic round** | Shortlist · Reject |
+ * | **Rejected by the AI interview** | Shortlist anyway |
  * | anything else | nothing |
  *
- * A PASS has already moved on to the telephonic round by itself, a REJECT is
- * out, and shortlisted and rejected are where the product
- * stops, so none of those has anything to press. The API enforces the same
- * steps (409 `NOT_A_NEXT_STEP` / `AI_REJECTED`); this only declines to offer
- * what it would refuse.
+ * A PASS has already moved on to the telephonic round by itself, and
+ * shortlisted and the HR's own rejection are where the product stops. A step
+ * against the AI's rejection is an override (2026-09-29) and asks first. The
+ * API enforces the same steps (409 `NOT_A_NEXT_STEP` / `AI_REJECTED`); this
+ * only declines to offer what it would refuse.
  *
  * **Every decision carries the copy it was made from.** The same HR may have
  * this candidate open in two tabs, or on a laptop and a phone, and a
@@ -55,6 +57,8 @@ interface DecisionPanelProps {
   /** The candidate holds an interview link nobody has started a call on.
    * Deciding cancels it, so the step out of the round asks first. */
   unusedLink?: boolean;
+  /** The latest AI interview was scored FAIL: the HR may shortlist anyway. */
+  interviewFailed?: boolean;
   /** The free plan's AI phone screens, null until known. */
   interviewAllowance?: Allowance | null;
   /** The application as it stands after a decision, the server sends the whole
@@ -73,6 +77,7 @@ export function DecisionPanel({
   bare = false,
   awaitingInterview = false,
   unusedLink = false,
+  interviewFailed = false,
   interviewAllowance = null,
 }: DecisionPanelProps) {
   // Which verdict is in flight, so only the button that was pressed spins.
@@ -80,9 +85,10 @@ export function DecisionPanel({
   const [error, setError] = useState<string | null>(null);
   const [confirmingNoCall, setConfirmingNoCall] = useState(false);
   const [cancellingLink, setCancellingLink] = useState<HrVerdict | null>(null);
+  const [overriding, setOverriding] = useState<Choice | null>(null);
   const cancelsLink = unusedLink && application.status === 'TELEPHONIC_ROUND';
 
-  const choices = nextSteps(application);
+  const choices = nextSteps(application, interviewFailed);
   const offersTheRound = choices.some((choice) => choice.verdict === 'TELEPHONIC_ROUND');
   const callsUsedUp = usedUp(interviewAllowance);
 
@@ -115,7 +121,9 @@ export function DecisionPanel({
               type="button"
               className={cn(buttonStyles({ variant: choice.variant }), 'font-medium')}
               onClick={() => {
-                if (choice.verdict === 'TELEPHONIC_ROUND' && callsUsedUp) setConfirmingNoCall(true);
+                if (choice.overrides) setOverriding(choice);
+                else if (choice.verdict === 'TELEPHONIC_ROUND' && callsUsedUp)
+                  setConfirmingNoCall(true);
                 else if (cancelsLink) setCancellingLink(choice.verdict);
                 else choose(choice.verdict);
               }}
@@ -164,6 +172,29 @@ export function DecisionPanel({
           </p>
         </ConfirmDialog>
       )}
+
+      <ConfirmDialog
+        open={overriding !== null}
+        title="Overrule the AI?"
+        confirmLabel={overriding?.label ?? ''}
+        confirmVariant="primary"
+        onCancel={() => setOverriding(null)}
+        onConfirm={() => {
+          if (overriding !== null) choose(overriding.verdict);
+          setOverriding(null);
+        }}
+      >
+        <p>
+          {overriding?.overrides} {application.candidateName ?? 'This candidate'} will{' '}
+          {overriding?.verdict === 'SHORTLISTED'
+            ? 'be shortlisted'
+            : 'move to the telephonic round and be sent an AI interview link'}
+          .
+        </p>
+        <p className="mt-2">
+          This is recorded as your decision against the AI, and shown on the candidate.
+        </p>
+      </ConfirmDialog>
 
       {cancelsLink && (
         <ConfirmDialog
