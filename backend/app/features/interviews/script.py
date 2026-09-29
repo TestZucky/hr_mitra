@@ -8,8 +8,9 @@
    that the call is recorded and takes about five minutes, and whether it is
    a good time. If not, the link stays valid and the call ends.
 3. The questions, served by the candidate's page, in order: their current role; the company
-   (what they know of it and why they would join); two technical questions
-   written from the JD and their CV; notice period; location; salary.
+   (what they know of it and why they would join); the technical questions,
+   written from the JD and their CV when the link is made, each followed by
+   one follow-up on their answer; notice period; location; salary.
 4. **Salary, with respect.** An expectation above the opening's range is met
    once, politely, with the top of the range and a question whether they
    would consider it, then whatever they say is accepted. Never argued.
@@ -31,9 +32,11 @@ from typing import Any
 # and the opening still says, every time, that she is an AI.
 AGENT_NAME = "Maya"
 
-# Of the candidate's own questions (T40.2), which are written from the JD and
-# their CV, the technical part of the call.
+# The technical part of the call: questions written for this candidate from
+# the JD and their CV (`applications.interview_questions`), each probed once.
 TECHNICAL_QUESTIONS = 2
+# Where they start: after their current role and the company.
+FIRST_TECHNICAL = 2
 # Enough for a conversation that fits five minutes with room to answer.
 MAX_QUESTIONS = 7
 
@@ -54,6 +57,7 @@ HYBRID_MODE = "HYBRID"
 REMOTE_MODE = "REMOTE"
 
 SALARY_QUESTION = "What is your current CTC, and what are you expecting for this role?"
+NOTICE_QUESTION = "What is your notice period?"
 
 
 # **Served by code at their moment, not left to the brief.** Measured on
@@ -169,7 +173,7 @@ def questions_for(
     job_location: str | None,
     work_mode: str | None,
     company: str | None,
-    prescreen_questions: list[str],
+    technical: list[str],
 ) -> list[str]:
     """The questions for one candidate, in the order they are asked."""
     about_company = (
@@ -180,8 +184,8 @@ def questions_for(
     asked = [
         "Could you tell me briefly about your current role and what you work on day to day?",
         about_company,
-        *prescreen_questions[:TECHNICAL_QUESTIONS],
-        "What is your notice period?",
+        *technical[:TECHNICAL_QUESTIONS],
+        NOTICE_QUESTION,
     ]
     # A remote role is based nowhere, so there is nothing to relocate to.
     where = _where(work_mode, job_location)
@@ -189,6 +193,19 @@ def questions_for(
         asked.append(f"This role is {where}. Are you there already, or open to relocating?")
     asked.append(SALARY_QUESTION)
     return asked[:MAX_QUESTIONS]
+
+
+def technical_positions(questions: list[str]) -> list[int]:
+    """Which of a link's frozen questions are the technical ones: those between
+    the company question and the notice period, where `questions_for` puts
+    them. Read from the list itself, so it holds for any link ever made."""
+    if NOTICE_QUESTION not in questions:
+        return []
+    return list(range(FIRST_TECHNICAL, questions.index(NOTICE_QUESTION)))
+
+
+def technical_of(questions: list[str]) -> list[str]:
+    return [questions[index] for index in technical_positions(questions)]
 
 
 LAKHS = (

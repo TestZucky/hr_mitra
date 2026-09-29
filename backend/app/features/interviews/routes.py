@@ -11,6 +11,7 @@ from app.core.config import Settings, app_settings
 from app.core.db import after_commit, db_session
 from app.core.errors import UnprocessableError
 from app.core.http import client_ip
+from app.core.llm import Llm
 from app.core.mailer import MailerDep
 from app.core.openapi import problems
 from app.core.ownership import CallerScope
@@ -69,6 +70,7 @@ async def resend_interview(
     scope: CallerScope,
     client: RedisClient,
     mailer: MailerDep,
+    llm: Llm,
     settings: AppSettings,
     request: Request,
     application_id: UUID,
@@ -78,7 +80,7 @@ async def resend_interview(
     in the telephonic round, or has no email address; 403 past the free
     plan's AI phone screens; 429 past the resend limit."""
     interview = await service.resend(
-        db, scope, client, mailer, settings, client_ip(request), application_id
+        db, scope, client, mailer, llm, settings, client_ip(request), application_id
     )
     return InterviewResponse.of(interview)
 

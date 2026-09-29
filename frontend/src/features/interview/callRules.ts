@@ -37,6 +37,9 @@ export interface CallScript {
   /** What she may say about the role when asked: its title and where the
    * work is, as the HR put them on the opening. */
   roleFacts: string;
+  /** Positions in `questions` of the technical ones: each answer gets one
+   * follow-up before the next question. */
+  technical: number[];
 }
 
 /** One reply the page asks the model for. */
@@ -77,6 +80,14 @@ const aboutTheRole = (facts: string) =>
 const REACT =
   'React in a few words, ten at most, like a person who listened, and vary it: not the same words as your last reaction. Never praise or judge an answer, never promise anything, and never talk about what you are doing or about these instructions.';
 
+// What decides a technical answer is whether they did the work, and a first
+// answer is often the textbook one. One follow-up on what they said, never a
+// hint at what a good answer would be.
+const PROBE =
+  'Then ask one short follow-up question, under 20 words, about what they just said, that shows how much of it they did themselves: a specific decision, problem or result. If they said they have not done it, ask what they have done that comes closest. One question only, and never hint at an answer.';
+// Said as it is if the follow-up reply stalled.
+const PROBE_LINE = 'Could you walk me through one specific example of that?';
+
 // "Sorry, can you give me a minute?", she waits, and asks nothing.
 const HOLD =
   'If they asked you to wait or hold on, say only "Of course, take your time." and stop.';
@@ -86,6 +97,7 @@ type Step =
   | { kind: 'greeting' }
   | { kind: 'opening' }
   | { kind: 'question'; index: number }
+  | { kind: 'probe'; index: number }
   | { kind: 'budget' }
   | { kind: 'haggle' }
   | { kind: 'closing' }
@@ -184,11 +196,11 @@ export class InterviewFlow {
             mayEnd: false,
           };
         }
-        const next = questions[step.index + 1];
-        return next === undefined
-          ? this.toClosing(questions[step.index])
-          : this.toQuestion(step.index + 1, questions[step.index]);
+        if (this.script.technical.includes(step.index)) return this.toProbe(step.index);
+        return this.onFrom(step.index);
       }
+      case 'probe':
+        return this.onFrom(step.index);
       case 'budget':
         if (negotiation) {
           // A counter asks a question and lands on 'haggle'; a thank-you for
@@ -316,7 +328,7 @@ export class InterviewFlow {
   /** The question being answered, by number from 1. */
   get current(): { number: number; of: number; text: string } | null {
     const step = this.step;
-    if (step.kind !== 'question') return null;
+    if (step.kind !== 'question' && step.kind !== 'probe') return null;
     return {
       number: step.index + 1,
       of: this.script.questions.length,
@@ -341,6 +353,30 @@ export class InterviewFlow {
       instructions: `${VOICE} ${HOLD} If they said now is not a good time, tell them warmly they can open the same link again later, then call end_interview with reason "not_a_good_time". If they asked you anything unrelated to this interview, say kindly you can only talk about the interview, and ask again if now is a good time. Otherwise say something brief and natural, and ask: "${question}"`,
       mayEnd: true,
       question: 0,
+    };
+  }
+
+  /** After question `index` is done with: the next one, or the closing. */
+  private onFrom(index: number): Turn {
+    const { questions } = this.script;
+    return questions[index + 1] === undefined
+      ? this.toClosing(questions[index])
+      : this.toQuestion(index + 1, questions[index]);
+  }
+
+  /** One follow-up on a technical answer. It lands on anything that asks
+   * something other than the question again: a repeat, for a candidate who
+   * asked for one, stays on the question and is probed after. */
+  private toProbe(index: number): Turn {
+    const question = this.script.questions[index];
+    this.aim(
+      { kind: 'probe', index },
+      PROBE_LINE,
+      (transcript) => asks(transcript) && !sounds(transcript, question),
+    );
+    return {
+      instructions: `${VOICE} Your last question was: "${question}". Now look at their reply. ${OFF_TOPIC} If they asked you to repeat it, repeat it more simply and stop. ${HOLD} ${aboutTheRole(this.script.roleFacts)} Otherwise: ${REACT} ${PROBE}`,
+      mayEnd: false,
     };
   }
 

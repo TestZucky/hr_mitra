@@ -220,8 +220,31 @@ async def allowance_of(db: AsyncSession, scope: Scope, settings: Settings) -> Al
     )
 
 
+async def _technical_questions(
+    scope: Scope, llm: LlmClient, application_id: UUID, previous: Interview | None
+) -> list[str]:
+    """The call's technical questions: the last link's again, when it had a
+    full set, so a resend costs no model call and asks what the first would
+    have; otherwise written now from the JD and the CV.
+
+    **Before the free plan's claim**, never after: the claim holds the HR's
+    row until the transaction ends, and a model call is seconds."""
+    if previous is not None:
+        asked = script.technical_of(previous.questions)
+        if len(asked) >= script.TECHNICAL_QUESTIONS:
+            return asked
+    return await applications.interview_questions(
+        scope, llm, application_id, script.TECHNICAL_QUESTIONS
+    )
+
+
 async def invite_if_due(
-    db: AsyncSession, scope: Scope, mailer: Mailer, settings: Settings, application_id: UUID
+    db: AsyncSession,
+    scope: Scope,
+    mailer: Mailer,
+    llm: LlmClient,
+    settings: Settings,
+    application_id: UUID,
 ) -> Interview | None:
     """Send this candidate their link if they are in the telephonic round and
     have none yet. **Safe to call twice**, from the worker after a screening,
@@ -244,7 +267,19 @@ async def invite_if_due(
         return None
     if await repository.live_for(scope, application_id) is not None:
         return None
-    if not await hr_users.claim(
+    # Looked at before the questions are written, so an HR past the free plan
+    # costs no model call per candidate; the claim below is what holds.
+    room = await hr_users.used(db, scope.hr_user_id, Usage.AI_CALLS) < (
+        settings.free_interview_allowance
+    )
+    technical = (
+        await _technical_questions(
+            scope, llm, application_id, await repository.latest_for(scope, application_id)
+        )
+        if room
+        else []
+    )
+    if not room or not await hr_users.claim(
         db, scope.hr_user_id, Usage.AI_CALLS, 1, settings.free_interview_allowance
     ):
         # Not an error: the candidate is in the telephonic round either way,
@@ -258,7 +293,7 @@ async def invite_if_due(
             },
         )
         return None
-    interview = await _create_and_send(db, scope, mailer, settings, subject)
+    interview = await _create_and_send(db, scope, mailer, settings, subject, technical)
     await audit_logs.record(
         db,
         action=INVITED,
@@ -275,6 +310,7 @@ async def resend(
     scope: Scope,
     client: Redis,
     mailer: Mailer,
+    llm: LlmClient,
     settings: Settings,
     ip: str,
     application_id: UUID,
@@ -300,6 +336,9 @@ async def resend(
 
     live = await repository.live_for(scope, application_id)
     unused = live is not None and live.started_at is None
+    technical = await _technical_questions(
+        scope, llm, application_id, live or await repository.latest_for(scope, application_id)
+    )
     if not unused and not await hr_users.claim(
         db, scope.hr_user_id, Usage.AI_CALLS, 1, settings.free_interview_allowance
     ):
@@ -312,7 +351,7 @@ async def resend(
         # Before the insert: one live link per candidate is a unique index.
         await db.flush()
 
-    interview = await _create_and_send(db, scope, mailer, settings, subject)
+    interview = await _create_and_send(db, scope, mailer, settings, subject, technical)
     await audit_logs.record(
         db,
         action=RESENT,
@@ -365,6 +404,7 @@ async def _create_and_send(
     mailer: Mailer,
     settings: Settings,
     subject: applications.InterviewSubject,
+    technical: list[str],
 ) -> Interview:
     """The row, then the email. **A send that fails keeps the row** with no
     `email_sent_at`, so the candidate page says the email did not go and offers
@@ -381,7 +421,7 @@ async def _create_and_send(
                 job_location=subject.job_location,
                 work_mode=subject.job_work_mode,
                 company=subject.company,
-                prescreen_questions=subject.prescreen_questions,
+                technical=technical,
             ),
         ),
     )
@@ -524,6 +564,8 @@ class Started:
     notes: dict[int, str]
     negotiation: str | None
     role_facts: str
+    # The technical questions' positions: each gets one follow-up.
+    technical: list[int]
 
 
 async def _limit(client: Redis, key: str, quota: int) -> None:
@@ -653,6 +695,7 @@ async def start(
         ),
         closing=script.CLOSING,
         negotiation=script.negotiation(subject.salary_max_lpa),
+        technical=script.technical_positions(questions),
         role_facts=script.role_facts(
             job_title=subject.job_title,
             work_mode=subject.job_work_mode,

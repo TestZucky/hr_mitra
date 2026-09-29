@@ -23,7 +23,10 @@ logger = logging.getLogger(__name__)
 
 
 def invite_task(
-    session_factory: async_sessionmaker[AsyncSession], mailer: Mailer, settings: Settings
+    session_factory: async_sessionmaker[AsyncSession],
+    mailer: Mailer,
+    llm: LlmClient,
+    settings: Settings,
 ) -> Callable[[str, str], Awaitable[None]]:
     """Send the link to a candidate the HR, or a lowered bar, just moved into
     the telephonic round. Does nothing for one already sent a link."""
@@ -31,7 +34,7 @@ def invite_task(
     async def invite(application_id: str, hr_user_id: str) -> None:
         async with session_factory() as session:
             scope = Scope(session, UUID(hr_user_id))
-            await service.invite_if_due(session, scope, mailer, settings, UUID(application_id))
+            await service.invite_if_due(session, scope, mailer, llm, settings, UUID(application_id))
             await session.commit()
 
     return invite

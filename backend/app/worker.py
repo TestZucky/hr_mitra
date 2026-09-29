@@ -142,14 +142,14 @@ def build_broker() -> AsyncBroker:
     voice = create_voice_client(settings)
 
     async def invite_if_passed(session: AsyncSession, scope: Scope, application_id: UUID) -> None:
-        await interviews.invite_if_due(session, scope, mailer, settings, application_id)
+        await interviews.invite_if_due(session, scope, mailer, llm, settings, application_id)
 
     broker.register_task(
         screen_application_task(session_factory, store, llm, invite_if_passed),
         task_name=SCREENING_TASK,
     )
     broker.register_task(
-        interview_tasks.invite_task(session_factory, mailer, settings), task_name=INVITE_TASK
+        interview_tasks.invite_task(session_factory, mailer, llm, settings), task_name=INVITE_TASK
     )
     broker.register_task(
         interview_tasks.score_task(session_factory, store, voice, llm, mailer, settings),

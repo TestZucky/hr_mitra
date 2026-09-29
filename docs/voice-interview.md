@@ -109,7 +109,13 @@ now is a good time. Then up to seven questions, frozen when the link is made:
 
 1. Their current role.
 2. What they know of the company and why they would join.
-3. Two role-skill questions written for this candidate from the JD and their CV.
+3. Technical questions written for this candidate when the link is made, by
+   their own prompt (`interview_questions`): skills the job needs that their
+   CV claims first ("you wrote Flask; this role needs Flask"), then what the
+   screening left open. Each answer gets **one follow-up** on what they said,
+   to show whether they did the work themselves. A resend asks the same ones
+   again; if the model does not answer, the technical ones of the HR's
+   pre-screen questions are used, and the link goes regardless.
 4. Notice period.
 5. Where the work is (on-site or hybrid, and the city) and relocation
    (skipped for a remote role).

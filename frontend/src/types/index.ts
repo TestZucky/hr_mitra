@@ -504,4 +504,6 @@ export interface StartedInterview {
   /** What Maya may say when asked about the role: the title and where the
    * work is. Anything else goes to the hiring team. */
   roleFacts: string;
+  /** Positions in `questions` of the technical ones, each followed up once. */
+  technical: number[];
 }

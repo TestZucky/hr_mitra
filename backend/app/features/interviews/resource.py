@@ -165,6 +165,9 @@ class StartResponse(BaseModel):
     # What Maya may say when the candidate asks about the role: the title and
     # where the work is. Anything else goes to the hiring team.
     role_facts: str
+    # Positions in `questions` of the technical ones: each gets one follow-up
+    # on the candidate's answer before the next question.
+    technical: list[int]
 
     @classmethod
     def of(cls, started: Started) -> "StartResponse":
@@ -178,6 +181,7 @@ class StartResponse(BaseModel):
             notes=started.notes,
             negotiation=started.negotiation,
             role_facts=started.role_facts,
+            technical=started.technical,
         )
 
 
