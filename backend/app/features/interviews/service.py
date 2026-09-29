@@ -72,6 +72,7 @@ PHOTO_TAKEN = "interview.photo_taken"
 PHOTO_VIEWED = "interview.photo_viewed"
 CANCELLED_ON_CLOSE = "interview.cancelled_on_close"
 CANCELLED_BY_DECISION = "interview.cancelled_by_decision"
+CALL_GIVEN_BACK = "interview.call_given_back"
 ENTITY = "interview"
 
 # Enough for a bad connection or two and a candidate who tried at a bad moment;
@@ -342,7 +343,9 @@ async def resend(
         raise ConflictError(_NOT_RECRUITING, code="JOB_NOT_RECRUITING")
 
     live = await repository.live_for(scope, application_id)
-    unused = live is not None and live.started_at is None
+    # Still holding the screen it was paid with, which then moves to the new
+    # link: an unused link given back on expiry holds nothing to move.
+    unused = live is not None and live.started_at is None and live.allowance_released_at is None
     technical = await _technical_questions(
         scope, llm, application_id, live or await repository.latest_for(scope, application_id)
     )
@@ -355,6 +358,9 @@ async def resend(
         )
     if live is not None:
         live.status = InterviewStatus.CANCELLED
+        if unused:
+            # Its screen is the new link's now.
+            live.allowance_released_at = _now()
         # Before the insert: one live link per candidate is a unique index.
         await db.flush()
 
@@ -368,6 +374,41 @@ async def resend(
         entity_id=interview.id,
     )
     return interview
+
+
+async def _give_back(db: AsyncSession, interview: Interview) -> None:
+    """Give back the AI phone screen this link was paid with, if nobody ever
+    started a call on it (2026-09-29): the HR paid for a screen, not for an
+    email. **Once**: a link that has given it back, or moved it to the link
+    that replaced it, gives nothing again. A started call spent it, whatever
+    became of the call."""
+    if interview.started_at is not None or interview.allowance_released_at is not None:
+        return
+    await hr_users.release(db, interview.hr_user_id, Usage.AI_CALLS, 1)
+    interview.allowance_released_at = _now()
+    logger.info(
+        "an unused interview link gave its AI phone screen back",
+        extra={
+            "event": CALL_GIVEN_BACK,
+            "hrUserId": str(interview.hr_user_id),
+            "interviewId": str(interview.id),
+        },
+    )
+
+
+# One sweep's worth: links expire one at a time, and the next run takes the rest.
+GIVE_BACK_BATCH = 500
+
+
+async def give_back_expired(db: AsyncSession) -> int:
+    """Give back the screen of every link that ran out with no call started on
+    it, and say how many. **Locked and skipped past**: a resend or a start
+    racing the sweep holds its row, and is left for the next run."""
+    expired = await repository.expired_holding_a_screen(db, _now(), GIVE_BACK_BATCH)
+    for interview in expired:
+        await _give_back(db, interview)
+    await db.flush()
+    return len(expired)
 
 
 async def cancel_for_closed_job(
@@ -391,6 +432,7 @@ async def cancel_for_closed_job(
     ]
     for interview in live:
         interview.status = InterviewStatus.CANCELLED
+        await _give_back(db, interview)
     await db.flush()
     if live:
         logger.info(
@@ -518,6 +560,7 @@ async def clear_for_decision(db: AsyncSession, scope: Scope, application_id: UUI
     if interview is None or state_of(interview) != InterviewStatus.INVITED:
         return
     interview.status = InterviewStatus.CANCELLED
+    await _give_back(db, interview)
     await db.flush()
     logger.info(
         "an HR decision cancelled an unused interview link",

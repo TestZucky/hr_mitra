@@ -12,6 +12,8 @@ from app.core.queue import TaskQueue
 
 INVITE_TASK = "interviews.invite"
 SCORE_TASK = "interviews.score"
+# The sweep that gives back the AI phone screen of a link that ran out unused.
+GIVE_BACK_TASK = "interviews.give_back_expired"
 
 # Labels, not `application_id`: `FailApplicationMiddleware` marks an
 # application FAILED when a task carrying *its* labels runs out of retries, and

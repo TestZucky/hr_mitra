@@ -95,6 +95,12 @@ class Interview(Owned, TimestampMixin, Base):
     # The questions, frozen when the link was made, in the order asked.
     questions: Mapped[list[str]] = mapped_column(JSONB)
 
+    # When this link stopped holding the AI phone screen it was paid with
+    # (2026-09-29): given back, since nobody started a call on it, or moved to
+    # the link that replaced it. Null while it holds it, and for good once a
+    # call was started, which spent it.
+    allowance_released_at: Mapped[datetime | None]
+
     attempts: Mapped[int] = mapped_column(SmallInteger, server_default=text("0"))
     consented_at: Mapped[datetime | None]
     started_at: Mapped[datetime | None]

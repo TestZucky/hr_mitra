@@ -27,6 +27,7 @@ from app.features.applications.model import Application
 from app.features.applications.screening import REQUEUE_TASK
 from app.features.cv_screenings.model import CvScreening, ScreeningDecision
 from app.features.hr_users.model import HrUser
+from app.features.interviews.names import GIVE_BACK_TASK
 from app.features.retention import service as retention
 from app.features.retention.tasks import PURGE_TASK
 from app.features.sessions.model import Session
@@ -296,7 +297,7 @@ def test_the_scheduler_fires_the_task_the_worker_registers() -> None:
     """
     scheduled = asyncio.run(PeriodicJobs().get_schedules())
 
-    assert [job.task_name for job in scheduled] == [PURGE_TASK, REQUEUE_TASK]
+    assert [job.task_name for job in scheduled] == [PURGE_TASK, REQUEUE_TASK, GIVE_BACK_TASK]
     assert all(job.cron for job in scheduled), "a schedule with no cron never fires"
 
 
