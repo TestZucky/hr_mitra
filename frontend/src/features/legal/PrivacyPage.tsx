@@ -48,7 +48,9 @@ export function PrivacyPage() {
           <li>
             <strong>Candidate data:</strong> CV files and what is read from them (name, contact
             details, experience, skills, education), screening results, pre-screen questions, and,
-            for the voice interview, the call recording, transcript and assessment.
+            for the voice interview, the call recording, transcript and assessment, and up to three
+            camera photos per call if the candidate allows their camera. Photos are only shown to
+            the hiring team; no face recognition is run on them.
           </li>
           <li>
             <strong>Feedback:</strong> reports, ratings and messages you send us, with the page you
@@ -111,8 +113,8 @@ export function PrivacyPage() {
         <ul>
           <li>
             <strong>Candidate data</strong> is forgotten 180 days after upload: the CV file, the
-            details read from it, the quotes used as evidence and any interview recording are
-            deleted. An HR user can also erase a candidate at any time.
+            details read from it, the quotes used as evidence and any interview recording and photos
+            are deleted. An HR user can also erase a candidate at any time.
           </li>
           <li>
             <strong>Your account</strong> is kept while it is open. When it is deleted, your

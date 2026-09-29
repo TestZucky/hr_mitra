@@ -49,6 +49,9 @@ describe('InterviewPage', () => {
     renderPage();
 
     expect(await screen.findByText(/Hi Priya/)).toBeVisible();
+    // They confirm who they are, and are told about the camera photos.
+    expect(screen.getByText(/I confirm I am/)).toHaveTextContent('Priya');
+    expect(screen.getByText(/takes 3 photos/)).toBeVisible();
     expect(screen.getByText('Content Writer')).toBeVisible();
     expect(screen.getByText(/10 minutes/)).toBeVisible();
     const start = screen.getByRole('button', { name: /start interview/i });

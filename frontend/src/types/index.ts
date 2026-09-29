@@ -472,6 +472,8 @@ export interface Interview {
   attempts: number;
   completedAt: string | null;
   hasRecording: boolean;
+  /** Camera photos from the calls (2026-09-29); 0 when the camera was off. */
+  photoCount: number;
   questions: string[];
   /** Null until scored. */
   answers: InterviewAnswer[] | null;

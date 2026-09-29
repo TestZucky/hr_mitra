@@ -8,7 +8,7 @@ import {
   PhoneOff,
   TriangleAlert,
 } from 'lucide-react';
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
 import { BrandMark } from '@/components/ui/BrandMark';
 import { Button } from '@/components/ui/Button';
@@ -18,8 +18,15 @@ import { ApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { paths } from '@/routes/paths';
 import type { PublicInterview, StartedInterview } from '@/types';
-import { fetchPublicInterview, openInterviewCall, sendRecording, startInterview } from './api';
+import {
+  fetchPublicInterview,
+  openInterviewCall,
+  sendPhoto,
+  sendRecording,
+  startInterview,
+} from './api';
 import { clock } from './callRules';
+import { useCallPhotos } from './useCallPhotos';
 import { useInterviewCall } from './useInterviewCall';
 
 /**
@@ -189,6 +196,10 @@ function Welcome({
         <li>
           • You can stop and come back to this link later; it starts again from the beginning.
         </li>
+        <li>
+          • If you allow your camera, it takes 3 photos during the call so the hiring team can see
+          who they spoke to. The interview works without it.
+        </li>
       </ul>
       <label className="mt-6 flex items-start gap-2.5 text-[13px] leading-[1.6] text-ink-muted">
         <input
@@ -198,9 +209,13 @@ function Welcome({
           className="mt-1"
         />
         <span>
-          I understand the interview is held by an AI and is{' '}
-          <strong className="font-medium text-ink">recorded</strong> so the hiring team can listen
-          to it, and I agree.
+          I confirm I am{' '}
+          <strong className="font-medium text-ink">
+            {view.firstName ?? 'the person this interview was sent to'}
+          </strong>
+          . I understand the interview is held by an AI and is{' '}
+          <strong className="font-medium text-ink">recorded</strong>, with photos if I allow my
+          camera, so the hiring team can see and listen to it, and I agree.
         </span>
       </label>
       <Button className="mt-5" fullWidth onClick={onStart} disabled={!agreed || starting}>
@@ -239,6 +254,8 @@ function LiveCall({
     [token],
   );
   const { state, toggleMute, leave, resend } = useInterviewCall(session, send, openCall);
+  const photo = useCallback((image: Blob) => sendPhoto(token, image), [token]);
+  const camera = useCallPhotos(state.phase, photo);
 
   if (state.phase === 'done') {
     return (
@@ -296,6 +313,7 @@ function LiveCall({
       muted={state.muted}
       you={firstName}
       question={state.question}
+      camera={camera}
       onToggleMute={toggleMute}
       onLeave={leave}
     />
@@ -316,6 +334,7 @@ function CallStage({
   muted,
   you,
   question,
+  camera,
   onToggleMute,
   onLeave,
 }: {
@@ -326,6 +345,8 @@ function CallStage({
   muted: boolean;
   you: string | null;
   question: { number: number; of: number; text: string } | null;
+  /** The candidate's own camera, shown to them, when they allowed it. */
+  camera: MediaStream | null;
   onToggleMute: () => void;
   onLeave: () => void;
 }) {
@@ -365,6 +386,7 @@ function CallStage({
             initial={(you ?? 'Y').charAt(0).toUpperCase()}
             speaking={speaking === 'candidate' && !muted}
             muted={muted}
+            camera={camera}
             tone="bg-[#81c995] text-[#0d652d]"
           />
         </div>
@@ -428,6 +450,7 @@ function Tile({
   initial,
   speaking,
   muted = false,
+  camera = null,
   tone,
 }: {
   name: string;
@@ -435,10 +458,12 @@ function Tile({
   initial: string;
   speaking: boolean;
   muted?: boolean;
+  camera?: MediaStream | null;
   tone: string;
 }) {
   return (
-    <div className="relative flex aspect-[4/3] items-center justify-center rounded-2xl bg-[#3c4043] pb-8 sm:aspect-video">
+    <div className="relative flex aspect-[4/3] items-center justify-center overflow-hidden rounded-2xl bg-[#3c4043] pb-8 sm:aspect-video">
+      {camera && <SelfView stream={camera} />}
       <span
         aria-hidden
         className={cn(
@@ -463,6 +488,24 @@ function Tile({
       )}
       {speaking && <span className="sr-only">{name} is speaking</span>}
     </div>
+  );
+}
+
+/** The candidate's own camera, mirrored as a mirror is, over their tile. */
+function SelfView({ stream }: { stream: MediaStream }) {
+  const video = useRef<HTMLVideoElement>(null);
+  useEffect(() => {
+    if (video.current) video.current.srcObject = stream;
+  }, [stream]);
+  return (
+    <video
+      ref={video}
+      autoPlay
+      muted
+      playsInline
+      aria-label="Your camera"
+      className="absolute inset-0 size-full -scale-x-100 object-cover"
+    />
   );
 }
 
