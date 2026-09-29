@@ -8,7 +8,7 @@ work already under way when it does.
 and the **1-Day Boost** are on the landing page as "coming soon", and nothing
 below the "Today" section is built yet: it is the design for billing (T33).
 **Pay As You Go is set aside for now** (2026-09-28); its design is kept below
-for when it comes back. Decisions still open are listed at the end.
+for when it comes back. Decisions made so far are listed at the end.
 
 ## The plans
 
@@ -51,7 +51,8 @@ in `free_plan_usage`, keyed by a hash of the email address in one normal form
 | Openings | `FREE_JOB_ALLOWANCE` (5) | 403 `FREE_JOB_LIMIT_REACHED` |
 | AI phone screens | `FREE_INTERVIEW_ALLOWANCE` (5) | No link is sent; a resend for a new candidate is 403 `FREE_INTERVIEWS_USED`. The HR is told before and on the overview. |
 
-An unreadable CV (`FAILED`) still counts: it was accepted and read.
+An unreadable CV (`FAILED`) still counts on Free: it was accepted and read.
+On a paid plan it will be given back (decided 2026-09-29, see the end).
 
 ### Local
 
@@ -222,14 +223,21 @@ sequenceDiagram
 - The HR's profile page shows each live grant: what is left, and when a week
   ends.
 
-## Open questions
+## Decided (2026-09-29)
 
-1. **Unreadable CVs.** Should a CV that could not be read give its credit
-   back? Today it counts. The recommendation is yes for paid grants: the HR
-   got nothing for it.
-2. **Erasure.** Should erasing a candidate give the CV back? Today it does, by
-   accident of counting rows. With a usage ledger it would not, unless we
-   choose to.
-3. **Refunds.** A week bought by mistake, unused: refund within 24 hours?
-4. **Top-up sizes** for Pay As You Go: ₹500, ₹1,000, ₹2,000?
-5. **GST**: prices shown including or excluding 18%?
+1. **Unreadable CVs give their credit back on a paid plan.** A CV that ends
+   `FAILED` returns its CV to the paid grant that paid for it (its
+   `cvs_used` goes down by one), because the HR got nothing for it. The Free
+   plan keeps counting it, as today.
+2. **Erasing a candidate gives nothing back**, on any plan. The counters only
+   go up, so this is already how the grants work.
+3. **Refunds: an unused plan bought by mistake is refunded.** The `/refunds`
+   policy already covers it, and more: unused within 7 days.
+4. **No Pay As You Go top-up sizes.** Pay As You Go stays set aside.
+5. **Prices are shown without GST, with a "+ GST" note**, once GST applies.
+   While HR Mitra is not GST registered it cannot charge GST, so the price is
+   the whole price (₹299, ₹150) and no note is shown. After registration the
+   price stays the same and 18% is added at checkout, with a GST invoice.
+6. **India only at launch.** Prices are in INR and Razorpay takes Indian
+   payment methods only. Selling abroad is revisited after GST registration:
+   see "International customers" in [`payments-razorpay.md`](payments-razorpay.md).

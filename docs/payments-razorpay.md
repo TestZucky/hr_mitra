@@ -126,7 +126,10 @@ erDiagram
   is set to NULL on deletion, and the row, its amount and its invoice number
   stay. No CV or candidate data is in them.
 - **Usage on a grant is counted the way free usage is**: counters that only go
-  up, claimed with one conditional `UPDATE`.
+  up, claimed with one conditional `UPDATE`. The one exception: a CV that ends
+  `FAILED` (unreadable) gives its CV back to the paid grant that paid for it,
+  once, in the same transaction that marks it failed (decided 2026-09-29).
+  Erasing a candidate gives nothing back.
 - **Webhook event ids** are kept (and purged after 30 days) so a repeated
   delivery is answered 200 and ignored.
 
@@ -193,7 +196,31 @@ flowchart TD
 
 | Question | Why it matters |
 | --- | --- |
-| Refunds: the policy drafted on `/refunds` (unused within 7 days) as final? | Razorpay reviews it; the owner decides |
 | Buying Weekly while one is live: queue it (as `plans-and-credits.md` says) or extend it? | What the HR expects to get |
 | Enable purchases behind a flag first (owner only), then for everyone? | A safe first week in production |
 | Invoices while unregistered: a plain receipt now, a GST invoice after registration? | What the HR can claim |
+
+Decided 2026-09-29: an unused plan bought by mistake is refunded (the
+`/refunds` policy, unused within 7 days, covers it); prices are shown without
+GST with a "+ GST" note once registered, and as the whole price before.
+
+## International customers (not at launch)
+
+HR Mitra sells in India only at launch: INR prices, Indian payment methods.
+Selling abroad later needs:
+
+- **Razorpay international payments**, a separate activation Razorpay reviews,
+  and may not grant to an individual, unregistered account. Foreign cards
+  settle in INR, and each payment needs its purpose recorded for the bank
+  (a Foreign Inward Remittance Certificate), which Razorpay provides.
+- **GST: an export of services, charged at 0%.** A customer abroad who pays in
+  foreign currency is not charged Indian GST. Once registered, exports need a
+  Letter of Undertaking (LUT) filed each year to stay at 0% without paying
+  and claiming back. Confirm with a CA, including whether HR Mitra counts as
+  an online information service (OIDAR) for this.
+- **Their tax, not ours, for businesses**: an HR buying for a company abroad
+  usually accounts for their own VAT or sales tax (reverse charge). Selling to
+  individuals in the EU or UK can make us liable for their VAT; avoid it by
+  selling to businesses only.
+- **Product**: prices in USD, times shown in the HR's time zone rather than
+  IST, and a privacy review for candidates in the EU (GDPR).
