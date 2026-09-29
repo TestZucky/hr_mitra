@@ -2,9 +2,9 @@ import {
   ArrowRight,
   ChevronRight,
   FileWarning,
+  Gauge,
   Phone,
   PhoneMissed,
-  PhoneOff,
   Plus,
   Sparkles,
   TriangleAlert,
@@ -19,12 +19,12 @@ import { buttonStyles } from '@/components/ui/buttonStyles';
 import { Card } from '@/components/ui/Card';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { useAuth } from '@/features/auth/useAuth';
-import { useInterviewAllowance } from '@/features/candidates/useInterviewAllowance';
 import { JobCard } from '@/features/jobs/components/JobCard';
 import { useJobsStats } from '@/features/jobs/useJobsStats';
+import { leftOf, runningLow, useFreePlan, usedUp } from '@/features/plan/useFreePlan';
 import { cn } from '@/lib/cn';
 import { paths } from '@/routes/paths';
-import type { CandidateSummary, InterviewAllowance } from '@/types';
+import type { CandidateSummary, FreePlan } from '@/types';
 import { activityOf } from './activity';
 import { ATTENTION_QUERIES, useOverview, type Overview } from './useOverview';
 
@@ -40,7 +40,7 @@ export function OverviewPage() {
   const { overview, status, error, retry } = useOverview();
   const stats = useJobsStats(overview?.openJobs.map((job) => job.id) ?? []);
   const firstName = user?.name.split(' ')[0];
-  const interviewAllowance = useInterviewAllowance();
+  const { freePlan } = useFreePlan();
 
   return (
     <div className="mx-auto max-w-[1180px] p-4 sm:p-6 lg:px-10 lg:pt-4 lg:pb-10">
@@ -54,7 +54,7 @@ export function OverviewPage() {
         </p>
       </header>
 
-      <AiPhoneScreensNotice allowance={interviewAllowance} />
+      <FreePlanNotice freePlan={freePlan} />
 
       {status === 'loading' && (
         <Card className="p-14 text-center text-[14px] text-ink-muted">Loading your overview…</Card>
@@ -121,36 +121,66 @@ export function OverviewPage() {
   );
 }
 
+type Limit = keyof FreePlan;
+
+/** What each limit is called, and what the HR loses once it is used up: said
+ * as it will be ("once they are used") and as it is ("now"). */
+const LIMITS: { key: Limit; noun: string; soon: string; now: string }[] = [
+  {
+    key: 'cvs',
+    noun: 'CVs',
+    soon: 'Once they are used, new CVs will not be uploaded.',
+    now: 'New CVs will not be uploaded. Everything already screened is still here.',
+  },
+  {
+    key: 'jobs',
+    noun: 'job openings',
+    soon: 'Once they are used, you cannot create another opening.',
+    now: 'You cannot create another opening. The ones you have keep working.',
+  },
+  {
+    key: 'aiPhoneScreens',
+    noun: 'AI phone screens',
+    soon: 'After that, candidates who reach the telephonic round get no AI call and you will need to call them yourself.',
+    now: 'Candidates who reach the telephonic round now get no AI call, so you will need to call them yourself.',
+  },
+];
+
 /**
- * The free plan's AI phone screens, once there is one or none left. Here and
- * not only on a candidate: a candidate who passes the bar is moved on by the
- * worker, with nobody clicking, so past the allowance they reach the
- * telephonic round with no call and this is the only place that says so
- * before the HR goes looking. Not dismissible, it stays true until it is not.
+ * The free plan's limits that are running low or used up, before one of them
+ * refuses something. AI phone screens matter most here: a candidate who passes
+ * the bar is moved on by the worker, with nobody clicking, so past the limit
+ * they reach the telephonic round with no call and this is the only place that
+ * says so before the HR goes looking. Not dismissible, it stays true until it
+ * is not.
  */
-function AiPhoneScreensNotice({ allowance }: { allowance: InterviewAllowance | null }) {
-  if (allowance === null) return null;
-  const left = allowance.allowance - allowance.used;
-  if (left > 1) return null;
+function FreePlanNotice({ freePlan }: { freePlan: FreePlan | null }) {
+  if (freePlan === null) return null;
+  const low = LIMITS.filter(({ key }) => runningLow(freePlan[key]));
+  if (low.length === 0) return null;
 
   return (
     <div
       role="status"
       className="mb-6 flex flex-col gap-3 rounded-md border border-review-line bg-review-tint p-4 text-[13px] leading-[1.6] sm:flex-row sm:items-center"
     >
-      <PhoneOff size={16} strokeWidth={2} className="hidden shrink-0 text-review sm:block" />
-      <div className="min-w-0 flex-1">
-        <p className="font-medium text-ink">
-          {left <= 0
-            ? `All ${allowance.allowance} free AI phone screens are used`
-            : `1 of ${allowance.allowance} free AI phone screens left`}
-        </p>
-        <p className="mt-0.5 text-ink-body">
-          {left <= 0
-            ? 'Candidates who reach the telephonic round now get no AI call, so you will need to call them yourself.'
-            : 'After the next one, candidates who reach the telephonic round get no AI call and you will need to call them yourself.'}
-        </p>
-      </div>
+      <Gauge size={16} strokeWidth={2} className="hidden shrink-0 text-review sm:block" />
+      <ul className="min-w-0 flex-1 space-y-2">
+        {low.map(({ key, noun, soon, now }) => {
+          const limit = freePlan[key];
+          const gone = usedUp(limit);
+          return (
+            <li key={key}>
+              <p className="font-medium text-ink">
+                {gone
+                  ? `All ${limit.allowance} free ${noun} are used`
+                  : `${leftOf(limit)} of ${limit.allowance} free ${noun} left`}
+              </p>
+              <p className="mt-0.5 text-ink-body">{gone ? now : soon}</p>
+            </li>
+          );
+        })}
+      </ul>
       <Link
         to={`${paths.contact}?topic=BILLING`}
         className={cn(buttonStyles({ variant: 'ghost' }), 'shrink-0 self-start sm:self-auto')}

@@ -1,8 +1,8 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import type * as ReactRouter from 'react-router';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/lib/api';
 import { paths } from '@/routes/paths';
 import type { Job } from '@/types';
@@ -14,8 +14,21 @@ import { CreateJobPage } from './CreateJobPage';
  * saves and the file does not.
  */
 
-const { createJob, uploadJd } = vi.hoisted(() => ({ createJob: vi.fn(), uploadJd: vi.fn() }));
+const { createJob, uploadJd, fetchFreePlan } = vi.hoisted(() => ({
+  createJob: vi.fn(),
+  uploadJd: vi.fn(),
+  fetchFreePlan: vi.fn(),
+}));
 vi.mock('./api', () => ({ createJob, uploadJd }));
+vi.mock('@/features/plan/api', () => ({ fetchFreePlan }));
+
+function freePlan(jobsUsed: number) {
+  return {
+    cvs: { used: 0, allowance: 50 },
+    jobs: { used: jobsUsed, allowance: 5 },
+    aiPhoneScreens: { used: 0, allowance: 5 },
+  };
+}
 
 const navigate = vi.fn();
 vi.mock('react-router', async () => ({
@@ -41,7 +54,9 @@ const SAVED: Job = {
   archivedAt: null,
 };
 
+beforeEach(() => fetchFreePlan.mockResolvedValue(freePlan(0)));
 afterEach(() => {
+  fetchFreePlan.mockReset();
   createJob.mockReset();
   uploadJd.mockReset();
   navigate.mockReset();
@@ -253,6 +268,46 @@ describe('CreateJobPage', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Confirm your email address before creating a job.',
+    );
+  });
+
+  it('says how many free openings are left before the form is filled in', async () => {
+    fetchFreePlan.mockResolvedValue(freePlan(3));
+    renderForm();
+
+    expect(await screen.findByText('2 of 5 free job openings left')).toBeInTheDocument();
+  });
+
+  it('says up front when every free opening is used, and where to get more', async () => {
+    fetchFreePlan.mockResolvedValue(freePlan(5));
+    renderForm();
+
+    expect(
+      await screen.findByText(/created all 5 job openings the free plan includes/),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /paid plan/i })).toHaveAttribute(
+      'href',
+      '/contact?topic=BILLING',
+    );
+  });
+
+  it('points to a paid plan when saving is refused over the free openings', async () => {
+    createJob.mockRejectedValue(
+      new ApiError({
+        status: 403,
+        code: 'FREE_JOB_LIMIT_REACHED',
+        message: "You've created all 5 openings the free plan includes.",
+      }),
+    );
+    renderForm();
+
+    await fillAndSubmit();
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent("You've created all 5 openings the free plan includes.");
+    expect(within(alert).getByRole('link', { name: /paid plan/i })).toHaveAttribute(
+      'href',
+      '/contact?topic=BILLING',
     );
   });
 

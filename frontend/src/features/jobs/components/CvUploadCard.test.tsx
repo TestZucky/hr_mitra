@@ -1,6 +1,7 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { MemoryRouter } from 'react-router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/lib/api';
 import { CvUploadCard } from './CvUploadCard';
 
@@ -17,14 +18,30 @@ import { CvUploadCard } from './CvUploadCard';
  * the server wrote, which says how many they have left.
  */
 
-const { uploadCvs } = vi.hoisted(() => ({ uploadCvs: vi.fn() }));
+const { uploadCvs, fetchFreePlan } = vi.hoisted(() => ({
+  uploadCvs: vi.fn(),
+  fetchFreePlan: vi.fn(),
+}));
 vi.mock('../api', () => ({ uploadCvs }));
+vi.mock('@/features/plan/api', () => ({ fetchFreePlan }));
+
+function freePlan(cvsUsed: number) {
+  return {
+    cvs: { used: cvsUsed, allowance: 50 },
+    jobs: { used: 0, allowance: 5 },
+    aiPhoneScreens: { used: 0, allowance: 5 },
+  };
+}
 
 function cv(name: string): File {
   return new File(['%PDF-1.7'], name, { type: 'application/pdf' });
 }
 
-afterEach(() => uploadCvs.mockReset());
+beforeEach(() => fetchFreePlan.mockResolvedValue(freePlan(0)));
+afterEach(() => {
+  uploadCvs.mockReset();
+  fetchFreePlan.mockReset();
+});
 
 async function choose(files: File[]): Promise<void> {
   await userEvent.upload(screen.getByLabelText('Choose CVs'), files);
@@ -36,7 +53,7 @@ function row(name: string): HTMLElement {
 
 describe('CvUploadCard', () => {
   it('lists every chosen file before anything is sent', async () => {
-    render(<CvUploadCard jobId="job-1" jobStatus="OPEN" />);
+    render(<CvUploadCard jobId="job-1" jobStatus="OPEN" />, { wrapper: MemoryRouter });
 
     await choose([cv('priya.pdf'), cv('rahul.pdf')]);
 
@@ -49,7 +66,9 @@ describe('CvUploadCard', () => {
     // A `webkitdirectory` input makes Chrome ask "Upload N files to this
     // site? Only do this if you trust the site." Dragging a folder in, or
     // select-all in the file dialog, asks nothing.
-    const { container } = render(<CvUploadCard jobId="job-1" jobStatus="OPEN" />);
+    const { container } = render(<CvUploadCard jobId="job-1" jobStatus="OPEN" />, {
+      wrapper: MemoryRouter,
+    });
 
     expect(container.querySelector('input[webkitdirectory]')).toBeNull();
     expect(screen.queryByRole('button', { name: /folder/i })).not.toBeInTheDocument();
@@ -68,7 +87,7 @@ describe('CvUploadCard', () => {
         },
       ],
     });
-    render(<CvUploadCard jobId="job-1" jobStatus="OPEN" />);
+    render(<CvUploadCard jobId="job-1" jobStatus="OPEN" />, { wrapper: MemoryRouter });
 
     await choose([cv('priya.pdf'), cv('notes.pdf')]);
     await userEvent.click(screen.getByRole('button', { name: 'Upload 2 CVs' }));
@@ -94,7 +113,7 @@ describe('CvUploadCard', () => {
         },
       ],
     });
-    render(<CvUploadCard jobId="job-1" jobStatus="OPEN" />);
+    render(<CvUploadCard jobId="job-1" jobStatus="OPEN" />, { wrapper: MemoryRouter });
 
     await choose([cv('priya.pdf')]);
     await userEvent.click(screen.getByRole('button', { name: 'Upload 1 CV' }));
@@ -115,7 +134,7 @@ describe('CvUploadCard', () => {
       accepted: [{ index: 0, fileName: 'priya.pdf', applicationId: 'a1', status: 'UPLOADED' }],
       rejected: [],
     });
-    render(<CvUploadCard jobId="job-1" jobStatus="OPEN" />);
+    render(<CvUploadCard jobId="job-1" jobStatus="OPEN" />, { wrapper: MemoryRouter });
     await choose([cv('priya.pdf')]);
     await userEvent.click(screen.getByRole('button', { name: 'Upload 1 CV' }));
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('1 of 1 added'));
@@ -146,7 +165,7 @@ describe('CvUploadCard', () => {
         traceId: 'abc123',
       }),
     );
-    render(<CvUploadCard jobId="job-1" jobStatus="OPEN" />);
+    render(<CvUploadCard jobId="job-1" jobStatus="OPEN" />, { wrapper: MemoryRouter });
 
     await choose([cv('a.pdf'), cv('b.pdf')]);
     await userEvent.click(screen.getByRole('button', { name: 'Upload 2 CVs' }));
@@ -156,16 +175,50 @@ describe('CvUploadCard', () => {
     await waitFor(() =>
       expect(
         screen.getByText(
-          'You have 1 free CV left and this batch has 2. Remove 1 and upload again.',
+          /You have 1 free CV left and this batch has 2\. Remove 1 and upload again\./,
         ),
       ).toBeInTheDocument(),
+    );
+    expect(screen.getByRole('link', { name: /paid plan/i })).toHaveAttribute(
+      'href',
+      '/contact?topic=BILLING',
     );
     // A limit, not a fault: nothing to quote to support.
     expect(screen.queryByText('abc123')).not.toBeInTheDocument();
   });
 
+  it('says how many free CVs are left before anything is picked', async () => {
+    fetchFreePlan.mockResolvedValue(freePlan(12));
+    render(<CvUploadCard jobId="job-1" jobStatus="OPEN" />, { wrapper: MemoryRouter });
+
+    expect(await screen.findByText('38 of 50 free CVs left')).toBeInTheDocument();
+  });
+
+  it('points to a paid plan once every free CV is used', async () => {
+    fetchFreePlan.mockResolvedValue(freePlan(50));
+    render(<CvUploadCard jobId="job-1" jobStatus="OPEN" />, { wrapper: MemoryRouter });
+
+    expect(await screen.findByText(/All 50 free CVs are used/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /paid plan/i })).toHaveAttribute(
+      'href',
+      '/contact?topic=BILLING',
+    );
+  });
+
+  it('asks again how many are left once a batch has landed', async () => {
+    uploadCvs.mockResolvedValue({ accepted: [], rejected: [] });
+    render(<CvUploadCard jobId="job-1" jobStatus="OPEN" />, { wrapper: MemoryRouter });
+    await screen.findByText('50 of 50 free CVs left');
+    fetchFreePlan.mockResolvedValue(freePlan(1));
+
+    await choose([cv('a.pdf')]);
+    await userEvent.click(screen.getByRole('button', { name: 'Upload 1 CV' }));
+
+    expect(await screen.findByText('49 of 50 free CVs left')).toBeInTheDocument();
+  });
+
   it('refuses more files than one request may carry, before sending any', async () => {
-    render(<CvUploadCard jobId="job-1" jobStatus="OPEN" />);
+    render(<CvUploadCard jobId="job-1" jobStatus="OPEN" />, { wrapper: MemoryRouter });
 
     await choose(Array.from({ length: 101 }, (_, index) => cv(`cv-${index}.pdf`)));
 
@@ -175,7 +228,7 @@ describe('CvUploadCard', () => {
   });
 
   it('offers nothing on a closed opening', () => {
-    render(<CvUploadCard jobId="job-1" jobStatus="CLOSED" />);
+    render(<CvUploadCard jobId="job-1" jobStatus="CLOSED" />, { wrapper: MemoryRouter });
 
     expect(
       screen.getByText('This opening is closed, so it takes no more CVs.'),
@@ -187,14 +240,14 @@ describe('CvUploadCard', () => {
     ['DRAFT', 'Publish this opening to start sending CVs to it.'],
     ['HOLD', 'This opening is paused. Resume it to send more CVs.'],
   ] as const)('offers nothing on an opening that is not recruiting (%s)', (status, reason) => {
-    render(<CvUploadCard jobId="job-1" jobStatus={status} />);
+    render(<CvUploadCard jobId="job-1" jobStatus={status} />, { wrapper: MemoryRouter });
 
     expect(screen.getByText(reason)).toBeInTheDocument();
     expect(screen.queryByLabelText('Choose CVs')).not.toBeInTheDocument();
   });
 
   it('drops a file the HR changed their mind about', async () => {
-    render(<CvUploadCard jobId="job-1" jobStatus="OPEN" />);
+    render(<CvUploadCard jobId="job-1" jobStatus="OPEN" />, { wrapper: MemoryRouter });
     await choose([cv('priya.pdf'), cv('rahul.pdf')]);
 
     await userEvent.click(screen.getByRole('button', { name: 'Remove priya.pdf' }));

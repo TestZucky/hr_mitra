@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Interview, InterviewAllowance } from '@/types';
+import type { Interview, Allowance } from '@/types';
 import { useInterview } from '../useInterview';
 import { InterviewCard } from './InterviewCard';
 
@@ -12,7 +12,7 @@ function Card({
   allowance = null,
 }: {
   applicationId: string;
-  allowance?: InterviewAllowance | null;
+  allowance?: Allowance | null;
 }) {
   return (
     <InterviewCard

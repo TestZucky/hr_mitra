@@ -35,8 +35,8 @@ from app.features.audit_logs.routes import router as audit_router
 from app.features.auth.routes import identify_caller
 from app.features.auth.routes import router as auth_router
 from app.features.feedback.routes import router as feedback_router
+from app.features.free_plan.routes import router as free_plan_router
 from app.features.interviews.listener import CallListeners
-from app.features.interviews.routes import allowance_router as interview_allowance_router
 from app.features.interviews.routes import public_router as public_interview_router
 from app.features.interviews.routes import router as interview_router
 from app.features.jobs.routes import router as jobs_router
@@ -182,11 +182,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # The HR's side of the interview, and the candidate's, whose link is their
     # only credential, so those endpoints ask for no caller at all.
     app.include_router(interview_router, dependencies=[Depends(identify_caller)])
-    app.include_router(interview_allowance_router, dependencies=[Depends(identify_caller)])
     app.include_router(public_interview_router)
     # Reports and ratings need a caller; the contact form takes anybody, and
     # uses the caller when there is one.
     app.include_router(feedback_router, dependencies=[Depends(identify_caller)])
+    app.include_router(free_plan_router, dependencies=[Depends(identify_caller)])
     register_error_handlers(app)
     # The middleware added last runs first, so this reads inside-out: the size
     # limit is nearest the app, wrapped by the error handling, wrapped by
