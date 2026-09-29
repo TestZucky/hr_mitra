@@ -1626,3 +1626,27 @@ def test_a_call_is_completed_without_its_recording_only_once() -> None:
             )
 
     asyncio.run(check())
+
+
+def test_the_hr_may_shortlist_a_candidate_the_ai_interview_rejected() -> None:
+    """The call's FAIL is advice (2026-09-29): having listened, the HR may
+    shortlist them anyway, recorded as an override."""
+
+    async def check() -> None:
+        store = InMemoryObjectStore()
+        async with committing_api(object_store=store) as (client, db):
+            hr_user_id, application_id, interview_id = await _completed(client, db, store)
+            await _score(db, store, hr_user_id, interview_id, _marks(*(2,) * 6), Inbox())
+            seen = (await client.get(f"/applications/{application_id}")).json()
+            assert seen["status"] == ApplicationStatus.REJECTED
+
+            decided = await client.put(
+                f"/applications/{application_id}/decision",
+                json={"decision": "SHORTLISTED", "expectedUpdatedAt": seen["updatedAt"]},
+            )
+
+            assert decided.status_code == HTTPStatus.OK
+            assert decided.json()["status"] == ApplicationStatus.SHORTLISTED
+            assert decided.json()["overriddenAt"] is not None
+
+    asyncio.run(check())

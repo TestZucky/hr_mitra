@@ -67,6 +67,7 @@ function detail(overrides: Partial<ApplicationDetail> = {}): ApplicationDetail {
     cvFileName: 'priya-sharma-cv.pdf',
     status: 'SCREENED',
     failureReason: null,
+    overriddenAt: null,
     updatedAt: '2026-09-22T10:00:00Z',
     candidateName: 'Priya Sharma',
     candidateEmail: 'priya@example.test',
