@@ -1,19 +1,22 @@
-"""The interview's work on the worker (D21): sending a link, and scoring a
-completed call. Glue, like every task here: a session of its own and the
-service call that holds the rules."""
+"""The interview's work on the worker (D21): sending a link, scoring a
+completed call, and completing a whole call whose recording never came. Glue,
+like every task here: a session of its own and the service call that holds the
+rules."""
 
 import logging
 from collections.abc import Awaitable, Callable
+from typing import Any
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
-from taskiq import TaskiqMessage, TaskiqMiddleware, TaskiqResult
+from taskiq import AsyncBroker, TaskiqMessage, TaskiqMiddleware, TaskiqResult
+from taskiq.kicker import AsyncKicker
 
 from app.core.config import Settings
 from app.core.llm import LlmClient
 from app.core.mailer import Mailer
 from app.core.ownership import Scope
-from app.core.queue import out_of_attempts
+from app.core.queue import out_of_attempts, trace_labels
 from app.core.storage import ObjectStore
 from app.core.voice import VoiceClient
 from app.features.interviews import service
@@ -72,6 +75,34 @@ def score_task(
                 )
 
     return score
+
+
+def complete_unsent_task(
+    session_factory: async_sessionmaker[AsyncSession], broker: AsyncBroker, settings: Settings
+) -> Callable[[], Awaitable[None]]:
+    """Build the sweep that completes a whole call whose recording never
+    arrived, and sends it to be scored. Each in its own transaction, committed
+    before its score is queued, so the score finds it COMPLETED."""
+
+    async def complete_unsent() -> None:
+        async with session_factory() as session:
+            candidates = await service.heard_not_sent(session)
+        for interview_id, hr_user_id in candidates:
+            async with session_factory() as session:
+                completed = await service.complete_unsent(
+                    session, Scope(session, hr_user_id), settings, interview_id
+                )
+                await session.commit()
+            if not completed:
+                continue
+            # What `finish_interview` sends, so the score and its middleware
+            # cannot tell the two apart.
+            kicker: AsyncKicker[Any, Any] = AsyncKicker(
+                SCORE_TASK, broker, {INTERVIEW_LABEL: str(interview_id), **trace_labels()}
+            )
+            await kicker.kiq(interview_id=str(interview_id), hr_user_id=str(hr_user_id))
+
+    return complete_unsent
 
 
 class UnscoredInterviewMiddleware(TaskiqMiddleware):
