@@ -33,6 +33,7 @@ from app.core.voice import FakeVoiceClient, Segment
 from app.features.applications import questions
 from app.features.applications.model import Application, ApplicationStatus
 from app.features.applications.questions import InterviewQuestions
+from app.features.audit_logs.model import AuditLog
 from app.features.hr_users.model import HrUser
 from app.features.interviews import assessment, listener, script, service, tasks
 from app.features.interviews.assessment import Assessment, MarkedAnswer
@@ -1648,5 +1649,96 @@ def test_the_hr_may_shortlist_a_candidate_the_ai_interview_rejected() -> None:
             assert decided.status_code == HTTPStatus.OK
             assert decided.json()["status"] == ApplicationStatus.SHORTLISTED
             assert decided.json()["overriddenAt"] is not None
+
+    asyncio.run(check())
+
+
+JPEG = b"\xff\xd8\xff\xe0 a small photo"
+
+
+def _photo(data: bytes = JPEG) -> dict[str, Any]:
+    return {"files": {"photo": ("photo.jpg", data, "image/jpeg")}}
+
+
+def test_photos_from_the_call_are_kept_for_the_hr_and_forgotten_with_the_candidate() -> None:
+    """With consent, a few camera photos during the call (2026-09-29) show the
+    HR who they spoke to. Every view is audit-logged, and they go with the
+    recording."""
+
+    async def check() -> None:
+        store = InMemoryObjectStore()
+        voice = FakeVoiceClient()
+        async with committing_api(object_store=store, voice=voice) as (client, db):
+            token, interview_id = await _connected(client, db, voice)
+
+            for _ in range(service.PHOTOS_PER_ATTEMPT):
+                sent = await client.post(f"/interviews/{token}/photo", **_photo())
+                assert sent.status_code == HTTPStatus.NO_CONTENT
+            extra = await client.post(f"/interviews/{token}/photo", **_photo())
+            assert extra.status_code == HTTPStatus.CONFLICT
+            assert extra.json()["code"] == "INTERVIEW_PHOTOS_TAKEN"
+
+            db.expire_all()
+            interview = await db.get(Interview, interview_id)
+            assert interview is not None and interview.photos is not None
+            application_id = interview.application_id
+            read = (await client.get(f"/applications/{application_id}/interview")).json()
+            assert read["photoCount"] == service.PHOTOS_PER_ATTEMPT
+            viewed = await client.get(f"/applications/{application_id}/interview/photos/0")
+            assert viewed.status_code == HTTPStatus.OK
+            assert viewed.headers["content-type"] == "image/jpeg"
+            assert viewed.content == JPEG
+            missing = await client.get(f"/applications/{application_id}/interview/photos/9")
+            assert missing.status_code == HTTPStatus.NOT_FOUND
+            logged = (
+                await db.scalars(select(AuditLog).where(AuditLog.action == service.PHOTO_VIEWED))
+            ).all()
+            assert len(logged) == 1
+
+            files = [str(item["uri"]) for item in interview.photos]
+            await service.forget_for(db, store, [application_id])
+            await db.commit()
+            assert not any(name in store.objects for name in files)
+            db.expire_all()
+            interview = await db.get(Interview, interview_id)
+            assert interview is not None and interview.photos is None
+
+    asyncio.run(check())
+
+
+def test_a_photo_is_taken_only_during_a_call_and_only_as_a_jpeg() -> None:
+    async def check() -> None:
+        store = InMemoryObjectStore()
+        voice = FakeVoiceClient()
+        async with committing_api(object_store=store, voice=voice) as (client, db):
+            hr_user_id, application_id = await _in_telephonic_round(client, db)
+            inbox = Inbox()
+            await _invite(db, hr_user_id, application_id, inbox)
+            token = _token(inbox)
+            await client.post(f"/interviews/{token}/start", json={"consent": True})
+
+            early = await client.post(f"/interviews/{token}/photo", **_photo())
+            assert early.status_code == HTTPStatus.CONFLICT
+            assert early.json()["code"] == "INTERVIEW_NOT_CONNECTED"
+
+            await client.post(f"/interviews/{token}/call", json={"sdp": "v=0 offer"})
+            not_a_photo = await client.post(
+                f"/interviews/{token}/photo", **_photo(b"<svg onload=alert(1)>")
+            )
+            assert not_a_photo.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
+            too_big = await client.post(
+                f"/interviews/{token}/photo", **_photo(JPEG + b"x" * service.MAX_PHOTO_BYTES)
+            )
+            assert too_big.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
+
+            db.expire_all()
+            interview = (await db.scalars(select(Interview))).one()
+            interview.started_at = datetime.now(UTC) - timedelta(minutes=30)
+            await db.commit()
+            late = await client.post(f"/interviews/{token}/photo", **_photo())
+            assert late.status_code == HTTPStatus.CONFLICT
+            assert late.json()["code"] == "INTERVIEW_NOT_CONNECTED"
+            # Nothing refused was kept.
+            assert not any(name.startswith(service.PHOTO_FOLDER) for name in store.objects)
 
     asyncio.run(check())

@@ -54,6 +54,9 @@ class InterviewResponse(BaseModel):
     attempts: int
     completed_at: datetime | None
     has_recording: bool
+    # Camera photos from the calls (2026-09-29), each at
+    # `GET .../interview/photos/{index}`. 0 when the camera was off.
+    photo_count: int
     questions: list[str]
     # Null until it has been scored.
     answers: list[InterviewAnswer] | None
@@ -72,6 +75,7 @@ class InterviewResponse(BaseModel):
             attempts=interview.attempts,
             completed_at=interview.completed_at,
             has_recording=interview.recording_uri is not None,
+            photo_count=len(interview.photos or []),
             questions=list(interview.questions),
             answers=[_answer(item) for item in interview.answers]
             if interview.answers is not None

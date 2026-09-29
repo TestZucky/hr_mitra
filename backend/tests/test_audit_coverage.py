@@ -50,6 +50,7 @@ from app.features.auth.service import (
 )
 from app.features.hr_users.model import HrUser
 from app.features.interviews.service import COMPLETED as INTERVIEW_COMPLETED
+from app.features.interviews.service import PHOTO_TAKEN as INTERVIEW_PHOTO_TAKEN
 from app.features.interviews.service import RECORDING_PLAYED as INTERVIEW_RECORDING_PLAYED
 from app.features.interviews.service import RESENT as INTERVIEW_RESENT
 from app.features.interviews.service import STARTED as INTERVIEW_STARTED
@@ -117,6 +118,7 @@ AUDITED: dict[tuple[str, str], str] = {
     ("POST", "/applications/{application_id}/interview"): INTERVIEW_RESENT,
     ("POST", "/interviews/{token}/start"): INTERVIEW_STARTED,
     ("POST", "/interviews/{token}/recording"): INTERVIEW_COMPLETED,
+    ("POST", "/interviews/{token}/photo"): INTERVIEW_PHOTO_TAKEN,
 }
 
 # An entry here needs a reason a reviewer would accept, "it changes nothing a

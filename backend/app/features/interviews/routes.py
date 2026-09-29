@@ -84,6 +84,24 @@ async def get_recording(
     return Response(content=audio, media_type=content_type, headers={"Cache-Control": "no-store"})
 
 
+@router.get("/photos/{index}", responses=problems(401, 404, 422))
+async def get_photo(
+    db: Session,
+    scope: CallerScope,
+    store: Store,
+    request: Request,
+    application_id: UUID,
+    index: int,
+) -> Response:
+    """One camera photo from the candidate's calls, by its place in
+    `photoCount`, streamed through the API as the recording is, and every view
+    audit-logged."""
+    image = await service.photo_of(db, scope, store, client_ip(request), application_id, index)
+    return Response(
+        content=image, media_type=service.PHOTO_TYPE, headers={"Cache-Control": "no-store"}
+    )
+
+
 @public_router.get("/{token}", responses=problems(404, 422, 429))
 async def get_public_interview(
     db: Session, client: RedisClient, settings: AppSettings, request: Request, token: str
@@ -211,6 +229,55 @@ async def finish_interview(
         hr_user_id=str(interview.hr_user_id),
     )
     return Response(status_code=status.HTTP_202_ACCEPTED)
+
+
+_PHOTO_BODY = {
+    "requestBody": {
+        "required": True,
+        "content": {
+            "multipart/form-data": {
+                "schema": {
+                    "type": "object",
+                    "required": ["photo"],
+                    "properties": {"photo": {"type": "string", "format": "binary"}},
+                }
+            }
+        },
+    }
+}
+
+
+@public_router.post(
+    "/{token}/photo",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=problems(404, 409, 413, 422, 429),
+    openapi_extra=_PHOTO_BODY,
+)
+async def add_interview_photo(
+    db: Session,
+    client: RedisClient,
+    store: Store,
+    settings: AppSettings,
+    request: Request,
+    token: str,
+) -> Response:
+    """One camera photo from the call under way, as multipart `photo`, with
+    the candidate's consent (2026-09-29). Best effort on the page: a candidate
+    with no camera, or who turned it down, has the interview all the same, and
+    the HR is told the camera was off. 409 outside the attempt's call or past
+    its few photos.
+
+    Parsed after the link is checked, for the reason `finish_interview` is."""
+    await service.admit_photo(db, client, client_ip(request), token)
+    async with request.form(max_files=1, max_fields=0) as form:
+        photo = form.get("photo")
+        if not isinstance(photo, UploadFile):
+            raise UnprocessableError("The photo is missing.")
+        data = await photo.read(service.MAX_PHOTO_BYTES + 1)
+        await service.add_photo(
+            db, store, settings, token, service.Upload(data, photo.content_type or "")
+        )
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 async def _bounded(file: UploadFile) -> service.Upload:

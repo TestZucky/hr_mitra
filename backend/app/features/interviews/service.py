@@ -69,6 +69,8 @@ COMPLETED_UNSENT = "interview.completed_unsent"
 SCORED = "interview.scored"
 UNSCORED = "interview.unscored"
 RECORDING_PLAYED = "interview.recording_played"
+PHOTO_TAKEN = "interview.photo_taken"
+PHOTO_VIEWED = "interview.photo_viewed"
 CANCELLED_ON_CLOSE = "interview.cancelled_on_close"
 CANCELLED_BY_DECISION = "interview.cancelled_by_decision"
 ENTITY = "interview"
@@ -96,12 +98,24 @@ START_PER_IP = 20
 RECORDING_PER_IP = 20
 PUBLIC_WINDOW = timedelta(hours=1)
 
+# Camera photos during a call (2026-09-29): at the start, somewhere in the
+# middle, and at the end. A JPEG a few hundred pixels wide is tens of KB.
+PHOTOS_PER_ATTEMPT = 3
+MAX_PHOTO_BYTES = 300 * 1024
+PHOTO_TYPE = "image/jpeg"
+PHOTO_FOLDER = "interview-photos"
+PHOTO_PER_IP = 60
+# Past the call's own length: connecting, the goodbye, and a slow send.
+PHOTO_GRACE = timedelta(minutes=3)
+
 _NO_LINK = "This interview link is not valid."
 _USED = "This interview has already been completed. Thank you."
 _EXPIRED = "This interview link has expired."
 _REPLACED = "This interview link was replaced by a newer one. Please use the latest email."
 _TOO_MANY = "This link has been started too many times. Please contact the hiring team."
 _NOT_STARTED = "Start the interview before sending a recording."
+_NO_CALL = "Photos are taken during the call, once it is connected."
+_PHOTOS_TAKEN = "This call already has its photos."
 _START_FIRST = "Start the interview again to connect."
 _ALREADY_CONNECTED = "This attempt is already connected. Start the interview again to reconnect."
 _ROLE_FILLED = (
@@ -537,6 +551,28 @@ async def recording_of(
     return audio, interview.recording_content_type or "audio/webm"
 
 
+async def photo_of(
+    db: AsyncSession, scope: Scope, store: ObjectStore, ip: str, application_id: UUID, index: int
+) -> bytes:
+    """One camera photo from the candidate's calls, for the candidate page.
+    **Every view is audit-logged**, as a play of the recording is: it is the
+    candidate's face."""
+    interview = await repository.latest_for(scope, application_id)
+    photos = (interview.photos or []) if interview else []
+    if interview is None or not 0 <= index < len(photos):
+        raise NotFoundError("There is no such photo for this candidate.")
+    image = await store.get(name=str(photos[index]["uri"]))
+    await audit_logs.record(
+        db,
+        action=PHOTO_VIEWED,
+        hr_user_id=scope.hr_user_id,
+        ip_address=ip,
+        entity_type=ENTITY,
+        entity_id=interview.id,
+    )
+    return image
+
+
 # --- The candidate's side -----------------------------------------------------
 
 
@@ -840,6 +876,63 @@ async def admit_recording(db: AsyncSession, client: Redis, ip: str, token: str) 
     """
     await _limit(client, f"interview-recording:{ip}", RECORDING_PER_IP)
     await _usable(db, token)
+
+
+async def admit_photo(db: AsyncSession, client: Redis, ip: str, token: str) -> None:
+    """Whether a photo may be sent for this link at all, asked before the body
+    is parsed, as `admit_recording` is."""
+    await _limit(client, f"interview-photo:{ip}", PHOTO_PER_IP)
+    await _usable(db, token)
+
+
+async def add_photo(
+    db: AsyncSession, store: ObjectStore, settings: Settings, token: str, photo: Upload
+) -> None:
+    """Keep one camera photo from the call under way (2026-09-29). Only for an
+    attempt whose call was opened, within its length and a little after (the
+    last photo is taken as the call closes), and a few per attempt: a page
+    that could send photos at will would be a way to fill the bucket.
+
+    **Checked to be a JPEG by its bytes**, not by what the browser says it is:
+    it is shown to the HR as an image, and nothing else should be."""
+    interview = await _usable(db, token, for_update=True)
+    started_at = interview.started_at
+    if (
+        interview.call_id is None
+        or started_at is None
+        or _now() - started_at > timedelta(seconds=settings.interview_max_seconds) + PHOTO_GRACE
+    ):
+        raise ConflictError(_NO_CALL, code="INTERVIEW_NOT_CONNECTED")
+    photos = list(interview.photos or [])
+    if sum(1 for item in photos if item.get("attempt") == interview.attempts) >= (
+        PHOTOS_PER_ATTEMPT
+    ):
+        raise ConflictError(_PHOTOS_TAKEN, code="INTERVIEW_PHOTOS_TAKEN")
+    if not photo.data.startswith(b"\xff\xd8\xff") or len(photo.data) > MAX_PHOTO_BYTES:
+        raise UnprocessableError("The photo must be a JPEG of at most 300 KB.")
+
+    uri = await store.put(folder=PHOTO_FOLDER, data=photo.data, content_type=PHOTO_TYPE)
+    photos.append({"uri": uri, "attempt": interview.attempts, "takenAt": _now().isoformat()})
+    interview.photos = photos
+    await audit_logs.record(
+        db,
+        action=PHOTO_TAKEN,
+        hr_user_id=interview.hr_user_id,
+        # Not the candidate's address, as for the start.
+        ip_address=None,
+        entity_type=ENTITY,
+        entity_id=interview.id,
+    )
+    await db.flush()
+    logger.info(
+        "an interview photo was kept",
+        extra={
+            "event": PHOTO_TAKEN,
+            "hrUserId": str(interview.hr_user_id),
+            "interviewId": str(interview.id),
+            "attempt": interview.attempts,
+        },
+    )
 
 
 async def finish(
@@ -1248,18 +1341,21 @@ async def _tell_the_hr(
 
 
 async def forget_for(db: AsyncSession, store: ObjectStore, application_ids: Sequence[UUID]) -> int:
-    """Delete these candidates' recordings and blank what was said, for
+    """Delete these candidates' recordings and photos, and blank what was said, for
     erasure and the retention purge. Files first, as everywhere: a crash leaves
     a row naming a deleted file, which the next run finishes. Returns how many
     files went."""
     removed = 0
     for interview in await repository.of_applications(db, application_ids):
-        for name in (interview.recording_uri, interview.microphone_uri):
+        photos = [str(item["uri"]) for item in interview.photos or []]
+        for name in (interview.recording_uri, interview.microphone_uri, *photos):
             if name is not None:
                 await store.delete(name=name)
                 removed += 1
         interview.recording_uri = None
         interview.microphone_uri = None
+        # Their face, as much as the recording is their voice.
+        interview.photos = None
         interview.answers = None
         interview.summary = None
         # What the server heard on the call is their words too.
