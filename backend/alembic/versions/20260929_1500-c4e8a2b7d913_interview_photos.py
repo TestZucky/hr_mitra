@@ -11,7 +11,7 @@ before this, and a camera the candidate did not have or turned down.
 **Safe for a rolling deploy.** Additive; the previous release never names it.
 
 Revision ID: c4e8a2b7d913
-Revises: 5b9e2d7c4a18
+Revises: a6d3f1c8e920
 Create Date: 2026-09-29 15:00:00.000000
 
 """
@@ -24,7 +24,7 @@ from sqlalchemy.dialects import postgresql
 from alembic import op
 
 revision: str = "c4e8a2b7d913"
-down_revision: str | Sequence[str] | None = "5b9e2d7c4a18"
+down_revision: str | Sequence[str] | None = "a6d3f1c8e920"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

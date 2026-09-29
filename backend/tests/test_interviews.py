@@ -27,7 +27,7 @@ from app.core.config import Settings
 from app.core.documents import PDF_TYPE
 from app.core.llm import FakeLlmClient, load_prompt
 from app.core.ownership import Scope
-from app.core.queue import MAX_ATTEMPTS
+from app.core.queue import MAX_ATTEMPTS, STREAM_NAME, create_broker
 from app.core.storage import InMemoryObjectStore
 from app.core.voice import FakeVoiceClient, Segment
 from app.features.applications import questions
@@ -1499,6 +1499,156 @@ def test_a_call_that_could_not_be_scored_no_longer_holds_up_the_hr() -> None:
             assert inbox.interview_results == [(EMAIL, "Needs your decision")]
             read = (await client.get(f"/applications/{application_id}/interview")).json()
             assert read["awaitingResult"] is False
+
+    asyncio.run(check())
+
+
+async def _heard_but_never_sent(
+    client: AsyncClient,
+    db: AsyncSession,
+    *,
+    heard: list[dict[str, Any]],
+    ran: timedelta,
+    closed_ago: timedelta,
+) -> tuple[UUID, UUID, UUID]:
+    """A call the server heard whole, `ran` long and its line closed
+    `closed_ago`, whose recording never arrived."""
+    hr_user_id, application_id = await _in_telephonic_round(client, db)
+    inbox = Inbox()
+    await _invite(db, hr_user_id, application_id, inbox)
+    started = await client.post(f"/interviews/{_token(inbox)}/start", json={"consent": True})
+    assert started.status_code == HTTPStatus.OK
+    db.expire_all()
+    interview = (await db.scalars(select(Interview))).one()
+    closed = datetime.now(UTC) - closed_ago
+    interview.started_at = closed - ran
+    interview.call_id = "rtc_1"
+    interview.heard = heard
+    interview.heard_state = HeardState.HEARD
+    interview.heard_until = closed
+    await db.commit()
+    return hr_user_id, application_id, interview.id
+
+
+ANSWERED_THE_LAST = [*HEARD_ON_THE_CALL, {"question": 5, "text": "Next month.", "startMs": 50000}]
+
+
+@pytest.mark.parametrize(
+    ("heard", "ran", "closed_ago", "completed"),
+    [
+        # The last question answered: a whole interview.
+        (ANSWERED_THE_LAST, timedelta(minutes=4), timedelta(minutes=6), True),
+        # Out of time before the last question: a whole interview too.
+        (HEARD_ON_THE_CALL, timedelta(minutes=10), timedelta(minutes=6), True),
+        # Left after two questions: the candidate's to start again.
+        (HEARD_ON_THE_CALL, timedelta(minutes=2), timedelta(minutes=6), False),
+        # Its upload may still be on the way.
+        (ANSWERED_THE_LAST, timedelta(minutes=4), timedelta(minutes=2), False),
+        # Long past: no longer looked at.
+        (ANSWERED_THE_LAST, timedelta(minutes=4), timedelta(hours=1), False),
+    ],
+)
+def test_a_whole_call_whose_recording_never_came_is_completed_and_scored(
+    heard: list[dict[str, Any]], ran: timedelta, closed_ago: timedelta, completed: bool
+) -> None:
+    """A failed upload, or a tab closed on it, is our failure: the call the
+    server heard to its end is completed and scored from that hearing, rather
+    than the candidate having to sit the interview again. A call they left
+    before the end stays theirs to start again."""
+
+    async def check() -> None:
+        store = InMemoryObjectStore()
+        broker = create_broker(TEST_REDIS_URL)
+        redis = None
+        try:
+            async with (
+                committing_api(object_store=store) as (client, db),
+                _worker_sessions() as sessions,
+            ):
+                hr_user_id, application_id, interview_id = await _heard_but_never_sent(
+                    client, db, heard=heard, ran=ran, closed_ago=closed_ago
+                )
+                # Only what the sweep sends: the setup queued a screening.
+                redis = await emptied_redis()
+
+                await tasks.complete_unsent_task(sessions, broker, _settings())()
+
+                db.expire_all()
+                interview = await db.get(Interview, interview_id)
+                assert interview is not None
+                if not completed:
+                    assert interview.status == InterviewStatus.INVITED
+                    assert await redis.exists(STREAM_NAME) == 0
+                    return
+                assert interview.status == InterviewStatus.COMPLETED
+                assert interview.completed_at == interview.heard_until
+                # Its score is queued as an upload's is.
+                assert await redis.xlen(STREAM_NAME) == 1
+
+                await _score(db, store, hr_user_id, interview_id, _marks(*(8,) * 6), Inbox())
+
+                db.expire_all()
+                interview = await db.get(Interview, interview_id)
+                assert interview is not None and interview.result is not None
+                assert interview.summary is not None
+                assert interview.summary.startswith(service.NO_RECORDING_NOTE)
+                read = (await client.get(f"/applications/{application_id}/interview")).json()
+                assert read["hasRecording"] is False
+        finally:
+            await broker.shutdown()
+            if redis is not None:
+                await redis.aclose()
+
+    asyncio.run(check())
+
+
+def test_a_call_is_completed_without_its_recording_only_once() -> None:
+    """A second sweep over the same call finds it done, and queues nothing."""
+
+    async def check() -> None:
+        store = InMemoryObjectStore()
+        async with committing_api(object_store=store) as (client, db):
+            hr_user_id, _, interview_id = await _heard_but_never_sent(
+                client,
+                db,
+                heard=ANSWERED_THE_LAST,
+                ran=timedelta(minutes=4),
+                closed_ago=timedelta(minutes=6),
+            )
+            assert await service.complete_unsent(
+                db, Scope(db, hr_user_id), _settings(), interview_id
+            )
+            await db.commit()
+            interview = await db.get(Interview, interview_id)
+            assert interview is not None
+
+            assert not await service.complete_unsent(
+                db, Scope(db, hr_user_id), _settings(), interview_id
+            )
+
+    asyncio.run(check())
+
+
+def test_the_hr_may_shortlist_a_candidate_the_ai_interview_rejected() -> None:
+    """The call's FAIL is advice (2026-09-29): having listened, the HR may
+    shortlist them anyway, recorded as an override."""
+
+    async def check() -> None:
+        store = InMemoryObjectStore()
+        async with committing_api(object_store=store) as (client, db):
+            hr_user_id, application_id, interview_id = await _completed(client, db, store)
+            await _score(db, store, hr_user_id, interview_id, _marks(*(2,) * 6), Inbox())
+            seen = (await client.get(f"/applications/{application_id}")).json()
+            assert seen["status"] == ApplicationStatus.REJECTED
+
+            decided = await client.put(
+                f"/applications/{application_id}/decision",
+                json={"decision": "SHORTLISTED", "expectedUpdatedAt": seen["updatedAt"]},
+            )
+
+            assert decided.status_code == HTTPStatus.OK
+            assert decided.json()["status"] == ApplicationStatus.SHORTLISTED
+            assert decided.json()["overriddenAt"] is not None
 
     asyncio.run(check())
 

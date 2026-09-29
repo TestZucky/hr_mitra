@@ -18,6 +18,12 @@ const { fetchPublicInterview, startInterview, sendRecording } = vi.hoisted(() =>
   sendRecording: vi.fn(),
 }));
 vi.mock('./api', () => ({ fetchPublicInterview, startInterview, sendRecording }));
+const { keptRecording, keepRecording, forgetRecording } = vi.hoisted(() => ({
+  keptRecording: vi.fn(),
+  keepRecording: vi.fn(),
+  forgetRecording: vi.fn(),
+}));
+vi.mock('./keptRecording', () => ({ keptRecording, keepRecording, forgetRecording }));
 
 const INVITED: PublicInterview = {
   state: 'INVITED',
@@ -41,6 +47,10 @@ function renderPage() {
 beforeEach(() => {
   fetchPublicInterview.mockReset();
   startInterview.mockReset();
+  sendRecording.mockReset();
+  keptRecording.mockReset().mockResolvedValue(null);
+  keepRecording.mockReset().mockResolvedValue(undefined);
+  forgetRecording.mockReset().mockResolvedValue(undefined);
 });
 
 describe('InterviewPage', () => {
@@ -108,5 +118,27 @@ describe('InterviewPage', () => {
     expect(screen.getByText(/could not be connected/)).toBeVisible();
     expect(screen.getByRole('button', { name: 'Start again' })).toBeVisible();
     expect(sendRecording).not.toHaveBeenCalled();
+  });
+
+  it('sends a finished call this browser kept, before offering anything else', async () => {
+    const recording = { call: new Blob(['c']), microphone: new Blob(['m']), questionMarks: [0] };
+    fetchPublicInterview.mockResolvedValue(INVITED);
+    keptRecording.mockResolvedValue(recording);
+    sendRecording.mockResolvedValue(undefined);
+    renderPage();
+
+    expect(await screen.findByText('Thank you, your interview is complete')).toBeVisible();
+    expect(sendRecording).toHaveBeenCalledWith('a-token', recording);
+    expect(forgetRecording).toHaveBeenCalledWith('a-token');
+    expect(screen.queryByRole('button', { name: /start interview/i })).not.toBeInTheDocument();
+  });
+
+  it('forgets a kept recording once the link no longer takes one', async () => {
+    fetchPublicInterview.mockResolvedValue({ ...INVITED, state: 'COMPLETED' });
+    renderPage();
+
+    expect(await screen.findByText('You have completed this interview')).toBeVisible();
+    expect(forgetRecording).toHaveBeenCalledWith('a-token');
+    expect(keptRecording).not.toHaveBeenCalled();
   });
 });
