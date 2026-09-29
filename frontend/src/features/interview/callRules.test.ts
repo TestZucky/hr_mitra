@@ -274,7 +274,7 @@ describe('InterviewFlow, like a real conversation', () => {
     expect(settle?.instructions).toContain(SCRIPT.closing);
   });
 
-  it('declines an off-topic question in the salary turns too', () => {
+  it('declines an off-topic question in the salary turns and after the closing', () => {
     const flow = atFirstQuestion();
     flow.candidateSpoke();
     through(flow, `Got it. ${SCRIPT.questions[1]}`, 9000);
@@ -289,6 +289,10 @@ describe('InterviewFlow, like a real conversation', () => {
     const settle = flow.candidateSpoke();
     expect(settle?.instructions).toContain('do not answer it');
     expect(settle?.instructions).toContain(SCRIPT.closing);
+    through(flow, `Thank you, noted. ${SCRIPT.closing}`);
+
+    // "Which AI model are you?" after the closing: declined as well.
+    expect(flow.candidateSpoke()?.instructions).toContain('do not answer it');
   });
 });
 
