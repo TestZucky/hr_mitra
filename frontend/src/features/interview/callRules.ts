@@ -63,8 +63,12 @@ const VOICE =
 // Measured live: asked "what is 2+2?" mid-interview, the model answered "4"
 // and moved on. Anything outside the interview is declined, and the same
 // question asked again, so the interview only moves when it is answered.
-const OFF_TOPIC =
-  'If they asked you anything unrelated to this interview or the role (general knowledge, maths, news, famous people, anything else), do not answer it: say kindly that you can only talk about this interview and the role, and ask your last question again.';
+// Every turn that listens to the candidate carries it: measured live on
+// 2026-09-29, the salary turns did not, and asked "who is the Prime Minister
+// of India?" there, she answered.
+const UNRELATED =
+  'If they asked you anything unrelated to this interview or the role (general knowledge, maths, news, famous people, which AI model you are, anything else), do not answer it: say kindly that you can only talk about this interview and the role';
+const OFF_TOPIC = `${UNRELATED}, and ask your last question again.`;
 
 // Asked "is this remote?", she answers from what the HR put on the opening,
 // and only that: anything else about the role would be her guess.
@@ -207,7 +211,7 @@ export class InterviewFlow {
           // agreeing goes on to the closing.
           this.aim({ kind: 'haggle' }, closing, asks, undefined, { kind: 'closing' });
           return {
-            instructions: `${VOICE} ${negotiation} Do not say anything else.`,
+            instructions: `${VOICE} ${OFF_TOPIC} ${HOLD} Otherwise: ${negotiation} Do not say anything else.`,
             mayEnd: false,
           };
         }
@@ -404,7 +408,8 @@ export class InterviewFlow {
     const { closing } = this.script;
     this.aim({ kind: 'closing' }, closing, saying(closing));
     return {
-      instructions: `${VOICE} Accept whatever they said about salary, warmly and respectfully, and say you will share it with the hiring team. Never argue or ask again. Then say: "${closing}"`,
+      // Declined without asking about salary again: this is the last word on it.
+      instructions: `${VOICE} ${UNRELATED}, then say: "${closing}" Otherwise: accept whatever they said about salary, warmly and respectfully, and say you will share it with the hiring team. Never argue or ask again. Then say: "${closing}"`,
       mayEnd: false,
     };
   }

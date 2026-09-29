@@ -273,6 +273,23 @@ describe('InterviewFlow, like a real conversation', () => {
     expect(settle?.instructions).toContain('Never argue');
     expect(settle?.instructions).toContain(SCRIPT.closing);
   });
+
+  it('declines an off-topic question in the salary turns too', () => {
+    const flow = atFirstQuestion();
+    flow.candidateSpoke();
+    through(flow, `Got it. ${SCRIPT.questions[1]}`, 9000);
+    flow.candidateSpoke();
+    through(flow, 'The budget goes up to 10 LPA. Would you be open to that?');
+
+    // Measured live: "Who is the Prime Minister of India?" here was answered.
+    const counter = flow.candidateSpoke();
+    expect(counter?.instructions).toContain('do not answer it');
+    through(flow, 'The role has real room to grow. Could you consider closer to 10 LPA?');
+
+    const settle = flow.candidateSpoke();
+    expect(settle?.instructions).toContain('do not answer it');
+    expect(settle?.instructions).toContain(SCRIPT.closing);
+  });
 });
 
 describe('sounds', () => {
