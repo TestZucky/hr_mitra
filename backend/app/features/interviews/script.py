@@ -5,7 +5,7 @@
 1. Maya greets the candidate by name, says which company she is from, and
    asks how they are, as a recruiter would, nothing more.
 2. A warm line back, then why she is calling, that she is an AI assistant,
-   that the call is recorded and takes about five minutes, and whether it is
+   that the call is recorded and takes about ten minutes, and whether it is
    a good time. If not, the link stays valid and the call ends.
 3. The questions, served by the candidate's page, in order: their current role; the company
    (what they know of it and why they would join); the technical questions,
@@ -34,11 +34,13 @@ AGENT_NAME = "Maya"
 
 # The technical part of the call: questions written for this candidate from
 # the JD and their CV (`applications.interview_questions`), each probed once.
-TECHNICAL_QUESTIONS = 2
+TECHNICAL_QUESTIONS = 4
 # Where they start: after their current role and the company.
 FIRST_TECHNICAL = 2
-# Enough for a conversation that fits five minutes with room to answer.
-MAX_QUESTIONS = 7
+# Every question the call asks: their role, the company, the technical ones,
+# notice period, location and salary. Ten minutes, with a follow-up on each
+# technical answer, has room for all of them.
+MAX_QUESTIONS = 5 + TECHNICAL_QUESTIONS
 
 END_INTERVIEW = "end_interview"
 

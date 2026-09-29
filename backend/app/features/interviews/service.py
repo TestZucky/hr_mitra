@@ -77,8 +77,8 @@ ENTITY = "interview"
 # whose length only the candidate's page keeps to.
 MAX_ATTEMPTS = 5
 
-# Two files of at most five minutes at a voice bitrate are well under a
-# megabyte each. This leaves room for a browser that records less efficiently
+# Two files of at most ten minutes at a voice bitrate are about two megabytes
+# each. This leaves room for a browser that records less efficiently
 # and refuses anything that is not a recording.
 MAX_RECORDING_BYTES = 15 * 1024 * 1024
 RECORDING_TYPES = {"audio/webm": "webm", "audio/ogg": "ogg", "audio/mp4": "m4a"}

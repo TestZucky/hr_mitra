@@ -84,7 +84,7 @@ def result_of(
 
     `reached` is how many of the questions were put before the call ended,
     all of them when `None`. **A question the call never reached is not the
-    candidate's failure**: five minutes can run out with questions left, and
+    candidate's failure**: ten minutes can run out with questions left, and
     counting those as unanswered failed a candidate who answered three of
     seven well. They cannot count as answered either, so such a call is never a
     PASS: it FAILs on the questions that were asked, or is the HR's to decide.

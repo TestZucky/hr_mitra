@@ -17,7 +17,7 @@
  * Opus in WebM; Safari records AAC in MP4. All three are small at voice bitrates. */
 const RECORDING_TYPES = ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/mp4'];
 
-/** A voice bitrate: five minutes is well under a megabyte. */
+/** A voice bitrate: ten minutes is about two megabytes. */
 export const RECORDING_BITS_PER_SECOND = 24_000;
 
 export function recordingType(isSupported: (type: string) => boolean): string | undefined {
@@ -306,7 +306,7 @@ export class InterviewFlow {
     };
   }
 
-  /** The five minutes are up: a goodbye, nothing else. */
+  /** The time is up: a goodbye, nothing else. */
   timeUp(): Turn {
     this.aim({ kind: 'goodbye' }, '', () => true);
     return {

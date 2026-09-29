@@ -91,7 +91,7 @@ async def get_recording(
 ) -> Response:
     """The call's recording, streamed through the API rather than handed out as
     a bucket URL: the page plays it from its own origin, and every play is
-    audit-logged. Under a megabyte for five minutes."""
+    audit-logged. About two megabytes for ten minutes."""
     audio, content_type = await service.recording_of(
         db, scope, store, client_ip(request), application_id
     )

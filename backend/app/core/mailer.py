@@ -140,13 +140,13 @@ EXISTS_HTML_BODY = """<!doctype html>
 
 INVITE_SUBJECT = "Your interview for {job_title} at {company}"
 # A link this time, because the link is the whole point, and one only: the
-# interview. Written as what it is (an AI, spoken, recorded, five minutes) so
+# interview. Written as what it is (an AI, spoken, recorded, ten minutes) so
 # nobody opens it expecting a person.
 INVITE_TEXT_BODY = """Hello {candidate_name},
 
 Thank you for applying for {job_title} at {company}. The next step is a short
-spoken interview with an AI assistant, in your browser: about five questions,
-five minutes at most. It is recorded so the hiring team can listen to it.
+spoken interview with an AI assistant, in your browser: about ten questions,
+ten minutes at most. It is recorded so the hiring team can listen to it.
 
 Start it here when you are ready, somewhere quiet, with a microphone:
 {link}
@@ -161,7 +161,7 @@ INVITE_HTML_BODY = """<!doctype html>
     <p style="margin: 0 0 16px;">Hello {candidate_name},</p>
     <p style="margin: 0 0 16px;">Thank you for applying for <strong>{job_title}</strong> at
       {company}. The next step is a short spoken interview with an AI assistant, in your
-      browser: about five questions, five minutes at most. It is recorded so the hiring team
+      browser: about ten questions, ten minutes at most. It is recorded so the hiring team
       can listen to it.</p>
     <p style="margin: 0 0 24px;"><a href="{link}" style="display: inline-block; padding: 10px
       18px; border-radius: 8px; background: #166534; color: #fff; text-decoration: none;">Start

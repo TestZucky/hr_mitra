@@ -26,7 +26,7 @@ import { useInterviewCall } from './useInterviewCall';
  * The page an interview link opens (D21). Public: no account and no sign-in,
  * the token in the address is the candidate's only credential.
  *
- * Who the interview is for and with, then consent (an AI, recorded, five
+ * Who the interview is for and with, then consent (an AI, recorded, ten
  * minutes at most), then the call with a countdown always on screen. The link
  * is used up only by a completed call: stopping for now, or a dropped line,
  * leaves it working, and starting again begins from the first question.

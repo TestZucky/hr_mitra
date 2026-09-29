@@ -101,7 +101,7 @@ services:
       OPENAI_TRANSCRIPTION_MODEL: ${OPENAI_TRANSCRIPTION_MODEL:-whisper-1}
       OPENAI_CALL_TRANSCRIPTION_MODEL: ${OPENAI_CALL_TRANSCRIPTION_MODEL:-gpt-4o-mini-transcribe}
       INTERVIEW_LINK_DAYS: ${INTERVIEW_LINK_DAYS:-10}
-      INTERVIEW_MAX_SECONDS: ${INTERVIEW_MAX_SECONDS:-300}
+      INTERVIEW_MAX_SECONDS: ${INTERVIEW_MAX_SECONDS:-600}
       # How many CVs an HR may upload before paying (D10). The same number dev
       # and prod use, it is the product's offer, not a local convenience, and
       # here so a pilot can be given a different one without a release.
@@ -181,7 +181,7 @@ services:
       OPENAI_REALTIME_VOICE: ${OPENAI_REALTIME_VOICE:-marin}
       OPENAI_TRANSCRIPTION_MODEL: ${OPENAI_TRANSCRIPTION_MODEL:-whisper-1}
       INTERVIEW_LINK_DAYS: ${INTERVIEW_LINK_DAYS:-10}
-      INTERVIEW_MAX_SECONDS: ${INTERVIEW_MAX_SECONDS:-300}
+      INTERVIEW_MAX_SECONDS: ${INTERVIEW_MAX_SECONDS:-600}
       # The worker sends the interview link after a screening, so it applies
       # the free plan's AI phone screen limit too.
       FREE_INTERVIEW_ALLOWANCE: ${FREE_INTERVIEW_ALLOWANCE:-5}

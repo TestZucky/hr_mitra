@@ -38,9 +38,12 @@ logger = logging.getLogger(__name__)
 CALLS_ENDPOINT = "https://api.openai.com/v1/realtime/calls"
 SIDEBAND_URL = "wss://api.openai.com/v1/realtime?call_id={call_id}"
 
-# A transcription of five minutes of speech, and a mint: both are quick, and a
-# provider that has said nothing for this long is not slow, it is gone.
+# Opening a call: quick, and a provider that has said nothing for this long
+# is not slow, it is gone.
 REQUEST_TIMEOUT_SECONDS = 60.0
+# A transcription of up to ten minutes of speech: longer, and on the worker,
+# where nobody is waiting on it.
+TRANSCRIPTION_TIMEOUT_SECONDS = 120.0
 
 
 class VoiceError(Exception):
@@ -279,7 +282,7 @@ def create_voice_client(settings: Settings) -> VoiceClient:
         httpx2.AsyncClient(
             headers={"Authorization": f"Bearer {key}"}, timeout=REQUEST_TIMEOUT_SECONDS
         ),
-        AsyncOpenAI(api_key=key, timeout=REQUEST_TIMEOUT_SECONDS),
+        AsyncOpenAI(api_key=key, timeout=TRANSCRIPTION_TIMEOUT_SECONDS),
         key=key,
         model=settings.openai_realtime_model,
         voice=settings.openai_realtime_voice,

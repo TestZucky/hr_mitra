@@ -90,7 +90,7 @@ RECLAIM_AFTER_MS = 600_000
 # like a dead one, so without a limit a slow screening would be handed to a
 # second worker while the first was still paying for its model call. Eight
 # minutes is past the worst honest screening (three model attempts of a minute
-# each, twice) and the transcription and scoring of a five-minute call.
+# each, twice) and the transcription and scoring of a ten-minute call.
 TASK_TIME_LIMIT_SECONDS = 480
 
 # How many messages the worker takes off the stream at once. **One**, because
