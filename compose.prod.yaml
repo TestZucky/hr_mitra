@@ -104,7 +104,7 @@ services:
       context: ./frontend
       args:
         GIT_SHA: ${GIT_SHA:-unknown}
-        VITE_GIT_SHA: ${GIT_SHA}
+        VITE_GIT_SHA: ${GIT_SHA:-unknown}
         VITE_APP_ENV: prod
         VITE_API_BASE_URL: /api
         # Compiled into the bundle, and public by design (a DSN can only
