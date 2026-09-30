@@ -35,8 +35,8 @@ interface Plan {
  * asks the API nothing. **Pay As You Scan** is the only paid plan (decided
  * 2026-09-30, `docs/plans-and-credits.md`) and is not billed yet (T33): the HR
  * buys a number of CVs and AI phone screens, each priced above what it costs
- * us, and they never expire. Its prices are placeholders until the cost per
- * call is measured in production.
+ * us, and they never expire. A call is priced at its cost + ₹5: ₹29 on the
+ * ₹24 estimate, moving to the measured cost once real calls are measured.
  */
 const CAPABILITIES = [
   'Bulk CV upload, 100 at a time',
@@ -60,7 +60,7 @@ const PLANS: Plan[] = [
     name: 'Pay As You Scan',
     price: '₹1',
     per: '/CV',
-    note: 'Plus ₹15 per AI phone screen. 100 CVs with 10 phone screens is ₹250. Coming soon.',
+    note: 'Plus ₹29 per AI phone screen. 100 CVs with 10 phone screens is ₹390. Coming soon.',
     allowance: [
       'As many CVs as you buy',
       'Unlimited job openings',
