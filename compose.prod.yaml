@@ -1,0 +1,201 @@
+# Production: the whole product on one VM (cost-reduction-plan.md,
+# production-readiness.md). The same images as the local stack, with prod
+# settings, restart policies, memory limits sized for an e2-small (2 GB plus a
+# 2 GB swap file), and Caddy in front for HTTPS.
+#
+# Run it only through `ops/deploy.sh`, which builds, migrates and starts in
+# that order. By hand, every command needs both flags:
+#
+#   docker compose -f compose.prod.yaml --env-file .env.prod <command>
+#
+# `.env.prod` is on the VM only, root-readable, copied from `.env.prod.example`.
+# It is read twice: by compose to fill in the `${...}` below (the database
+# password, the domain, the web build's DSN), and by the three backend services
+# as their environment.
+#
+# Not here, on purpose: the GCS emulator and seed (prod uses the real bucket),
+# Prometheus and Grafana (no memory for them on this VM yet; Sentry and an
+# uptime check are the monitoring), and any published port but Caddy's.
+
+name: hr-mitra-prod
+
+x-backend: &backend
+  build:
+    context: ./backend
+    args:
+      # Set by ops/deploy.sh to the commit. Left `unknown` by a bare command
+      # (`logs`, `ps`), which is fine there; prod refuses to boot with it.
+      GIT_SHA: ${GIT_SHA:-unknown}
+  env_file: .env.prod
+  restart: unless-stopped
+  depends_on:
+    db:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+
+# What every backend process is given on top of `.env.prod`. `environment`
+# wins over `env_file`, so none of these can be changed by editing that file.
+x-backend-environment: &backend-environment
+  # Hardcoded: the guards in app/core/config.py run only when this is `prod`.
+  APP_ENV: prod
+  GIT_SHA: ${GIT_SHA:-unknown}
+  # Built here from the database's own variables, so the password is written
+  # once. `db` and `redis` are services on this network, never published.
+  DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+  REDIS_URL: redis://redis:6379/0
+  # The web container, and nothing else, may say who the caller is (D11).
+  # Without this every rate limit counts the proxy: 5 signups an hour for the
+  # whole site. One address, for the reason compose.yaml gives.
+  TRUSTED_PROXY_CIDRS: 172.31.72.10/32
+
+services:
+  api:
+    <<: *backend
+    environment:
+      <<: *backend-environment
+    # Longer than the app's 25 s drain, so a deploy never cuts off a request.
+    stop_grace_period: 30s
+    mem_limit: 400m
+
+  worker:
+    <<: *backend
+    environment:
+      <<: *backend-environment
+    # Listens on nothing; see compose.yaml for why this passes rather than
+    # being disabled.
+    healthcheck:
+      test: ['CMD', 'true']
+      interval: 30s
+      timeout: 3s
+      retries: 3
+    command:
+      - taskiq
+      - worker
+      - app.worker:build_broker
+      - --no-configure-logging
+      - --workers=1
+      - --max-async-tasks=4
+      - --wait-tasks-timeout=25
+    stop_grace_period: 30s
+    # The most of any container: a PDF is parsed in a child process capped at
+    # 512 MB of address space (core/documents.py), on top of the worker itself.
+    mem_limit: 700m
+
+  scheduler:
+    <<: *backend
+    environment:
+      <<: *backend-environment
+    healthcheck:
+      test: ['CMD', 'true']
+      interval: 30s
+      timeout: 3s
+      retries: 3
+    command:
+      - taskiq
+      - scheduler
+      - app.scheduler:build_scheduler
+      - --no-configure-logging
+      - --update-interval=5
+    mem_limit: 200m
+
+  web:
+    build:
+      context: ./frontend
+      args:
+        GIT_SHA: ${GIT_SHA:-unknown}
+        VITE_GIT_SHA: ${GIT_SHA}
+        VITE_APP_ENV: prod
+        VITE_API_BASE_URL: /api
+        # Compiled into the bundle, and public by design (a DSN can only
+        # write). Empty turns browser error reporting off.
+        VITE_SENTRY_DSN: ${VITE_SENTRY_DSN:-}
+    environment:
+      API_UPSTREAM: api:8000
+      # Caddy, and nothing else, may say who the caller is.
+      REAL_IP_FROM: 172.31.72.3/32
+    networks:
+      default:
+        # The one address the API trusts (TRUSTED_PROXY_CIDRS above).
+        ipv4_address: 172.31.72.10
+    restart: unless-stopped
+    mem_limit: 64m
+
+  caddy:
+    image: caddy:2.11.4-alpine@sha256:6aeddd44c3078b0f9a35206472a11420648a79c184603ef95957d0a20044cb2b
+    # The only published ports. Caddy gets and renews the Let's Encrypt
+    # certificate by itself, over port 80, as soon as DNS points here.
+    ports:
+      - '80:80'
+      - '443:443'
+      - '443:443/udp'
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN in .env.prod}
+      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in .env.prod}
+    volumes:
+      - ./ops/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      # The certificate and its account key. Kept, so a restart does not ask
+      # Let's Encrypt again and run into its rate limit.
+      - caddy-data:/data
+      - caddy-config:/config
+    networks:
+      default:
+        # The one address the web container trusts (REAL_IP_FROM above).
+        ipv4_address: 172.31.72.3
+    depends_on:
+      - web
+    restart: unless-stopped
+    mem_limit: 96m
+
+  db:
+    image: postgres:16-alpine@sha256:721873c34ceb9f8d8fc265984940dc982404c105f19ad51be9fdc5970a6080ea
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER in .env.prod}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env.prod}
+      POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB in .env.prod}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 10s
+      timeout: 3s
+      retries: 10
+      start_period: 20s
+    # Longer than Docker's 10 s, so a restart lets PostgreSQL shut down cleanly
+    # instead of replaying its log on the next start.
+    stop_grace_period: 60s
+    restart: unless-stopped
+    mem_limit: 320m
+
+  redis:
+    image: redis:7-alpine@sha256:520775a41a63e77e06c73e35d2fd9cc15921a609516818796b4ecbb813078bc7
+    # Append-only, so queued screenings and retry schedules survive a restart
+    # of the VM, not only of the container.
+    command: ['redis-server', '--appendonly', 'yes']
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+    mem_limit: 128m
+
+volumes:
+  db-data:
+  redis-data:
+  caddy-data:
+  caddy-config:
+
+# Fixed addresses for the two proxies, so each hop can trust exactly one
+# address. A different range from the local stack's, so both can run on one
+# machine. Docker hands out the other containers' addresses from `ip_range`
+# only, the top half, so none of them can take a fixed one first and stop
+# Caddy or nginx from starting ("Address already in use").
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 172.31.72.0/24
+          ip_range: 172.31.72.128/25

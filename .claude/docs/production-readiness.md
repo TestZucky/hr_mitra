@@ -59,12 +59,12 @@ when signing up), which can cover the first months.
 | Service | Unit cost | Guard |
 | --- | --- | --- |
 | OpenAI: CV screening (gpt-5.4-mini) | ~₹0.35 per CV | Hard monthly limit on the prod project, for example $20 (~₹1,750), see "Spend caps" |
-| OpenAI: voice interview (realtime-mini, 10 min) | ~₹12 per call | Same limit |
+| OpenAI: voice interview (realtime-mini, 10 min) | ~₹24 per call | Same limit |
 | Razorpay (once billing is live; on hold) | ~2% + GST per payment, no monthly fee | None needed |
 
 Example: 5 HRs each screening 100 CVs and running 10 voice interviews is about
-₹175 of screening plus ₹600 of calls, roughly ₹775 of OpenAI. A realistic
-first month is **₹2,500 to ₹4,500** in total.
+₹175 of screening plus ₹1,200 of calls, roughly ₹1,375 of OpenAI. A realistic
+first month is **₹3,000 to ₹5,000** in total.
 
 ### Later, with what it would cost
 
@@ -109,46 +109,45 @@ unnoticed. Each of these is a few minutes in a dashboard:
 - [x] The interview token was sent to Sentry in the request URL, from backend
   and frontend. Masked in both. PR #337.
 
-### Code, open
+### Code, fixed (2026-09-30)
 
-- [ ] **Prod cannot boot.** `STORAGE_SIGNER` only accepts `dev-key`, and the
-  prod checks refuse `dev-key` (`backend/app/core/config.py:303`, `:478`).
-  Add an `iam` signer that signs download links through the VM's service
-  account. No key file to store or rotate.
+- [x] **Prod could not boot**: `STORAGE_SIGNER` only accepted `dev-key`.
+  `STORAGE_SIGNER=iam` signs download links through the IAM Credentials API
+  as the VM's service account, keyless. PR #373.
 
-### Deploy, open
+### Deploy, built (2026-09-30), run once on the VM
 
-One PR: a `compose.prod.yaml` and a runbook in `docs/environments.md`.
+`compose.prod.yaml`, `ops/caddy/Caddyfile`, `ops/prod/deploy.sh`,
+`ops/prod/backup.sh`, `.env.prod.example` and the runbook
+[`docs/deploy-prod.md`](../../docs/deploy-prod.md). The whole stack was booted
+locally with prod settings (HTTPS through Caddy, migrations, health, a
+signup, a forged `X-Forwarded-For` ignored).
 
-- [ ] **`compose.prod.yaml`**: api, worker, scheduler, web, db, redis and
-  Caddy. No gcs emulator, no seed, no Prometheus, no Grafana. Restart
-  policies and a memory limit per container sized for 2 GB.
-- [ ] **HTTPS with Caddy**: it gets and renews the Let's Encrypt certificate
-  by itself, with a three-line config. Any DNS provider works.
-- [ ] **`TRUSTED_PROXY_CIDRS`** set to the compose network, so rate limits see
-  the visitor's address and not Caddy's. Without it every per-IP limit is one
-  limit for the whole site: 5 signups an hour for everyone
-  (`backend/app/core/http.py:26`).
-- [ ] **Migrations in the deploy steps**: `alembic upgrade head` in a one-off
-  container before the new ones start. A documented command, not a pipeline.
-- [ ] **Backups**: a nightly cron on the VM runs `pg_dump` into a GCS bucket
-  that deletes dumps after 14 days. **One restore actually tried** before the
-  test accounts go in.
-- [ ] **Sentry**: two free projects, DSNs and the commit hash set. Prod refuses
-  to boot without `SENTRY_DSN` and with `GIT_SHA` at `unknown`
-  (`backend/app/core/config.py:400`). See "Sentry" below.
-- [ ] **Knowing it is down**: a free Google Cloud uptime check on the site
-  that emails you, and Sentry's email on a new issue. That is the whole alert
-  setup for now; `ops/alerts.yaml` waits for Prometheus (under "Later").
+- [x] **`compose.prod.yaml`**: api, worker, scheduler, web, db, redis and
+  Caddy; restart policies; memory limits for 2 GB; no emulator, seed,
+  Prometheus or Grafana.
+- [x] **HTTPS with Caddy**: certificate fetched and renewed by itself;
+  `www` redirects.
+- [x] **`TRUSTED_PROXY_CIDRS`**: fixed in the compose file to the web
+  container's address; nginx trusts only Caddy's.
+- [x] **Migrations in the deploy steps**: `ops/prod/deploy.sh` migrates before
+  starting the new containers.
+- [ ] **Backups**: `ops/prod/backup.sh` nightly from cron into
+  `hrmitra-prod-backups` (14-day lifecycle). Open until **one restore is
+  tried** on the VM (runbook step 6).
+- [ ] **Sentry**: both projects made and DSNs in hand; open until the test
+  event arrives from prod (runbook step 5).
+- [ ] **Knowing it is down**: the uptime check, made in the console (runbook
+  step 7).
 
-### Accounts, open (yours, no code)
+### Accounts (yours, no code)
 
-- [ ] Google Cloud project with billing, the budget above, the VM, a static
-  IP and one private bucket.
-- [ ] A domain, with an A record to the VM's IP.
-- [ ] A prod OpenAI key on its own project, with the hard limit above and a
-  usage tier that allows realtime.
-- [ ] Resend: the sending domain is already verified (T34).
+- [x] Google Cloud project `hrmitra` (2026-09-30). The budget, VM, static IP
+  and buckets are made by runbook steps 1 and 2.
+- [x] Domain `hrmitra.online`. Its A records are runbook step 3.
+- [x] A prod OpenAI key. Its hard limit is runbook step 1.
+- [x] Sentry projects `hr-mitra-api` and `hr-mitra-web`, DSNs in hand.
+- [x] Resend: the sending domain is already verified (T34).
 
 ## Stage 2: before posting it publicly
 
