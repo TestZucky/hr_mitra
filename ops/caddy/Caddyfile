@@ -1,0 +1,15 @@
+# The front door on the prod VM (compose.prod.yaml). Caddy gets the Let's
+# Encrypt certificate for DOMAIN by itself and renews it, redirects http to
+# https, and hands every request to the web container, whose nginx serves the
+# app and proxies /api (D11). Security headers are nginx's, not set here.
+{
+	email {$ACME_EMAIL}
+}
+
+{$DOMAIN} {
+	reverse_proxy web:8080
+}
+
+www.{$DOMAIN} {
+	redir https://{$DOMAIN}{uri} permanent
+}

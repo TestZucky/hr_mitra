@@ -18,7 +18,7 @@ Be clear about this before reading further:
 | | Status |
 | --- | --- |
 | **dev** | The compose stack on your machine (`make up`), `APP_ENV=dev`. Exists, and is the only dev there will be. |
-| **prod** | **One VM** (e2-medium, Mumbai) running the compose stack with prod settings. Not provisioned yet (T27.3). The pilot runs here. |
+| **prod** | **One VM** (e2-small, Mumbai) running `compose.prod.yaml` behind Caddy, set up and deployed by [`deploy-prod.md`](deploy-prod.md). The pilot runs here. |
 
 A deployed dev on GCP (T27.2) was planned and **dropped**. Test locally, then
 deploy to prod. Everything below describes the model both environments follow;
@@ -29,7 +29,7 @@ in [production readiness](../.claude/docs/production-readiness.md).
 
 | | **dev** | **prod** |
 | --- | --- | --- |
-| Where | Your machine, `make up` | One VM, the compose stack with prod settings (T27.3) |
+| Where | Your machine, `make up` | One VM, `compose.prod.yaml`, deployed with `ops/prod/deploy.sh` ([`deploy-prod.md`](deploy-prod.md)) |
 | Purpose | Development, manual testing, demos, trying prompts and providers | Real HRs and real candidates |
 | Data | Seeded demo HRs, jobs and synthetic CVs. Wiped and rebuilt with one command | Real data only. No seed data, no test accounts, no reset command |
 | Database | Its own: `hr_mitra` in the local stack | PostgreSQL in a container on the VM, its own credentials and a least-privilege user, nightly `pg_dump` to GCS. Cloud SQL is the first thing to move to when revenue allows |
