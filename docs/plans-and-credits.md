@@ -16,7 +16,7 @@ numbers below, real payments). Decisions made so far are listed at the end.
 
 | | Free | Pay As You Scan |
 | --- | --- | --- |
-| Price | ₹0 | What the HR asks for: ₹1 a CV, ₹15 an AI phone screen (placeholders) |
+| Price | ₹0 | What the HR asks for: ₹1 a CV, ₹29 an AI phone screen (the call: its cost + ₹5) |
 | Lasts | For good | For good: a grant never expires |
 | CVs screened | 50 | As many as bought |
 | Job openings | 5 | No limit (an opening costs almost nothing to run) |
@@ -27,11 +27,16 @@ PASS / REVIEW / REJECT shortlist ranking, candidate pipeline tracking and email
 support.
 
 **Why these two prices.** A CV screen costs us about ₹0.35 and an AI phone
-screen about ₹12 (`.claude/docs/cost-reduction-plan.md`). An opening is one
-model call on the JD, so it is not charged. Charging for the two things that
-cost money, each above its cost, means an HR who buys what they use never
-costs us money, which the dropped Weekly and 1-Day Boost could not promise.
-The prices are placeholders until the per-call cost is measured in production.
+screen about ₹24, for a call of up to 10 minutes
+(`.claude/docs/cost-reduction-plan.md`). An opening is one model call on the
+JD, so it is not charged. Charging for the two things that cost money, each
+above its cost, means an HR who buys what they use never costs us money,
+which the dropped Weekly and 1-Day Boost could not promise.
+
+**The call price is its cost plus ₹5** (decided 2026-09-30): ₹24 estimated +
+₹5 = ₹29. The ₹24 is an estimate (range ₹14 to ₹42); once real calls are
+measured in production, the price moves to the measured cost + ₹5. A new price
+applies to purchases made after it, never to calls already bought.
 
 ## Today: the Free plan
 
@@ -88,7 +93,7 @@ works out what to buy:
 ```mermaid
 flowchart LR
     Q["100 CVs, 10% pass"] --> C["AI phone screens =<br/>ceil(100 x 10%) = 10"]
-    C --> P["price = 100 x ₹1 + 10 x ₹15<br/>= ₹250"]
+    C --> P["price = 100 x ₹1 + 10 x ₹29<br/>= ₹390"]
     P --> G["grant: 100 CVs, 10 calls,<br/>buffer floor(10 x 20%) = 2"]
 ```
 
@@ -124,7 +129,7 @@ flowchart TD
 - **An honest estimate costs us nothing**: every CV and every call up to the
   estimate is paid for, at a price above its cost.
 - **A wrong one costs at most the buffer**: 20% of the calls bought, about
-  ₹12 each. Lowering the bar does not get around it: the limit counts calls,
+  ₹24 each. Lowering the bar does not get around it: the limit counts calls,
   not the pass rate.
 - **Learning from it.** The owner dashboard (T41) gets one panel: per grant,
   the estimated pass rate against the real one, and buffer calls used, which
@@ -286,6 +291,6 @@ the order fetched as paid for that amount). Never because the browser says so.
 
 | Question | Why it matters |
 | --- | --- |
-| The two prices (₹1 a CV, ₹15 a call) | Placeholders until the per-call cost is measured in production; ₹15 against ₹12 plus Razorpay's fee is a thin margin |
+| The measured cost of a call | Sets the call price (cost + ₹5); until then ₹29 rests on the ₹24 estimate, and a call nearer ₹42 would lose money. Razorpay's fee (about 2%) comes out of the ₹5 |
 | A minimum purchase (for example ₹100) | Razorpay's fee is a share of each payment; very small ones are mostly fee |
 | The buffer (20%) | Kept, cut or dropped once the dashboard shows how estimates compare |
