@@ -24,7 +24,7 @@ USD, before 18% GST. About ₹88 to the dollar.
 | Dev environment on GCP | **Dropped.** Dev stays the local compose stack (`make up`), which is what it already is. Own OpenAI key with a small cap (about $10 a month). |
 | Prod hosting | **One e2-medium VM in Mumbai (asia-south1)** running the existing compose stack, instead of Cloud Run + Cloud SQL + Memorystore. |
 | Free plan | **50 CVs, 5 openings, 5 AI phone screens.** |
-| Paid plans (later) | Two, set 2026-09-28 (replacing the 2026-09-27 Weekly Boost and Pay As You Go). **Weekly: ₹299 for 7 days**, with 500 CVs, 10 openings and 50 AI phone screens. **1-Day Boost: ₹150 for 24 hours**, with 150 CVs, 10 openings and 20 AI phone screens. **Pay As You Go is set aside.** Billing is not built (T33); until then the free limits simply stop further use, and the landing page shows both as "coming soon". These limits are for prod; **local has none**. |
+| Paid plan (later) | **One, Pay As You Scan** (set 2026-09-30, replacing Weekly ₹299 and the 1-Day Boost ₹150 of 2026-09-28). The HR estimates CVs and a pass rate and buys that many **CVs at ₹1** and **AI phone screens at the call's cost + ₹5** (₹29 on the ₹24 estimate); prepaid, never expires, openings unlimited, plus a free buffer of 20% extra calls. Billing is not built (T33); until then the free limits simply stop further use, and the landing page shows it as "coming soon". These limits are for prod; **local has none**. |
 | Shipping | **Two PRs:** free plan limits first, then the VM deployment and plan update. |
 
 ## Cost after the change
@@ -51,35 +51,36 @@ Dev: **$0** on GCP (local only), plus the small OpenAI dev key.
 | Technical questions for one interview link (gpt-5.4-mini; reused on a resend) | ~$0.006 (estimate) |
 | One completed AI phone screen, up to 10 minutes since 2026-09-29 (realtime mini, whisper, one scoring call) | ~$0.28 (≈ ₹24), likely range $0.16 to $0.50; to be measured on real calls. Was ~₹12 at 5 minutes; a call that finishes early costs less |
 
-How the plans are counted, when a week ends and what happens to work under
-way: [`docs/plans-and-credits.md`](../../docs/plans-and-credits.md).
+How the plans are bought, counted and enforced:
+[`docs/plans-and-credits.md`](../../docs/plans-and-credits.md).
 
-### What each plan costs us, used in full
+### What each plan costs us
 
-At the costs above (a CV ≈ ₹0.35, a 10-minute phone screen ≈ ₹24):
+At the costs above (a CV ≈ ₹0.35, a 10-minute phone screen ≈ ₹24), and
+Razorpay's fee at about 2% of the price:
 
-| Plan | Price | CVs | Phone screens | Cost if used in full | Margin |
-| --- | --- | --- | --- | --- | --- |
-| Free | ₹0 | 50 (₹17.50) | 5 (₹120) | ~₹140 | -₹140 |
-| Weekly | ₹299 | 500 (₹175) | 50 (₹1,200) | ~₹1,375 | **-₹1,076** |
-| 1-Day Boost | ₹150 | 150 (₹52.50) | 20 (₹480) | ~₹533 | **-₹383** |
+| Plan | Price | Cost to us | Margin |
+| --- | --- | --- | --- |
+| Free, used in full (50 CVs, 5 calls) | ₹0 | ~₹140 | -₹140 |
+| Pay As You Scan, per CV | ₹1 | ~₹0.37 | +₹0.63 |
+| Pay As You Scan, per call bought | ₹29 | ~₹24.58 | +₹4.42 |
+| Pay As You Scan, per buffer call | ₹0 | ~₹24 | -₹24 |
+| 100 CVs + 10 calls, estimate right | ₹390 | ~₹283 | **+₹107** |
+| 100 CVs + 10 calls, both buffer calls used | ₹390 | ~₹331 | **+₹59** |
 
-**Both paid plans lose money when used in full** (recorded 2026-09-28, for a
-decision; figures redone 2026-09-29 for the 10-minute call). The phone screen
-is the cost that matters: with every CV used, a Weekly plan breaks even at
-about 5 phone screens and a 1-Day Boost at about 4 (at 5 minutes it was 10 and
-8). Most buyers will not use a whole plan, and the ₹24 is an estimate still to
-be measured on real calls (range ₹14 to ₹42), but the worst case is a loss on
-every full plan.
+**Every bought unit makes money**, so an HR whose estimate is right, or high,
+never costs us anything. The only loss is the buffer: at most 20% of the calls
+bought, given free, which still leaves a grant in profit while the call is
+near ₹24. The dropped Weekly and 1-Day Boost lost about ₹1,076 and ₹383 used
+in full (recorded 2026-09-28); that loss was accepted for a month or two, and
+Pay As You Scan (2026-09-30) replaces it.
 
-**Decided 2026-09-28: accepted for the first one to two months.** The owner
-chose to launch at these prices and take the loss on heavy use while real
-usage and the real cost of a phone screen are measured. **Revisit by the end
-of November 2026**, with the measured cost per call, using one of these:
-
-- fewer phone screens in each paid plan (about 5 in Weekly, 4 in the boost, at ₹24 a call);
-- a higher price for the phone-screen-heavy use;
-- phone screens sold separately, per call.
+**The risk left is the ₹24 itself**, an estimate still to be measured on real
+calls (range ₹14 to ₹42). A call nearer ₹42 would make every call lose money
+at ₹29. So **the call price follows the measured cost + ₹5**, set once real
+calls are measured, and **revisited by the end of November 2026** together
+with the buffer (kept, cut or dropped) and the estimator's default pass rate,
+from the owner dashboard's estimate-against-actual panel (T33.9).
 
 The free plan caps phone screens separately for the same reason.
 
