@@ -1,17 +1,73 @@
 # Production readiness
 
-Status: **not ready for production** (review of 2026-09-28, after PR #336).
+Status: **not ready for production** (review of 2026-09-28, after PR #336;
+refined 2026-09-30 for a solo, low-scale start).
 No cross-tenant access was found and the backend suite passed; what stands in
 the way is below.
 
 This is the one list of everything that has to happen before real HRs use
 HR Mitra. When an item is done, tick it and name the PR. When a new one is
-found, add it here in the section it belongs to.
+found, add it here in the stage it belongs to.
 
-Hosting is the one-VM plan in [cost-reduction-plan.md](cost-reduction-plan.md):
-one e2-medium in Mumbai running the compose stack.
+## How this list is sized
 
-## Must fix before launch
+One person builds and runs HR Mitra, and the first users are a handful of
+HRs. So the rule for every item is: **the cheapest thing that is safe**, and
+nothing that needs a second person, a second server or a monthly bill that
+does not scale with use. Anything built for scale waits until there is scale,
+under "Later" with the sign that says it is time.
+
+The work comes in three stages:
+
+1. **Before the test with 1 or 2 accounts**: prod boots, is reachable over
+   HTTPS, keeps its data, and cannot run up a bill.
+2. **Before posting it publicly**: strangers cannot burn the email or AI
+   allowance.
+3. **Later**: only when usage asks for it.
+
+Hosting is the one-VM plan in [cost-reduction-plan.md](cost-reduction-plan.md),
+sized down for the start (below).
+
+## The monthly bill at the start
+
+About **$25 a month (≈ ₹2,200)**, most of it the VM. USD, before 18% GST.
+Estimates from the 2026-09-27 price check; confirm on the pricing pages when
+creating the VM.
+
+| Item | Monthly | Note |
+| --- | --- | --- |
+| e2-small VM, Mumbai (2 shared vCPU, 2 GB) plus a 2 GB swap file | ~$15 | Enough for a few HRs. Move to e2-medium (~$29) with one stop and start when memory runs short |
+| 20 GB balanced disk | ~$2 | |
+| External IPv4 address | ~$3.65 | Charged whether static or not; take the static one |
+| GCS: uploaded files and nightly backups | ~$1 | |
+| Sentry (Developer plan), Resend (free plan), uptime check | $0 | Free tiers |
+| OpenAI | pay per use | Capped, see "Spend caps" |
+| **Total** | **~$22 to $25** | |
+
+A new Google Cloud account comes with trial credit (check the current offer
+when signing up), which can cover the first months.
+
+Left out on purpose, with what it would cost: Cloud SQL and Memorystore
+(~$300 a month with HA), a GCP dev environment (~$175), Prometheus and Grafana
+on the VM (memory the small VM does not have), daily disk snapshots (the
+nightly database dump covers it), self-hosted Sentry (16 GB of RAM).
+
+## Spend caps (stage 1, all settings, no code)
+
+The one way a small project gets a heavy bill is something running away
+unnoticed. Each of these is a few minutes in a dashboard:
+
+- [ ] **OpenAI**: a monthly budget on the prod project with a hard limit (for
+  example $20 to start) and an email at 50%. When it is hit, AI calls fail
+  instead of billing.
+- [ ] **Google Cloud**: a budget of about $30 with email alerts at 50%, 90%
+  and 100%.
+- [ ] **Resend**: stay on the free plan (3,000 emails a month, 100 a day). Its
+  daily limit is itself a ceiling on email spend.
+- [ ] **Sentry**: the free plan stops taking errors at its quota; it never
+  bills.
+
+## Stage 1: before the test with 1 or 2 accounts
 
 ### Code, fixed
 
@@ -31,25 +87,79 @@ one e2-medium in Mumbai running the compose stack.
 
 - [ ] **Prod cannot boot.** `STORAGE_SIGNER` only accepts `dev-key`, and the
   prod checks refuse `dev-key` (`backend/app/core/config.py:303`, `:478`).
-  Needs an IAM signer for the prod service account.
+  Add an `iam` signer that signs download links through the VM's service
+  account. No key file to store or rotate.
 
-### Deploy and infrastructure, open
+### Deploy, open
 
-- [ ] A prod compose file: no dev overrides, restart policies, memory limits
-  per container.
-- [ ] TLS in front of the app (nginx with a certificate).
-- [ ] Migrations as a release step, run once before the new containers start.
-- [ ] Database backups, and one restore actually tried.
-- [ ] Grafana: anonymous access is on with the Admin role
-  (`compose.yaml:479`). Turn it off, or keep Grafana off the public internet.
-- [ ] Set `TRUSTED_PROXY_CIDRS` to nginx's address. Without it every request
-  looks like it came from nginx, so each per-IP limit becomes a limit for the
-  whole site: 5 signups an hour for everyone (`backend/app/core/http.py:26`).
-- [ ] Alerts routed somewhere a person will see them.
-- [ ] **Sentry set up.** Prod refuses to boot without `SENTRY_DSN`
+One PR: a `compose.prod.yaml` and a runbook in `docs/environments.md`.
+
+- [ ] **`compose.prod.yaml`**: api, worker, scheduler, web, db, redis and
+  Caddy. No gcs emulator, no seed, no Prometheus, no Grafana. Restart
+  policies and a memory limit per container sized for 2 GB.
+- [ ] **HTTPS with Caddy**: it gets and renews the Let's Encrypt certificate
+  by itself, with a three-line config. Any DNS provider works.
+- [ ] **`TRUSTED_PROXY_CIDRS`** set to the compose network, so rate limits see
+  the visitor's address and not Caddy's. Without it every per-IP limit is one
+  limit for the whole site: 5 signups an hour for everyone
+  (`backend/app/core/http.py:26`).
+- [ ] **Migrations in the deploy steps**: `alembic upgrade head` in a one-off
+  container before the new ones start. A documented command, not a pipeline.
+- [ ] **Backups**: a nightly cron on the VM runs `pg_dump` into a GCS bucket
+  that deletes dumps after 14 days. **One restore actually tried** before the
+  test accounts go in.
+- [ ] **Sentry**: two free projects, DSNs and the commit hash set. Prod refuses
+  to boot without `SENTRY_DSN` and with `GIT_SHA` at `unknown`
   (`backend/app/core/config.py:400`). See "Sentry" below.
+- [ ] **Knowing it is down**: a free Google Cloud uptime check on the site
+  that emails you, and Sentry's email on a new issue. That is the whole alert
+  setup for now; `ops/alerts.yaml` waits for Prometheus (under "Later").
 
-#### Sentry
+### Accounts, open (yours, no code)
+
+- [ ] Google Cloud project with billing, the budget above, the VM, a static
+  IP and one private bucket.
+- [ ] A domain, with an A record to the VM's IP.
+- [ ] A prod OpenAI key on its own project, with the hard limit above and a
+  usage tier that allows realtime.
+- [ ] Resend: the sending domain is already verified (T34).
+
+## Stage 2: before posting it publicly
+
+Once the link is public, a script can start thousands of signups. Each one
+sends a code, which on Resend's free plan uses up the 100 a day and blocks
+every other email (interview links included), and bounces can get the account
+suspended. Nothing here costs money; about a day of work for the first two.
+
+- [ ] **Cloudflare Turnstile** (free CAPTCHA) on signup, "Send a new code" and
+  forgot password. None of the three has one today. Works without moving DNS
+  to Cloudflare.
+- [ ] **A global daily cap on auth emails**, below Resend's 100 a day so
+  interview links still go out: about 50 to start. After it, new signups are
+  told to come back later.
+- [ ] **Say whether an account exists**, on signup, login and forgot password.
+  See the decision below; ship it with Turnstile, not before.
+
+How the two protections work is under "Turnstile" and "The daily cap" below.
+
+## Later, when usage asks for it
+
+| Item | Do it when |
+| --- | --- |
+| Prometheus, Grafana and the rules in `ops/alerts.yaml` on the VM (Grafana with anonymous access off, `compose.yaml:479`, and not on the public internet) | Something goes wrong that Sentry and the uptime check did not show, or on the move to e2-medium |
+| An alert on auth email volume (more than about 100 in an hour) | Needs Prometheus; until then the daily cap is the guard |
+| e2-medium VM | Memory stays near full, or the worker is killed for memory |
+| Daily disk snapshots | Restoring the VM itself, not only the database, would take too long by hand |
+| Refuse disposable email domains (mailinator and similar) | Fake signups get past Turnstile |
+| Postgres to Cloud SQL | Revenue pays for it; the first thing to move off the VM |
+| Paid plans and billing (T33, Razorpay) | After the pilot, per [`docs/payments-razorpay.md`](../../docs/payments-razorpay.md) |
+
+## Known issues, not blocking
+
+- [ ] The scheduler kicks each cron job about 12 times in the minute it is due.
+  Older than the review.
+
+## Sentry
 
 Sentry is the error tracker: an unhandled error in the API, the worker or a
 browser is reported with its stack trace, the request, the release and how
@@ -58,17 +168,14 @@ sides are built in (T28.2): `sentry-sdk[fastapi]` in the backend and
 `@sentry/react` in the frontend. Unset, nothing is sent, which is why local
 reports nothing.
 
-**No container.** Unlike Prometheus, which runs beside the app and pulls
-`/metrics`, the Sentry SDK inside the app pushes each error over HTTPS to
-sentry.io. Prometheus and Grafana say *that* the error rate went up; Sentry
-says *which* error and where. Self-hosted Sentry is about 20 containers and
-16 GB of RAM, far past the e2-medium, so use the hosted one.
+**No container.** The Sentry SDK inside the app pushes each error over HTTPS
+to sentry.io, so it costs the VM nothing. For one person it is also the
+cheapest monitoring there is: it says which error and where, and emails you.
 
 Setting it up:
 
 1. Sign up at sentry.io. The free Developer plan (one person, a few thousand
-   errors a month) is enough for launch; check their pricing page for the
-   current limits.
+   errors a month) is enough; check their pricing page for the current limits.
 2. Make two projects, **Python (FastAPI)** and **React**, and copy each DSN.
 3. `SENTRY_DSN` in the prod env of the API, worker and scheduler.
 4. `VITE_SENTRY_DSN` as a **build argument** of the web image: Vite bakes it in
@@ -79,28 +186,7 @@ Setting it up:
 6. Set an alert rule in Sentry (email on a new issue) and throw one test error
    after the first deploy to see it arrive.
 
-### Auth email abuse, open
-
-Every auth limit today is per IP or per address, and nothing caps the site
-total. Someone with many IP addresses can start signups for thousands of
-made-up emails. Each one sends a code, which spends the Resend quota, and the
-bounces can get the Resend account suspended or the domain sent to spam, after
-which no real HR can sign up.
-
-- [ ] **Cloudflare Turnstile** (free CAPTCHA) on signup, "Send a new code" and
-  forgot password. None of the three has one today.
-- [ ] **A global daily cap on auth emails**, for example 500 a day, after which
-  new signups wait. Plus an alert on send volume: the one alert on emails today
-  (`VerificationEmailsFailing` in `ops/alerts.yaml`) fires only when sends fail.
-- [ ] Optional: refuse disposable email domains (mailinator and similar). A B2B
-  product loses almost nothing by it.
-- [ ] **Say whether an account exists**, on signup, login and forgot password.
-  See the decision below; best shipped with Turnstile.
-
-Planned for later, before prod goes public. Nothing is sent from local, so
-neither matters until then. About a day of work for the two.
-
-#### Turnstile: every signup proves it came from a real browser
+## Turnstile: every signup proves it came from a real browser
 
 1. The signup page loads a Cloudflare script that checks the browser (that
    JavaScript runs, timing, fingerprints). For a person it is invisible, or at
@@ -120,44 +206,28 @@ It stops almost all of it, not all: paid CAPTCHA-solving services (about $1 to
 $3 per 1,000) or real browsers sometimes get through. That makes each fake
 signup cost money instead of being free, and the cap below catches the rest.
 
-#### The daily cap: a fuse for whatever gets past Turnstile
+## The daily cap: a fuse for whatever gets past Turnstile
 
 - A Redis counter per day (for example `auth_emails:2026-09-29`) goes up by one
   for every auth email sent.
 - Under the cap: send as today. At the cap: no more signup codes that day, and
   the signup page says signups are busy, try again in a few hours.
-- An alert when more than about 100 go out in an hour, so somebody looks.
-
-Example of an attack that pays its way past Turnstile:
-
-| Time | What happens |
-| --- | --- |
-| 10:00 | A normal day, the counter is at 12 real signups |
-| 10:05 | About 1,000 fake signups an hour start |
-| 10:10 | Over 100 in the hour, **the alert fires** |
-| 10:35 | The counter reaches **500**, signup codes stop |
-| 10:40 | Somebody looks, blocks the domain or lets the cap hold |
-| Next day | The counter starts from zero |
+- The counter starts from zero the next day.
 
 The price is that real HRs signing up for the rest of that day are asked to
-come back later. Without the cap the Resend account is suspended, and then
-**every** email stops (codes, resets, interview links) until their support
-restores it, which can take days.
+come back later. Without the cap, Resend's daily limit is reached instead and
+**every** email stops (codes, resets, interview links), or the account is
+suspended until their support restores it, which can take days.
 
-Set the cap a few times above the busiest normal day; early on that can be as
-low as 100.
+Set the cap a few times above the busiest normal day and below Resend's daily
+limit; early on that is about 50.
 
 | Attacker | Stopped by |
 | --- | --- |
 | A plain script against the API | Turnstile, nothing is sent |
 | Scripts from many IPs | Turnstile, which does not care about the IP |
-| Paid CAPTCHA solving or real browsers | The cap: at most a day's allowance, and the alert |
+| Paid CAPTCHA solving or real browsers | The cap: at most a day's allowance |
 | One person clicking by hand | Today's per-IP and per-address limits |
-
-## Known issues, not blocking
-
-- [ ] The scheduler kicks each cron job about 12 times in the minute it is due.
-  Older than the review.
 
 ## How the auth limits work
 
@@ -182,15 +252,14 @@ above are for. All counted in Redis (`backend/app/features/auth/rate_limit.py`).
   address gets at most 5 emails an hour, and "Send a new code" only sends when
   a signup is waiting for that address.
 - **Using up the site's email allowance is not.** That is the Turnstile and
-  global cap items above.
+  daily cap items in stage 2.
 
 ## Decisions
 
 ### Signing up with an address that already has an account
 
 Decided 2026-09-28: **say it plainly**, and make login and forgot password
-just as direct. Not built yet; tracked under "Say whether an account exists"
-above.
+just as direct. Not built yet; tracked in stage 2.
 
 **Today** the signup screen is the same whether the address is new or already
 has an account, and the email tells them apart: a new address gets a 6-digit
@@ -212,8 +281,8 @@ How other products handle it:
 Why saying it is acceptable here:
 
 - That an address uses an HR tool is worth little to an attacker.
-- Checking addresses in bulk is what the per-IP limits and Turnstile (above)
-  are for, so Turnstile matters more once this is built.
+- Checking addresses in bulk is what the per-IP limits and Turnstile are for,
+  so Turnstile matters more once this is built.
 
 What building it means:
 
@@ -223,9 +292,6 @@ What building it means:
   signup says it, keeping those two vague protects nothing.
 - The owner is no longer emailed when somebody tries to sign up with their
   address. That is the one thing given up.
-- It saves very little email: an address gets at most 5 emails an hour
-  already, so the "you already have an account" note seldom went out more than
-  a few times.
 
 ### Database connections
 
