@@ -2,6 +2,7 @@ import { Check } from 'lucide-react';
 import { Link } from 'react-router';
 import { buttonStyles } from '@/components/ui/buttonStyles';
 import { cn } from '@/lib/cn';
+import { CALL_PRICE_RUPEES, CV_PRICE_RUPEES, estimate } from '@/features/plan/payAsYouScan';
 import { paths } from '@/routes/paths';
 import { Reveal } from './Reveal';
 import { SectionHeading } from './SectionHeading';
@@ -47,6 +48,8 @@ const CAPABILITIES = [
 
 const COMING_SOON = 'Coming soon';
 
+const EXAMPLE = estimate(100);
+
 const PLANS: Plan[] = [
   {
     name: 'Free',
@@ -58,9 +61,9 @@ const PLANS: Plan[] = [
   },
   {
     name: 'Pay As You Scan',
-    price: '₹1',
+    price: `₹${CV_PRICE_RUPEES}`,
     per: '/CV',
-    note: 'Plus ₹29 per AI phone screen. 100 CVs with 10 phone screens is ₹390. Coming soon.',
+    note: `Plus ₹${CALL_PRICE_RUPEES} per AI phone screen. ${EXAMPLE.cvs} CVs with ${EXAMPLE.calls} phone screens is ₹${EXAMPLE.priceRupees}. Coming soon.`,
     allowance: [
       'As many CVs as you buy',
       'Unlimited job openings',
