@@ -1,7 +1,9 @@
 # Production readiness
 
-Status: **not ready for production** (review of 2026-09-28, after PR #336;
-refined 2026-09-30 for a solo, low-scale start).
+Status: **live at https://hrmitra.online since 2026-10-01** for the test with
+1 or 2 accounts (stage 1). Not yet for posting publicly: stage 2 is open.
+(Review of 2026-09-28, after PR #336; refined 2026-09-30 for a solo,
+low-scale start.)
 No cross-tenant access was found and the backend suite passed; what stands in
 the way is below.
 
@@ -132,9 +134,10 @@ signup, a forged `X-Forwarded-For` ignored).
   container's address; nginx trusts only Caddy's.
 - [x] **Migrations in the deploy steps**: `ops/prod/deploy.sh` migrates before
   starting the new containers.
-- [ ] **Backups**: `ops/prod/backup.sh` nightly from cron into
-  `hrmitra-prod-backups` (14-day lifecycle). Open until **one restore is
-  tried** on the VM (runbook step 6).
+- [x] **Backups**: `ops/prod/backup.sh` nightly from cron at 03:00 IST into
+  `hrmitra-prod-backups` (14-day lifecycle). **Restore tried 2026-10-01**: the
+  newest dump restored into a scratch database matched prod (accounts,
+  11 tables, migration head).
 - [ ] **Sentry**: both projects made and DSNs in hand; open until the test
   event arrives from prod (runbook step 5).
 - [ ] **Knowing it is down**: the uptime check, made in the console (runbook
