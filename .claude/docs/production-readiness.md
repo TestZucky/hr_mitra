@@ -30,27 +30,53 @@ sized down for the start (below).
 
 ## The monthly bill at the start
 
-About **$25 a month (≈ ₹2,200)**, most of it the VM. USD, before 18% GST.
-Estimates from the 2026-09-27 price check; confirm on the pricing pages when
-creating the VM.
+About **₹2,300 to ₹2,400 a month** fixed, most of it the VM, plus OpenAI by
+usage. Estimates from the 2026-09-27 price check at about ₹88 to the dollar;
+confirm on the pricing pages when creating the VM.
 
-| Item | Monthly | Note |
+### Fixed
+
+| Service | What it does | ₹ / month |
 | --- | --- | --- |
-| e2-small VM, Mumbai (2 shared vCPU, 2 GB) plus a 2 GB swap file | ~$15 | Enough for a few HRs. Move to e2-medium (~$29) with one stop and start when memory runs short |
-| 20 GB balanced disk | ~$2 | |
-| External IPv4 address | ~$3.65 | Charged whether static or not; take the static one |
-| GCS: uploaded files and nightly backups | ~$1 | |
-| Sentry (Developer plan), Resend (free plan), uptime check | $0 | Free tiers |
-| OpenAI | pay per use | Capped, see "Spend caps" |
-| **Total** | **~$22 to $25** | |
+| GCP e2-small VM, Mumbai (2 shared vCPU, 2 GB) plus a 2 GB swap file | Runs everything in Docker Compose: API, worker, scheduler, Postgres, Redis, web | ~₹1,300 |
+| 20 GB balanced disk | VM storage | ~₹175 |
+| Static external IPv4 | Public address for the domain; charged whether static or not | ~₹320 |
+| GCS bucket | Uploaded CVs, recordings, nightly `pg_dump` backups | ~₹90 |
+| Domain (.com or .in) | ~₹800 to ₹1,200 a year | ~₹70 to ₹100 |
+| Sentry (Developer plan) | Error tracking and email alerts | ₹0 |
+| Resend (free plan) | Codes, interview links, welcome emails; 3,000 a month, 100 a day | ₹0 |
+| Uptime check (GCP) | Emails when the site is down | ₹0 |
+| Cloudflare Turnstile | Bot check on signup | ₹0 |
+| **Subtotal** | | **~₹1,950 to ₹2,000** |
+| 18% GST on GCP | | ~₹340 |
+| **Fixed total** | | **~₹2,300 to ₹2,400** |
 
 A new Google Cloud account comes with trial credit (check the current offer
 when signing up), which can cover the first months.
 
-Left out on purpose, with what it would cost: Cloud SQL and Memorystore
-(~$300 a month with HA), a GCP dev environment (~$175), Prometheus and Grafana
-on the VM (memory the small VM does not have), daily disk snapshots (the
-nightly database dump covers it), self-hosted Sentry (16 GB of RAM).
+### By usage
+
+| Service | Unit cost | Guard |
+| --- | --- | --- |
+| OpenAI: CV screening (gpt-5.4-mini) | ~₹0.35 per CV | Hard monthly limit on the prod project, for example $20 (~₹1,750), see "Spend caps" |
+| OpenAI: voice interview (realtime-mini, 10 min) | ~₹12 per call | Same limit |
+| Razorpay (once billing is live; on hold) | ~2% + GST per payment, no monthly fee | None needed |
+
+Example: 5 HRs each screening 100 CVs and running 10 voice interviews is about
+₹175 of screening plus ₹600 of calls, roughly ₹775 of OpenAI. A realistic
+first month is **₹2,500 to ₹4,500** in total.
+
+### Later, with what it would cost
+
+| Item | Extra ₹ / month | When |
+| --- | --- | --- |
+| e2-medium VM (one stop and start) | ~₹1,250 | Memory runs short |
+| Resend Pro | ~₹1,750 | More than 100 emails a day |
+
+Left out on purpose: Cloud SQL and Memorystore (~₹26,000 a month with HA), a
+GCP dev environment (~₹15,000), Prometheus and Grafana on the VM (memory the
+small VM does not have), daily disk snapshots (the nightly database dump
+covers it), self-hosted Sentry (16 GB of RAM).
 
 ## Spend caps (stage 1, all settings, no code)
 
