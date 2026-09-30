@@ -107,6 +107,14 @@ flowchart LR
   oldest first.
 - **The estimate is kept on the grant** (`estimated_pass_pct`), to compare
   with what really happened.
+- **One source for prices and the estimate.** Every screen that shows a
+  price or suggests what to buy (the landing page's pricing card and time
+  calculator, the billing page's estimator, and any "buy more" on the
+  overview) takes the prices, the default pass rate and the estimate from
+  `frontend/src/features/plan/payAsYouScan.ts`, never its own copy. Until
+  billing is built that file mirrors the server; once it is, the server's
+  settings (T33.3) are the truth, served to the page (`GET /billing/prices`,
+  public), and the file only formats what the server says.
 
 ### The buffer: the only money we can lose
 

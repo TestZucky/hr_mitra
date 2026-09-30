@@ -1,4 +1,5 @@
 import { useId, useState } from 'react';
+import { DEFAULT_PASS_SHARE } from '@/features/plan/payAsYouScan';
 import { CtaButton } from './CtaButton';
 import { Reveal } from './Reveal';
 import { SectionHeading } from './SectionHeading';
@@ -13,7 +14,8 @@ const MAX_RESUMES = 500;
  * the person reading it.
  *
  * Read at 6 minutes a CV, the middle of the 5 to 7 a careful screen takes. One
- * in ten is worth a call, 10 calls out of 100 CVs. A manual phone screen is
+ * in ten is worth a call, 10 calls out of 100 CVs: the same share Pay As You
+ * Scan's estimator assumes (`DEFAULT_PASS_SHARE`), so the two never disagree. A manual phone screen is
  * costed at 10 minutes, dialling, talking and writing it down, with the
  * no-shows and the call-backs left out.
  *
@@ -29,7 +31,7 @@ const MAX_RESUMES = 500;
  * number here and those claims have to change with it.
  */
 const MINUTES_PER_RESUME = 6;
-const SHORTLIST_SHARE = 0.1;
+const SHORTLIST_SHARE = DEFAULT_PASS_SHARE;
 const MINUTES_PER_CALL = 10;
 const MANUAL_DECISION_MINUTES = 3;
 const SETUP_MINUTES = 5;
