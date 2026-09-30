@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { FormField, Input } from '@/components/ui/FormControls';
 import { PasswordField } from '@/components/ui/PasswordField';
-import { ApiError } from '@/lib/api';
+import { ApiError, ErrorCode } from '@/lib/api';
 import { paths } from '@/routes/paths';
 import { fetchPasswordRules, register } from './api';
 import { ConfirmEmailCode } from './components/ConfirmEmailCode';
@@ -39,6 +39,7 @@ export function SignupPage() {
   const [submittedTo, setSubmittedTo] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
+  const [accountExists, setAccountExists] = useState(false);
   const human = useHumanCheck();
 
   // The rules the server actually applies, so the checklist below cannot drift
@@ -61,6 +62,7 @@ export function SignupPage() {
     setIsSubmitting(true);
     setFieldErrors({});
     setFormError(null);
+    setAccountExists(false);
 
     try {
       await register({
@@ -82,6 +84,7 @@ export function SignupPage() {
           `Check ${cause.fieldErrors.map(({ field }) => FIELD_LABELS[field] ?? field).join(', ')}.`,
         );
       } else {
+        setAccountExists(cause instanceof ApiError && cause.code === ErrorCode.accountExists);
         setFormError(cause instanceof ApiError ? cause.message : 'Something went wrong.');
       }
     } finally {
@@ -105,14 +108,12 @@ export function SignupPage() {
             title="Check your inbox"
             codeJustSent
             intro={
-              // Deliberately does not say an account was created: the server
-              // answers the same whether the address was free or taken,
-              // saying which would be a way to ask who has an account here.
+              // A taken address never gets here: the API says so on the form
+              // (409 `ACCOUNT_EXISTS`), with a link to sign in.
               <>
                 We&apos;ve sent a 6-digit code to{' '}
                 <span className="font-medium text-ink">{submittedTo}</span>. Enter it here to finish
-                signing up. If you already have an account, we&apos;ve emailed you instead: sign in,
-                or reset your password.
+                signing up.
               </>
             }
             // Confirmed: in with the password just chosen. An owner (D22) has
@@ -193,6 +194,19 @@ export function SignupPage() {
                   className="mb-4 rounded-control border border-reject-line bg-reject-tint px-3.5 py-3 text-[13px] text-reject"
                 >
                   {formError}
+                  {accountExists && (
+                    <>
+                      {' '}
+                      <Link to={paths.login} className="font-medium underline">
+                        Sign in
+                      </Link>{' '}
+                      or{' '}
+                      <Link to={paths.forgotPassword} className="font-medium underline">
+                        reset your password
+                      </Link>
+                      .
+                    </>
+                  )}
                 </p>
               )}
 

@@ -76,6 +76,10 @@ export const ErrorCode = {
   /** A decision was made against a copy of the candidate that has since moved,
    * another tab, or a screening that landed while the page sat open. */
   staleApplication: 'STALE_APPLICATION',
+  /** Signing up with an address that already has an account (409). */
+  accountExists: 'ACCOUNT_EXISTS',
+  /** Signing in, or asking for a reset code, with an address nobody has. */
+  noAccount: 'NO_ACCOUNT',
   /** The request never reached the API. Ours, not the server's. */
   networkFailure: 'NETWORK_FAILURE',
 } as const;

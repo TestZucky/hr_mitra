@@ -18,9 +18,9 @@ const REFUSED_FALLBACK = 'Email or password is incorrect.';
 /**
  * What to tell someone whose sign-in did not work.
  *
- * **A wrong password, an unknown address and a locked account are one answer**,
- * because the API gives one answer: saying which would turn lockout into a way
- * to ask whether an address has an account. The server's own wording is used
+ * **An unknown address is said plainly** (`NO_ACCOUNT`, decided 2026-09-28),
+ * with a link to sign up; a wrong password and a locked account are one
+ * answer, so a lock never announces itself. The server's own wording is used
  * where there is one, so the message stays in step with it.
  *
  * The 429 is the exception and the one worth telling apart, it is the reason
@@ -45,6 +45,7 @@ export function LoginPage() {
   const [password, setPassword] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [noAccount, setNoAccount] = useState(false);
   // Separate from `error`, because it is not a refusal to read and dismiss,
   // it is a different screen with something to do on it.
   const [unverified, setUnverified] = useState<string | null>(null);
@@ -70,9 +71,11 @@ export function LoginPage() {
     event.preventDefault();
     setIsSubmitting(true);
     setError(null);
+    setNoAccount(false);
     try {
       await signInNow();
     } catch (cause) {
+      setNoAccount(cause instanceof ApiError && cause.code === ErrorCode.noAccount);
       if (cause instanceof ApiError && cause.code === ErrorCode.emailNotVerified) {
         // They typed the right password. What is missing is the one thing
         // they can actually fix from here.
@@ -170,6 +173,14 @@ export function LoginPage() {
                   className="mb-4 rounded-control border border-reject-line bg-reject-tint px-3.5 py-3 text-[13px] text-reject"
                 >
                   {error}
+                  {noAccount && (
+                    <>
+                      {' '}
+                      <Link to={paths.signup} className="font-medium underline">
+                        Create an account
+                      </Link>
+                    </>
+                  )}
                 </p>
               )}
               <Button type="submit" size="lg" disabled={isSubmitting}>

@@ -170,8 +170,10 @@ suspended. Nothing here costs money; about a day of work for the first two.
   and interview links are not counted and keep going out. Past it the three
   forms answer 429 `AUTH_EMAILS_PAUSED` ("try again in a few hours"), checked
   before any lookup so it says nothing about an address.
-- [ ] **Say whether an account exists**, on signup, login and forgot password.
-  See the decision below; ship it with Turnstile, not before.
+- [x] **Say whether an account exists** (2026-10-01), on signup (409
+  `ACCOUNT_EXISTS`, nothing emailed, with links to sign in or reset), login
+  and forgot password (`NO_ACCOUNT`, with a link to sign up). Shipped after
+  Turnstile, as decided. The "you already have an account" email is gone.
 
 How the two protections work is under "Turnstile" and "The daily cap" below.
 
@@ -292,7 +294,8 @@ above are for. All counted in Redis (`backend/app/features/auth/rate_limit.py`).
 ### Signing up with an address that already has an account
 
 Decided 2026-09-28: **say it plainly**, and make login and forgot password
-just as direct. Not built yet; tracked in stage 2.
+just as direct. **Built 2026-10-01**; the "Today" paragraph below describes
+what it replaced.
 
 **Today** the signup screen is the same whether the address is new or already
 has an account, and the email tells them apart: a new address gets a 6-digit

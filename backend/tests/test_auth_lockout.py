@@ -115,26 +115,20 @@ def test_a_stranger_guessing_does_not_keep_the_hr_out() -> None:
 
 
 def test_a_locked_account_is_refused_in_exactly_the_same_words() -> None:
-    """The enumeration hole lockout opens if it announces itself: lock an
-    address deliberately, read off whether it has an account. So the answer is
-    the one a wrong password gets, on an address that has no account at all."""
+    """A lock that announced itself would tell whoever set it off that the
+    password they are guessing at is being protected. So a locked account gets
+    the answer a wrong password gets."""
 
     async def check() -> None:
         async with _registered() as (client, _):
-            for _ in range(MAX_FAILURES):
+            wrong = (await _login(client, "wrong")).json()
+            for _ in range(MAX_FAILURES - 1):
                 await _login(client, "wrong")
 
             locked = (await _login(client, PHRASE)).json()
-            unknown = (
-                await client.post(
-                    "/auth/login",
-                    json={"email": "nobody@northwind.test", "password": PHRASE},
-                    headers={FORWARDED_FOR: ATTACKER},
-                )
-            ).json()
 
-            del locked["traceId"], unknown["traceId"]
-            assert locked == unknown
+            del locked["traceId"], wrong["traceId"]
+            assert locked == wrong
 
     asyncio.run(check())
 

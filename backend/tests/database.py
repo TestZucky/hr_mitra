@@ -207,8 +207,6 @@ class Inbox:
     def __init__(self) -> None:
         self.verification_codes: list[str] = []
         self.sign_in_codes: list[str] = []
-        # Addresses told they already have an account, instead of a code.
-        self.account_exists: list[str] = []
         self.reset_codes: list[str] = []
         # Who was welcomed after confirming, as (to, name, link).
         self.welcomes: list[tuple[str, str, str]] = []
@@ -224,9 +222,6 @@ class Inbox:
 
     async def send_sign_in_code(self, *, email: str, code: str, minutes: int) -> None:
         self.sign_in_codes.append(code)
-
-    async def send_account_exists(self, *, email: str) -> None:
-        self.account_exists.append(email)
 
     async def send_password_reset_code(self, *, email: str, code: str, minutes: int) -> None:
         self.reset_codes.append(code)

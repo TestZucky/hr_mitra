@@ -100,19 +100,21 @@ def test_a_wrong_password_is_refused_and_opens_nothing() -> None:
     asyncio.run(check())
 
 
-def test_an_unknown_address_is_refused_in_exactly_the_same_words() -> None:
-    """Byte-for-byte, minus the trace ID. A different message, or a different
-    status, is a way to ask the API which addresses have accounts."""
+def test_an_unknown_address_is_told_there_is_no_account() -> None:
+    """Said plainly (decided 2026-09-28), so a typo is caught at once rather
+    than read as a wrong password."""
 
     async def check() -> None:
         async with api() as (client, db):
             await register_hr(db, EMAIL, PHRASE)
 
-            wrong_password = (await _login(client, EMAIL, "not the password")).json()
-            unknown_address = (await _login(client, "nobody@northwind.test", PHRASE)).json()
+            wrong_password = await _login(client, EMAIL, "not the password")
+            unknown_address = await _login(client, "nobody@northwind.test", PHRASE)
 
-            del wrong_password["traceId"], unknown_address["traceId"]
-            assert wrong_password == unknown_address
+            assert wrong_password.status_code == unknown_address.status_code == 401
+            assert wrong_password.json()["detail"] == "Email or password is incorrect."
+            assert unknown_address.json()["code"] == "NO_ACCOUNT"
+            assert unknown_address.json()["detail"] == "No account with this email."
 
     asyncio.run(check())
 

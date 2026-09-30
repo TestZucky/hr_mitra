@@ -122,8 +122,9 @@ def test_a_reset_lifts_a_lockout() -> None:
     asyncio.run(check())
 
 
-def test_every_address_answers_the_same_and_only_an_account_is_sent_a_code() -> None:
-    """Otherwise "Forgot password?" is a way to ask who has an account here."""
+def test_an_address_with_no_account_is_told_so_and_only_an_account_is_sent_a_code() -> None:
+    """Said plainly (decided 2026-09-28): somebody who mistyped their address
+    finds out now, not after waiting for a code that is not coming."""
 
     async def check() -> None:
         inbox = Inbox()
@@ -134,8 +135,9 @@ def test_every_address_answers_the_same_and_only_an_account_is_sent_a_code() -> 
             known = await client.post(REQUEST, json={"email": EMAIL})
             unknown = await client.post(REQUEST, json={"email": "nobody@northwind.test"})
 
-            assert known.status_code == unknown.status_code == HTTPStatus.ACCEPTED
-            assert known.content == unknown.content == b""
+            assert known.status_code == HTTPStatus.ACCEPTED
+            assert unknown.status_code == HTTPStatus.NOT_FOUND
+            assert unknown.json()["code"] == "NO_ACCOUNT"
             assert len(inbox.reset_codes) == 1
 
     asyncio.run(check())

@@ -20,9 +20,8 @@ import { waitFor } from './waitFor';
  *
  * **Two steps on one page**, the way signing up confirms an address: the code
  * box is where the person already is, and "Send a new code" is a click from
- * it. The first step says the same thing whatever the address, because the
- * API does: a code is sent only if it has an account, and saying which would
- * be a way to ask who has one.
+ * it. An address nobody has is told so on the first step (`NO_ACCOUNT`,
+ * decided 2026-09-28), with a link to sign up.
  *
  * Resetting signs the account out everywhere, so the new password is used to
  * sign in at once. An owner (D22) still has their second step, which is the
@@ -51,6 +50,7 @@ export function ForgotPasswordPage() {
   const [busy, setBusy] = useState(false);
   const [resent, setResent] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [noAccount, setNoAccount] = useState(false);
   const [passwordError, setPasswordError] = useState<string | undefined>(undefined);
   const wait = useResendWait();
   const human = useHumanCheck();
@@ -72,6 +72,7 @@ export function ForgotPasswordPage() {
     const to = sentTo ?? email;
     setBusy(true);
     setError(null);
+    setNoAccount(false);
     try {
       await requestPasswordReset(to, human.token);
       if (sentTo) setResent(true);
@@ -79,6 +80,7 @@ export function ForgotPasswordPage() {
       setCode('');
       wait.start();
     } catch (cause) {
+      setNoAccount(cause instanceof ApiError && cause.code === ErrorCode.noAccount);
       setError(messageFor(cause));
     } finally {
       setBusy(false);
@@ -152,6 +154,14 @@ export function ForgotPasswordPage() {
                 {error && (
                   <p role="alert" className={ALERT}>
                     {error}
+                    {noAccount && (
+                      <>
+                        {' '}
+                        <Link to={paths.signup} className="font-medium underline">
+                          Create an account
+                        </Link>
+                      </>
+                    )}
                   </p>
                 )}
                 <Button
@@ -169,11 +179,9 @@ export function ForgotPasswordPage() {
                 Choose a new password
               </h1>
               <p className="mt-1.5 mb-6 text-[13px] leading-[1.65] text-ink-muted">
-                {resent ? 'A new code is on its way to ' : 'If '}
+                {resent ? 'A new code is on its way to ' : 'A 6-digit code is on its way to '}
                 <span className="font-medium text-ink">{sentTo}</span>
-                {resent
-                  ? '. The one before it no longer works.'
-                  : ' has an account, a 6-digit code is on its way to it. It works for 15 minutes.'}
+                {resent ? '. The one before it no longer works.' : '. It works for 15 minutes.'}
               </p>
               <form onSubmit={reset}>
                 <FormField label="Reset code" className="mb-4" required>

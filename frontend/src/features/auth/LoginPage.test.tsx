@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
@@ -97,14 +97,31 @@ describe('LoginPage', () => {
   });
 
   it('says the same thing for a locked account as for a wrong password', async () => {
-    // The API answers both identically on purpose: telling them apart turns
-    // lockout into a way to ask whether an address has an account. This is here
-    // so that a later "helpful" change to the message has to argue with a test.
+    // The API answers both identically on purpose, so a lock never announces
+    // itself to whoever set it off. This is here so that a later "helpful"
+    // change to the message has to argue with a test.
     renderLogin(refusedWith(REFUSAL));
 
     await signIn('the-real-password-but-locked');
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Email or password is incorrect.');
+  });
+
+  it('says plainly when nobody has the address, with a way to sign up', async () => {
+    renderLogin(
+      refusedWith(
+        new ApiError({ status: 401, code: 'NO_ACCOUNT', message: 'No account with this email.' }),
+      ),
+    );
+
+    await signIn();
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('No account with this email.');
+    expect(within(alert).getByRole('link', { name: 'Create an account' })).toHaveAttribute(
+      'href',
+      '/signup',
+    );
   });
 
   it('turns a 429 into how long to wait', async () => {
