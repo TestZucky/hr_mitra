@@ -110,6 +110,9 @@ services:
         # Compiled into the bundle, and public by design (a DSN can only
         # write). Empty turns browser error reporting off.
         VITE_SENTRY_DSN: ${VITE_SENTRY_DSN:-}
+        # Turnstile's site key, public; its secret is TURNSTILE_SECRET_KEY in
+        # `.env.prod`, which the API refuses to boot without.
+        VITE_TURNSTILE_SITE_KEY: ${VITE_TURNSTILE_SITE_KEY:?set VITE_TURNSTILE_SITE_KEY in .env.prod}
     environment:
       API_UPSTREAM: api:8000
       # Caddy, and nothing else, may say who the caller is.

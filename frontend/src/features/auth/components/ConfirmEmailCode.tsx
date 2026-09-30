@@ -5,6 +5,7 @@ import { Card } from '@/components/ui/Card';
 import { FormField, Input } from '@/components/ui/FormControls';
 import { ApiError, ErrorCode } from '@/lib/api';
 import { resendVerification, verifyEmail, type AccountDetails } from '../api';
+import { useHumanCheck } from '../useHumanCheck';
 import { resendLabel, useResendWait } from '../useResendWait';
 import { waitFor } from '../waitFor';
 
@@ -48,6 +49,7 @@ export function ConfirmEmailCode({
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState<Sending>('idle');
   const wait = useResendWait(codeJustSent);
+  const human = useHumanCheck();
 
   const confirm = async (event: FormEvent) => {
     event.preventDefault();
@@ -68,13 +70,15 @@ export function ConfirmEmailCode({
     setSending('sending');
     setError(null);
     try {
-      await resendVerification(email);
+      await resendVerification(email, human.token);
       setSending('sent');
       setCode('');
       wait.start();
     } catch (cause) {
       setSending('idle');
       setError(problemWith(cause));
+    } finally {
+      human.spent();
     }
   };
 
@@ -119,6 +123,7 @@ export function ConfirmEmailCode({
             {error}
           </p>
         )}
+        {human.widget}
         <div className="grid gap-2.5">
           <Button type="submit" size="lg" disabled={isSubmitting || code.length !== 6}>
             {isSubmitting ? 'Checking…' : 'Confirm'}
@@ -127,7 +132,7 @@ export function ConfirmEmailCode({
             variant="ghost"
             size="lg"
             onClick={resend}
-            disabled={sending === 'sending' || wait.secondsLeft > 0}
+            disabled={sending === 'sending' || wait.secondsLeft > 0 || !human.ready}
           >
             {sending === 'sending' ? 'Sending…' : resendLabel(wait.secondsLeft)}
           </Button>

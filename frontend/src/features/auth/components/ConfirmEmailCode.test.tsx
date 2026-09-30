@@ -87,7 +87,8 @@ describe('ConfirmEmailCode', () => {
 
     await userEvent.setup().click(screen.getByRole('button', { name: /send a new code/i }));
 
-    expect(resendVerification).toHaveBeenCalledWith('asha@northwind.test');
+    // No site key in tests, so no Turnstile token goes with it.
+    expect(resendVerification).toHaveBeenCalledWith('asha@northwind.test', undefined);
     expect(await screen.findByText(/no longer works/i)).toBeInTheDocument();
   });
 

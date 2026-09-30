@@ -42,6 +42,7 @@ from app.core.mailer import Mailer
 from app.core.ownership import Scope
 from app.core.redis import create_redis_client
 from app.core.storage import InMemoryObjectStore, ObjectStore
+from app.core.turnstile import HumanCheck
 from app.core.voice import VoiceClient
 from app.features.hr_users import repository as hr_users
 from app.features.hr_users.passwords import hash_password
@@ -397,6 +398,7 @@ async def committing_api(
     mailer: Mailer | None = None,
     llm: LlmClient | None = None,
     voice: VoiceClient | None = None,
+    human_check: HumanCheck | None = None,
     behind_proxy: bool = False,
 ) -> AsyncIterator[tuple[AsyncClient, AsyncSession]]:
     """`api()`, but the writes are real, and the tables are emptied afterwards.
@@ -449,6 +451,8 @@ async def committing_api(
             app.state.llm = llm
         if voice is not None:
             app.state.voice = voice
+        if human_check is not None:
+            app.state.human_check = human_check
         # Built on whatever voice client and sessions the test left in place.
         app.state.call_listeners = CallListeners(app.state.voice, app.state.db_session_factory)
 

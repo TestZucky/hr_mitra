@@ -83,6 +83,9 @@ services:
       # Unset in dev on purpose: nothing is reported anywhere, and the logs are
       # right there. Prod refuses to boot without both (T28.2).
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      # Unset: no bot check on signup. To try Turnstile locally, set this and
+      # VITE_TURNSTILE_SITE_KEY in `.env` to Cloudflare's test keys.
+      TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-}
       # **Dev screens with the real model**, the same one prod uses, so what you
       # see locally is what an HR would see. Every local upload is real spend,
       # which is why the key in `.env` should carry a low spend cap. Without a
@@ -327,6 +330,8 @@ services:
         # An owner's Product health dashboard link, on the Profile page:
         # Grafana, which `make up` starts (T41a).
         VITE_HEALTH_DASHBOARD_URL: http://localhost:${GRAFANA_PORT:-13001}/d/hr-mitra
+        # Empty unless `.env` sets it: no bot check on the local forms.
+        VITE_TURNSTILE_SITE_KEY: ${VITE_TURNSTILE_SITE_KEY:-}
         # Hardcoded like the API's APP_ENV: this stack is the local form of dev,
         # so the built bundle carries the DEV badge.
         VITE_APP_ENV: dev

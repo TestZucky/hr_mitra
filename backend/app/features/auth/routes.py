@@ -15,6 +15,7 @@ from app.core.mailer import Mailer, mailer_of
 from app.core.openapi import problems
 from app.core.ownership import CallerId
 from app.core.redis import redis_client
+from app.core.turnstile import HumanCheckDep, require_human
 from app.features.admin.service import is_owner
 from app.features.auth import service
 from app.features.auth.resource import (
@@ -57,6 +58,7 @@ async def register(
     client: RedisClient,
     settings: AppSettings,
     mailer: Annotated[Mailer, Depends(mailer_of)],
+    human_check: HumanCheckDep,
     request: Request,
     body: RegisterRequest,
 ) -> Response:
@@ -68,6 +70,7 @@ async def register(
     caller that an address is taken is telling them who has an account here.
     The person finds out by email either way.
     """
+    await require_human(human_check, body.turnstile_token, ip=client_ip(request))
     # The name, password and company are checked here, so the form hears about
     # a weak password before the code step, and sent again with the code:
     # nothing is stored until the address is confirmed (`POST /auth/verify`).
@@ -291,6 +294,7 @@ async def resend_verification(
     db: Session,
     client: RedisClient,
     mailer: Annotated[Mailer, Depends(mailer_of)],
+    human_check: HumanCheckDep,
     request: Request,
     body: ResendVerificationRequest | None = None,
 ) -> Response:
@@ -308,6 +312,11 @@ async def resend_verification(
     the same to the person reading it.
     """
     hr_user_id = getattr(request.state, "hr_user_id", None)
+    # Only a caller with no session types an address, so only they are asked.
+    if hr_user_id is None:
+        await require_human(
+            human_check, body.turnstile_token if body else None, ip=client_ip(request)
+        )
     await service.resend_verification(
         db,
         client,
@@ -351,6 +360,7 @@ async def request_password_reset(
     db: Session,
     client: RedisClient,
     mailer: Annotated[Mailer, Depends(mailer_of)],
+    human_check: HumanCheckDep,
     request: Request,
     body: PasswordResetRequest,
 ) -> Response:
@@ -360,6 +370,7 @@ async def request_password_reset(
     would make this a way to ask who has one. The code goes after the
     response, so how long this takes says nothing either.
     """
+    await require_human(human_check, body.turnstile_token, ip=client_ip(request))
     await service.request_password_reset(
         db, client, mailer, after_commit(request), client_ip(request), body.email
     )

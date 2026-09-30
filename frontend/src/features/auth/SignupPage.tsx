@@ -11,6 +11,7 @@ import { fetchPasswordRules, register } from './api';
 import { ConfirmEmailCode } from './components/ConfirmEmailCode';
 import { PasswordRules } from './components/PasswordRules';
 import { useAuth } from './useAuth';
+import { useHumanCheck } from './useHumanCheck';
 
 /** The fields the API names, in the words this form uses for them. */
 const FIELD_LABELS: Record<string, string> = {
@@ -38,6 +39,7 @@ export function SignupPage() {
   const [submittedTo, setSubmittedTo] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
+  const human = useHumanCheck();
 
   // The rules the server actually applies, so the checklist below cannot drift
   // from them. Silent on failure: the form still works, the server still
@@ -61,7 +63,13 @@ export function SignupPage() {
     setFormError(null);
 
     try {
-      await register({ name, email, password, ...companyField(company) });
+      await register({
+        name,
+        email,
+        password,
+        ...companyField(company),
+        turnstileToken: human.token,
+      });
       // 202 with no body and no session: the code comes next, and signing in
       // after it.
       setSubmittedTo(email);
@@ -78,6 +86,7 @@ export function SignupPage() {
       }
     } finally {
       setIsSubmitting(false);
+      human.spent();
     }
   };
 
@@ -177,6 +186,7 @@ export function SignupPage() {
                 <PasswordRules rules={rules} password={password} started={password.length > 0} />
               </PasswordField>
 
+              {human.widget}
               {formError && (
                 <p
                   role="alert"
@@ -186,7 +196,7 @@ export function SignupPage() {
                 </p>
               )}
 
-              <Button type="submit" size="lg" disabled={isSubmitting}>
+              <Button type="submit" size="lg" disabled={isSubmitting || !human.ready}>
                 {isSubmitting ? 'Creating account…' : 'Create account'}
               </Button>
               <p className="text-center text-[12px] leading-[1.6] text-ink-muted">

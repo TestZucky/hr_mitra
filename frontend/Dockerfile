@@ -43,6 +43,9 @@ ARG VITE_GIT_SHA="unknown"
 # The Product health dashboard an owner's Profile page links to (T41a).
 # Empty hides the link.
 ARG VITE_HEALTH_DASHBOARD_URL=""
+# Cloudflare Turnstile's site key, public by design. Empty shows no bot check
+# on signup and "forgot password", which is local.
+ARG VITE_TURNSTILE_SITE_KEY=""
 ENV VITE_API_BASE_URL=${VITE_API_BASE_URL} \
     VITE_APP_ENV=${VITE_APP_ENV}
 

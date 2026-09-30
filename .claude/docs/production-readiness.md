@@ -159,9 +159,11 @@ sends a code, which on Resend's free plan uses up the 100 a day and blocks
 every other email (interview links included), and bounces can get the account
 suspended. Nothing here costs money; about a day of work for the first two.
 
-- [ ] **Cloudflare Turnstile** (free CAPTCHA) on signup, "Send a new code" and
-  forgot password. None of the three has one today. Works without moving DNS
-  to Cloudflare.
+- [x] **Cloudflare Turnstile** (free CAPTCHA) on signup, "Send a new code"
+  (signed out) and forgot password (2026-10-01): `app/core/turnstile.py`, the
+  `HumanCheck` widget, 422 `HUMAN_CHECK_FAILED` on a failed check. Prod
+  refuses to boot without `TURNSTILE_SECRET_KEY`. Fails open if Cloudflare
+  cannot be reached, logged; the daily cap below is the fuse for that.
 - [ ] **A global daily cap on auth emails**, below Resend's 100 a day so
   interview links still go out: about 50 to start. After it, new signups are
   told to come back later.

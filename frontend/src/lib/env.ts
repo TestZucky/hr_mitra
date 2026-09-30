@@ -48,3 +48,6 @@ export const release = import.meta.env.VITE_GIT_SHA || 'unknown';
  * alike. Empty hides the link, a link to nothing is worse than no link.
  */
 export const healthDashboardUrl = import.meta.env.VITE_HEALTH_DASHBOARD_URL ?? '';
+
+/** Turnstile's site key (`src/vite-env.d.ts`). Empty: no human check shown. */
+export const turnstileSiteKey = import.meta.env.VITE_TURNSTILE_SITE_KEY ?? '';

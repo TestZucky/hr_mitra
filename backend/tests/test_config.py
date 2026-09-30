@@ -52,6 +52,9 @@ def test_the_environment_defaults_to_prod(monkeypatch: pytest.MonkeyPatch, tmp_p
         # Dev sets this in the hundreds so a form can be tested; that number in
         # prod means dev's configuration has been deployed.
         ("SIGNUP_MAX_ATTEMPTS", "500", "SIGNUP_MAX_ATTEMPTS"),
+        # Without it a script signs up in bulk and spends the day's email
+        # allowance, interview links included. Blank is the usual way it is lost.
+        ("TURNSTILE_SECRET_KEY", "", "TURNSTILE_SECRET_KEY"),
     ],
 )
 def test_prod_refuses_to_boot_with_a_dev_convenience_left_on(

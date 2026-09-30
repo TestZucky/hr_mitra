@@ -26,6 +26,7 @@ from app.core.request_limits import RequestSizeLimitMiddleware
 from app.core.request_logging import RequestLoggingMiddleware
 from app.core.security_headers import SecurityHeadersMiddleware
 from app.core.storage import ObjectStore, create_object_store
+from app.core.turnstile import HumanCheck, create_human_check
 from app.core.voice import VoiceClient, create_voice_client
 from app.features.admin.routes import router as admin_router
 from app.features.applications.monitoring import watching
@@ -138,6 +139,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # with it, so a fake can never reach a real inbox.
     mailer: Mailer = create_mailer(settings)
     app.state.mailer = mailer
+
+    # Whether a signup came from a real browser (Turnstile), chosen the same
+    # way: the real check in prod, none on a laptop. Opens nothing now.
+    human_check: HumanCheck = create_human_check(settings)
+    app.state.human_check = human_check
 
     # Built here for the same reason, and cheap for the same reason: the client
     # connects on its first upload, not now. Not a readiness check on purpose,

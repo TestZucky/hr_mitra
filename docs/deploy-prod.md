@@ -180,8 +180,9 @@ nano .env.prod
 ```
 
 Replace every `CHANGE_ME`: the three values above, `OPENAI_API_KEY`,
-`RESEND_API_KEY`, `SENTRY_DSN` (`hr-mitra-api`) and `VITE_SENTRY_DSN`
-(`hr-mitra-web`). Everything else is already right. Save with Ctrl+O, Enter,
+`RESEND_API_KEY`, `SENTRY_DSN` (`hr-mitra-api`), `VITE_SENTRY_DSN`
+(`hr-mitra-web`) and `TURNSTILE_SECRET_KEY` (Cloudflare, Turnstile, the HR
+Mitra widget's secret key). Everything else is already right. Save with Ctrl+O, Enter,
 Ctrl+X. The deploy refuses to start while any `CHANGE_ME` is left.
 
 ## 5. Deploy
