@@ -27,6 +27,8 @@ services:
       FREE_CV_ALLOWANCE: ${FREE_CV_ALLOWANCE:-100000}
       FREE_JOB_ALLOWANCE: ${FREE_JOB_ALLOWANCE:-100000}
       FREE_INTERVIEW_ALLOWANCE: ${FREE_INTERVIEW_ALLOWANCE:-100000}
+      # Local sends no real email (EMAIL_PROVIDER=log), so no daily fuse either.
+      AUTH_EMAIL_DAILY_CAP: ${AUTH_EMAIL_DAILY_CAP:-100000}
 
   # The worker and the scheduler run the same image as the api service, so
   # without this a code change reached the API and nothing else: you would fix

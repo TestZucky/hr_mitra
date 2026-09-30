@@ -255,6 +255,13 @@ class Settings(BaseSettings):
     # a limit, in case dev's reaches prod.
     signup_max_attempts: int = Field(default=5, ge=1)
 
+    # How many signup codes, "you already have an account" notes and password
+    # reset codes the **whole site** may send in a UTC day. A fuse for whatever
+    # gets past Turnstile: below Resend's free 100 a day, so interview links,
+    # welcomes and owners' sign-in codes, which are not counted, still go out
+    # when it blows. Past it, those three forms say to come back later.
+    auth_email_daily_cap: int = Field(default=50, ge=1)
+
     # How many CVs an HR may have screened before paying (D10), the number the
     # pricing page promises. Pricing is per resume and there is no payment
     # yet; the allowance is claimed against `free_plan_usage`, a counter per

@@ -309,6 +309,7 @@ async def sign_up(
     ip: str,
     email: str,
     max_attempts: int,
+    daily_email_cap: int,
 ) -> None:
     """Start a signup: email this address a code, or, if it already has an
     account, a note saying so.
@@ -327,6 +328,7 @@ async def sign_up(
     # Counted before the outcome is known: counting only the ones that led
     # somewhere would let a script probe addresses for free.
     await rate_limit.guard_signup(client, ip, max_attempts)
+    await rate_limit.guard_daily_emails(client, daily_email_cap)
 
     credentials = await hr_users.credentials_for(db, email)
     if credentials is not None and credentials.email_verified:
@@ -335,7 +337,7 @@ async def sign_up(
         await audit_logs.record(
             db, action=SIGNUP_DUPLICATE, hr_user_id=credentials.hr_user_id, ip_address=ip
         )
-        if await rate_limit.may_email(client, email):
+        if await rate_limit.may_email(client, email) and await _fits_today(client, daily_email_cap):
             later.add_task(
                 _deliver,
                 lambda: mailer.send_account_exists(email=email),
@@ -356,9 +358,22 @@ async def sign_up(
             extra={"event": "auth.address_email_limited"},
         )
         return
+    if not await _fits_today(client, daily_email_cap):
+        return
     code = await verification_code.issue(client, email)
     later.add_task(_deliver, _code_sender(mailer, email, code), "auth.verification_email_failed")
     logger.info("signup started", extra={"event": SIGNUP_STARTED})
+
+
+async def _fits_today(client: Redis, daily_email_cap: int) -> bool:
+    """Count this email against the site's day; False drops it, logged."""
+    if await rate_limit.may_email_today(client, daily_email_cap):
+        return True
+    logger.warning(
+        "auth email not sent, the day's allowance ran out",
+        extra={"event": "auth.daily_emails_used", "cap": daily_email_cap},
+    )
+    return False
 
 
 def _code_sender(mailer: Mailer, email: str, code: str) -> Callable[[], Awaitable[None]]:
@@ -373,6 +388,7 @@ async def resend_verification(
     later: BackgroundTasks,
     ip: str,
     *,
+    daily_email_cap: int,
     hr_user_id: UUID | None = None,
     email: str | None = None,
 ) -> None:
@@ -399,6 +415,7 @@ async def resend_verification(
         await rate_limit.guard_anonymous_resend(client, ip)
         if not email:
             return
+    await rate_limit.guard_daily_emails(client, daily_email_cap)
 
     credentials = await hr_users.credentials_for(db, email)
     pending = await verification_code.is_pending(client, email)
@@ -418,6 +435,8 @@ async def resend_verification(
             "verification code not resent, the address is over its allowance",
             extra={"event": "auth.address_email_limited"},
         )
+        return
+    if not await _fits_today(client, daily_email_cap):
         return
 
     code = await verification_code.issue(client, email)
@@ -584,6 +603,7 @@ async def request_password_reset(
     later: BackgroundTasks,
     ip: str,
     email: str,
+    daily_email_cap: int,
 ) -> None:
     """Email a reset code to this address, if it has an account.
 
@@ -595,6 +615,7 @@ async def request_password_reset(
     address, which is what confirming it would have done.
     """
     await rate_limit.guard_reset_request(client, ip)
+    await rate_limit.guard_daily_emails(client, daily_email_cap)
     credentials = await hr_users.credentials_for(db, email)
     if credentials is None:
         return
@@ -609,6 +630,8 @@ async def request_password_reset(
             "password reset code not sent, the address is over its allowance",
             extra={"event": "auth.address_email_limited", "hrUserId": str(credentials.hr_user_id)},
         )
+        return
+    if not await _fits_today(client, daily_email_cap):
         return
 
     code = await reset_code.issue(client, email)

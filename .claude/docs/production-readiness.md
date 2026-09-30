@@ -164,9 +164,12 @@ suspended. Nothing here costs money; about a day of work for the first two.
   `HumanCheck` widget, 422 `HUMAN_CHECK_FAILED` on a failed check. Prod
   refuses to boot without `TURNSTILE_SECRET_KEY`. Fails open if Cloudflare
   cannot be reached, logged; the daily cap below is the fuse for that.
-- [ ] **A global daily cap on auth emails**, below Resend's 100 a day so
-  interview links still go out: about 50 to start. After it, new signups are
-  told to come back later.
+- [x] **A global daily cap on auth emails** (2026-10-01): `AUTH_EMAIL_DAILY_CAP`,
+  50 in prod, per UTC day. Counts signup codes, "account exists" notes and
+  reset codes, only when one is really sent; owners' sign-in codes, welcomes
+  and interview links are not counted and keep going out. Past it the three
+  forms answer 429 `AUTH_EMAILS_PAUSED` ("try again in a few hours"), checked
+  before any lookup so it says nothing about an address.
 - [ ] **Say whether an account exists**, on signup, login and forgot password.
   See the decision below; ship it with Turnstile, not before.
 

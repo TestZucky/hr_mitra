@@ -18,7 +18,7 @@ import hashlib
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
 from redis.asyncio import Redis
 from redis.exceptions import RedisError
@@ -72,6 +72,15 @@ CODE_COOLDOWN = timedelta(seconds=60)
 
 _REFUSED = "Too many attempts. Try again shortly."
 
+# The site's day of auth emails is used up (`auth_email_daily_cap`). Global,
+# so saying so tells nobody anything about an address.
+EMAILS_PAUSED = "AUTH_EMAILS_PAUSED"
+_PAUSED = (
+    "We've sent all the sign-up and reset emails we can for today. Please try again in a few hours."
+)
+# Kept past midnight so a day's count is never read back as missing mid-day.
+_DAY_KEY_LIFETIME = timedelta(days=2)
+
 # What the caller is told when the counters cannot be read. Deliberately the
 # same shape of answer as any other outage, and deliberately not a login.
 _CANNOT_CHECK = "Sign-in is briefly unavailable. Try again shortly."
@@ -104,6 +113,52 @@ def _reset_request_key(ip: str) -> str:
 
 def _anonymous_resend_key(ip: str) -> str:
     return f"verification:resends:ip:{ip}"
+
+
+def _day_key(now: datetime) -> str:
+    return f"auth:emails:day:{now.date().isoformat()}"
+
+
+def _seconds_to_midnight(now: datetime) -> int:
+    midnight = (now + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+    return max(int((midnight - now).total_seconds()), 1)
+
+
+async def guard_daily_emails(client: Redis, cap: int) -> None:
+    """Refuse the request when today's auth emails are used up, **before**
+    any address is looked up, so every caller gets the same answer and it
+    says nothing about an account. Reads only; `may_email_today` counts."""
+    now = datetime.now(UTC)
+    try:
+        sent = int(await client.get(_day_key(now)) or 0)
+    except RedisError:
+        logger.warning("daily email count unavailable", extra={"event": "rate_limit.unavailable"})
+        raise ServiceUnavailableError(_CANNOT_CHECK) from None
+    if sent >= cap:
+        logger.warning(
+            "auth emails paused for the rest of the day",
+            extra={"event": "auth.daily_emails_used", "cap": cap},
+        )
+        raise TooManyRequestsError(
+            _PAUSED, retry_after=_seconds_to_midnight(now), code=EMAILS_PAUSED
+        )
+
+
+async def may_email_today(client: Redis, cap: int) -> bool:
+    """Count one auth email against the site's day, just before it is sent,
+    and whether it fits. One `INCR`, so two sends at once cannot both take the
+    last place. **Answers rather than raises**: one that loses that race is
+    dropped silently, like a per-address refusal, and the next request meets
+    `guard_daily_emails`. Fails closed, like every other count here."""
+    key = _day_key(datetime.now(UTC))
+    try:
+        sent = await client.incr(key)
+        if sent == 1:
+            await client.expire(key, int(_DAY_KEY_LIFETIME.total_seconds()))
+    except RedisError:
+        logger.warning("daily email count unavailable", extra={"event": "rate_limit.unavailable"})
+        raise ServiceUnavailableError(_CANNOT_CHECK) from None
+    return int(sent) <= cap
 
 
 async def _take(client: Redis, key: str, quota: int, window: timedelta, event: str) -> None:

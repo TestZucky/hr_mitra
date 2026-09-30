@@ -74,8 +74,8 @@ class TooManyRequestsError(AppError):
     default_code = "TOO_MANY_REQUESTS"
     title = "Too many requests"
 
-    def __init__(self, detail: str, *, retry_after: int) -> None:
-        super().__init__(detail)
+    def __init__(self, detail: str, *, retry_after: int, code: str | None = None) -> None:
+        super().__init__(detail, code=code)
         self.headers = {"Retry-After": str(retry_after)}
 
 
