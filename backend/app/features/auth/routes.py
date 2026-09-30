@@ -82,6 +82,7 @@ async def register(
         client_ip(request),
         body.email,
         settings.signup_max_attempts,
+        settings.auth_email_daily_cap,
     )
     # An explicit empty response: returning `None` from a 202 serialises the
     # body as `null`, and 202, unlike 204, is allowed to carry one.
@@ -293,6 +294,7 @@ async def update_me(
 async def resend_verification(
     db: Session,
     client: RedisClient,
+    settings: AppSettings,
     mailer: Annotated[Mailer, Depends(mailer_of)],
     human_check: HumanCheckDep,
     request: Request,
@@ -323,6 +325,7 @@ async def resend_verification(
         mailer,
         after_commit(request),
         client_ip(request),
+        daily_email_cap=settings.auth_email_daily_cap,
         hr_user_id=hr_user_id,
         email=body.email if body else None,
     )
@@ -359,6 +362,7 @@ async def logout(db: Session, request: Request, response: Response) -> None:
 async def request_password_reset(
     db: Session,
     client: RedisClient,
+    settings: AppSettings,
     mailer: Annotated[Mailer, Depends(mailer_of)],
     human_check: HumanCheckDep,
     request: Request,
@@ -372,7 +376,13 @@ async def request_password_reset(
     """
     await require_human(human_check, body.turnstile_token, ip=client_ip(request))
     await service.request_password_reset(
-        db, client, mailer, after_commit(request), client_ip(request), body.email
+        db,
+        client,
+        mailer,
+        after_commit(request),
+        client_ip(request),
+        body.email,
+        settings.auth_email_daily_cap,
     )
     return Response(status_code=status.HTTP_202_ACCEPTED)
 
