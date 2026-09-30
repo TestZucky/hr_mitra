@@ -291,3 +291,84 @@ def test_the_in_memory_store_holds_the_same_contract() -> None:
             await seam.get(name=f"{FOLDER}/never-stored")
 
     asyncio.run(check())
+
+
+SIGNING_ACCOUNT = "hr-mitra-vm@hr-mitra-prod.iam.gserviceaccount.com"
+
+
+class RecordingSigner:
+    """Stands in for IAM's `signBlob`: remembers what it was asked to sign and
+    answers with a fixed signature, so the URL can be checked for it."""
+
+    def __init__(self) -> None:
+        self.messages: list[bytes] = []
+
+    def sign(self, message: bytes) -> bytes:
+        self.messages.append(message)
+        return b"\x0b\xad\xc0\xde"
+
+
+def iam_settings(account: str | None = SIGNING_ACCOUNT) -> Settings:
+    return Settings(
+        app_env=AppEnv.TEST,
+        storage_bucket=TEST_BUCKET,
+        storage_signer="iam",
+        storage_signing_account=account,
+    )
+
+
+def test_prod_signs_links_as_the_vm_account_through_iam(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The whole path but the network: the SDK builds a V4 URL, IAM's signature
+    is what lands in it, and the account named is the VM's, which is what real
+    GCS checks the signature against."""
+    signer = RecordingSigner()
+    monkeypatch.setattr(storage, "default_credentials", lambda scopes: (object(), None))
+    monkeypatch.setattr(storage, "Signer", lambda request, source, account: signer)
+    store = GcsObjectStore(
+        Client(project="hr-mitra-prod", credentials=AnonymousCredentials()).bucket(TEST_BUCKET),
+        signing_credentials=storage.signing_credentials_for(iam_settings()),
+        public_endpoint=None,
+    )
+
+    url = asyncio.run(store.download_url(name="cvs/one"))
+
+    query = parse_qs(urlparse(url).query)
+    assert query["X-Goog-Credential"][0].startswith(f"{SIGNING_ACCOUNT}/")
+    assert query["X-Goog-Signature"] == ["0badc0de"]
+    assert len(signer.messages) == 1
+
+
+def test_the_vm_credentials_are_found_at_the_first_link_not_at_startup(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Finding them asks the VM's metadata server; building the store must not,
+    as it asks nothing of the database or Redis either."""
+    found: list[list[str]] = []
+    made: list[str] = []
+
+    def fake_default(scopes: list[str]) -> tuple[object, None]:
+        found.append(scopes)
+        return object(), None
+
+    def fake_signer(request: object, source: object, account: str) -> RecordingSigner:
+        made.append(account)
+        return RecordingSigner()
+
+    monkeypatch.setattr(storage, "default_credentials", fake_default)
+    monkeypatch.setattr(storage, "Signer", fake_signer)
+
+    credentials = storage.signing_credentials_for(iam_settings())
+    assert found == []
+
+    credentials.sign_bytes(b"one")
+    credentials.sign_bytes(b"two")
+
+    assert found == [[storage.CLOUD_PLATFORM_SCOPE]]
+    assert made == [SIGNING_ACCOUNT]
+
+
+def test_iam_signing_without_an_account_stops_at_startup() -> None:
+    with pytest.raises(ValueError, match="STORAGE_SIGNING_ACCOUNT"):
+        storage.signing_credentials_for(iam_settings(account=None))

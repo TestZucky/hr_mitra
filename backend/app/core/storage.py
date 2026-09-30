@@ -28,7 +28,10 @@ from urllib.parse import quote
 
 from fastapi import Depends, Request
 from google.api_core.exceptions import NotFound
+from google.auth import default as default_credentials
 from google.auth.credentials import AnonymousCredentials, Signing
+from google.auth.iam import Signer
+from google.auth.transport.requests import Request as AuthRequest
 from google.cloud.storage import Bucket, Client
 from google.oauth2.service_account import Credentials
 
@@ -49,6 +52,9 @@ SIGNING_VERSION = "v4"
 # Set on the object, so it travels with every response GCS serves for it: a CV
 # must not sit in a shared proxy or on disk after the browser is done with it.
 PRIVATE_CACHE_CONTROL = "private, no-store"
+
+# What the VM's own credentials ask for when they call the IAM Credentials API.
+CLOUD_PLATFORM_SCOPE = "https://www.googleapis.com/auth/cloud-platform"
 
 # The emulator wants *a* project on the client and does nothing with it; real
 # GCS takes the project from the credentials. Only reached when an emulator is
@@ -289,12 +295,12 @@ def development_signing_credentials() -> Credentials:
     """**Dev only.** A throwaway key, generated here and written down nowhere.
 
     Signing a URL needs a private key, and dev has no service account to take
-    one from. Prod will sign through the IAM SignBlob API against its Workload
-    Identity account, which holds no key material to hand out, that being the
-    point of it (D3), and that account does not exist until it is deployed
-    (T27). So: the emulator checks no signature and accepts anything this mints,
-    real GCS rejects all of it, and `prod_violations()` refuses to boot prod with
-    `STORAGE_SIGNER=dev-key` so the two can never meet.
+    one from. Prod signs through IAM instead (`IamSigningCredentials`, against
+    the VM's service account, which holds no key material to hand out, that
+    being the point of it, D3). So: the emulator checks no signature and
+    accepts anything this mints, real GCS rejects all of it, and
+    `prod_violations()` refuses to boot prod with `STORAGE_SIGNER=dev-key` so
+    the two can never meet.
 
     Cached for the life of the process: generating an RSA key takes long enough
     to notice, and `create_app()` runs once per test in the suite, which would
@@ -329,6 +335,52 @@ def development_signing_credentials() -> Credentials:
     return credentials
 
 
+class IamSigningCredentials(Signing):
+    """**Prod.** Signs download links through the IAM Credentials API's
+    `signBlob`, as `account`, the VM's own service account.
+
+    Google holds that account's key and never hands it out, so there is no key
+    file on the VM, in an env var or in a backup to leak or rotate (D3). The
+    VM's credentials call the API; the account needs the Service Account Token
+    Creator role on itself, and the IAM Credentials API enabled.
+
+    Built lazily: finding the VM's credentials asks its metadata server, and
+    `create_object_store` makes no call, so the first download link does. A
+    race on that first link builds two signers, and either works.
+    """
+
+    def __init__(self, account: str) -> None:
+        self._account = account
+        self._signer: Signer | None = None
+
+    @property
+    def signer_email(self) -> str:
+        return self._account
+
+    @property
+    def signer(self) -> Signer:
+        if self._signer is None:
+            source, _ = default_credentials(scopes=[CLOUD_PLATFORM_SCOPE])
+            self._signer = Signer(AuthRequest(), source, self._account)
+        return self._signer
+
+    def sign_bytes(self, message: bytes) -> bytes:
+        signature: bytes = self.signer.sign(message)
+        return signature
+
+
+def signing_credentials_for(settings: Settings) -> Signing:
+    """What signs this instance's download links, from `STORAGE_SIGNER`."""
+    if settings.storage_signer == "iam":
+        if not settings.storage_signing_account:
+            # `prod_violations` refuses this at boot; anywhere else it is a
+            # configuration mistake worth stopping on rather than a first
+            # download that fails.
+            raise ValueError("STORAGE_SIGNER=iam needs STORAGE_SIGNING_ACCOUNT")
+        return IamSigningCredentials(settings.storage_signing_account)
+    return development_signing_credentials()
+
+
 def create_object_store(settings: Settings) -> ObjectStore:
     """The store this instance uses, chosen once from configuration.
 
@@ -346,11 +398,7 @@ def create_object_store(settings: Settings) -> ObjectStore:
     )
     return GcsObjectStore(
         client.bucket(settings.storage_bucket),
-        # Not chosen from `storage_signer`: there is one signer, and branching on
-        # a setting with a single valid value only reads as though there were
-        # two. The setting exists so that prod can refuse it, as the mailer's
-        # does.
-        signing_credentials=development_signing_credentials(),
+        signing_credentials=signing_credentials_for(settings),
         public_endpoint=settings.storage_public_endpoint,
     )
 

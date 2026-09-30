@@ -297,10 +297,12 @@ class Settings(BaseSettings):
 
     # What signs those links. `dev-key` mints a throwaway RSA key at first use,
     # which the emulator accepts and real GCS refuses, right for dev and
-    # refused in prod below. **There is no valid prod value yet**: prod signs
-    # through IAM against its VM's service account, and T27.3 is where that
-    # account, and this value, arrive.
-    storage_signer: Literal["dev-key"] = "dev-key"
+    # refused in prod below. `iam` is prod's: the IAM Credentials API signs as
+    # `STORAGE_SIGNING_ACCOUNT`, the VM's own service account, so there is no
+    # key file anywhere to leak or rotate. That account needs the Service
+    # Account Token Creator role on itself.
+    storage_signer: Literal["dev-key", "iam"] = "dev-key"
+    storage_signing_account: str | None = None
 
     @field_validator("trusted_proxy_cidrs", mode="before")
     @classmethod
@@ -479,6 +481,11 @@ def prod_violations(settings: Settings) -> list[str]:
         problems.append(
             "STORAGE_SIGNER is dev-key, which signs with a throwaway key real GCS rejects: "
             "no download would work"
+        )
+    if settings.storage_signer == "iam" and not settings.storage_signing_account:
+        problems.append(
+            "STORAGE_SIGNING_ACCOUNT is unset, so STORAGE_SIGNER=iam has no account to sign "
+            "as: no download would work"
         )
     if settings.storage_api_endpoint or settings.storage_public_endpoint:
         problems.append(

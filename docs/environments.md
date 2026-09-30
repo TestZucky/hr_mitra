@@ -207,7 +207,8 @@ missing), dev's `SECRET_KEY`, a `PUBLIC_BASE_URL` or `CORS_ALLOWED_ORIGINS`
 entry that is not https, a `TRUSTED_PROXY_CIDRS` that is empty or trusts every
 address, a signup limit that is not one, and the three providers that have a
 fake: `EMAIL_PROVIDER=log`, `LLM_PROVIDER=fake`
-and `STORAGE_SIGNER=dev-key`. The process exits non-zero, so an orchestrator
+and `STORAGE_SIGNER=dev-key` (prod's is `iam`, which also needs
+`STORAGE_SIGNING_ACCOUNT`). The process exits non-zero, so an orchestrator
 sees a failed revision and the previous one keeps serving — which is why
 refusing is safer than starting.
 
