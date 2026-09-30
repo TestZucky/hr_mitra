@@ -145,6 +145,19 @@ def test_prod_refuses_a_weak_or_insecure_value(overrides: dict[str, object], exp
     assert any(problem.startswith(expected) for problem in problems)
 
 
+def test_prod_accepts_the_iam_signer_with_an_account() -> None:
+    """The signer prod is meant to run with, so neither storage check fires."""
+    problems = prod_violations(_prod(storage_signer="iam", storage_signing_account="vm@p.iam"))
+
+    assert not [problem for problem in problems if problem.startswith("STORAGE_SIGN")]
+
+
+def test_prod_refuses_the_iam_signer_with_no_account_to_sign_as() -> None:
+    problems = prod_violations(_prod(storage_signer="iam"))
+
+    assert any(problem.startswith("STORAGE_SIGNING_ACCOUNT") for problem in problems)
+
+
 @pytest.mark.parametrize("app_env", ["dev", "test"])
 def test_the_same_configuration_is_allowed_outside_prod(
     monkeypatch: pytest.MonkeyPatch, app_env: str
