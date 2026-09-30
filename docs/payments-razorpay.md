@@ -1,7 +1,7 @@
 # Payments with Razorpay
 
-How an HR buys a paid plan (Weekly or the 1-Day Boost) through Razorpay, and
-how a payment becomes plan allowance they can spend. The plans themselves,
+How an HR buys Pay As You Scan (a number of CVs and AI phone screens) through
+Razorpay, and how a payment becomes a grant they can spend. The plans themselves,
 and how usage is counted against them, are in
 [`plans-and-credits.md`](plans-and-credits.md); this is the payment side of
 it. The work is T33 in the implementation plan.
@@ -10,12 +10,17 @@ it. The work is T33 in the implementation plan.
 an **individual, unregistered business** (personal PAN, Aadhaar, a bank
 account in the same name, no GST), which Cashfree does not clearly offer; the
 product is not yet a registered business. Details checked against Razorpay's
-documentation on this date.
+documentation on this date. **Updated 2026-09-30**: the only thing to buy is
+Pay As You Scan; Weekly and the 1-Day Boost are dropped.
 
 ## What is being built
 
-- **Two things to buy**, both prepaid and one-off (no subscriptions, no
-  saved cards): Weekly (₹299, 7 days) and the 1-Day Boost (₹150, 24 hours).
+- **One thing to buy, Pay As You Scan**, prepaid and one-off (no
+  subscriptions, no saved cards, nothing billed afterwards): the HR asks for a
+  number of CVs and AI phone screens, and pays ₹1 a CV and ₹15 a call
+  (placeholders). A grant never expires. The estimator that suggests the
+  numbers, and how the limits hold, are in
+  [`plans-and-credits.md`](plans-and-credits.md).
 - **Razorpay Checkout**, opened as a modal from our billing page. Card, UPI,
   net banking and wallets are Razorpay's; no card data ever touches our
   servers, which keeps us out of PCI scope.
@@ -34,9 +39,9 @@ sequenceDiagram
     participant DB as PostgreSQL
     participant RZ as Razorpay
 
-    HR->>Web: Buy Weekly
-    Web->>API: POST /billing/orders {plan: WEEKLY}
-    API->>API: price from our own table, never from the page
+    HR->>Web: 100 CVs, 10% pass: buy 100 CVs + 10 calls
+    Web->>API: POST /billing/orders {cvs: 100, ai_calls: 10, estimated_pass_pct: 10}
+    API->>API: price = cvs x CV price + ai_calls x call price,<br/>from our own settings, never from the page
     API->>DB: payment row, CREATED
     API->>RZ: create order (amount in paise, INR, receipt = our id)
     RZ-->>API: order_... id
@@ -70,7 +75,7 @@ idempotent on the payment row, locked `FOR UPDATE`, and a grant has a unique
 | What | Razorpay | Ours |
 | --- | --- | --- |
 | API and auth | `https://api.razorpay.com/v1`, HTTP Basic with the key id and key secret | Server only; the key secret never reaches the page |
-| Create an order | `POST /orders`: `amount` in paise, `currency` `INR`, `receipt` (40 chars max), `notes` | `receipt` = `hrm_` + the payment's UUID hex; `notes` hold the plan and our payment id |
+| Create an order | `POST /orders`: `amount` in paise, `currency` `INR`, `receipt` (40 chars max), `notes` | `receipt` = `hrm_` + the payment's UUID hex; `notes` hold the CVs, the calls and our payment id |
 | Order states | `created`, `attempted`, `paid` | Only `paid`, for the amount we set, is paid |
 | Checkout | `https://checkout.razorpay.com/v1/checkout.js` with `key` (the key id) and `order_id`; `prefill.email` | A modal on the billing page. **No phone is required** (it is optional prefill) |
 | What the page gets back | `razorpay_payment_id`, `razorpay_order_id`, `razorpay_signature` | Sent to our verify endpoint, never trusted as it is |
@@ -92,8 +97,10 @@ erDiagram
         uuid id PK "the receipt is hrm_ + this"
         uuid hr_user_id FK "SET NULL on account deletion: the payment stays"
         varchar email_key "whose plan, as for free usage"
-        text plan "WEEKLY, DAY_BOOST"
-        int amount_paise "from our price table"
+        int cvs "asked for"
+        int ai_calls "asked for"
+        int estimated_pass_pct "the HR's guess"
+        int amount_paise "worked out by the server"
         text status "CREATED, PAID, FAILED, REFUNDED"
         text razorpay_order_id UK
         text razorpay_payment_id UK "once paid"
@@ -104,15 +111,14 @@ erDiagram
         uuid id PK
         varchar email_key "whose plan"
         uuid payment_id FK, UK "one grant per payment"
-        text plan
-        int cvs "included"
-        int jobs "included"
-        int ai_calls "included"
-        int cvs_used "only goes up"
-        int jobs_used "only goes up"
-        int ai_calls_used "only goes up"
-        timestamptz starts_at
-        timestamptz ends_at "7 days or 24 hours on"
+        text plan "PAY_AS_YOU_SCAN"
+        int cvs "bought"
+        int ai_calls "bought"
+        int ai_call_buffer "free on top, floor(ai_calls x 20%)"
+        int cvs_used "claimed with a conditional UPDATE"
+        int ai_calls_used "claimed the same way"
+        int estimated_pass_pct "kept to learn from"
+        timestamptz created_at "spent oldest first; never expires"
     }
     WEBHOOK_EVENTS {
         text event_id PK "X-Razorpay-Event-Id"
@@ -121,42 +127,37 @@ erDiagram
 ```
 
 - **A grant belongs to the person** (`email_key`), like free usage, so a
-  deleted and remade account keeps a week it paid for, and aliases share it.
+  deleted and remade account keeps a grant it paid for, and aliases share it.
 - **Payments outlive the account.** They are financial records: `hr_user_id`
   is set to NULL on deletion, and the row, its amount and its invoice number
   stay. No CV or candidate data is in them.
-- **Usage on a grant is counted the way free usage is**: counters that only go
-  up, claimed with one conditional `UPDATE`. The one exception: an unreadable
-  CV gives its CV back to the grant that paid for it, once, in the same
-  transaction that records it, as Free already does (decided 2026-09-29).
-  Erasing a candidate gives nothing back.
+- **Usage on a grant is counted the way free usage is**: counters claimed
+  with one conditional `UPDATE`, so the limits hold however many workers run
+  at once (see "Enforcing the limits" in
+  [`plans-and-credits.md`](plans-and-credits.md)). An unreadable CV, or an
+  AI phone screen link never used, goes back once to the grant that paid for
+  it, as Free already does. Erasing a candidate gives nothing back.
 - **Webhook event ids** are kept (and purged after 30 days) so a repeated
   delivery is answered 200 and ignored.
 
 ## Spending across plans
 
-```mermaid
-flowchart TD
-    A["A CV batch, an opening, or an AI call is due"] --> B{"Room left on Free?"}
-    B -->|"yes, for all of it"| F["Free pays"]
-    B -->|"some or none"| C{"Live paid plans with room?<br/>(the one ending first, first)"}
-    C -->|"enough for the rest"| P["Free, then the paid plans, pay their parts"]
-    C -->|"not enough"| R["Refused whole: the HR is told<br/>what is left and offered a plan"]
-```
+Free pays first, then Pay As You Scan grants, oldest first; a CV batch is
+claimed whole or refused whole, and may be split across them in one
+transaction. The rules, the buffer, and the lock order that keeps two claims
+from deadlocking are in [`plans-and-credits.md`](plans-and-credits.md).
 
-- **A batch is refused whole or accepted whole**, as today, but may be split
-  across Free and paid plans, all in one transaction.
-- **Claims lock rows in one order** (Free, then grants by `ends_at`, then id)
-  so two requests never deadlock.
-- The "allowance used" messages and the overview banner learn to say "Buy a
-  Weekly plan" and link to the billing page, instead of "ask about a paid
-  plan".
+The "allowance used" messages, the overview banner and the "no link sent"
+pile learn to say "Buy more CVs" or "Buy 5 more calls" and link to the billing
+page with the numbers filled in, instead of "ask about a paid plan".
 
 ## Security
 
-- **The amount comes from our price table** (in configuration, in paise), never
-  from the page. An order fetched as paid for any other amount gives no plan
-  and raises an alert.
+- **The amount comes from our prices** (in configuration, in paise, one for a
+  CV and one for a call), times the numbers asked for, never from the page.
+  The numbers have sensible bounds (at least one thing, at most a set
+  maximum per order). An order fetched as paid for any other amount gives no
+  grant and raises an alert.
 - **Two signatures, two secrets.** The page's result is checked with the key
   secret; the webhook with the separate webhook secret. Both over the exact
   bytes, in constant time, before anything else. Razorpay's webhook signature
@@ -189,19 +190,19 @@ flowchart TD
   the cheap next step when limits or a current account need it).
 - **HTTPS on a real domain**, for the webhook. Locally, test-mode webhooks
   reach a laptop through a tunnel (for example `cloudflared`).
-- Razorpay's fees per payment method, from the account, so the plan margin in
-  `cost-reduction-plan.md` includes them.
+- Razorpay's fees per payment method, from the account, so the prices in
+  `plans-and-credits.md` include them.
 
 ## Decisions still open
 
 | Question | Why it matters |
 | --- | --- |
-| Buying Weekly while one is live: queue it (as `plans-and-credits.md` says) or extend it? | What the HR expects to get |
+| A minimum order (for example ₹100) | Razorpay's fee is a share of each payment; very small ones are mostly fee |
 | Enable purchases behind a flag first (owner only), then for everyone? | A safe first week in production |
 | Invoices while unregistered: a plain receipt now, a GST invoice after registration? | What the HR can claim |
 
-Decided 2026-09-29: an unused plan bought by mistake is refunded (the
-`/refunds` policy, unused within 7 days, covers it); prices are shown without
+Decided 2026-09-29: an unused grant bought by mistake is refunded (the
+`/refunds` policy, nothing spent on it within 7 days, covers it); prices are shown without
 GST with a "+ GST" note once registered, and as the whole price before.
 
 ## International customers (not at launch)

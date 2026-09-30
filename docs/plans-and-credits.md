@@ -1,35 +1,37 @@
-# Plans, credits and expiry
+# Plans, credits and limits
 
-How an HR's plan decides what they can use: how much each plan includes, how
-usage is counted against it, when a paid plan runs out, and what happens to
-work already under way when it does.
+How an HR's plan decides what they can use: what each plan includes, how
+usage is counted against it, and how the limits hold however many requests
+and workers run at once.
 
-**Status (2026-09-28).** Only the **Free** plan is enforced today. **Weekly**
-and the **1-Day Boost** are on the landing page as "coming soon", and nothing
-below the "Today" section is built yet: it is the design for billing (T33).
-**Pay As You Go is set aside for now** (2026-09-28); its design is kept below
-for when it comes back. Decisions made so far are listed at the end.
+**Status (2026-09-30).** There are **two plans and nothing else: Free and Pay
+As You Scan.** Only Free is enforced today. Pay As You Scan replaces the
+Weekly and 1-Day Boost plans (dropped 2026-09-30) and the earlier Pay As You
+Go design; nothing below the "Today" section is built yet: it is the design
+for billing (T33), which starts only once HR Mitra is live. There are two
+environments, **local** (no limits, test payments) and **production** (the
+numbers below, real payments). Decisions made so far are listed at the end.
 
 ## The plans
 
-These are the numbers in production, the only deployed environment. **Local
-(`docker compose` on a laptop) has no limits**, for testing: see "Local" below.
-
-| | Free | Weekly | 1-Day Boost |
-| --- | --- | --- | --- |
-| Price | ₹0 | ₹299 | ₹150 |
-| Lasts | For good | 7 days from purchase | 24 hours from purchase |
-| CVs screened | 50 | 500 | 150 |
-| Job openings | 5 | 10 | 10 |
-| AI phone screens | 5 | 50 | 20 |
+| | Free | Pay As You Scan |
+| --- | --- | --- |
+| Price | ₹0 | What the HR asks for: ₹1 a CV, ₹15 an AI phone screen (placeholders) |
+| Lasts | For good | For good: a grant never expires |
+| CVs screened | 50 | As many as bought |
+| Job openings | 5 | No limit (an opening costs almost nothing to run) |
+| AI phone screens | 5 | As many as bought, plus a small buffer (below) |
 
 Every plan includes the same product: bulk CV upload (100 at a time), the
 PASS / REVIEW / REJECT shortlist ranking, candidate pipeline tracking and email
 support.
 
-Why the paid plans have limits rather than "unlimited": an AI phone screen
-costs about ₹12, so an unlimited plan could cost more than it earns (see
-`.claude/docs/cost-reduction-plan.md`).
+**Why these two prices.** A CV screen costs us about ₹0.35 and an AI phone
+screen about ₹12 (`.claude/docs/cost-reduction-plan.md`). An opening is one
+model call on the JD, so it is not charged. Charging for the two things that
+cost money, each above its cost, means an HR who buys what they use never
+costs us money, which the dropped Weekly and 1-Day Boost could not promise.
+The prices are placeholders until the per-call cost is measured in production.
 
 ## Today: the Free plan
 
@@ -71,187 +73,219 @@ three allowances to 100000, so nothing on a laptop stops at a limit. CI and
 prod use `compose.yaml` and the numbers above. A value
 in `.env` still wins, to test a limit on purpose.
 
-## The design: grants and a usage ledger
+## Pay As You Scan
 
-> **Updated by [`payments-razorpay.md`](payments-razorpay.md) (2026-09-28)**:
-> a grant keeps counters that only go up (`cvs_used`, `jobs_used`,
-> `ai_calls_used`), claimed like free usage, rather than a usage row per
-> thing, and belongs to the person (`email_key`). The rules below for which
-> grant pays and when a plan ends still hold.
+### Buying: the HR estimates, the grant holds the numbers
 
-Counting rows works for one permanent allowance. It cannot answer "how much of
-*this week* is used", so billing adds two tables.
+Before paying, the HR answers two questions on the billing page, and the page
+works out what to buy:
+
+| Question | Example | Default |
+| --- | --- | --- |
+| How many CVs do you expect? | 100 | none |
+| What share will pass to an AI phone screen? | 10% | 10% for a new HR; their own past rate once they have 50 screened CVs |
 
 ```mermaid
-erDiagram
-    hr_users ||--o{ plan_grants : "is given"
-    plan_grants ||--o{ usage : "is spent by"
-    payments ||--o| plan_grants : "pays for"
-    hr_users ||--o{ payments : "makes"
-
-    plan_grants {
-        uuid id
-        uuid hr_user_id
-        string plan "FREE, WEEKLY, DAY_BOOST (PAY_AS_YOU_GO later)"
-        int cvs "how many this grant includes"
-        int openings "null for no limit"
-        int ai_calls "null when included per CV"
-        timestamptz starts_at
-        timestamptz ends_at "7 days or 24 hours on; null for Free"
-        uuid payment_id "null for Free and for grants given by the owner"
-    }
-    usage {
-        uuid id
-        uuid grant_id
-        string kind "CV, OPENING, AI_CALL"
-        uuid subject_id "the application, job or interview"
-        timestamptz at
-    }
-    payments {
-        uuid id
-        uuid hr_user_id
-        string provider_payment_id "unique"
-        int amount_paise
-        string status
-    }
+flowchart LR
+    Q["100 CVs, 10% pass"] --> C["AI phone screens =<br/>ceil(100 x 10%) = 10"]
+    C --> P["price = 100 x ₹1 + 10 x ₹15<br/>= ₹250"]
+    P --> G["grant: 100 CVs, 10 calls,<br/>buffer floor(10 x 20%) = 2"]
 ```
 
-- **A grant is what the HR has been given**: the Free plan once per person,
-  and a Weekly or a 1-Day Boost per purchase. (A Pay As You Go top-up per
-  purchase, when it comes back.)
-- **A usage row is one thing spent**, recorded against the grant that paid for
-  it. `(kind, subject_id)` is unique, so a retried request or a redelivered
-  task can never spend twice for the same CV, opening or call.
-- **What is left on a grant is its limit minus its usage rows.** Still counted,
-  not stored, as the Free plan is today.
+- **What is bought is numbers, not rupees**: a grant of 100 CVs and 10 AI
+  phone screens. The price is worked out from them by the server, from its own
+  price settings; the page's figure is only a preview.
+- **The HR can change the call count by hand**, including buying calls alone
+  (0 CVs, 10 calls) to send links to candidates waiting in the "no link sent"
+  pile.
+- **A grant never expires.** Several purchases are several grants, spent
+  oldest first.
+- **The estimate is kept on the grant** (`estimated_pass_pct`), to compare
+  with what really happened.
 
-### Which grant pays
+### The buffer: the only money we can lose
 
-When something is used, the grants are tried in this order, and the first one
-with room pays:
+An estimate is a guess. If more candidates pass than the HR expected, a few
+extra AI phone screens are given free: the **buffer**, 20% of the calls bought,
+rounded down (10 calls bought, 2 free). After that, a passing candidate gets no
+link and goes to the "no link sent" pile (PR #352), and the HR buys more calls
+to send them.
 
 ```mermaid
 flowchart TD
-    A["A CV is uploaded, an opening is created,<br/>or an AI call is due"] --> B{"Room left on the Free grant?"}
-    B -->|yes| F["Free pays"]
-    B -->|no| C{"A Weekly or 1-Day Boost live now,<br/>with room left? (the one ending first)"}
-    C -->|yes| W["That plan pays"]
-    C -->|no| R["Refused: the HR is told<br/>which plan would allow it"]
+    S["Candidate passes the screening"] --> A{"A bought call left?<br/>(Free first, then grants, oldest first)"}
+    A -->|yes| L["Link sent, call paid"]
+    A -->|no| B{"Buffer left on a grant?"}
+    B -->|yes| LB["Link sent, free<br/>(the capped loss)"]
+    B -->|no| N["No link sent pile:<br/>'Buy 5 more calls to send links'"]
+    N -->|calls bought| L
 ```
 
-- **Free first, then the paid plan that ends soonest**, so the HR spends what
-  expires first. A 1-Day Boost bought during a week is used before the week.
-- **An AI call is paid by whichever grant has room when it is due**, in the
-  order above, not necessarily the one that paid for the CV.
-- **A batch is checked whole**, as today: a hundred CVs are accepted only if
-  the grants together have room for all hundred, and then each CV is recorded
-  against the grant that pays for it, in the order above.
+- **An honest estimate costs us nothing**: every CV and every call up to the
+  estimate is paid for, at a price above its cost.
+- **A wrong one costs at most the buffer**: 20% of the calls bought, about
+  ₹12 each. Lowering the bar does not get around it: the limit counts calls,
+  not the pass rate.
+- **Learning from it.** The owner dashboard (T41) gets one panel: per grant,
+  the estimated pass rate against the real one, and buffer calls used, which
+  add up to the exact loss. It decides the default pass rate, whether to keep
+  the buffer, and the call price. The buffer is a setting
+  (`PAY_AS_YOU_SCAN_CALL_BUFFER_PCT`, 20), so 0 turns it off.
 
-## Weekly and 1-Day Boost: when they start and when they end
+### Data
+
+Free keeps its row in `free_plan_usage`, as today. A purchase adds a payment
+and a grant.
 
 ```mermaid
-stateDiagram-v2
-    state "Used up" as UsedUp
-    [*] --> Live: payment confirmed (starts_at = now)
-    [*] --> Queued: bought while another week is live
-    Queued --> Live: the earlier week ends
-    Live --> UsedUp: every limit reached
-    Live --> Ended: ends_at passes
-    UsedUp --> Ended: ends_at passes
-    Ended --> [*]: anything unused lapses
+erDiagram
+    FREE_PLAN_USAGE ||--o{ PLAN_GRANTS : "the same person's grants"
+    PAYMENTS ||--o| PLAN_GRANTS : "gives"
+    PLAN_GRANTS ||--o{ APPLICATIONS : "paid for the CV"
+    PLAN_GRANTS ||--o{ INTERVIEWS : "paid for the call"
+
+    PLAN_GRANTS {
+        uuid id PK
+        varchar email_key "whose grant, as for free usage"
+        uuid payment_id FK, UK "one grant per payment; null when the owner gives one"
+        text plan "PAY_AS_YOU_SCAN"
+        int cvs "bought"
+        int ai_calls "bought"
+        int ai_call_buffer "free on top, floor(ai_calls x 20%)"
+        int cvs_used "claimed with a conditional UPDATE"
+        int ai_calls_used "claimed the same way"
+        int estimated_pass_pct "the HR's guess, kept to learn from"
+        timestamptz created_at "spent oldest first"
+    }
+    APPLICATIONS {
+        uuid cv_grant_id FK "null when Free paid"
+    }
+    INTERVIEWS {
+        uuid call_grant_id FK "null when Free paid"
+    }
 ```
 
-- **From the moment the payment is confirmed**: `ends_at = starts_at + 7
-  days` for Weekly and `+ 24 hours` for a 1-Day Boost, to the second, stored
-  in UTC and shown in IST. Not "until Sunday": a week bought on Friday evening
-  is still a week.
-- **Buying the same plan again while one is live queues it.** The new one
-  starts when the current one ends, so the HR never loses time by buying
-  early. A 1-Day Boost bought during a week runs alongside it.
-- **Unused limits lapse** at `ends_at`. They do not roll over into the next
-  week or into Free.
-- **Ended is worked out, not written.** A grant is live when
-  `starts_at <= now < ends_at`, checked each time it is asked, the way an
-  interview link's expiry already is. No scheduled job has to run for a week
-  to end.
-- **A reminder email** the day before it ends, from the scheduler that already
-  runs the nightly purge. Nothing else depends on that job.
+- **The grant holds counters**, not a row per thing spent, claimed exactly as
+  Free's are. Buffer calls used is `max(0, ai_calls_used - ai_calls)`, so it
+  needs no column of its own.
+- **The CV and the interview remember which grant paid**, so a CV that turns
+  out unreadable, or a link never used, goes back to that grant and no other.
 
-### Work already under way when a plan ends
+### Enforcing the limits: check and spend in one statement
 
-| What | What happens |
-| --- | --- |
-| CVs accepted while the plan was live | Screened, even if the screening finishes after `ends_at`. The CV was paid for when it was accepted. |
-| Openings created while it was live | Stay open. An opening is paid for once, when it is created. |
-| AI call links already sent | Keep working until the link's own 10 days are up. A link that runs out, or is cancelled, with no call started gives its screen back to the grant that paid for it **only while that grant is still live**; once the plan has ended there is nothing to give it back to, and it lapses (decided 2026-09-29). |
-| A candidate who passes after it has ended | Their AI call is paid for by whatever grant has room **at that moment**, in the order above. If none has, no link goes, exactly as when Free runs out today, and the candidate page says to call them. |
+Reading "9 of 10 used" and then writing 10 lets two workers both read 9 and
+both spend. So there is no separate check: **the check is inside the
+`UPDATE`**, the same way Free's claim works today (`claim_usage` in
+`backend/app/features/hr_users/repository.py`):
 
-## Pay As You Go: the balance (set aside, 2026-09-28)
+```sql
+UPDATE plan_grants
+SET    ai_calls_used = ai_calls_used + 1
+WHERE  id = :grant_id
+  AND  ai_calls_used + 1 <= ai_calls + ai_call_buffer
+RETURNING id;
+```
 
-- **Prepaid**: the HR tops up (for example ₹500 for 25 CVs) and each accepted
-  CV spends ₹20 of it. No postpaid invoices, and nothing is charged that was
-  not paid first.
-- **It does not expire.** A balance bought in March still screens CVs in
-  June.
-- **A CV and its call are one charge.** When a Pay As You Go CV passes, its AI
-  call is recorded against the same grant at no extra cost.
+A row back means the call is paid for; no row means no room. The row stays
+locked until the transaction commits, so a second claim on the same grant
+waits for the first and then sees its number. The claim, the link (or the
+CV's application) and its `call_grant_id` (or `cv_grant_id`) are written in
+that one transaction: either all of it happens or none of it.
 
-## Paying
+An example: 100 CVs bought (all used), 10 calls, a buffer of 2, and 9 calls
+spent when two candidates pass at the same moment:
 
 ```mermaid
 sequenceDiagram
-    actor HR
-    participant App as HR Mitra
-    participant PG as Payment provider
-    participant DB as PostgreSQL
+    participant A as Worker A (candidate 10 passes)
+    participant B as Worker B (candidate 11 passes)
+    participant DB as PostgreSQL (the grant row)
 
-    HR->>App: Buy Weekly
-    App->>PG: create an order (₹299)
-    PG-->>HR: checkout
-    HR->>PG: pay
-    PG->>App: webhook: payment captured (signed)
-    App->>App: check the signature
-    App->>DB: payment row (provider id unique), then the grant
-    App-->>HR: plan live, email receipt
+    Note over DB: ai_calls 10, buffer 2, ai_calls_used 9
+    A->>DB: UPDATE ... ai_calls_used + 1 <= 12
+    Note over DB: row locked by A
+    B->>DB: UPDATE ... ai_calls_used + 1 <= 12
+    Note over B,DB: B waits for the lock
+    A->>DB: link + call_grant_id, COMMIT (used 10)
+    DB-->>B: row back, used 11 (a buffer call)
+    B->>DB: link + call_grant_id, COMMIT
+    Note over DB: candidate 12 gets the last buffer call (12)<br/>candidate 13: no row back, "no link sent" pile
 ```
 
-- **The grant is created from the provider's webhook**, never from the
-  browser's "payment done" redirect, which can be faked or lost.
-- **Idempotent**: the provider's payment id is unique, so a webhook delivered
-  twice creates one grant.
-- **The provider is Razorpay** (decided 2026-09-28, over Cashfree, because it
-  accepts an individual, unregistered business): Razorpay Checkout, signed
-  payments and webhooks, the payment flow and its checks in
-  [`payments-razorpay.md`](payments-razorpay.md).
+**Across several grants** (Free, then Pay As You Scan grants oldest first),
+claims first try the bought calls on every grant (`ai_calls_used <
+ai_calls`), and only then the buffers, so a buffer is never spent while a
+bought call is left. Rows are always locked in one order (Free, then grants by
+`created_at`, then `id`), so two claims never deadlock.
+
+**A CV batch is claimed whole**: 30 CVs with 20 left is refused, with nothing
+spent, as Free is today. A batch may be split across Free and several grants,
+in one transaction.
+
+Every way a limit could be overrun, and what stops it:
+
+| Way | What stops it |
+| --- | --- |
+| Two CVs, or two passing candidates, at the same moment | The conditional `UPDATE` and its row lock |
+| A batch bigger than what is left | Claimed whole, or refused whole |
+| A retried request or a redelivered task | The claim is in the same transaction as the application or the link; a candidate with a live link gets no second one (`live_for`) |
+| One link used for several calls | One call per link, as today |
+| A very long call | The server hears every call and ends it at 10 minutes, so a call's cost is capped |
+| Model calls for the interview questions before there is room | Room is looked at first, as today (`interviews/service.py`), and the claim is what holds |
+| The HR lowers the bar so more pass | The limit counts calls, not the pass rate: calls run out sooner |
+| A link never used, or an unreadable CV | Given back once, to the grant that paid (`ai_calls_used - 1`, `cvs_used - 1`), as Free does |
+
+**When a call is counted: when its link is sent**, not when the candidate
+joins. That reserves it, and it comes back if no call is ever started on the
+link (it runs out, its opening is closed, or the HR decides first). A grant
+never ends, so a returned call always has somewhere to go.
+
+## Paying
+
+The payment side, Razorpay and its checks, is in
+[`payments-razorpay.md`](payments-razorpay.md). In short: the server works out
+the price from the numbers asked for, Razorpay takes the money, and the grant
+is created only once the server has confirmed the payment itself (signed, and
+the order fetched as paid for that amount). Never because the browser says so.
 
 ## Keeping it honest
 
-- Every grant, purchase, refund and lapse is written to the audit trail, like
-  every other change.
+- Every grant, purchase, refund and given-back credit is written to the audit
+  trail, like every other change.
 - The owner (D19) can give a grant by hand, for a pilot customer, with no
   payment behind it.
-- The HR's profile page shows each live grant: what is left, and when a week
-  ends.
+- The HR's profile page shows what is left on each grant: "86 CVs, 7 AI phone
+  screens (plus 2 spare)".
 
-## Decided (2026-09-29)
+## Decided
 
-1. **Unreadable CVs give their credit back, on every plan.** Built for Free
-   (see "Today"); on a paid plan the CV goes back to the grant that paid for
-   it (its `cvs_used` goes down by one). A retry of one takes it again.
-2. **Erasing a candidate gives nothing back**, on any plan. The counters only
-   go up, so this is already how the grants work.
-3. **Refunds: an unused plan bought by mistake is refunded.** The `/refunds`
-   policy already covers it, and more: unused within 7 days.
-4. **No Pay As You Go top-up sizes.** Pay As You Go stays set aside.
-5. **Prices are shown without GST, with a "+ GST" note**, once GST applies.
+1. **Two plans only: Free and Pay As You Scan** (2026-09-30). Weekly and the
+   1-Day Boost are dropped, and the earlier Pay As You Go design (₹20 a CV with
+   its call) is replaced.
+2. **Prepaid, never billed afterwards** (2026-09-30): nothing is used that
+   was not paid for first, apart from the buffer.
+3. **The HR's estimate sets what is bought; what happens sets what is spent**
+   (2026-09-30), with a capped buffer as the only loss, measured on the owner
+   dashboard.
+4. **Unreadable CVs give their credit back, on every plan** (2026-09-29).
+   Built for Free (see "Today"); on Pay As You Scan the CV goes back to the
+   grant that paid for it. A retry of one takes it again.
+5. **Erasing a candidate gives nothing back**, on any plan.
+6. **An unused grant bought by mistake is refunded**: the `/refunds` policy
+   covers a grant with nothing spent on it within 7 days of payment.
+7. **Prices are shown without GST, with a "+ GST" note**, once GST applies.
    While HR Mitra is not GST registered it cannot charge GST, so the price is
-   the whole price (₹299, ₹150) and no note is shown. After registration the
-   price stays the same and 18% is added at checkout, with a GST invoice.
-6. **India only at launch.** Prices are in INR and Razorpay takes Indian
+   the whole price and no note is shown.
+8. **India only at launch.** Prices are in INR and Razorpay takes Indian
    payment methods only. Selling abroad is revisited after GST registration:
    see "International customers" in [`payments-razorpay.md`](payments-razorpay.md).
-7. **An AI phone screen whose link was never used comes back** (expired, or
-   cancelled before any call started), to the grant that paid for it, while
-   that grant is live. Built for Free, which never ends; a Weekly or 1-Day
-   Boost screen sent on its last day keeps working after it ends, and lapses
-   unused.
+9. **An AI phone screen whose link was never used comes back** to the grant
+   that paid for it (2026-09-29).
+
+## Still open
+
+| Question | Why it matters |
+| --- | --- |
+| The two prices (₹1 a CV, ₹15 a call) | Placeholders until the per-call cost is measured in production; ₹15 against ₹12 plus Razorpay's fee is a thin margin |
+| A minimum purchase (for example ₹100) | Razorpay's fee is a share of each payment; very small ones are mostly fee |
+| The buffer (20%) | Kept, cut or dropped once the dashboard shows how estimates compare |
