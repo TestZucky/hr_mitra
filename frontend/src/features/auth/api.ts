@@ -49,6 +49,8 @@ export interface Registration {
   email: string;
   password: string;
   companyName?: string;
+  /** Turnstile's proof that a browser is asking; see `useHumanCheck`. */
+  turnstileToken?: string;
 }
 
 /**
@@ -162,10 +164,10 @@ export async function signOut(): Promise<void> {
  * Rejects with 429 when it has been asked too often; `retryAfterSeconds` says
  * for how long.
  */
-export async function resendVerification(email?: string): Promise<void> {
+export async function resendVerification(email?: string, turnstileToken?: string): Promise<void> {
   await request<void>('/auth/resend-verification', {
     method: 'POST',
-    ...(email ? { body: { email } } : {}),
+    ...(email ? { body: { email, turnstileToken } } : {}),
   });
 }
 
@@ -175,8 +177,8 @@ export async function resendVerification(email?: string): Promise<void> {
  * **202 for every address**, whether or not it has an account, so this cannot
  * be used to ask who has one. Rejects with 429 when asked too often.
  */
-export async function requestPasswordReset(email: string): Promise<void> {
-  await request<void>('/auth/password-reset', { method: 'POST', body: { email } });
+export async function requestPasswordReset(email: string, turnstileToken?: string): Promise<void> {
+  await request<void>('/auth/password-reset', { method: 'POST', body: { email, turnstileToken } });
 }
 
 /**

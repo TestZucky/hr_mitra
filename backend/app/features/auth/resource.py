@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from pydantic.alias_generators import to_camel
 from starlette.responses import Response
 
+from app.core.turnstile import MAX_TOKEN_LENGTH
 from app.features.hr_users.passwords import (
     MAX_PASSWORD_LENGTH,
     MIN_PASSWORD_LENGTH,
@@ -118,6 +119,10 @@ class RegisterRequest(BaseModel):
     # `hr_users.passwords`, checked below, spelling a subset of it into a
     # `Field` would be the same rule written twice.
     password: str = Field(min_length=1, max_length=MAX_PASSWORD_LENGTH)
+    # Cloudflare Turnstile's proof that a browser sent this (`core/turnstile.py`).
+    # Optional here so a laptop without a site key still signs up; the check
+    # itself decides whether it was needed.
+    turnstile_token: str | None = Field(default=None, max_length=MAX_TOKEN_LENGTH)
 
     # **Optional, and asked for at signup rather than only afterwards.** Most
     # people will type it while they are already filling a form; the ones who
@@ -146,9 +151,11 @@ class ResendVerificationRequest(BaseModel):
     whatever it turns out to be.
     """
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True, extra="forbid")
 
     email: str | None = Field(default=None, min_length=1, max_length=MAX_EMAIL_LENGTH)
+    # Needed only without a session, the case with an address to type.
+    turnstile_token: str | None = Field(default=None, max_length=MAX_TOKEN_LENGTH)
 
 
 class VerifyRequest(BaseModel):
@@ -184,9 +191,10 @@ class PasswordResetRequest(BaseModel):
     """The address to send a reset code to. Nothing else: the answer is 202
     whoever it belongs to."""
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True, extra="forbid")
 
     email: str = Field(min_length=1, max_length=MAX_EMAIL_LENGTH)
+    turnstile_token: str | None = Field(default=None, max_length=MAX_TOKEN_LENGTH)
 
 
 class PasswordResetConfirmation(BaseModel):

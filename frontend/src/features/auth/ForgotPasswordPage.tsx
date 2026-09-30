@@ -11,6 +11,7 @@ import { paths } from '@/routes/paths';
 import { fetchPasswordRules, requestPasswordReset, resetPassword } from './api';
 import { PasswordRules } from './components/PasswordRules';
 import { useAuth } from './useAuth';
+import { useHumanCheck } from './useHumanCheck';
 import { resendLabel, useResendWait } from './useResendWait';
 import { waitFor } from './waitFor';
 
@@ -52,6 +53,7 @@ export function ForgotPasswordPage() {
   const [error, setError] = useState<string | null>(null);
   const [passwordError, setPasswordError] = useState<string | undefined>(undefined);
   const wait = useResendWait();
+  const human = useHumanCheck();
 
   // The rules the server applies, for the live checklist. Silent on failure:
   // the server still decides.
@@ -71,7 +73,7 @@ export function ForgotPasswordPage() {
     setBusy(true);
     setError(null);
     try {
-      await requestPasswordReset(to);
+      await requestPasswordReset(to, human.token);
       if (sentTo) setResent(true);
       setSentTo(to);
       setCode('');
@@ -80,6 +82,7 @@ export function ForgotPasswordPage() {
       setError(messageFor(cause));
     } finally {
       setBusy(false);
+      human.spent();
     }
   };
 
@@ -145,12 +148,17 @@ export function ForgotPasswordPage() {
                     autoFocus
                   />
                 </FormField>
+                {human.widget}
                 {error && (
                   <p role="alert" className={ALERT}>
                     {error}
                   </p>
                 )}
-                <Button type="submit" size="lg" disabled={busy || email.trim() === ''}>
+                <Button
+                  type="submit"
+                  size="lg"
+                  disabled={busy || email.trim() === '' || !human.ready}
+                >
                   {busy ? 'Sending…' : 'Send code'}
                 </Button>
               </form>
@@ -194,6 +202,7 @@ export function ForgotPasswordPage() {
                 >
                   <PasswordRules rules={rules} password={password} started={password.length > 0} />
                 </PasswordField>
+                {human.widget}
                 {error && (
                   <p role="alert" className={ALERT}>
                     {error}
@@ -211,7 +220,7 @@ export function ForgotPasswordPage() {
                     variant="ghost"
                     size="lg"
                     onClick={() => askForCode()}
-                    disabled={busy || wait.secondsLeft > 0}
+                    disabled={busy || wait.secondsLeft > 0 || !human.ready}
                   >
                     {resendLabel(wait.secondsLeft)}
                   </Button>

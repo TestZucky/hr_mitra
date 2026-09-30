@@ -191,6 +191,13 @@ class Settings(BaseSettings):
     # guess that every environment inherited and the provider then rejected.
     email_from: str | None = None
 
+    # Cloudflare Turnstile's secret key: signup, "send a new code" and "forgot
+    # password" each prove they came from a real browser before an email goes
+    # (`app/core/turnstile.py`). Unset is no check, which is local and the
+    # tests; prod refuses to boot without it. The site key is the web build's
+    # `VITE_TURNSTILE_SITE_KEY`.
+    turnstile_secret_key: SecretStr | None = None
+
     # Where a report, a rating or a message from the contact page is emailed,
     # as well as being kept in `feedback`. **Unset is nobody**, which is local:
     # a laptop keeps the row and sends nothing. Dev and prod name the product
@@ -406,6 +413,14 @@ def prod_violations(settings: Settings) -> list[str]:
     if settings.git_sha == "unknown":
         problems.append(
             "GIT_SHA is unknown, so errors cannot be grouped by the deploy that caused them"
+        )
+    if (
+        settings.turnstile_secret_key is None
+        or not settings.turnstile_secret_key.get_secret_value()
+    ):
+        problems.append(
+            "TURNSTILE_SECRET_KEY is not set, so a script can sign up in bulk and spend the "
+            "day's email allowance"
         )
     # Blank counts as missing here too: a blank token is one anybody can send.
     metrics_token = (

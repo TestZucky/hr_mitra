@@ -20,6 +20,10 @@ interface ImportMetaEnv {
   readonly VITE_GIT_SHA: string;
   /** The Product health dashboard an owner links to (T41a); empty hides it. */
   readonly VITE_HEALTH_DASHBOARD_URL: string;
+  /** Cloudflare Turnstile's site key, public by design: signup, "send a new
+   * code" and "forgot password" prove they come from a browser. **Empty shows
+   * no check** and sends no token, which is local; prod's API requires one. */
+  readonly VITE_TURNSTILE_SITE_KEY: string;
 }
 
 interface ImportMeta {

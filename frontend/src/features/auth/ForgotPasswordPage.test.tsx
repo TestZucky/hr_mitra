@@ -66,7 +66,8 @@ describe('ForgotPasswordPage', () => {
     await user.click(screen.getByRole('button', { name: /set new password/i }));
 
     await waitFor(() => expect(login).toHaveBeenCalled());
-    expect(requestPasswordReset).toHaveBeenCalledWith('asha@northwind.test');
+    // No site key in tests, so no Turnstile token goes with it.
+    expect(requestPasswordReset).toHaveBeenCalledWith('asha@northwind.test', undefined);
     expect(resetPassword).toHaveBeenCalledWith('asha@northwind.test', '042917', 'Brand-new-pass-1');
     expect(login).toHaveBeenCalledWith('asha@northwind.test', 'Brand-new-pass-1');
   });
