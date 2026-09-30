@@ -227,13 +227,13 @@ D21) is built **last**, and only if the pilot says to.
   are ever built (D6 stays deferred).
 - **T33 · Billing.** Release 1 ships on the **free plan**: 50 CVs, 5 openings
   and 5 AI phone screens per person (decided 2026-09-27, replacing D10's 500
-  CVs; see `cost-reduction-plan.md`), and no limits on a local stack. Two paid
-  plans, set 2026-09-28: Weekly at ₹299 for 7 days (500 CVs, 10 openings, 50
-  AI phone screens) and the 1-Day Boost at ₹150 for 24 hours (150 CVs, 10
-  openings, 20 AI phone screens); Pay As You Go is set aside. Both paid plans
-  cost more than their price when used in full, accepted for the first one
-  to two months and to be revisited by the end of November 2026 (see
-  `cost-reduction-plan.md`). Billing itself is built after the release. T33
+  CVs; see `cost-reduction-plan.md`), and no limits on a local stack. One
+  paid plan, set 2026-09-30: **Pay As You Scan**, where the HR estimates CVs
+  and a pass rate and buys that many CVs (₹1 each) and AI phone screens (the
+  call's cost + ₹5, ₹29 on the ₹24 estimate), prepaid and never expiring,
+  with a 20% buffer of free calls as the only possible loss. It replaces
+  Weekly and the 1-Day Boost, which lost money used in full (see
+  `docs/plans-and-credits.md`). Billing itself is built after the release. T33
   follows the release rather than blocking it — which does mean **no revenue on
   day one**, and that is the trade being made.
 - **The landing page's score bar and phone-screen copy**, which advertise things
@@ -286,7 +286,7 @@ being arranged.
 | E5   | T30   | Data retention and deletion                   | 3 / 3     | Done        |
 | E5   | T34   | Transactional email                           | 4 / 4     | Done        |
 | —    | —     | **▶ Release 1 — everything but the interview** | —        | To do       |
-| E5   | T33   | Billing: Weekly and 1-Day Boost via Razorpay  | 0 / 8     | Planned · after Release 1 |
+| E5   | T33   | Billing: Pay As You Scan via Razorpay         | 0 / 9     | Planned · after Release 1 |
 | —    | —     | **Pilot checkpoint** (go / no-go for the interview) | —   | To do       |
 | E4   | T43   | Voice agent spike                             | —         | After the pilot |
 | E4   | T44   | Schema: interviews                            | 0 / 1     | After the pilot |
@@ -5099,63 +5099,85 @@ rate limits in T29.2 and billing in T33. The ID is retired, never reused.
 recruiter scoping all belong to the company account model that no longer
 exists. The ID is retired, never reused.
 
-### T33 · Billing: Weekly and 1-Day Boost, paid through Razorpay
+### T33 · Billing: Pay As You Scan, paid through Razorpay
 
-**Status:** To do · planned 2026-09-28 · **After Release 1**. Pricing is set
-(Weekly ₹299 and the 1-Day Boost ₹150, see `cost-reduction-plan.md`) and the
-provider is **Razorpay**, chosen over Cashfree the same day because it accepts
-an individual, unregistered business (personal PAN, Aadhaar, own bank account,
-no GST); the product is not a registered business yet. The design, with the
-flow, the data and the security checks, is `docs/payments-razorpay.md`; how
-plans are spent is `docs/plans-and-credits.md`.
+**Status:** To do · planned 2026-09-28, **replanned 2026-09-30** · **After
+Release 1**. Two plans only, **Free and Pay As You Scan**; Weekly and the
+1-Day Boost are dropped (they lost money used in full). The HR estimates how
+many CVs and what share will pass, and buys that many CVs (₹1 each) and AI
+phone screens (the call's cost + ₹5: ₹29 on the ₹24 estimate), prepaid and
+never expiring. A buffer of 20% extra calls, free, is the only money we can
+lose, and is measured. The provider is **Razorpay**, chosen over Cashfree on
+2026-09-28 because it accepts an individual, unregistered business (personal
+PAN, Aadhaar, own bank account, no GST). The design: how grants are bought,
+spent and enforced is `docs/plans-and-credits.md`; the payment flow, data and
+security checks are `docs/payments-razorpay.md`.
 
-**Blocked on things that are not code**: an approved Razorpay account
-(Individual / Unregistered), which reviews the website including the refund
-and cancellation policy (drafted, T33.8), a CA's word on GST, and HTTPS on a
-real domain for the webhook. T33.1 to T33.5 can be built and tested in
-Razorpay's test mode before any of that, behind a flag.
+**Blocked on things that are not code**: HR Mitra live in production (billing
+starts only after that), an approved Razorpay account (Individual /
+Unregistered), which reviews the website including the refund and
+cancellation policy (T33.8), a CA's word on GST, and HTTPS on a real domain
+for the webhook. T33.1 to T33.5 can be built and tested in Razorpay's test
+mode before any of that, behind a flag.
 
-**Description.** An HR buys Weekly or a 1-Day Boost from a billing page,
-through Razorpay Checkout. **A payment becomes a plan only once our server has
-confirmed it**: the payment signature checked with our key secret, or a signed
-webhook, then Razorpay's order fetched as paid for our amount. Plans belong to
-the person, like free usage, and are spent after Free, the one ending first
+**Description.** An HR fills in the estimator on a billing page (expected CVs,
+pass rate defaulting to 10% or their own past rate), sees the price, and pays
+through Razorpay Checkout. **A payment becomes a grant only once our server
+has confirmed it**: the payment signature checked with our key secret, or a
+signed webhook, then Razorpay's order fetched as paid for the amount our
+server worked out. A grant holds CVs, calls and a call buffer, belongs to the
+person like free usage, never expires, and is spent after Free, oldest grant
 first. Prepaid, one-off, no subscriptions and no saved cards.
 
 **Acceptance criteria**
 
-- Buying Weekly in test mode, with UPI and with a card, gives a Weekly plan
-  within seconds of paying, and the HR sees it on the billing page.
-- The price comes from our configuration; a tampered amount, or an order paid
-  for any other amount, gives no plan and raises an alert.
+- Buying 100 CVs and 10 calls in test mode, with UPI and with a card, gives a
+  grant of 100 CVs, 10 calls and a buffer of 2 within seconds of paying, and
+  the HR sees it on the billing page.
+- The price is worked out by the server from its own prices and the numbers
+  asked for; a tampered amount, or an order paid for any other amount, gives
+  no grant and raises an alert.
 - The page's verify call and the webhook at once, a webhook delivered twice
   (the same event id), or a closed tab and a lost webhook (the sweep) each give
-  exactly one plan.
+  exactly one grant.
 - A payment result or webhook with a bad signature is refused before its body
   is used.
-- A batch that does not fit Free alone is accepted across Free and a live
-  plan, or refused whole with "buy a plan" and a link.
+- **No limit is ever overrun**: claims are one conditional `UPDATE` each, so
+  concurrent CVs and passing candidates never spend past `cvs` or past
+  `ai_calls + ai_call_buffer`; bought calls are spent before any buffer; a
+  batch is accepted across Free and grants or refused whole. Tested with
+  concurrent claims.
+- A passing candidate with no call left goes to the "no link sent" pile, and
+  buying calls from there sends their links.
+- An unreadable CV or an unused interview link gives its credit back to the
+  grant that paid for it.
 - Payments survive account deletion (financial records); no candidate data is
   in them.
 - **Real payments in production only**: production refuses to start with a
-  `rzp_test_` key, or without keys when billing is on; every other environment
-  (local, dev) refuses to start with a `rzp_live_` key.
+  `rzp_test_` key, or without keys when billing is on; local refuses to start
+  with a `rzp_live_` key.
 
-#### T33.1 · Schema: payments and plan grants
+#### T33.1 · Schema: payments and grants
 
-**Status:** To do. `payments` (`hrm_` receipt, amount in paise, status,
-Razorpay's order and payment ids unique, invoice number, `hr_user_id` SET
-NULL on deletion), `plan_grants` (per `email_key`, one per payment, included
-and used counters, `starts_at`, `ends_at`) and `webhook_events` (seen event
-ids, purged after 30 days). Additive migration.
+**Status:** To do. `payments` (`hrm_` receipt, the CVs and calls asked for,
+the estimated pass rate, amount in paise, status, Razorpay's order and payment
+ids unique, invoice number, `hr_user_id` SET NULL on deletion),
+`plan_grants` (per `email_key`, one per payment or given by the owner, `cvs`,
+`ai_calls`, `ai_call_buffer`, `cvs_used`, `ai_calls_used`,
+`estimated_pass_pct`, `created_at`; no end date), `applications.cv_grant_id`
+and `interviews.call_grant_id` (null when Free paid), and `webhook_events`
+(seen event ids, purged after 30 days). Additive migration.
 
-#### T33.2 · Spending across Free and paid plans
+#### T33.2 · Spending across Free and grants
 
-**Status:** To do. `hr_users.claim` becomes a claim across Free and live
-grants (the one ending first, first), split within one transaction, rows
-locked in a fixed order. Refusals and the overview banner say which plan would
-allow it and link to the billing page. `GET /plan`: Free and each live grant,
-used and left. Existing free-plan tests keep passing unchanged.
+**Status:** To do. `hr_users.claim` becomes a claim across Free and grants
+(oldest first), split within one transaction, rows locked in a fixed order
+(Free, then `created_at`, then `id`). Calls try bought calls on every grant
+before any buffer. Give-backs (unreadable CV, unused link) go to the grant
+recorded on the application or interview. Refusals, the overview banner and
+the "no link sent" pile say what to buy and link to the billing page with
+the numbers filled in. `GET /plan`: Free and each grant, used and left.
+Existing free-plan tests keep passing unchanged.
 
 #### T33.3 · The Razorpay client
 
@@ -5164,13 +5186,15 @@ voice clients: create order, fetch order, refund, and the two signature checks
 (payment: HMAC-SHA256 of `order_id|payment_id` with the key secret; webhook:
 HMAC-SHA256 of the raw body with the webhook secret; hex, constant-time). A
 fake for tests. Settings `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`,
-`RAZORPAY_WEBHOOK_SECRET`, the price table in paise, and `BILLING_ENABLED`.
-A test key outside production and a live key only in production, checked at
-startup both ways.
+`RAZORPAY_WEBHOOK_SECRET`, the CV and call prices in paise, the call buffer
+(`PAY_AS_YOU_SCAN_CALL_BUFFER_PCT`, 20), the most one order may ask for, and
+`BILLING_ENABLED`. A test key outside production and a live key only in
+production, checked at startup both ways.
 
 #### T33.4 · Buying, confirming and the webhook
 
-**Status:** To do. `POST /billing/orders` (the plan; creates the payment and
+**Status:** To do. `POST /billing/orders` (`cvs`, `ai_calls`,
+`estimated_pass_pct`; the server works out the amount, creates the payment and
 the Razorpay order, returns its id and the key id), `POST
 /billing/orders/{id}/verify` (the page's signed result), `POST
 /billing/razorpay/webhook` (no session, signature first, event id deduped,
@@ -5180,13 +5204,16 @@ grant in one transaction. A scheduler sweep confirms orders left CREATED.
 Auto-capture on in the dashboard. Audit rows for every state; the receipt
 email.
 
-#### T33.5 · Billing page and checkout
+#### T33.5 · Billing page, estimator and checkout
 
-**Status:** To do. `/billing`: Free and live plans with what is left, buy
-buttons, Razorpay Checkout (modal), a wait for confirmation, and payment
-history. The pricing cards' buttons go live when `BILLING_ENABLED`; "ask
-about a paid plan" links become "buy a plan". CSP adds Checkout's origins on
-the billing page only.
+**Status:** To do. `/billing`: the estimator (expected CVs and pass rate, 10%
+by default or the HR's own rate once they have 50 screened CVs; the call count
+editable, including calls alone), the price, Razorpay Checkout (modal), a
+wait for confirmation, each grant with what is left ("86 CVs, 7 AI phone
+screens, plus 2 spare"), and payment history. The Pay As You Scan card's
+button goes live when `BILLING_ENABLED`; "ask about a paid plan" links become
+"buy CVs" or "buy calls". CSP adds Checkout's origins on the billing page
+only.
 
 #### T33.6 · Receipts, then GST invoices
 
@@ -5197,19 +5224,28 @@ registered. **Blocked** for the GST part on registration.
 #### T33.7 · Refunds and owner tools
 
 **Status:** To do. On `/admin`: a payments tab, a refund (Razorpay's refund
-API; the grant ends), and a grant given by hand for a pilot with no payment.
-Refund webhooks update the payment.
+API; what is left on the grant is removed), and a grant given by hand for a
+pilot with no payment. Refund webhooks update the payment.
 
 #### T33.8 · Refund and cancellation policy
 
-**Status:** Drafted 2026-09-28 (`/refunds`), awaiting the owner's approval of
-its terms. Public, linked from the footer and the pricing section, and the
-page Razorpay's website review looks for.
+**Status:** Drafted 2026-09-28 (`/refunds`), rewritten for Pay As You Scan
+2026-09-30 (PR #369), awaiting the owner's approval of its terms. Public,
+linked from the footer and the pricing section, and the page Razorpay's
+website review looks for.
+
+#### T33.9 · Estimates against what happened
+
+**Status:** To do. A panel on the owner dashboard (T41): per grant, the
+estimated pass rate against the real one, and buffer calls used
+(`max(0, ai_calls_used - ai_calls)`), summed to the rupees lost. It decides
+the estimator's default pass rate, whether the buffer stays, and, with the
+measured cost of a call, the call price (cost + ₹5).
 
 **Order**: T33.1 and T33.3 first (independent), then T33.2, T33.4, T33.5;
-T33.6 and T33.7 after. Go live: the Razorpay account approved, live keys, the
-webhook URL and secret set in the dashboard, auto-capture on, one real ₹1 test
-order refunded, then `BILLING_ENABLED` for everyone.
+T33.6, T33.7 and T33.9 after. Go live: the Razorpay account approved, live
+keys, the webhook URL and secret set in the dashboard, auto-capture on, one
+real ₹1 test order refunded, then `BILLING_ENABLED` for everyone.
 
 ---
 
