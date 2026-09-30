@@ -1,7 +1,8 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
+import { ApiError } from '@/lib/api';
 import { AuthContext, type AuthContextValue } from './authContext';
 import { SignupPage } from './SignupPage';
 
@@ -68,5 +69,29 @@ describe('SignupPage', () => {
       companyName: 'Northwind',
     });
     expect(login).toHaveBeenCalledWith('asha@northwind.test', 'Chosen-at-signup-1');
+  });
+
+  it('says so when the address already has an account, and points to sign in', async () => {
+    fetchPasswordRules.mockResolvedValue({ rules: [] });
+    register.mockRejectedValue(
+      new ApiError({
+        status: 409,
+        code: 'ACCOUNT_EXISTS',
+        message: 'An account with this email already exists.',
+      }),
+    );
+    renderSignup(vi.fn());
+    const user = userEvent.setup();
+
+    await user.type(screen.getByLabelText(/your name/i), 'Asha Menon');
+    await user.type(screen.getByLabelText(/work email/i), 'asha@northwind.test');
+    await user.type(screen.getByLabelText(/^password/i), 'Chosen-at-signup-1');
+    await user.click(screen.getByRole('button', { name: /create account/i }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('already exists');
+    expect(within(alert).getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/login');
+    // Still on the form: no code is coming.
+    expect(screen.queryByLabelText(/confirmation code/i)).not.toBeInTheDocument();
   });
 });

@@ -51,24 +51,24 @@ AppSettings = Annotated[Settings, Depends(app_settings)]
     "/register",
     status_code=status.HTTP_202_ACCEPTED,
     response_class=Response,
-    responses=problems(422, 429, 503),
+    responses=problems(409, 422, 429, 503),
 )
 async def register(
     db: Session,
     client: RedisClient,
+    session_factory: SessionFactory,
     settings: AppSettings,
     mailer: Annotated[Mailer, Depends(mailer_of)],
     human_check: HumanCheckDep,
     request: Request,
     body: RegisterRequest,
 ) -> Response:
-    """Start signing up an HR: a code goes to the address, or, when it already
-    has an account, a note telling its owner so. **No account is made until
-    the code comes back** to `POST /auth/verify`, with the password.
+    """Start signing up an HR: a code goes to the address. **No account is
+    made until the code comes back** to `POST /auth/verify`, with the password.
 
-    **202 whether or not an account was created**, and no body: telling the
-    caller that an address is taken is telling them who has an account here.
-    The person finds out by email either way.
+    **409 `ACCOUNT_EXISTS`** when the address already has an account, and
+    nothing is sent: said plainly so the person signs in instead (decided
+    2026-09-28).
     """
     await require_human(human_check, body.turnstile_token, ip=client_ip(request))
     # The name, password and company are checked here, so the form hears about
@@ -77,6 +77,7 @@ async def register(
     await service.sign_up(
         db,
         client,
+        session_factory,
         mailer,
         after_commit(request),
         client_ip(request),
@@ -357,7 +358,7 @@ async def logout(db: Session, request: Request, response: Response) -> None:
     "/password-reset",
     status_code=status.HTTP_202_ACCEPTED,
     response_class=Response,
-    responses=problems(422, 429, 503),
+    responses=problems(404, 422, 429, 503),
 )
 async def request_password_reset(
     db: Session,
@@ -370,9 +371,8 @@ async def request_password_reset(
 ) -> Response:
     """ "Forgot password?": email a six-digit reset code to this address.
 
-    **202 for every address**, with no body: saying whether it has an account
-    would make this a way to ask who has one. The code goes after the
-    response, so how long this takes says nothing either.
+    202 with no body; **404 `NO_ACCOUNT`** when nobody has the address, said
+    plainly (decided 2026-09-28).
     """
     await require_human(human_check, body.turnstile_token, ip=client_ip(request))
     await service.request_password_reset(

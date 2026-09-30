@@ -18,7 +18,9 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import Settings
 from app.core.errors import (
+    ConflictError,
     ForbiddenError,
+    NotFoundError,
     ServiceUnavailableError,
     UnauthenticatedError,
     UnprocessableError,
@@ -39,9 +41,19 @@ logger = logging.getLogger(__name__)
 # somebody once knew the input to.
 _NO_SUCH_PASSWORD = hash_password(secrets.token_urlsafe(32))
 
-# One message for every way of failing. The client is told nothing it could use
-# to find out which addresses have accounts.
+# One message for a wrong password, a locked account and an account without
+# one alike.
 _REFUSED = "Email or password is incorrect."
+
+# **Whether an address has an account is said plainly** (decided 2026-09-28,
+# `.claude/docs/production-readiness.md`, "Signing up with an address that
+# already has an account"): on signup, sign-in and "forgot password". That an
+# address uses an HR tool is worth little, and checking addresses in bulk is
+# what Turnstile and the per-IP limits are for.
+_ACCOUNT_EXISTS = "An account with this email already exists."
+ACCOUNT_EXISTS_CODE = "ACCOUNT_EXISTS"
+_NO_ACCOUNT = "No account with this email."
+NO_ACCOUNT_CODE = "NO_ACCOUNT"
 
 # The one refusal that is *not* that message, and the one time saying more is
 # safe: it is reached only by somebody who has already produced the right
@@ -119,9 +131,9 @@ async def sign_in(
     else has passed, so it cannot be used to learn anything the password did
     not already prove.
 
-    Raises `UnauthenticatedError` for an unknown address, a wrong password and
-    an account without one alike, same response, and the same Argon2 work
-    behind it, because the time taken is an answer too. Raises
+    Raises `UnauthenticatedError` with `NO_ACCOUNT` for an address nobody has
+    (said plainly, decided 2026-09-28), and in one wording for a wrong
+    password and an account without one alike. Raises
     `TooManyRequestsError` before any of that when `ip` has spent its
     allowance, so a blocked address costs no hashing.
 
@@ -140,10 +152,10 @@ async def sign_in(
         credentials = await hr_users.credentials_for(db, email)
         stored = credentials.password_hash if credentials else None
 
-        # Deliberately not short-circuited: the verify and the lock are both
-        # checked before anything is decided, so the unknown-address path
-        # cannot return early and, by being quick about it, say that the
-        # address is free.
+        # Not short-circuited: the verify and the lock are both checked before
+        # anything is decided, and every failure below, an unknown address
+        # included, counts as a guess against `ip`, which is what keeps trying
+        # addresses in bulk slow.
         matched = verify_password(stored or _NO_SUCH_PASSWORD, password)
         locked = await lockout.is_locked(
             client, credentials.hr_user_id if credentials else None, ip
@@ -164,6 +176,8 @@ async def sign_in(
                 hr_user_id=credentials.hr_user_id if credentials else None,
                 ip_address=ip,
             )
+            if credentials is None:
+                raise UnauthenticatedError(_NO_ACCOUNT, code=NO_ACCOUNT_CODE)
             raise UnauthenticatedError(_REFUSED)
 
     await lockout.clear(client, credentials.hr_user_id, ip)
@@ -304,6 +318,7 @@ async def _deliver(send: Callable[[], Awaitable[None]], event: str) -> None:
 async def sign_up(
     db: AsyncSession,
     client: Redis,
+    session_factory: async_sessionmaker[AsyncSession],
     mailer: Mailer,
     later: BackgroundTasks,
     ip: str,
@@ -312,7 +327,7 @@ async def sign_up(
     daily_email_cap: int,
 ) -> None:
     """Start a signup: email this address a code, or, if it already has an
-    account, a note saying so.
+    account, refuse with `ACCOUNT_EXISTS` and send nothing.
 
     **No account is made here** (D4, revised 2026-09-27). The account is
     created when the code comes back, with the password sent alongside it
@@ -321,9 +336,8 @@ async def sign_up(
     anybody claim an address they did not own and then have its real owner
     confirm it for them.
 
-    **The caller is not told which path it took**, and both take about the
-    same time: the email goes after the response (`_deliver`), so a slow
-    provider cannot say which kind of email was sent.
+    **A taken address is said plainly** (decided 2026-09-28), so the person
+    can sign in instead of waiting for a code that is not coming.
     """
     # Counted before the outcome is known: counting only the ones that led
     # somewhere would let a script probe addresses for free.
@@ -332,18 +346,16 @@ async def sign_up(
 
     credentials = await hr_users.credentials_for(db, email)
     if credentials is not None and credentials.email_verified:
-        # Recorded against the account it names, which is how its owner could
-        # later be told somebody tried.
-        await audit_logs.record(
-            db, action=SIGNUP_DUPLICATE, hr_user_id=credentials.hr_user_id, ip_address=ip
+        # Recorded against the account it names, in a transaction of its own
+        # since this request is refused, which is how its owner could later be
+        # told somebody tried.
+        await audit_logs.record_regardless(
+            session_factory,
+            action=SIGNUP_DUPLICATE,
+            hr_user_id=credentials.hr_user_id,
+            ip_address=ip,
         )
-        if await rate_limit.may_email(client, email) and await _fits_today(client, daily_email_cap):
-            later.add_task(
-                _deliver,
-                lambda: mailer.send_account_exists(email=email),
-                "auth.account_exists_email_failed",
-            )
-        return
+        raise ConflictError(_ACCOUNT_EXISTS, code=ACCOUNT_EXISTS_CODE)
 
     await verification_code.mark_pending(client, email)
     if not await rate_limit.cooled_down(client, VERIFICATION_CODES, email):
@@ -605,20 +617,16 @@ async def request_password_reset(
     email: str,
     daily_email_cap: int,
 ) -> None:
-    """Email a reset code to this address, if it has an account.
-
-    **202 for every address, in about the same time**: an unknown one is
-    looked up and dropped; a known one gets a code stored and recorded, a few
-    quick writes, and the slow part, the email, goes after the response. Saying which
-    would make "Forgot password?" a way to ask who has an account here. An
-    account that was never confirmed is sent one too: the code proves the
-    address, which is what confirming it would have done.
+    """Email a reset code to this address, or refuse with `NO_ACCOUNT` when
+    nobody has it (said plainly, decided 2026-09-28). An account that was never
+    confirmed is sent one too: the code proves the address, which is what
+    confirming it would have done.
     """
     await rate_limit.guard_reset_request(client, ip)
     await rate_limit.guard_daily_emails(client, daily_email_cap)
     credentials = await hr_users.credentials_for(db, email)
     if credentials is None:
-        return
+        raise NotFoundError(_NO_ACCOUNT, code=NO_ACCOUNT_CODE)
     if not await rate_limit.cooled_down(client, RESET_CODES, email):
         logger.info(
             "password reset code not sent, one went to the address under a minute ago",

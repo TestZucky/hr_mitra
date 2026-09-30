@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -7,8 +7,8 @@ import { AuthContext, type AuthContextValue } from './authContext';
 import { ForgotPasswordPage } from './ForgotPasswordPage';
 
 /**
- * "Forgot password?", for what it decides: the first step says the same thing
- * whatever the address, the code and new password go together, a refused
+ * "Forgot password?", for what it decides: an address nobody has is told so,
+ * the code and new password go together, a refused
  * password is shown on its field without spending the code, and a new
  * password signs straight in.
  */
@@ -60,7 +60,7 @@ describe('ForgotPasswordPage', () => {
 
     const user = await askForCode();
     // Not "a code was sent": the API answers the same for every address.
-    expect(await screen.findByText(/has an account, a 6-digit code/i)).toBeInTheDocument();
+    expect(await screen.findByText(/a 6-digit code is on its way to/i)).toBeInTheDocument();
     await user.type(screen.getByLabelText(/reset code/i), '042917');
     await user.type(screen.getByLabelText(/new password/i), 'Brand-new-pass-1');
     await user.click(screen.getByRole('button', { name: /set new password/i }));
@@ -107,5 +107,22 @@ describe('ForgotPasswordPage', () => {
     act(() => vi.advanceTimersByTime(60_000));
 
     expect(screen.getByRole('button', { name: 'Send a new code' })).toBeEnabled();
+  });
+
+  it('says plainly when nobody has the address, with a way to sign up', async () => {
+    fetchPasswordRules.mockResolvedValue({ rules: [] });
+    requestPasswordReset.mockRejectedValue(
+      new ApiError({ status: 404, code: 'NO_ACCOUNT', message: 'No account with this email.' }),
+    );
+    renderPage(vi.fn());
+
+    await askForCode();
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('No account with this email.');
+    expect(within(alert).getByRole('link', { name: 'Create an account' })).toHaveAttribute(
+      'href',
+      '/signup',
+    );
   });
 });

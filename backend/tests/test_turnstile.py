@@ -145,7 +145,6 @@ def test_each_emailing_endpoint_refuses_a_failed_check_and_sends_nothing(
         assert response.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
         assert response.json()["code"] == HUMAN_CHECK_FAILED
         assert inbox.verification_codes == []
-        assert inbox.account_exists == []
         assert inbox.reset_codes == []
 
     asyncio.run(check())

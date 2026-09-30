@@ -111,33 +111,6 @@ RESET_HTML_BODY = """<!doctype html>
 """
 
 
-EXISTS_SUBJECT = "You already have an HR Mitra account"
-
-# Sent instead of a code when somebody signs up with an address that already
-# has an account (D4). The signup page answers the same either way, so this is
-# where the real owner finds out, and learns what to do if they have forgotten
-# their password. No link, for the reason the codes have none.
-EXISTS_TEXT_BODY = """Somebody, probably you, just tried to sign up for HR Mitra with this
-address, but it already has an account.
-
-Sign in with your password instead. If you have forgotten it, choose
-"Forgot password?" on the sign-in page. If this was not you, you can ignore
-this email: nothing about your account has changed.
-"""
-
-EXISTS_HTML_BODY = """<!doctype html>
-<html>
-  <body style="margin: 0; padding: 24px; font-family: system-ui, sans-serif; color: #18181b;">
-    <p style="margin: 0 0 16px;">Somebody, probably you, just tried to sign up for HR Mitra with
-      this address, but it already has an account.</p>
-    <p style="margin: 0; color: #52525b;">Sign in with your password instead. If you have
-      forgotten it, choose "Forgot password?" on the sign-in page. If this was not you, you can
-      ignore this email: nothing about your account has changed.</p>
-  </body>
-</html>
-"""
-
-
 WELCOME_SUBJECT = "Welcome to HR Mitra"
 
 # Sent once, when an address is confirmed and the account is made. What the
@@ -277,8 +250,6 @@ class Mailer(Protocol):
 
     async def send_sign_in_code(self, *, email: str, code: str, minutes: int) -> None: ...
 
-    async def send_account_exists(self, *, email: str) -> None: ...
-
     async def send_password_reset_code(self, *, email: str, code: str, minutes: int) -> None: ...
 
     async def send_welcome(
@@ -340,9 +311,6 @@ class LoggingMailer:
             "sign-in code not sent",
             extra={"event": "auth.sign_in_code", "code": code},
         )
-
-    async def send_account_exists(self, *, email: str) -> None:
-        logger.info("account-exists notice not sent", extra={"event": "auth.account_exists"})
 
     async def send_password_reset_code(self, *, email: str, code: str, minutes: int) -> None:
         logger.info(
@@ -428,11 +396,6 @@ class ResendMailer:
             CODE_SUBJECT,
             CODE_TEXT_BODY.format(code=code, minutes=minutes),
             CODE_HTML_BODY.format(code=code, minutes=minutes),
-        )
-
-    async def send_account_exists(self, *, email: str) -> None:
-        await self._send(
-            "account_exists", email, EXISTS_SUBJECT, EXISTS_TEXT_BODY, EXISTS_HTML_BODY
         )
 
     async def send_password_reset_code(self, *, email: str, code: str, minutes: int) -> None:

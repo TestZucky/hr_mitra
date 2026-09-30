@@ -56,14 +56,15 @@ def test_once_the_day_is_used_up_the_forms_say_so_and_send_nothing() -> None:
 
 
 def test_only_emails_that_are_sent_count() -> None:
-    """A reset for an address nobody has sends nothing, so it spends nothing."""
+    """A reset for an address nobody has is refused and sends nothing, so it
+    spends nothing."""
 
     async def check() -> None:
         inbox = Inbox()
         async with committing_api(mailer=inbox) as (client, _):
             for _ in range(3):
                 response = await client.post("/auth/password-reset", json={"email": "no@x.test"})
-                assert response.status_code == HTTPStatus.ACCEPTED
+                assert response.status_code == HTTPStatus.NOT_FOUND
             assert await _sign_up(client, "one@northwind.test") == HTTPStatus.ACCEPTED
 
         assert len(inbox.verification_codes) == 1

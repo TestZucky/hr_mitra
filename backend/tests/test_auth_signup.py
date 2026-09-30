@@ -55,9 +55,6 @@ class BrokenMailer:
     async def send_sign_in_code(self, *, email: str, code: str, minutes: int) -> None:
         raise MailerError("the provider refused the send with HTTP 500")
 
-    async def send_account_exists(self, *, email: str) -> None:
-        raise MailerError("the provider refused the send with HTTP 500")
-
     async def send_password_reset_code(self, *, email: str, code: str, minutes: int) -> None:
         raise MailerError("the provider refused the send with HTTP 500")
 
@@ -174,9 +171,9 @@ def test_an_address_cannot_be_claimed_by_somebody_who_does_not_read_it() -> None
     asyncio.run(check())
 
 
-def test_a_taken_address_answers_exactly_as_a_free_one_does() -> None:
-    """The enumeration leak this endpoint exists to not have. Its owner is sent
-    a note instead of a code, which is where they find out."""
+def test_a_taken_address_is_told_so_and_sent_nothing() -> None:
+    """Said plainly (decided 2026-09-28), so the person signs in instead of
+    waiting for a code. Nothing is emailed: the owner is not told either."""
 
     async def check() -> None:
         inbox = Inbox()
@@ -187,9 +184,9 @@ def test_a_taken_address_answers_exactly_as_a_free_one_does() -> None:
             taken = await _register(client)
             free = await _register(client, email="someone.else@northwind.test")
 
-            assert taken.status_code == free.status_code == HTTPStatus.ACCEPTED
-            assert taken.content == free.content == b""
-            assert inbox.account_exists == [EMAIL]
+            assert taken.status_code == HTTPStatus.CONFLICT
+            assert taken.json()["code"] == "ACCOUNT_EXISTS"
+            assert free.status_code == HTTPStatus.ACCEPTED
             assert len(inbox.verification_codes) == 1
             # And no second account, whatever the answer says.
             assert await _count(db, HrUser) == 1
