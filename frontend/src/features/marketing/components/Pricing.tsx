@@ -21,6 +21,8 @@ interface Plan {
    * signup that quietly puts them on the free plan under another name. */
   available: boolean;
   featured?: boolean;
+  /** A word on the featured card's corner. */
+  badge?: string;
 }
 
 /**
@@ -30,11 +32,11 @@ interface Plan {
  *
  * The free numbers are the server's (`FREE_CV_ALLOWANCE`, `FREE_JOB_ALLOWANCE`,
  * `FREE_INTERVIEW_ALLOWANCE`), copied here because this page is public and
- * asks the API nothing. The two paid plans were set on 2026-09-28 and are not
- * billed yet (T33): **Weekly** and the **1-Day Boost** both have limits rather
- * than "unlimited", because an AI phone screen costs about ₹12 and an
- * unlimited plan could cost more than it earns. Pay As You Go is set aside
- * for now.
+ * asks the API nothing. **Pay As You Scan** is the only paid plan (decided
+ * 2026-09-30, `docs/plans-and-credits.md`) and is not billed yet (T33): the HR
+ * buys a number of CVs and AI phone screens, each priced above what it costs
+ * us, and they never expire. Its prices are placeholders until the cost per
+ * call is measured in production.
  */
 const CAPABILITIES = [
   'Bulk CV upload, 100 at a time',
@@ -55,23 +57,20 @@ const PLANS: Plan[] = [
     available: true,
   },
   {
-    name: 'Weekly',
-    price: '₹299',
-    per: '/week',
-    note: 'For steady hiring. Valid for 7 days. Coming soon.',
-    allowance: ['500 CVs screened', '10 job openings', '50 AI phone screens'],
+    name: 'Pay As You Scan',
+    price: '₹1',
+    per: '/CV',
+    note: 'Plus ₹15 per AI phone screen. 100 CVs with 10 phone screens is ₹250. Coming soon.',
+    allowance: [
+      'As many CVs as you buy',
+      'Unlimited job openings',
+      'As many AI phone screens as you buy',
+      'Never expires',
+    ],
     action: COMING_SOON,
     available: false,
     featured: true,
-  },
-  {
-    name: '1-Day Boost',
-    price: '₹150',
-    per: '/day',
-    note: 'For a busy day. Valid 24 hours. Coming soon.',
-    allowance: ['150 CVs screened', '10 job openings', '20 AI phone screens'],
-    action: COMING_SOON,
-    available: false,
+    badge: 'Pay for what you use',
   },
 ];
 
@@ -85,9 +84,9 @@ function PlanCard({ plan }: { plan: Plan }) {
         dark ? 'border border-surface-dark bg-surface-dark' : 'border border-line bg-surface',
       )}
     >
-      {dark && (
+      {plan.badge && (
         <span className="absolute top-3 right-3 rounded-full bg-primary px-2.5 py-[3px] text-[10px] font-bold tracking-[0.4px] text-white">
-          Best value
+          {plan.badge}
         </span>
       )}
 
@@ -183,7 +182,7 @@ export function Pricing() {
                 shouldn't be expensive.
               </>
             }
-            lead="Start free with 50 CVs, 5 openings and 5 AI phone screens. Weekly and 1-Day Boost are coming soon."
+            lead="Start free with 50 CVs, 5 openings and 5 AI phone screens. Then pay only for what you screen: Pay As You Scan is coming soon."
             center
             className="mb-13"
           />
@@ -191,7 +190,7 @@ export function Pricing() {
 
         {/* Stretched, not started: the cards are one height, so their buttons
             line up whichever has the longest list. */}
-        <div className="mx-auto grid max-w-[1100px] gap-4 md:grid-cols-3">
+        <div className="mx-auto grid max-w-[760px] gap-4 md:grid-cols-2">
           {PLANS.map((plan, index) => (
             <Reveal key={plan.name} delay={index * 110} className="h-full">
               <PlanCard plan={plan} />
@@ -199,7 +198,7 @@ export function Pricing() {
           ))}
         </div>
         <p className="mt-6 text-center text-[13px] text-ink-muted">
-          One-off purchases, never renewed by themselves. See the{' '}
+          Prepaid, one-off purchases that never expire and never renew by themselves. See the{' '}
           <Link to={paths.refunds} className="font-medium text-primary underline">
             refund and cancellation policy
           </Link>
