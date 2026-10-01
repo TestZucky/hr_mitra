@@ -1547,11 +1547,12 @@ async def _unsettled(scope: Scope, application_id: UUID) -> list[str]:
 
 
 async def interview_questions(
-    scope: Scope, llm: LlmClient, application_id: UUID, count: int
+    scope: Scope, llm: LlmClient, application_id: UUID, count: int, asked: Sequence[str] = ()
 ) -> list[str]:
     """The technical questions for this candidate's voice interview (D21),
     written when their link is made: skills the job needs that their CV
-    claims, then what the screening left open.
+    claims, then what the screening left open. **None of `asked`**, what
+    earlier attempts of the call asked (2026-10-01), fallback included.
 
     **Never refuses a link.** A model that does not answer falls back to the
     technical ones of the questions written for the HR, if any, and the call
@@ -1560,7 +1561,9 @@ async def interview_questions(
     application = await repository.get_by_id(scope, application_id)
     if application is None or application.job_id is None:
         return []
-    fallback = questions.technical(application.prescreen_questions)[:count]
+    fallback = [
+        text for text in questions.technical(application.prescreen_questions) if text not in asked
+    ][:count]
     if not application.cv_parsed_text:
         return fallback
     job = await jobs.get(scope, application.job_id)
@@ -1574,6 +1577,7 @@ async def interview_questions(
                 requirements=job.requirements,
                 unsettled=await _unsettled(scope, application.id),
                 count=count,
+                asked=asked,
             ),
             # The CV as its own message, never spliced into the prompt (T16.2).
             data=application.cv_parsed_text,

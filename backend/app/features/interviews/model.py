@@ -92,8 +92,12 @@ class Interview(Owned, TimestampMixin, Base):
     # the candidate page offers a resend.
     email_sent_at: Mapped[datetime | None]
 
-    # The questions, frozen when the link was made, in the order asked.
+    # The questions, frozen when the link was made, in the order asked. A
+    # restart after a call swaps the technical ones for new ones (2026-10-01).
     questions: Mapped[list[str]] = mapped_column(JSONB)
+    # The technical questions earlier attempts asked, which a restart's new
+    # ones avoid. Null until a link is restarted after a call.
+    retired_questions: Mapped[list[str] | None] = mapped_column(JSONB)
 
     # When this link stopped holding the AI phone screen it was paid with
     # (2026-09-29): given back, since nobody started a call on it, or moved to

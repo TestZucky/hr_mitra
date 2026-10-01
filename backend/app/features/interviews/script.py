@@ -236,6 +236,19 @@ def technical_of(questions: list[str]) -> list[str]:
     return [questions[index] for index in technical_positions(questions)]
 
 
+def with_technical(questions: list[str], technical: list[str]) -> list[str]:
+    """A link's questions with `technical` where its technical ones were, the
+    others as they were. Unchanged for a link with no technical slot."""
+    positions = technical_positions(questions)
+    if not positions:
+        return questions
+    return [
+        *questions[: positions[0]],
+        *technical[:TECHNICAL_QUESTIONS],
+        *questions[positions[-1] + 1 :],
+    ]
+
+
 LAKHS = (
     "Salaries here are in lakhs per annum (LPA), in Indian rupees. Never convert them or "
     "mention any other currency."

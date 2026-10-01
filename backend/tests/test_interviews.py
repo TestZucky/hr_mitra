@@ -486,6 +486,56 @@ def test_the_link_asks_technical_questions_written_from_the_jd_and_cv() -> None:
     asyncio.run(check())
 
 
+FRESH = InterviewQuestions(
+    questions=[
+        "How did you plan the content calendar at Zomato?",
+        "How did you brief freelance writers on a guide?",
+        "How did you decide a guide was ready to publish?",
+        "How did you handle feedback from the legal team?",
+    ]
+)
+
+
+def test_a_restart_after_a_call_asks_new_technical_questions() -> None:
+    """A candidate who heard the questions and hung up must not come back to
+    the same ones (2026-10-01). The new ones are written to avoid every one
+    asked before; the questions that are not technical stay."""
+
+    async def check() -> None:
+        llm = FakeLlmClient()
+        async with committing_api(llm=llm, voice=FakeVoiceClient()) as (client, db):
+            hr_user_id, application_id = await _in_telephonic_round(client, db)
+            await _with_cv(db, application_id)
+            inbox = Inbox()
+            written = FakeLlmClient()
+            written.script(WRITTEN)
+            await _invite(db, hr_user_id, application_id, inbox, written)
+            token = _token(inbox)
+            interview = (await db.scalars(select(Interview))).one()
+            first = list(interview.questions)
+
+            # A start whose page never opened a call heard nothing: no rewrite.
+            await client.post(f"/interviews/{token}/start", json={"consent": True})
+            interview.call_id = "rtc_1"
+            await db.commit()
+
+            llm.script(FRESH)
+            started = await client.post(f"/interviews/{token}/start", json={"consent": True})
+
+            assert started.status_code == HTTPStatus.OK
+            assert len(llm.asked) == 1
+            assert ASKED[0] in llm.asked[0].prompt
+            db.expire_all()
+            interview = (await db.scalars(select(Interview))).one()
+            assert script.technical_of(interview.questions) == FRESH.questions
+            assert interview.retired_questions == ASKED
+            others = [q for q in first if q not in ASKED]
+            assert [q for q in interview.questions if q not in FRESH.questions] == others
+            assert started.json()["questions"] == interview.questions
+
+    asyncio.run(check())
+
+
 def test_a_model_that_does_not_answer_falls_back_to_the_technical_ones_only() -> None:
     """The link still goes; it asks what was written for the HR, and only the
     technical questions of those, never "what draws you to this role?"."""
