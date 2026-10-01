@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/lib/api';
 import type { JobRequirements, Requirement } from '@/types';
+import { EMPTY_PROFILE } from '../roleProfile';
 import { RequirementsCard } from './RequirementsCard';
 
 /**
@@ -47,8 +48,8 @@ const FIVE_YEARS: Requirement = {
   minimumYears: 5,
 };
 
-function answering(answer: JobRequirements) {
-  fetchRequirements.mockResolvedValue(answer);
+function answering(answer: Omit<JobRequirements, 'profile'> & Partial<JobRequirements>) {
+  fetchRequirements.mockResolvedValue({ profile: null, ...answer });
 }
 
 function showCard(jobStatus: 'DRAFT' | 'OPEN' | 'CLOSED' = 'DRAFT') {
@@ -76,6 +77,33 @@ describe('RequirementsCard', () => {
 
     expect(await screen.findByText(/This opening is published, so they are fixed/)).toBeVisible();
     expect(screen.queryByRole('button', { name: /edit/i })).not.toBeInTheDocument();
+  });
+
+  it('shows the role profile and saves it corrected with the requirements', async () => {
+    answering({
+      status: 'READY',
+      requirements: [PYTHON],
+      profile: { ...EMPTY_PROFILE, seniority: 'SENIOR', responsibilities: ['Build REST APIs'] },
+    });
+    saveRequirements.mockImplementation((_id, requirements, profile) =>
+      Promise.resolve({ status: 'READY', requirements, profile }),
+    );
+    showCard();
+
+    expect(await screen.findByText(/Senior/)).toBeVisible();
+    expect(screen.getByText('Build REST APIs')).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: /edit/i }));
+    const domain = screen.getByPlaceholderText('e.g. FinTech');
+    await userEvent.type(domain, 'Payments');
+    await userEvent.click(screen.getByRole('button', { name: /^save$/i }));
+
+    await waitFor(() =>
+      expect(saveRequirements).toHaveBeenCalledWith(
+        'job-1',
+        [PYTHON],
+        expect.objectContaining({ domain: 'Payments', seniority: 'SENIOR' }),
+      ),
+    );
   });
 
   it('says so when nobody could read the description', async () => {
@@ -133,9 +161,11 @@ describe('RequirementsCard', () => {
     await userEvent.click(await screen.findByRole('button', { name: /write them/i }));
     await userEvent.click(screen.getByRole('button', { name: /add requirement/i }));
     await userEvent.type(screen.getByLabelText('Requirement 1'), 'Python');
-    await userEvent.click(screen.getByRole('button', { name: /save requirements/i }));
+    await userEvent.click(screen.getByRole('button', { name: /^save$/i }));
 
-    await waitFor(() => expect(saveRequirements).toHaveBeenCalledWith('job-1', [PYTHON]));
+    await waitFor(() =>
+      expect(saveRequirements).toHaveBeenCalledWith('job-1', [PYTHON], EMPTY_PROFILE),
+    );
     // Back to reading it, showing what the server answered.
     expect(await screen.findByRole('heading', { name: 'Must have' })).toBeInTheDocument();
   });
@@ -154,19 +184,23 @@ describe('RequirementsCard', () => {
       screen.getByLabelText('Alternatives for requirement 1'),
       'FastAPI, Flask , ',
     );
-    await userEvent.click(screen.getByRole('button', { name: /save requirements/i }));
+    await userEvent.click(screen.getByRole('button', { name: /^save$/i }));
 
     await waitFor(() =>
-      expect(saveRequirements).toHaveBeenCalledWith('job-1', [
-        {
-          kind: 'EXPERIENCE',
-          label: '4+ years',
-          necessity: 'REQUIRED',
-          // Trimmed, and the trailing comma is not a third alternative.
-          alternatives: ['FastAPI', 'Flask'],
-          minimumYears: 4,
-        },
-      ]),
+      expect(saveRequirements).toHaveBeenCalledWith(
+        'job-1',
+        [
+          {
+            kind: 'EXPERIENCE',
+            label: '4+ years',
+            necessity: 'REQUIRED',
+            // Trimmed, and the trailing comma is not a third alternative.
+            alternatives: ['FastAPI', 'Flask'],
+            minimumYears: 4,
+          },
+        ],
+        EMPTY_PROFILE,
+      ),
     );
   });
 
@@ -176,7 +210,7 @@ describe('RequirementsCard', () => {
     showCard();
     await userEvent.click(await screen.findByRole('button', { name: /write them/i }));
     await userEvent.click(screen.getByRole('button', { name: /add requirement/i }));
-    await userEvent.click(screen.getByRole('button', { name: /save requirements/i }));
+    await userEvent.click(screen.getByRole('button', { name: /^save$/i }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(/give this requirement a name/i);
     expect(saveRequirements).not.toHaveBeenCalled();
@@ -195,7 +229,7 @@ describe('RequirementsCard', () => {
 
     showCard();
     await userEvent.click(await screen.findByRole('button', { name: /edit/i }));
-    await userEvent.click(screen.getByRole('button', { name: /save requirements/i }));
+    await userEvent.click(screen.getByRole('button', { name: /^save$/i }));
 
     const alerts = await screen.findAllByRole('alert');
     expect(alerts.map((alert) => alert.textContent).join(' ')).toContain(
@@ -213,7 +247,7 @@ describe('RequirementsCard', () => {
 
     showCard();
     await userEvent.click(await screen.findByRole('button', { name: /edit/i }));
-    await userEvent.click(screen.getByRole('button', { name: /save requirements/i }));
+    await userEvent.click(screen.getByRole('button', { name: /^save$/i }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('This job is closed.');
   });

@@ -6,9 +6,11 @@ import { Input, NumberField, Select } from '@/components/ui/FormControls';
 import { ReportButton } from '@/features/feedback/ReportButton';
 import { ApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
-import type { JobStatus, Necessity, Requirement, RequirementKind } from '@/types';
+import type { JobStatus, Necessity, Requirement, RequirementKind, RoleProfile } from '@/types';
 import { MAX_REQUIREMENT_YEARS } from '../constants';
 import { useRequirements } from '../useRequirements';
+import { cleanProfile, EMPTY_PROFILE } from '../roleProfile';
+import { RoleProfileEditor, RoleProfileView } from './RoleProfileSection';
 
 /**
  * What the opening asks of a candidate, read out of the description by the
@@ -119,6 +121,7 @@ export function RequirementsCard({
   const [drafts, setDrafts] = useState<Draft[] | null>(null);
   const [problems, setProblems] = useState<Record<number, string>>({});
   const [saveError, setSaveError] = useState<ApiError | null>(null);
+  const [profile, setProfile] = useState<RoleProfile>(EMPTY_PROFILE);
 
   // A closed opening is a record of what happened, and the API refuses to
   // rewrite what its candidates were judged against; an archived one is refused
@@ -137,6 +140,7 @@ export function RequirementsCard({
 
   const startEditing = () => {
     setDrafts((answer?.requirements ?? []).map(toDraft));
+    setProfile(answer?.profile ?? EMPTY_PROFILE);
     setProblems({});
     setSaveError(null);
   };
@@ -154,7 +158,7 @@ export function RequirementsCard({
     setProblems({});
     setSaveError(null);
     try {
-      await save(drafts.map(toRequirement));
+      await save(drafts.map(toRequirement), cleanProfile(profile));
       setDrafts(null);
     } catch (cause) {
       const failure =
@@ -203,6 +207,7 @@ export function RequirementsCard({
               <p className="mb-4 text-[12px] leading-[1.6] text-ink-subtle">{frozen}</p>
             )}
             <Reading answer={answer} frozen={frozen} />
+            <RoleProfileView profile={answer.profile} />
           </>
         )}
 
@@ -215,7 +220,9 @@ export function RequirementsCard({
             onChange={setDrafts}
             onCancel={() => setDrafts(null)}
             onSave={handleSave}
-          />
+          >
+            <RoleProfileEditor profile={profile} onChange={setProfile} />
+          </Editor>
         )}
       </div>
     </Card>
@@ -337,7 +344,10 @@ function Editor({
   onChange,
   onCancel,
   onSave,
+  children,
 }: {
+  /** More to correct in the same save: the role's profile. */
+  children?: React.ReactNode;
   drafts: Draft[];
   problems: Record<number, string>;
   saving: boolean;
@@ -457,12 +467,17 @@ function Editor({
         >
           <Plus size={12} strokeWidth={2} /> Add requirement
         </Button>
+      </div>
+
+      {children}
+
+      <div className="mt-4 flex flex-wrap items-center gap-2">
         <div className="flex-1" />
         <Button variant="ghost" onClick={onCancel} disabled={saving}>
           Cancel
         </Button>
         <Button onClick={onSave} disabled={saving}>
-          {saving ? 'Saving…' : 'Save requirements'}
+          {saving ? 'Saving…' : 'Save'}
         </Button>
       </div>
 

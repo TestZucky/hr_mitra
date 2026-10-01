@@ -29,7 +29,7 @@ const PYTHON: Requirement = {
 
 const GO: Requirement = { ...PYTHON, label: 'Go' };
 
-const EXTRACTED: JobRequirements = { status: 'PENDING', requirements: [] };
+const EXTRACTED: JobRequirements = { status: 'PENDING', requirements: [], profile: null };
 
 afterEach(() => {
   fetchRequirements.mockReset();
@@ -74,7 +74,7 @@ describe('useRequirements', () => {
     await waitFor(() => expect(result.current.status).toBe('ready'));
     await act(() => result.current.save([GO]));
 
-    expect(saveRequirements).toHaveBeenCalledWith('job-1', [GO]);
+    expect(saveRequirements).toHaveBeenCalledWith('job-1', [GO], undefined);
     expect(result.current.answer).toEqual({ status: 'READY', requirements: [GO] });
     // Still answering the same question, so the card does not flash back to
     // "loading" once a save lands.
