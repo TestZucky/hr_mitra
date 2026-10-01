@@ -112,6 +112,21 @@ describe('InterviewCard', () => {
     expect(screen.getByText('I write buyer guides for finance teams.')).toBeVisible();
     expect(screen.getByText('8/10')).toBeVisible();
     expect(screen.getByRole('button', { name: /play answer/i })).toBeVisible();
+    expect(screen.queryByText(/Completed on attempt/)).toBeNull();
+  });
+
+  it('says which attempt a scored interview was completed on, after a restart', async () => {
+    fetchInterview.mockResolvedValue(
+      interview({
+        status: 'COMPLETED',
+        completedAt: '2026-09-27T10:00:00Z',
+        attempts: 3,
+        result: 'PASS',
+      }),
+    );
+    render(<Card applicationId="app-1" />);
+
+    expect(await screen.findByText('Completed on attempt 3')).toBeVisible();
   });
 
   it('shows the photos from the call, or says there are none', async () => {

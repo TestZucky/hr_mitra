@@ -234,6 +234,13 @@ function Scored({ applicationId, interview }: { applicationId: string; interview
             {DATE.format(new Date(interview.completedAt))}
           </span>
         )}
+        {/* A restart is worth knowing about when reading the result: the
+            candidate had heard the call before (2026-10-01). */}
+        {interview.attempts > 1 && (
+          <span className="text-[12px] text-ink-subtle">
+            Completed on attempt {interview.attempts}
+          </span>
+        )}
       </div>
       {interview.summary && (
         <p className="mt-3 text-[13.5px] leading-[1.6] text-ink">{interview.summary}</p>
