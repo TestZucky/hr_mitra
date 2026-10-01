@@ -284,8 +284,10 @@ the order fetched as paid for that amount). Never because the browser says so.
    Built for Free (see "Today"); on Pay As You Scan the CV goes back to the
    grant that paid for it. A retry of one takes it again.
 5. **Erasing a candidate gives nothing back**, on any plan.
-6. **An unused grant bought by mistake is refunded**: the `/refunds` policy
-   covers a grant with nothing spent on it within 7 days of payment.
+6. **No refunds for now** (2026-10-02, replacing "an unused grant within 7
+   days is refunded"): credits are prepaid and never expire. `/refunds` says
+   so; a full refund and cancellation policy is written when the payment
+   gateway is added.
 7. **Prices are shown without GST, with a "+ GST" note**, once GST applies.
    While HR Mitra is not GST registered it cannot charge GST, so the price is
    the whole price and no note is shown.

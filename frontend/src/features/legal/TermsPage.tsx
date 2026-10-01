@@ -66,11 +66,11 @@ export function TermsPage() {
         <p>
           The free plan and paid options are described on our pricing section. Prices are in Indian
           rupees and may change; a change never applies to something you have already paid for. Paid
-          plans are one-off purchases that never renew by themselves, and are refunded as our{' '}
+          plans are one-off purchases that never renew by themselves and are not refunded: see{' '}
           <Link to={paths.refunds} className="font-medium text-primary underline">
-            Refund and Cancellation Policy
-          </Link>{' '}
-          says.
+            Refunds
+          </Link>
+          .
         </p>
       </LegalSection>
 

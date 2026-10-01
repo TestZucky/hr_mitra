@@ -8,7 +8,8 @@ export const paths = {
   /** The pages every product owes its users. Public. */
   privacy: '/privacy',
   terms: '/terms',
-  /** When a paid plan is refunded; a payment provider reviews it. */
+  /** That purchases are not refunded (2026-10-02); the full policy comes
+   * back here when the payment gateway is added. */
   refunds: '/refunds',
   contact: '/contact',
   /** Home once signed in: what needs the HR, and how each opening is doing. */
