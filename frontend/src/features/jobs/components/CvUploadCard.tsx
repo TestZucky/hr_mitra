@@ -79,6 +79,30 @@ function FreeCvsLeft({ cvs }: { cvs: Allowance }) {
   );
 }
 
+/** The free plan's AI phone screens, beside the CVs (2026-10-01): a CV that
+ * passes the bar is sent a call with nobody clicking, so this is where what
+ * is left is worth seeing, not only on a candidate's page. */
+function FreeCallsLeft({ calls }: { calls: Allowance }) {
+  if (usedUp(calls)) {
+    return (
+      <p className="text-[12px] text-review max-sm:w-full">
+        All {calls.allowance} free AI phone screens are used, so candidates who pass will need a
+        call from you. <PaidPlanLink />.
+      </p>
+    );
+  }
+  return (
+    <p
+      className={cn(
+        'text-[12px] max-sm:w-full',
+        runningLow(calls) ? 'text-review' : 'text-ink-subtle',
+      )}
+    >
+      {leftOf(calls)} of {calls.allowance} free AI phone screens left
+    </p>
+  );
+}
+
 function megabytes(bytes: number): string {
   const mb = bytes / (1024 * 1024);
   return mb < 0.1 ? '<0.1 MB' : `${mb.toFixed(1)} MB`;
@@ -286,7 +310,12 @@ export function CvUploadCard({
           Whole folder? Open it in Choose files and press{' '}
           <span className="whitespace-nowrap">{SELECT_ALL}</span>.
         </p>
-        {freePlan !== null && <FreeCvsLeft cvs={freePlan.cvs} />}
+        {freePlan !== null && (
+          <>
+            <FreeCvsLeft cvs={freePlan.cvs} />
+            <FreeCallsLeft calls={freePlan.aiPhoneScreens} />
+          </>
+        )}
       </div>
 
       {(batchProblem !== null || error !== null) && (
