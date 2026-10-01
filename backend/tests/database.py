@@ -244,9 +244,10 @@ class Inbox:
         email: str,
         candidate_name: str,
         job_title: str,
-        company: str,
+        company: str | None,
         link: str,
         expires_on: str,
+        minutes: int,
     ) -> None:
         self.interview_links.append(link)
 

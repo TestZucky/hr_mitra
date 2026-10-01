@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% import "macros.html" as ui %}
+{% block title %}Welcome to HR Mitra{% endblock %}
+{% block preheader %}Your account is ready. Here is how to get started.{% endblock %}
+{% block content %}
+{% call ui.title() %}Welcome to HR Mitra,<br><span style="color: #1f2a24;">{{ name }}</span>{% endcall %}
+{% call ui.text(space=28) %}Your account is ready. HR Mitra screens CVs for you: every CV is read against the role, with how well it matches and the reasons why. Candidates who pass can take a short AI phone screen in their browser, and you get the recording and the result.{% endcall %}
+{% call ui.label(16) %}How it works{% endcall %}
+{{ ui.steps([
+  ("Create an opening", "Add its job description and what you are looking for."),
+  ("Upload CVs", "Upload the CVs you have and each one is matched against the role."),
+  ("Screen candidates", "Candidates who pass get the AI phone screen. You shortlist the best."),
+]) }}
+<div style="height: 28px; line-height: 28px; font-size: 1px;">&nbsp;</div>
+{% call ui.strip("Your free plan includes") %}{{ cvs }} CVs &nbsp;&middot;&nbsp; {{ openings }} openings &nbsp;&middot;&nbsp; {{ phone_screens }} AI phone screens{% endcall %}
+{{ ui.button(link, "Open HR Mitra") }}
+{% endblock %}
+{% block footer %}Something not working, or an idea for us? Choose &ldquo;Report a problem&rdquo; in the menu under your name. Every report is read.{% endblock %}

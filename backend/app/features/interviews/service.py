@@ -484,9 +484,10 @@ async def _create_and_send(
             email=subject.candidate_email or "",
             candidate_name=_first_name(subject.candidate_name) or "there",
             job_title=subject.job_title,
-            company=subject.company or "the hiring team",
+            company=subject.company,
             link=link,
             expires_on=interview.expires_at.strftime("%-d %B %Y"),
+            minutes=settings.interview_max_seconds // 60,
         )
     except MailerError:
         logger.warning(

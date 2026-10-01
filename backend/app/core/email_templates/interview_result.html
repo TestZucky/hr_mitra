@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% import "macros.html" as ui %}
+{% block title %}Interview result{% endblock %}
+{% block preheader %}{{ candidate_name }}: {{ result }}{% endblock %}
+{% block content %}
+{% call ui.title() %}Interview result{% endcall %}
+{% call ui.text(space=24) %}<strong style="color: #1f2a24;">{{ candidate_name }}</strong> has finished the AI interview for {{ job_title }}.{% endcall %}
+{% call ui.strip("Result") %}{{ result }}{% endcall %}
+{%- if summary %}
+{% call ui.text(space=24) %}{{ summary }}{% endcall %}
+{%- endif %}
+{{ ui.button(link, "See the recording and answers") }}
+{% endblock %}
+{% block footer %}Something not working, or an idea for us? Choose &ldquo;Report a problem&rdquo; in the menu under your name. Every report is read.{% endblock %}

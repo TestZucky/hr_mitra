@@ -1,0 +1,107 @@
+{#-
+  The pieces the emails are built from, so a button or a code looks the same
+  in every one of them. Colours are the app's own (`frontend/src/index.css`).
+-#}
+
+{#- The app's mark: white H on the primary green, then the name. -#}
+{% macro brand(size=34, name_size=21) -%}
+<table role="presentation" cellpadding="0" cellspacing="0" border="0">
+  <tr>
+    <td width="{{ size }}" height="{{ size }}" align="center" valign="middle" style="width: {{ size }}px; height: {{ size }}px; background: #17624a; border-radius: {{ (size * 0.24) | round | int }}px; font-family: Inter, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size: {{ (size * 0.5) | round | int }}px; font-weight: 700; line-height: {{ size }}px; color: #ffffff;">H</td>
+    <td style="padding-left: {{ (size * 0.3) | round | int }}px; font-family: Inter, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size: {{ name_size }}px; font-weight: 700; letter-spacing: -0.4px; color: #17624a; white-space: nowrap;">HR Mitra</td>
+  </tr>
+</table>
+{%- endmacro %}
+
+{% macro divider(space=24) -%}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+  <tr><td style="padding: {{ space }}px 0 0;"></td></tr>
+  <tr><td style="height: 1px; line-height: 1px; font-size: 1px; background: #e3e8e5;">&nbsp;</td></tr>
+  <tr><td style="padding: {{ space }}px 0 0;"></td></tr>
+</table>
+{%- endmacro %}
+
+{% macro title(align="left") -%}
+<h1 class="title" style="margin: 0 0 14px; font-size: 27px; line-height: 34px; font-weight: 700; letter-spacing: -0.5px; color: #17624a; text-align: {{ align }};">{{ caller() }}</h1>
+{%- endmacro %}
+
+{% macro text(align="left", space=16) -%}
+<p style="margin: 0 0 {{ space }}px; font-size: 15px; line-height: 24px; color: #4a5650; text-align: {{ align }};">{{ caller() }}</p>
+{%- endmacro %}
+
+{% macro label(space=12) -%}
+<p style="margin: 0 0 {{ space }}px; font-size: 11px; line-height: 16px; font-weight: 700; letter-spacing: 1.2px; text-transform: uppercase; color: #6b7671;">{{ caller() }}</p>
+{%- endmacro %}
+
+{#- A code to type. Centred and spaced out, so it reads digit by digit. -#}
+{% macro code_box(code, minutes) -%}
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" style="margin: 8px auto 0;">
+  <tr>
+    <td class="code" align="center" style="padding: 18px 32px; background: #f3f8f5; border: 1px solid #b4d7c7; border-radius: 12px; font-family: 'SF Mono', Menlo, Consolas, 'Courier New', monospace; font-size: 36px; line-height: 44px; font-weight: 700; letter-spacing: 12px; color: #17624a;">{{ code }}</td>
+  </tr>
+</table>
+<p style="margin: 14px 0 0; font-size: 13px; line-height: 20px; color: #6b7671; text-align: center;">Good for {{ minutes }} minutes</p>
+{%- endmacro %}
+
+{#- A button that is a link in a table cell, so it is a button in Outlook too. -#}
+{% macro button(href, label) -%}
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin: 8px 0 0;">
+  <tr>
+    <td style="background: #17624a; border-radius: 8px;">
+      <a href="{{ href }}" style="display: inline-block; padding: 13px 26px; font-family: Inter, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size: 15px; font-weight: 600; color: #ffffff; text-decoration: none;">{{ label }}&nbsp;&nbsp;&rarr;</a>
+    </td>
+  </tr>
+</table>
+{%- endmacro %}
+
+{#- Numbered steps: `items` is a list of (heading, detail). -#}
+{% macro steps(items) -%}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+  {%- for heading, detail in items %}
+  <tr>
+    <td width="34" valign="top" style="padding: 0 14px {{ 0 if loop.last else 18 }}px 0;">
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+        <tr><td width="32" height="32" align="center" valign="middle" style="width: 32px; height: 32px; background: #e8f2ed; border-radius: 16px; font-size: 14px; font-weight: 700; line-height: 32px; color: #17624a;">{{ loop.index }}</td></tr>
+      </table>
+    </td>
+    <td valign="top" style="padding: 0 0 {{ 0 if loop.last else 18 }}px;">
+      <p style="margin: 0 0 2px; font-size: 15px; line-height: 22px; font-weight: 600; color: #1f2a24;">{{ heading }}</p>
+      <p style="margin: 0; font-size: 14px; line-height: 21px; color: #5b6761;">{{ detail }}</p>
+    </td>
+  </tr>
+  {%- endfor %}
+</table>
+{%- endmacro %}
+
+{#- A tinted strip that holds one fact worth noticing: a plan, a result. -#}
+{% macro strip(heading) -%}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin: 0 0 24px;">
+  <tr>
+    <td style="padding: 16px 20px; background: #f3f8f5; border: 1px solid #d2e8dd; border-radius: 10px;">
+      <p style="margin: 0 0 4px; font-size: 11px; line-height: 16px; font-weight: 700; letter-spacing: 1.2px; text-transform: uppercase; color: #5b6761;">{{ heading }}</p>
+      <p style="margin: 0; font-size: 15px; line-height: 23px; font-weight: 600; color: #17624a;">{{ caller() }}</p>
+    </td>
+  </tr>
+</table>
+{%- endmacro %}
+
+{#- A quiet aside, set off by a rule on its left: what to do if this was not you. -#}
+{% macro note() -%}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+  <tr>
+    <td style="padding: 2px 0 2px 16px; border-left: 3px solid #b4d7c7; font-size: 13px; line-height: 21px; color: #5b6761;">{{ caller() }}</td>
+  </tr>
+</table>
+{%- endmacro %}
+
+{#- Facts at a glance in a tinted box: `items` is a list of (label, value). -#}
+{% macro facts(items) -%}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin: 0 0 24px; background: #f3f8f5; border: 1px solid #d2e8dd; border-radius: 10px;">
+  {%- for label, value in items %}
+  <tr>
+    <td width="96" valign="top" style="padding: {{ 14 if loop.first else 6 }}px 0 {{ 14 if loop.last else 6 }}px 20px; font-size: 11px; line-height: 22px; font-weight: 700; letter-spacing: 1.2px; text-transform: uppercase; color: #5b6761; white-space: nowrap;">{{ label }}</td>
+    <td valign="top" style="padding: {{ 14 if loop.first else 6 }}px 20px {{ 14 if loop.last else 6 }}px 12px; font-size: 15px; line-height: 22px; font-weight: 600; color: #17624a;">{{ value }}</td>
+  </tr>
+  {%- endfor %}
+</table>
+{%- endmacro %}
