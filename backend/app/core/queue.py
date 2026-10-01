@@ -114,6 +114,12 @@ SCHEDULE_PREFIX = "hr-mitra:schedule"
 TRACE_ID_LABEL = "trace_id"
 
 
+class TryLater(Exception):
+    """Raised by a task that is not ready to run yet, so the queue runs it
+    again after the retry delay. Expected, not a failure: it is still logged,
+    but `error_reporting` does not report it."""
+
+
 def trace_labels() -> dict[str, str]:
     """The trace of whatever is enqueueing, to send with the task.
 

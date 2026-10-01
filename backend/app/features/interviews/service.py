@@ -38,6 +38,7 @@ from app.core.errors import ConflictError, ForbiddenError, NotFoundError, Unproc
 from app.core.llm import LlmClient, load_prompt
 from app.core.mailer import Mailer, MailerError
 from app.core.ownership import Scope
+from app.core.queue import TryLater
 from app.core.storage import ObjectNotFound, ObjectStore
 from app.core.voice import VoiceClient
 from app.features.applications import service as applications
@@ -1307,7 +1308,7 @@ async def _transcribed(
     return [(item.start, item.end, item.text) for item in segments]
 
 
-class StillListening(Exception):
+class StillListening(TryLater):
     """The server's line into the call has not closed yet: score it later."""
 
 

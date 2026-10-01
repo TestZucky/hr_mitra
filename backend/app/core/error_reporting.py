@@ -36,6 +36,7 @@ from sentry_sdk.types import Event, Hint
 
 from app.core.config import Settings
 from app.core.logs import SENSITIVE_KEY_PARTS
+from app.core.queue import TryLater
 
 logger = logging.getLogger(__name__)
 
@@ -117,8 +118,10 @@ def init_error_reporting(settings: Settings) -> bool:
     return True
 
 
-def scrub(event: Event, _hint: Hint) -> Event:
-    """The last thing every report passes through before it leaves.
+def scrub(event: Event, hint: Hint) -> Event | None:
+    """The last thing every report passes through before it leaves, or `None`
+    for one that is not an error at all: a task's `TryLater`, which taskiq
+    logs at ERROR on its way to the retry.
 
     A second line of defence behind the options above, and deliberately
     written as "remove what is not obviously safe" rather than "remove the
@@ -126,6 +129,10 @@ def scrub(event: Event, _hint: Hint) -> Event:
     the cost of it being wrong once, here, is a candidate's CV on somebody
     else's server.
     """
+    exc_info = hint.get("exc_info")
+    if exc_info and isinstance(exc_info[1], TryLater):
+        return None
+
     request = event.get("request")
     if isinstance(request, dict):
         for key in DROPPED_REQUEST_KEYS:
