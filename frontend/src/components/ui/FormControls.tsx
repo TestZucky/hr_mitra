@@ -180,15 +180,26 @@ function OptionList({
 }
 
 /** The suggestions worth showing for what has been typed: those that start
- * with it first, then those that contain it. */
-function narrowed(suggestions: readonly string[], typed: string): string[] {
+ * with it first, then those that contain it, then those known by another
+ * name that starts with it ("Bangalore" finds Bengaluru). */
+function narrowed(
+  suggestions: readonly string[],
+  typed: string,
+  aliases: Readonly<Record<string, string>> = {},
+): string[] {
   const query = typed.trim().toLowerCase();
   if (!query) return suggestions.slice(0, MAX_SHOWN);
   const starts = suggestions.filter((item) => item.toLowerCase().startsWith(query));
   const contains = suggestions.filter(
     (item) => !item.toLowerCase().startsWith(query) && item.toLowerCase().includes(query),
   );
-  return [...starts, ...contains].slice(0, MAX_SHOWN);
+  const named = Object.entries(aliases)
+    .filter(([alias]) => alias.toLowerCase().startsWith(query))
+    .map(([, name]) => name)
+    .filter(
+      (name) => suggestions.includes(name) && !starts.includes(name) && !contains.includes(name),
+    );
+  return [...new Set([...starts, ...contains, ...named])].slice(0, MAX_SHOWN);
 }
 
 interface ComboBoxProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange'> {
@@ -196,6 +207,8 @@ interface ComboBoxProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'val
   onValueChange: (value: string) => void;
   /** The common answers, offered as you type. Anything else is still accepted. */
   suggestions: readonly string[];
+  /** Other names for a suggestion, by that name: typing one offers it. */
+  aliases?: Readonly<Record<string, string>>;
 }
 
 /**
@@ -214,6 +227,7 @@ export function ComboBox({
   value,
   onValueChange,
   suggestions,
+  aliases,
   className,
   onBlur,
   onKeyDown,
@@ -222,7 +236,7 @@ export function ComboBox({
   const listId = useId();
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
-  const shown = open ? narrowed(suggestions, value) : [];
+  const shown = open ? narrowed(suggestions, value, aliases) : [];
 
   const pick = (option: string) => {
     onValueChange(option);
