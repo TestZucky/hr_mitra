@@ -13,6 +13,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
+from app.core import scoring
 from app.features.interviews.agenda import discloses
 from app.features.interviews.hearing import INTERVIEWER, candidate_lines
 from app.features.interviews.model import InterviewResult
@@ -41,11 +42,13 @@ def cutoffs(min_match_percent: int) -> Cutoffs:
     bar** (2026-10-01): strict at 80%, a bit relaxed at 50%, as the HR set it
     for the CVs. 4 + bar / 20 to pass, three below that to fail, so the
     default 60% bar is 7.0 and 4.0, as every call was marked before."""
-    pass_average = 4 + max(0, min(100, min_match_percent)) / 20
-    return Cutoffs(pass_average=pass_average, fail_average=pass_average - 3)
+    pass_average = (
+        scoring.PASS_AT_BAR_ZERO + max(0, min(100, min_match_percent)) / scoring.BAR_POINTS_PER_MARK
+    )
+    return Cutoffs(pass_average=pass_average, fail_average=pass_average - scoring.REJECT_GAP)
 
 
-DEFAULT_CUTOFFS = Cutoffs(pass_average=7.0, fail_average=4.0)
+DEFAULT_CUTOFFS = cutoffs(scoring.DEFAULT_BAR)
 
 
 class MarkedAnswer(BaseModel):

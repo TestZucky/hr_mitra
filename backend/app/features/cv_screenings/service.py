@@ -21,6 +21,7 @@ from uuid import UUID
 from sqlalchemy import Select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core import scoring
 from app.core.ownership import Scope
 from app.features.cv_screenings import matching, policy, repository, rules
 from app.features.cv_screenings.matching import MatchVerdict
@@ -119,7 +120,7 @@ def fit(
     screening is what decides.
     """
     return sum(
-        policy.REQUIRED_WEIGHT if outcome.required else policy.PREFERRED_WEIGHT
+        scoring.REQUIRED_WEIGHT if outcome.required else scoring.PREFERRED_WEIGHT
         for outcome in policy.combine(rules.check_all(requirements, parsed_data), answered)
         if outcome.verdict is MatchVerdict.MATCHED
     )

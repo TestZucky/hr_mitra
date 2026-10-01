@@ -8,6 +8,7 @@ from sqlalchemy import CheckConstraint, Numeric, SmallInteger, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
+from app.core import scoring
 from app.core.db import Base, Owned, TimestampMixin, allowed_values, uuid7
 
 # A pasted job description, or the text read out of an uploaded one. Generous,
@@ -20,7 +21,7 @@ MAX_DESCRIPTION_LENGTH = 20_000
 # The strictness bar an opening starts with (T39.2, D17): the match % a
 # candidate needs to count as meeting it. Asked for when the opening is created,
 # and this is the answer when the HR leaves it alone.
-DEFAULT_MIN_MATCH_PERCENT = 60
+DEFAULT_MIN_MATCH_PERCENT = scoring.DEFAULT_BAR
 
 # The biggest hike on a candidate's current salary an opening can say it
 # offers. Above this it is a typo, not a policy.

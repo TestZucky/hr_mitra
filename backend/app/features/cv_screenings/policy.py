@@ -38,6 +38,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from typing import Any
 
+from app.core.scoring import CREDIT, PREFERRED_WEIGHT, REQUIRED_WEIGHT, REVIEW_BAND
 from app.features.cv_screenings.matching import MatchVerdict, Resolved
 from app.features.cv_screenings.model import ScreeningDecision
 from app.features.cv_screenings.rules import Checked, Verdict
@@ -53,11 +54,8 @@ REQUIRED = "REQUIRED"
 # the grey area a person decides; further under is REJECT. The one thing the %
 # cannot overrule is a failed hard rule, a REJECT from arithmetic, like two
 # years against a minimum of four, stays a REJECT at any %.
-REVIEW_BAND = 5
-
-REQUIRED_WEIGHT = 2
-PREFERRED_WEIGHT = 1
-CREDIT = {MatchVerdict.MATCHED: 1.0, MatchVerdict.UNCERTAIN: 0.5, MatchVerdict.MISSING: 0.0}
+# The numbers themselves live in `app/core/scoring.py`, with every other
+# number that decides a score.
 
 
 @dataclass(frozen=True, slots=True)
