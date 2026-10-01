@@ -58,6 +58,8 @@ function interview(overrides: Partial<Interview> = {}): Interview {
     completedAt: null,
     hasRecording: false,
     photoCount: 0,
+    offTopicCount: 0,
+    endedOffTopic: false,
     questions: ['What do you do?'],
     answers: null,
     summary: null,
@@ -148,6 +150,21 @@ describe('InterviewCard', () => {
     render(<Card applicationId="app-1" />);
 
     expect(await screen.findByText('Completed on attempt 3')).toBeVisible();
+  });
+
+  it('tells the HR the candidate kept going off topic, and that the call was ended', async () => {
+    fetchInterview.mockResolvedValue(
+      interview({
+        status: 'COMPLETED',
+        completedAt: '2026-09-27T10:00:00Z',
+        result: 'PASS',
+        offTopicCount: 4,
+        endedOffTopic: true,
+      }),
+    );
+    render(<Card applicationId="app-1" />);
+
+    expect(await screen.findByText('Went off topic 4 times, call ended')).toBeVisible();
   });
 
   it('shows the photos from the call, or says there are none', async () => {

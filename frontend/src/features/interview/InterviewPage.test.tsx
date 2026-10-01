@@ -129,7 +129,7 @@ describe('InterviewPage', () => {
     const camera = { getTracks: () => [] } as unknown as MediaStream;
     openCamera.mockResolvedValue(camera);
     fetchPublicInterview.mockResolvedValue(INVITED);
-    startInterview.mockResolvedValue({ attempt: 1, questions: ['First?'], maxSeconds: 600 });
+    startInterview.mockResolvedValue({ attempt: 1, questionCount: 1, maxSeconds: 600 });
     renderPage();
 
     await userEvent.click(await screen.findByRole('checkbox'));
@@ -142,12 +142,7 @@ describe('InterviewPage', () => {
   it('keeps the link usable when the call cannot connect', async () => {
     openCamera.mockResolvedValue({ getTracks: () => [] } as unknown as MediaStream);
     fetchPublicInterview.mockResolvedValue(INVITED);
-    startInterview.mockResolvedValue({
-      clientSecret: 'ek_test',
-      model: 'gpt-realtime-2.1-mini',
-      questions: ['First?'],
-      maxSeconds: 600,
-    });
+    startInterview.mockResolvedValue({ attempt: 1, questionCount: 1, maxSeconds: 600 });
     renderPage();
 
     await userEvent.click(await screen.findByRole('checkbox'));

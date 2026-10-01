@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { StartedInterview } from '@/types';
 import {
-  InterviewFlow,
-  MAX_NUDGES,
+  CallTracker,
   RECORDING_BITS_PER_SECOND,
-  SILENCE_MS,
   recordingType,
-  type Turn,
+  type Ending,
+  type ReplyTags,
 } from './callRules';
 
 /**
@@ -16,19 +15,18 @@ import {
  * - **WebRTC** carries the voices both ways; a data channel carries the
  *   model's events. The model hears the candidate and is interrupted the
  *   moment they speak.
- * - **The page decides every reply** (`InterviewFlow`): the model does not
- *   answer on its own. When the candidate finishes a turn, one request goes
- *   out with the exact next line, and what the model said is read back to
- *   move the interview on, so there are no double replies and no waiting on
- *   a tool round trip.
+ * - **Maya runs the call** (2026-10-01). She replies by herself, and our
+ *   server, on its own line into the call, hands her each question, keeps
+ *   time, and hangs up. The page sends her one "go" when the line is up, and
+ *   nothing after: it only watches her tool calls (`CallTracker`) to show the
+ *   question and to know how the call ends.
  * - **Two recordings**: the whole call, for the HR to listen to, and the
  *   candidate's voice alone, which the server transcribes and scores.
- * - **Ten minutes at most**, counted here; at zero Maya says goodbye.
  *
  * A call ends one of three ways: **completed**, the goodbye after the last
- * question, or time up, and the recording is sent; **paused**, not a good
- * time, leaving, or a dropped line, and nothing is sent, the link still
- * works; or **failed** to send.
+ * question, time up, or ended for going off topic, and the recording is sent;
+ * **paused**, not a good time, leaving, or a dropped line, and nothing is
+ * sent, the link still works; or **failed** to send.
  */
 
 export type CallPhase =
@@ -37,7 +35,8 @@ export type CallPhase =
 export interface CallState {
   phase: CallPhase;
   secondsLeft: number;
-  /** The question being answered, by number from 1, and its words. */
+  /** The question being answered, by number from 1, and its words when the
+   * page saw them. */
   question: { number: number; of: number; text: string } | null;
   speaking: 'agent' | 'candidate' | null;
   muted: boolean;
@@ -64,22 +63,14 @@ type OpenCall = (offerSdp: string) => Promise<string>;
 export const KEPT_NOTE =
   'Your interview could not be sent yet. Check your connection and try again. ' +
   'If you close this page, it will be sent the next time you open this link on this device.';
-// If the goodbye's end never arrives, the line closes anyway after this.
-const GOODBYE_FALLBACK_MS = 10_000;
+// If the goodbye's end never arrives, the page closes the call after this.
+const GOODBYE_FALLBACK_MS = 12_000;
 // How long a dropped connection may take to come back before the call is paused.
 const RECONNECT_GRACE_MS = 5_000;
 
 interface RealtimeEvent {
   type: string;
-  response?: {
-    status?: string;
-    output?: {
-      type?: string;
-      name?: string;
-      arguments?: string;
-      content?: { transcript?: string }[];
-    }[];
-  };
+  response?: { metadata?: ReplyTags | null };
 }
 
 export function useInterviewCall(
@@ -109,22 +100,18 @@ export function useInterviewCall(
     recorders: MediaRecorder[];
     chunks: Blob[][];
     startedAt: number;
-    flow: InterviewFlow;
-    // A reply is being made; a turn that ends meanwhile waits for it.
-    replying: boolean;
-    waitingTurn: boolean;
-    quiet: number | undefined;
-    nudges: number;
-    // Set once the call is to end: it closes when the last words are heard.
-    leaving: 'completed' | 'paused' | null;
+    tracker: CallTracker;
+    goodbye: number | undefined;
     ending: boolean;
     finished: Recording | null;
   } | null>(null);
+  // Read when the server hangs up: past the time, the call was completed.
+  const timeUp = useRef(false);
 
   const release = useCallback(() => {
     const held = call.current;
     if (!held) return;
-    window.clearTimeout(held.quiet);
+    window.clearTimeout(held.goodbye);
     held.channel.close();
     held.pc.close();
     held.microphone.getTracks().forEach((track) => track.stop());
@@ -138,10 +125,7 @@ export function useInterviewCall(
         await send(recording);
         update({ phase: 'done' });
       } catch {
-        update({
-          phase: 'failed',
-          error: KEPT_NOTE,
-        });
+        update({ phase: 'failed', error: KEPT_NOTE });
       }
     },
     [send, update],
@@ -165,7 +149,7 @@ export function useInterviewCall(
   }, []);
 
   const end = useCallback(
-    async (outcome: 'completed' | 'paused') => {
+    async (outcome: Ending) => {
       const held = call.current;
       if (!held || held.ending) return;
       held.ending = true;
@@ -173,19 +157,26 @@ export function useInterviewCall(
       const recorded = await stopRecording();
       release();
       // A call that never reached a question has nothing to score.
-      if (outcome === 'paused' || !recorded || held.flow.asked === 0) {
+      if (outcome === 'paused' || !recorded || held.tracker.asked === 0) {
         update({ phase: 'paused' });
         return;
       }
       held.finished = {
         call: recorded[0],
         microphone: recorded[1],
-        questionMarks: held.flow.marks,
+        questionMarks: held.tracker.marks,
       };
       await upload(held.finished);
     },
     [release, stopRecording, update, upload],
   );
+
+  /** The line closed under the page: the server hung up, or it dropped. */
+  const closed = useCallback(() => {
+    const held = call.current;
+    if (!held) return;
+    void end(held.tracker.ending ?? (timeUp.current ? 'completed' : 'paused'));
+  }, [end]);
 
   useEffect(() => {
     let cancelled = false;
@@ -215,14 +206,15 @@ export function useInterviewCall(
       microphone.getTracks().forEach((track) => pc.addTrack(track, microphone));
       // A mobile network drops for a moment and comes back: `disconnected` is
       // that moment, often recovered by itself within seconds, so it gets a
-      // grace period before the call is given up. `failed` is final.
+      // grace period before the call is given up. `failed` and `closed` are
+      // final, and are also how a hang-up by the server arrives.
       let dropped: ReturnType<typeof setTimeout> | undefined;
       pc.onconnectionstatechange = () => {
         clearTimeout(dropped);
-        if (pc.connectionState === 'failed') {
-          void end('paused');
+        if (pc.connectionState === 'failed' || pc.connectionState === 'closed') {
+          closed();
         } else if (pc.connectionState === 'disconnected') {
-          dropped = setTimeout(() => void end('paused'), RECONNECT_GRACE_MS);
+          dropped = setTimeout(closed, RECONNECT_GRACE_MS);
         }
       };
 
@@ -239,16 +231,7 @@ export function useInterviewCall(
       });
 
       const channel = pc.createDataChannel('oai-events');
-      const flow = new InterviewFlow({
-        greeting: started.greeting,
-        opening: started.opening,
-        questions: started.questions,
-        closing: started.closing,
-        notes: started.notes,
-        negotiation: started.negotiation,
-        roleFacts: started.roleFacts,
-        technical: started.technical,
-      });
+      const tracker = new CallTracker(started.questionCount);
       call.current = {
         pc,
         channel,
@@ -257,38 +240,10 @@ export function useInterviewCall(
         recorders,
         chunks,
         startedAt: 0,
-        flow,
-        replying: false,
-        waitingTurn: false,
-        quiet: undefined,
-        nudges: 0,
-        leaving: null,
+        tracker,
+        goodbye: undefined,
         ending: false,
         finished: null,
-      };
-
-      const sendEvent = (event: object) => channel.send(JSON.stringify(event));
-      const ask = (turn: Turn) => {
-        const held = call.current;
-        if (!held) return;
-        held.replying = true;
-        sendEvent({
-          type: 'response.create',
-          response: {
-            instructions: turn.instructions,
-            tool_choice: turn.mayEnd ? 'auto' : 'none',
-            ...(turn.question === undefined
-              ? {}
-              : { metadata: { step: 'question', index: String(turn.question) } }),
-          },
-        });
-      };
-      const nextTurn = () => {
-        const held = call.current;
-        if (!held || held.leaving) return;
-        const turn = held.flow.candidateSpoke();
-        if (turn) ask(turn);
-        update({ question: held.flow.current });
       };
 
       channel.onopen = () => {
@@ -310,8 +265,11 @@ export function useInterviewCall(
         }
         held.startedAt = performance.now();
         update({ phase: 'live' });
-        ask(flow.start());
+        // The one thing the page says: go. She greets the candidate from
+        // her brief, now that the audio reaches them.
+        channel.send(JSON.stringify({ type: 'response.create' }));
       };
+      channel.onclose = closed;
 
       channel.onmessage = (message) => {
         const held = call.current;
@@ -319,81 +277,33 @@ export function useInterviewCall(
         const event = JSON.parse(String(message.data)) as RealtimeEvent;
         switch (event.type) {
           case 'output_audio_buffer.started':
-            window.clearTimeout(held.quiet);
-            held.flow.replyStarted(performance.now() - held.startedAt);
+            held.tracker.speaking(performance.now() - held.startedAt);
             update({ speaking: 'agent' });
             break;
           case 'output_audio_buffer.stopped':
-            update({ speaking: null });
-            if (held.leaving) {
-              void end(held.leaving);
-              break;
-            }
-            // A candidate who says nothing is checked in on, gently, twice at
-            // most in a row.
-            window.clearTimeout(held.quiet);
-            if (held.nudges < MAX_NUDGES) {
-              held.quiet = window.setTimeout(() => {
-                held.nudges += 1;
-                ask(held.flow.checkIn());
-              }, SILENCE_MS);
-            }
-            break;
           case 'output_audio_buffer.cleared':
-            // The candidate spoke over Maya and her voice was cut: what she was
-            // saying was not heard in full.
-            held.flow.replyCutOff();
-            update({ speaking: null, question: held.flow.current });
+            update({ speaking: null });
+            // Her goodbye has been heard: the call can close.
+            if (event.type === 'output_audio_buffer.stopped' && held.tracker.ending) {
+              void end(held.tracker.ending);
+            }
             break;
           case 'input_audio_buffer.speech_started':
-            window.clearTimeout(held.quiet);
-            held.nudges = 0;
             update({ speaking: 'candidate' });
             break;
           case 'input_audio_buffer.speech_stopped':
             update({ speaking: null });
             break;
-          case 'input_audio_buffer.committed':
-            // The candidate has finished a turn: Maya replies, once.
-            if (held.replying) held.waitingTurn = true;
-            else nextTurn();
-            break;
-          case 'response.done': {
-            held.replying = false;
-            const output = event.response?.output ?? [];
-            if (event.response?.status === 'completed') {
-              const transcript = output
-                .flatMap((item) => item.content ?? [])
-                .map((part) => part.transcript ?? '')
-                .join(' ');
-              const stalled = held.flow.replySaid(transcript);
-              if (stalled) {
-                // Said nothing to answer: straight on with the line it was
-                // meant to say, rather than leave the candidate waiting.
-                ask(stalled);
-                update({ question: held.flow.current });
-                break;
-              }
-            } else {
-              // Talked over: the line was not heard, so it is asked for again.
-              held.flow.replyInterrupted();
-            }
-            update({ question: held.flow.current });
-            const ended = output.find(
-              (item) => item.type === 'function_call' && item.name === 'end_interview',
-            );
-            if (ended) {
-              held.leaving = 'paused';
-            } else if (held.flow.finished && !held.leaving) {
-              held.leaving = 'completed';
-            }
-            if (held.leaving) {
-              window.clearTimeout(held.quiet);
-              const leaving = held.leaving;
-              window.setTimeout(() => void end(leaving), GOODBYE_FALLBACK_MS);
-            } else if (held.waitingTurn) {
-              held.waitingTurn = false;
-              nextTurn();
+          case 'response.created': {
+            // The server's tags on the reply: the question it asks, and
+            // whether the call ends after it.
+            const wasEnding = held.tracker.ending;
+            held.tracker.replying(event.response?.metadata ?? undefined);
+            update({ question: held.tracker.current });
+            if (held.tracker.ending && !wasEnding) {
+              // The goodbye follows; if its end never arrives, close anyway.
+              const ending = held.tracker.ending;
+              held.goodbye = window.setTimeout(() => void end(ending), GOODBYE_FALLBACK_MS);
             }
             break;
           }
@@ -417,37 +327,27 @@ export function useInterviewCall(
     });
     return () => {
       cancelled = true;
+      // Leaving the page is not the call ending: nothing more to do.
+      if (call.current) call.current.ending = true;
       release();
     };
     // One call per session: the effect runs once for the session it was given.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [started]);
 
-  // The countdown, from the moment the call is live.
+  // The countdown, from the moment the call is live. The server keeps the real
+  // time and says goodbye at zero; this is what the candidate sees.
   useEffect(() => {
     if (state.phase !== 'live') return;
     const timer = window.setInterval(() => {
-      setState((previous) => ({ ...previous, secondsLeft: previous.secondsLeft - 1 }));
+      setState((previous) => {
+        const secondsLeft = previous.secondsLeft - 1;
+        if (secondsLeft <= 0) timeUp.current = true;
+        return { ...previous, secondsLeft };
+      });
     }, 1000);
     return () => window.clearInterval(timer);
   }, [state.phase]);
-
-  // Time up: whatever was being said stops, and Maya says goodbye.
-  useEffect(() => {
-    if (state.phase !== 'live' || state.secondsLeft > 0) return;
-    const held = call.current;
-    if (!held || held.leaving) return;
-    const send = (event: object) => held.channel.send(JSON.stringify(event));
-    if (held.replying) send({ type: 'response.cancel' });
-    const turn = held.flow.timeUp();
-    held.replying = true;
-    send({
-      type: 'response.create',
-      response: { instructions: turn.instructions, tool_choice: 'none' },
-    });
-    held.leaving = 'completed';
-    window.setTimeout(() => void end('completed'), GOODBYE_FALLBACK_MS);
-  }, [end, state.phase, state.secondsLeft]);
 
   const toggleMute = useCallback(() => {
     const held = call.current;

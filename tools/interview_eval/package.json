@@ -1,0 +1,12 @@
+{
+  "name": "interview-eval",
+  "private": true,
+  "type": "module",
+  "description": "Real AI interview calls with scripted candidates, checked automatically. Local stack only.",
+  "scripts": {
+    "eval": "node run.mjs"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.55.0"
+  }
+}
