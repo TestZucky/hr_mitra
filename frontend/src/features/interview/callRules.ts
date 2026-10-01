@@ -100,6 +100,9 @@ const PROBE_LINE = 'Could you walk me through one specific example of that?';
 const HOLD =
   'If they asked you to wait or hold on, say only "Of course, take your time." and stop.';
 const HOLDING = /take your time|no rush|whenever you'?re ready/i;
+// Said once, two minutes before the end (2026-10-01).
+export const RUNNING_OUT = 'Just so you know, we have about two minutes left.';
+export const RUNNING_OUT_AT_SECONDS = 120;
 
 type Step =
   | { kind: 'greeting' }
@@ -152,6 +155,9 @@ export class InterviewFlow {
   /** Replies since the last line landed that asked something of their own
    * instead: a follow-up, a repeat, or a question asked again. */
   private followUps = 0;
+  /** Two minutes are left and the candidate has not been told yet: the next
+   * reply says so first (2026-10-01). */
+  private hurrying = false;
   readonly marks: number[] = [];
 
   constructor(private readonly script: CallScript) {}
@@ -168,7 +174,7 @@ export class InterviewFlow {
   /** The candidate has finished speaking. What to say next, or null when
    * there is nothing more to say. */
   candidateSpoke(): Turn | null {
-    const turn = this.next();
+    const turn = this.hurried(this.next());
     if (!turn || !this.holding) return turn;
     this.holding = false;
     // "Okay, I'm back." is not an answer: the last thing is asked again, a
@@ -318,6 +324,27 @@ export class InterviewFlow {
     return {
       instructions: `${VOICE} The candidate has been quiet. In one short sentence, check they can hear you${again}.`,
       mayEnd: false,
+    };
+  }
+
+  /** Two minutes left: the next reply after the candidate speaks tells them,
+   * rather than cutting them off mid-answer. Not once the questions are over,
+   * when there is nothing left to hurry. */
+  timeRunningOut(): void {
+    this.hurrying = true;
+  }
+
+  private hurried(turn: Turn | null): Turn | null {
+    if (!turn || !this.hurrying) return turn;
+    this.hurrying = false;
+    const step = this.target?.step.kind;
+    if (step === 'closing' || step === 'goodbye') return turn;
+    return {
+      ...turn,
+      instructions: turn.instructions.replace(
+        VOICE,
+        `${VOICE} Begin your reply by saying: "${RUNNING_OUT}" Then:`,
+      ),
     };
   }
 

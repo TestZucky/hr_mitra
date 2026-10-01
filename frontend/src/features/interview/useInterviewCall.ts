@@ -4,6 +4,7 @@ import {
   InterviewFlow,
   MAX_NUDGES,
   RECORDING_BITS_PER_SECOND,
+  RUNNING_OUT_AT_SECONDS,
   SILENCE_MS,
   recordingType,
   type Turn,
@@ -431,6 +432,12 @@ export function useInterviewCall(
     }, 1000);
     return () => window.clearInterval(timer);
   }, [state.phase]);
+
+  // Two minutes left: Maya says so in her next reply, once.
+  useEffect(() => {
+    if (state.phase !== 'live' || state.secondsLeft !== RUNNING_OUT_AT_SECONDS) return;
+    call.current?.flow.timeRunningOut();
+  }, [state.phase, state.secondsLeft]);
 
   // Time up: whatever was being said stops, and Maya says goodbye.
   useEffect(() => {

@@ -233,7 +233,8 @@ function Welcome({
         </li>
         <li>
           • {view.questionCount} short questions,{' '}
-          <strong className="font-medium">{minutes} minutes</strong> at most.
+          <strong className="font-medium">{minutes} minutes</strong> at most, so keep your answers
+          short and to the point.
         </li>
         <li>• Find a quiet place. Headphones help.</li>
         <li>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { InterviewFlow, clock, recordingType, sounds } from './callRules';
+import { InterviewFlow, RUNNING_OUT, clock, recordingType, sounds } from './callRules';
 
 /**
  * The conversation the page drives (D21). Worth protecting: one reply per
@@ -198,6 +198,34 @@ describe('InterviewFlow', () => {
 
     // The disclosure was never heard, so it comes round again.
     expect(flow.candidateSpoke()?.instructions).toContain(SCRIPT.opening);
+  });
+
+  it('says two minutes are left in its next reply, once, and not at the close', () => {
+    const flow = new InterviewFlow(SCRIPT);
+    flow.start();
+    through(flow, SCRIPT.greeting);
+    flow.candidateSpoke();
+    through(flow, SCRIPT.opening);
+    flow.candidateSpoke();
+    through(flow, SCRIPT.questions[0]);
+
+    flow.timeRunningOut();
+    const warned = flow.candidateSpoke();
+    expect(warned?.instructions).toContain(RUNNING_OUT);
+    expect(warned?.instructions).toContain(SCRIPT.questions[1]);
+    through(flow, SCRIPT.questions[1]);
+    expect(flow.candidateSpoke()?.instructions).not.toContain(RUNNING_OUT);
+
+    // With only the closing to come, there is nothing to hurry.
+    const late = new InterviewFlow({ ...SCRIPT, questions: [SCRIPT.questions[0]], notes: {} });
+    late.start();
+    through(late, SCRIPT.greeting);
+    late.candidateSpoke();
+    through(late, SCRIPT.opening);
+    late.candidateSpoke();
+    through(late, SCRIPT.questions[0]);
+    late.timeRunningOut();
+    expect(late.candidateSpoke()?.instructions).not.toContain(RUNNING_OUT);
   });
 
   it('checks in after a silence with the last thing asked', () => {

@@ -81,15 +81,16 @@ def greeting(*, first_name: str | None, company: str | None) -> str:
 
 def opening(*, job_title: str, max_minutes: int) -> str:
     """Said before any question, and never scored: why she is calling, that
-    she is an AI, that the call is recorded, and whether now is a good time.
+    she is an AI, that the call is recorded, how long it is and to keep
+    answers short (2026-10-01), and whether now is a good time.
     The disclosure is here, not in the greeting: the candidate's page checks
     this line was really said before any question, and a candidate who says
     hello over the greeting cuts it off (measured live). Said once, both
     lines carrying it sounded like a form."""
     return (
         f"I'm calling about your {job_title} application. Just so you know, I'm an AI "
-        f"assistant, and this call is recorded for the hiring team. It'll take about "
-        f"{max_minutes} minutes. Is now a good time?"
+        f"assistant, and this call is recorded for the hiring team. We have about "
+        f"{max_minutes} minutes, so short, to-the-point answers work best. Is now a good time?"
     )
 
 
