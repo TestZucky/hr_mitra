@@ -276,7 +276,7 @@ There's only ever **one scheduler**. Two would fire the nightly purge twice.
 
 **Rate limits** (per account, per hour): 20 CV upload batches, 30 JD uploads,
 10 screening retries, 30 sets of pre-screening questions. The free plan
-(2026-09-27) gives each HR **50 CVs, 5 openings and 5 AI phone screens** in
+(2026-09-27) gives each HR **500 CVs, 10 openings and 50 AI phone screens** (raised 2026-10-02 for the experimenting phase, back to 50 / 5 / 5 once established) in
 prod; dev keeps 25 CVs so the limit is easy to test. Nothing is charged yet.
 
 ## What it costs

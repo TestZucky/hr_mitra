@@ -18,9 +18,9 @@ numbers below, real payments). Decisions made so far are listed at the end.
 | --- | --- | --- |
 | Price | ₹0 | What the HR asks for: ₹1 a CV, ₹29 an AI phone screen (the call: its cost + ₹5) |
 | Lasts | For good | For good: a grant never expires |
-| CVs screened | 50 | As many as bought |
-| Job openings | 5 | No limit (an opening costs almost nothing to run) |
-| AI phone screens | 5 | As many as bought, plus a small buffer (below) |
+| CVs screened | 500 | As many as bought |
+| Job openings | 10 | No limit (an opening costs almost nothing to run) |
+| AI phone screens | 50 | As many as bought, plus a small buffer (below) |
 
 Every plan includes the same product: bulk CV upload (100 at a time), the
 PASS / REVIEW / REJECT shortlist ranking, candidate pipeline tracking and email
@@ -60,9 +60,9 @@ in `free_plan_usage`, keyed by a hash of the email address in one normal form
 
 | Limit | Setting | Refused with |
 | --- | --- | --- |
-| CVs | `FREE_CV_ALLOWANCE` (50) | 403 `FREE_ALLOWANCE_EXHAUSTED`; a batch that does not fit is refused whole |
-| Openings | `FREE_JOB_ALLOWANCE` (5) | 403 `FREE_JOB_LIMIT_REACHED` |
-| AI phone screens | `FREE_INTERVIEW_ALLOWANCE` (5) | No link is sent; a resend for a new candidate is 403 `FREE_INTERVIEWS_USED`. The HR is told before and on the overview. |
+| CVs | `FREE_CV_ALLOWANCE` (500) | 403 `FREE_ALLOWANCE_EXHAUSTED`; a batch that does not fit is refused whole |
+| Openings | `FREE_JOB_ALLOWANCE` (10) | 403 `FREE_JOB_LIMIT_REACHED` |
+| AI phone screens | `FREE_INTERVIEW_ALLOWANCE` (50) | No link is sent; a resend for a new candidate is 403 `FREE_INTERVIEWS_USED`. The HR is told before and on the overview. |
 
 **An unreadable CV gives its CV back** (decided 2026-09-29): a file with no
 text in it (the REVIEW that says "open the file yourself"), a file that is
