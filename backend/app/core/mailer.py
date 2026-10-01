@@ -14,11 +14,12 @@ it was `auth`'s until then.
 """
 
 import logging
-from html import escape
+from pathlib import Path
 from typing import Annotated, Protocol
 
 import httpx2
 from fastapi import Depends, Request
+from jinja2 import Environment, FileSystemLoader, StrictUndefined
 
 from app.core.config import ConfigurationError, Settings
 from app.core.metrics import record_email
@@ -39,10 +40,35 @@ RESEND_ENDPOINT = "https://api.resend.com/emails"
 # that has said nothing for this long is not slow, it is gone.
 REQUEST_TIMEOUT_SECONDS = 10.0
 
+# The HTML bodies. **Autoescaped**: a name, a job title or a summary is
+# whatever a CV, an HR or a model wrote, and markup in it must reach the reader
+# as text. Strict, so a variable a template expects and a send forgot is an
+# error in a test rather than a blank in somebody's inbox.
+_TEMPLATES = Environment(
+    loader=FileSystemLoader(Path(__file__).parent / "email_templates"),
+    autoescape=True,
+    undefined=StrictUndefined,
+    trim_blocks=True,
+    lstrip_blocks=True,
+)
+
+
+# What an HR email's "Report a problem" adds to the page it links to: the app
+# opens its report form there (`TopBar.tsx`), and the report is stored like one
+# sent from the menu. Never in a code email, which carries no link at all.
+REPORT_QUERY = "?report=problem"
+
+
+def render_email(template: str, **values: object) -> str:
+    """The HTML body of one email, on the shared layout."""
+    return _TEMPLATES.get_template(f"{template}.html").render(**values)
+
+
 SUBJECT = "Your HR Mitra confirmation code"
 
 # Both bodies, because a mail client shows whichever it can and some people
-# read plain text by choice. **No images, no tracking pixel and no link**: the
+# read plain text by choice. The HTML one is a template in `email_templates/`,
+# on the layout every email shares. **No images, no tracking pixel and no link**: the
 # more a verification email looks like marketing, the more often it is filtered
 # as marketing, and this is the one email that must arrive (D4, revised).
 TEXT_BODY = """Your HR Mitra confirmation code is {code}
@@ -50,18 +76,6 @@ TEXT_BODY = """Your HR Mitra confirmation code is {code}
 Type it on the page you signed up on to finish setting up your account. It is
 good for {minutes} minutes. If you did not sign up, ignore this email: nobody
 can confirm this address without the code.
-"""
-
-HTML_BODY = """<!doctype html>
-<html>
-  <body style="margin: 0; padding: 24px; font-family: system-ui, sans-serif; color: #18181b;">
-    <p style="margin: 0 0 16px;">Your HR Mitra confirmation code is</p>
-    <p style="margin: 0 0 16px; font-size: 28px; font-weight: 600; letter-spacing: 4px;">{code}</p>
-    <p style="margin: 0; color: #52525b;">Type it on the page you signed up on to finish setting
-      up your account. It is good for {minutes} minutes. If you did not sign up, ignore this
-      email: nobody can confirm this address without the code.</p>
-  </body>
-</html>
 """
 
 
@@ -75,17 +89,6 @@ It is good for {minutes} minutes and can be used once. If you did not just try
 to sign in, somebody has your password: change it.
 """
 
-CODE_HTML_BODY = """<!doctype html>
-<html>
-  <body style="margin: 0; padding: 24px; font-family: system-ui, sans-serif; color: #18181b;">
-    <p style="margin: 0 0 16px;">Your HR Mitra sign-in code is</p>
-    <p style="margin: 0 0 16px; font-size: 28px; font-weight: 600; letter-spacing: 4px;">{code}</p>
-    <p style="margin: 0; color: #52525b;">It is good for {minutes} minutes and can be used once.
-      If you did not just try to sign in, somebody has your password: change it.</p>
-  </body>
-</html>
-"""
-
 
 RESET_SUBJECT = "Your HR Mitra password reset code"
 
@@ -96,18 +99,6 @@ RESET_TEXT_BODY = """Your HR Mitra password reset code is {code}
 Type it on the "Forgot password" page to choose a new password. It is good for
 {minutes} minutes and can be used once. If you did not ask to reset your
 password, ignore this email: your password has not changed.
-"""
-
-RESET_HTML_BODY = """<!doctype html>
-<html>
-  <body style="margin: 0; padding: 24px; font-family: system-ui, sans-serif; color: #18181b;">
-    <p style="margin: 0 0 16px;">Your HR Mitra password reset code is</p>
-    <p style="margin: 0 0 16px; font-size: 28px; font-weight: 600; letter-spacing: 4px;">{code}</p>
-    <p style="margin: 0; color: #52525b;">Type it on the "Forgot password" page to choose a new
-      password. It is good for {minutes} minutes and can be used once. If you did not ask to
-      reset your password, ignore this email: your password has not changed.</p>
-  </body>
-</html>
 """
 
 
@@ -130,78 +121,41 @@ screen in their browser, and you get the recording and the result.
 To get started:
 1. Create an opening and add its job description.
 2. Upload the CVs you have for it.
-3. Send the AI phone screen to the candidates who pass, then shortlist the best.
+3. Candidates who pass get the AI phone screen. You shortlist the best.
 
 Your free plan includes {cvs} CVs, {openings} openings and {phone_screens} AI
 phone screens.
 
 Open HR Mitra: {link}
 
-Something not working, or an idea for us? Choose "Report a problem" in the
-menu under your name. Every report is read.
-"""
-
-WELCOME_HTML_BODY = """<!doctype html>
-<html>
-  <body style="margin: 0; padding: 24px; font-family: system-ui, sans-serif; color: #18181b;">
-    <p style="margin: 0 0 16px;">Hello {name},</p>
-    <p style="margin: 0 0 16px;">Welcome to HR Mitra. Your account is ready.</p>
-    <p style="margin: 0 0 16px;">HR Mitra screens CVs for you. You add an opening with its job
-      description, upload the CVs you have, and every CV is read against the role: how well it
-      matches, and the reasons why. Candidates who pass can take a short AI phone screen in
-      their browser, and you get the recording and the result.</p>
-    <p style="margin: 0 0 8px;">To get started:</p>
-    <ol style="margin: 0 0 16px; padding-left: 20px;">
-      <li>Create an opening and add its job description.</li>
-      <li>Upload the CVs you have for it.</li>
-      <li>Send the AI phone screen to the candidates who pass, then shortlist the best.</li>
-    </ol>
-    <p style="margin: 0 0 24px;">Your free plan includes {cvs} CVs, {openings} openings and
-      {phone_screens} AI phone screens.</p>
-    <p style="margin: 0 0 24px;"><a href="{link}" style="display: inline-block; padding: 10px
-      18px; border-radius: 8px; background: #166534; color: #fff; text-decoration: none;">Open
-      HR Mitra</a></p>
-    <p style="margin: 0; color: #52525b;">Something not working, or an idea for us? Choose
-      "Report a problem" in the menu under your name. Every report is read.</p>
-  </body>
-</html>
+Something not working, or an idea for us? Report a problem: {report_link}
+Every report is read.
 """
 
 
-INVITE_SUBJECT = "Your interview for {job_title} at {company}"
+INVITE_SUBJECT = "Your pre-screening interview for {job_title}{at_company}"
 # A link this time, because the link is the whole point, and one only: the
-# interview. Written as what it is (an AI, spoken, recorded, ten minutes) so
-# nobody opens it expecting a person.
+# interview. Written as what it is (an AI, remote, on video, how long, recorded)
+# so nobody opens it expecting a person or an office.
 INVITE_TEXT_BODY = """Hello {candidate_name},
 
-Thank you for applying for {job_title} at {company}. The next step is a short
-spoken interview with an AI assistant, in your browser: about ten questions,
-ten minutes at most. It is recorded so the hiring team can listen to it.
+Thank you for applying for {job_title}{at_company}. The next step is a short
+pre-screening interview with an AI interviewer.
 
-Start it here when you are ready, somewhere quiet, with a microphone:
+- Remote: a video call in your browser, from wherever you are.
+- Time: {minutes} minutes at most.
+- What you need: somewhere quiet, with your camera and microphone on.
+
+It is recorded so the hiring team can watch it. Start it here when you are ready:
 {link}
 
 The link works until you finish the interview, or until {expires_on}. If it is
 not a good moment once you have started, you can stop and open it again later.
+
+Trouble with the call? Press "Having trouble? Tell us" on the interview page
+and we will look into it.
 """
 
-INVITE_HTML_BODY = """<!doctype html>
-<html>
-  <body style="margin: 0; padding: 24px; font-family: system-ui, sans-serif; color: #18181b;">
-    <p style="margin: 0 0 16px;">Hello {candidate_name},</p>
-    <p style="margin: 0 0 16px;">Thank you for applying for <strong>{job_title}</strong> at
-      {company}. The next step is a short spoken interview with an AI assistant, in your
-      browser: about ten questions, ten minutes at most. It is recorded so the hiring team
-      can listen to it.</p>
-    <p style="margin: 0 0 24px;"><a href="{link}" style="display: inline-block; padding: 10px
-      18px; border-radius: 8px; background: #166534; color: #fff; text-decoration: none;">Start
-      the interview</a></p>
-    <p style="margin: 0; color: #52525b;">Start it somewhere quiet, with a microphone. The link
-      works until you finish the interview, or until {expires_on}. If it is not a good moment
-      once you have started, you can stop and open it again later.</p>
-  </body>
-</html>
-"""
 
 RESULT_SUBJECT = "Interview result: {candidate_name} for {job_title}"
 RESULT_TEXT_BODY = """{candidate_name} has finished the AI interview for {job_title}.
@@ -212,25 +166,9 @@ Result: {result}
 
 The recording, every answer and the reasons are on the candidate's page:
 {link}
+
+Something not working, or an idea for us? Report a problem: {report_link}
 """
-
-RESULT_HTML_BODY = """<!doctype html>
-<html>
-  <body style="margin: 0; padding: 24px; font-family: system-ui, sans-serif; color: #18181b;">
-    <p style="margin: 0 0 16px;"><strong>{candidate_name}</strong> has finished the AI interview
-      for {job_title}.</p>
-    <p style="margin: 0 0 16px;">Result: <strong>{result}</strong></p>
-    <p style="margin: 0 0 16px; color: #3f3f46;">{summary}</p>
-    <p style="margin: 0;"><a href="{link}">The recording, every answer and the reasons</a></p>
-  </body>
-</html>
-"""
-
-
-# Somebody's own words, kept as they wrote them: line breaks and all.
-FEEDBACK_HTML_BODY = (
-    '<pre style="font-family: system-ui, sans-serif; white-space: pre-wrap;">{text}</pre>'
-)
 
 
 class MailerError(Exception):
@@ -269,9 +207,10 @@ class Mailer(Protocol):
         email: str,
         candidate_name: str,
         job_title: str,
-        company: str,
+        company: str | None,
         link: str,
         expires_on: str,
+        minutes: int,
     ) -> None: ...
 
     async def send_interview_result(
@@ -336,9 +275,10 @@ class LoggingMailer:
         email: str,
         candidate_name: str,
         job_title: str,
-        company: str,
+        company: str | None,
         link: str,
         expires_on: str,
+        minutes: int,
     ) -> None:
         """**Dev only.** The link, where a developer can open it, it is the
         candidate's only credential, which is why this is never on a path that
@@ -386,7 +326,7 @@ class ResendMailer:
             email,
             SUBJECT,
             TEXT_BODY.format(code=code, minutes=minutes),
-            HTML_BODY.format(code=code, minutes=minutes),
+            render_email("verification", code=code, minutes=minutes),
         )
 
     async def send_sign_in_code(self, *, email: str, code: str, minutes: int) -> None:
@@ -395,7 +335,7 @@ class ResendMailer:
             email,
             CODE_SUBJECT,
             CODE_TEXT_BODY.format(code=code, minutes=minutes),
-            CODE_HTML_BODY.format(code=code, minutes=minutes),
+            render_email("sign_in_code", code=code, minutes=minutes),
         )
 
     async def send_password_reset_code(self, *, email: str, code: str, minutes: int) -> None:
@@ -404,7 +344,7 @@ class ResendMailer:
             email,
             RESET_SUBJECT,
             RESET_TEXT_BODY.format(code=code, minutes=minutes),
-            RESET_HTML_BODY.format(code=code, minutes=minutes),
+            render_email("password_reset", code=code, minutes=minutes),
         )
 
     async def send_welcome(
@@ -417,14 +357,20 @@ class ResendMailer:
         openings: int,
         phone_screens: int,
     ) -> None:
-        counts = {"cvs": cvs, "openings": openings, "phone_screens": phone_screens}
+        values = {
+            "name": name,
+            "link": link,
+            "report_link": link + REPORT_QUERY,
+            "cvs": cvs,
+            "openings": openings,
+            "phone_screens": phone_screens,
+        }
         await self._send(
             "welcome",
             email,
             WELCOME_SUBJECT,
-            WELCOME_TEXT_BODY.format(name=name, link=link, **counts),
-            # The name is whatever was typed on the signup form.
-            WELCOME_HTML_BODY.format(name=escape(name), link=escape(link), **counts),
+            WELCOME_TEXT_BODY.format(**values),
+            render_email("welcome", **values),
         )
 
     async def send_interview_invite(
@@ -433,25 +379,35 @@ class ResendMailer:
         email: str,
         candidate_name: str,
         job_title: str,
-        company: str,
+        company: str | None,
         link: str,
         expires_on: str,
+        minutes: int,
     ) -> None:
-        # Escaped for the HTML body: a name or a title is whatever a CV or an
-        # HR typed, and markup in it must reach the reader as text.
-        plain = {
-            "candidate_name": candidate_name,
-            "job_title": job_title,
-            "company": company,
-            "link": link,
-            "expires_on": expires_on,
-        }
+        # Without a company the email says nothing about one, rather than
+        # naming a placeholder in the subject and the header.
+        at_company = f" at {company}" if company else ""
         await self._send(
             "interview_invite",
             email,
-            INVITE_SUBJECT.format(job_title=job_title, company=company),
-            INVITE_TEXT_BODY.format(**plain),
-            INVITE_HTML_BODY.format(**{key: escape(value) for key, value in plain.items()}),
+            INVITE_SUBJECT.format(job_title=job_title, at_company=at_company),
+            INVITE_TEXT_BODY.format(
+                candidate_name=candidate_name,
+                job_title=job_title,
+                at_company=at_company,
+                link=link,
+                expires_on=expires_on,
+                minutes=minutes,
+            ),
+            render_email(
+                "interview_invite",
+                candidate_name=candidate_name,
+                job_title=job_title,
+                company=company,
+                link=link,
+                expires_on=expires_on,
+                minutes=minutes,
+            ),
         )
 
     async def send_interview_result(
@@ -464,19 +420,20 @@ class ResendMailer:
         summary: str,
         link: str,
     ) -> None:
-        plain = {
+        values = {
             "candidate_name": candidate_name,
             "job_title": job_title,
             "result": result,
             "summary": summary,
             "link": link,
+            "report_link": link + REPORT_QUERY,
         }
         await self._send(
             "interview_result",
             email,
             RESULT_SUBJECT.format(candidate_name=candidate_name, job_title=job_title),
-            RESULT_TEXT_BODY.format(**plain),
-            RESULT_HTML_BODY.format(**{key: escape(value) for key, value in plain.items()}),
+            RESULT_TEXT_BODY.format(**values),
+            render_email("interview_result", **values),
         )
 
     async def send_feedback(
@@ -484,7 +441,7 @@ class ResendMailer:
     ) -> None:
         """To the owner's inbox, replying to whoever wrote it when they gave an
         address, so answering a complaint is pressing Reply."""
-        html = FEEDBACK_HTML_BODY.format(text=escape(text))
+        html = render_email("feedback", subject=subject, text=text)
         await self._send("feedback", inbox, subject, text, html, reply_to=reply_to)
 
     async def _send(

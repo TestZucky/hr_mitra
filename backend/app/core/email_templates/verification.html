@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% import "macros.html" as ui %}
+{% block title %}Confirm your email{% endblock %}
+{% block preheader %}Your HR Mitra confirmation code is {{ code }}{% endblock %}
+{% block content %}
+{% call ui.title("center") %}Confirm your email{% endcall %}
+{% call ui.text("center", 24) %}Type this code on the page you signed up on to confirm your address and finish setting up your HR Mitra account.{% endcall %}
+{{ ui.code_box(code, minutes) }}
+{{ ui.divider(28) }}
+{% call ui.note() %}If you did not sign up for HR Mitra, you can safely ignore this email. Nobody can confirm this address without the code.{% endcall %}
+{% endblock %}
+{% block footer %}You are getting this email because this address was used to sign up for HR Mitra.{% endblock %}

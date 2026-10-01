@@ -297,7 +297,7 @@ class BrokenMailer:
     async def send_welcome(self, **_: str | int) -> None:
         raise MailerError("the provider refused the send with HTTP 500")
 
-    async def send_interview_invite(self, **_: str) -> None:
+    async def send_interview_invite(self, **_: object) -> None:
         raise MailerError("the provider refused the send with HTTP 500")
 
     async def send_interview_result(self, **_: str) -> None:

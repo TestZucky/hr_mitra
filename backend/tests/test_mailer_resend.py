@@ -182,6 +182,81 @@ def test_the_sign_in_code_email_carries_the_code_and_no_link() -> None:
     assert "http" not in body["text"]
 
 
+@pytest.mark.parametrize(
+    "send", ["send_verification_code", "send_sign_in_code", "send_password_reset_code"]
+)
+def test_no_code_email_carries_a_link(send: str) -> None:
+    """The shared layout must not bring a link into the code emails: an email
+    asking for a code while offering something to click is what phishing
+    looks like, and the one that must arrive is the one filters judge hardest."""
+    mailer, seen = _mailer(httpx2.Response(200, json={"id": "msg_4"}))
+
+    asyncio.run(getattr(mailer, send)(email=EMAIL, code=CODE, minutes=10))
+
+    body = json.loads(seen[0].content)
+    assert CODE in body["html"]
+    assert "href" not in body["html"]
+    assert "<img" not in body["html"]
+
+
+def test_the_invite_leads_with_the_company_and_keeps_typed_text_as_text() -> None:
+    """The company and the title are what an HR typed, and the candidate's
+    name what a CV said."""
+    mailer, seen = _mailer(httpx2.Response(200, json={"id": "msg_5"}))
+
+    asyncio.run(
+        mailer.send_interview_invite(
+            email=EMAIL,
+            candidate_name="<i>Asha</i>",
+            job_title="Data <script>Engineer</script>",
+            company="Northwind & Co",
+            link="https://app.test/interview/abc",
+            expires_on="8 October 2026",
+            minutes=10,
+        )
+    )
+
+    body = json.loads(seen[0].content)
+    assert (
+        body["subject"]
+        == "Your pre-screening interview for Data <script>Engineer</script> at Northwind & Co"
+    )
+    assert "Northwind &amp; Co" in body["html"]
+    assert "<script>" not in body["html"]
+    assert "&lt;i&gt;Asha&lt;/i&gt;" in body["html"]
+    assert 'href="https://app.test/interview/abc"' in body["html"]
+    # Remote, on video, and how long, in both bodies: a candidate decides from
+    # these whether now is the moment.
+    for part in (body["text"], body["html"]):
+        assert "Remote" in part
+        assert "ideo call in your browser" in part
+        assert "10 minutes at most" in part
+
+
+def test_an_invite_without_a_company_names_none() -> None:
+    """No placeholder company in the subject or the header: the email just
+    leaves it out."""
+    mailer, seen = _mailer(httpx2.Response(200, json={"id": "msg_6"}))
+
+    asyncio.run(
+        mailer.send_interview_invite(
+            email=EMAIL,
+            candidate_name="Asha",
+            job_title="Data Engineer",
+            company=None,
+            link="https://app.test/interview/abc",
+            expires_on="8 October 2026",
+            minutes=10,
+        )
+    )
+
+    body = json.loads(seen[0].content)
+    assert body["subject"] == "Your pre-screening interview for Data Engineer"
+    assert "applying for Data Engineer. The next step" in body["text"]
+    assert " at " not in body["subject"]
+    assert "None" not in body["html"]
+
+
 def test_the_welcome_email_links_the_app_and_keeps_a_typed_name_as_text() -> None:
     """The name is whatever the signup form was given, so markup in it must
     reach the reader as text, and the free plan's numbers are the ones passed."""
@@ -205,3 +280,6 @@ def test_the_welcome_email_links_the_app_and_keeps_a_typed_name_as_text() -> Non
     assert "&lt;b&gt;Asha&lt;/b&gt;" in body["html"]
     assert "<b>Asha</b>" not in body["html"]
     assert "50 CVs, 5 openings and 5 AI" in body["text"]
+    # "Report a problem" opens the app's report form, which stores the report.
+    assert 'href="https://app.test/overview?report=problem"' in body["html"]
+    assert "https://app.test/overview?report=problem" in body["text"]

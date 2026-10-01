@@ -1,0 +1,58 @@
+{#-
+  The frame every email shares: the mark, a white card, a footer.
+
+  Tables and inline styles, because that is what Outlook and the Gmail app
+  render the same way; a <style> block is only for the phone-width tweaks,
+  which a client that drops it simply does without.
+
+  **No images.** The mark is a table cell with a letter in it, so it shows in
+  a client that blocks images by default (most do, for a new sender), and the
+  code emails stay as unlike marketing as a styled email can be.
+-#}
+{%- import "macros.html" as ui -%}
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light">
+    <meta name="supported-color-schemes" content="light">
+    <title>{% block title %}HR Mitra{% endblock %}</title>
+    <style>
+      @media (max-width: 600px) {
+        .card { padding: 28px 20px !important; }
+        .tagline { display: none !important; }
+        .title { font-size: 24px !important; line-height: 30px !important; }
+        .code { font-size: 30px !important; letter-spacing: 8px !important; }
+      }
+    </style>
+  </head>
+  <body style="margin: 0; padding: 0; background: #f4f6f4;">
+    {#- What an inbox shows after the subject, instead of the first words of the body. -#}
+    <div style="display: none; max-height: 0; overflow: hidden; opacity: 0;">{% block preheader %}{% endblock %}</div>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background: #f4f6f4;">
+      <tr>
+        <td align="center" style="padding: 32px 12px;">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width: 560px;">
+            <tr>
+              <td class="card" style="padding: 36px 40px; background: #ffffff; border: 1px solid #e3e8e5; border-radius: 14px; font-family: Inter, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #1f2a24;">
+                {%- block header %}
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                  <tr>
+                    <td valign="middle">{{ ui.brand() }}</td>
+                    <td class="tagline" align="right" valign="middle" style="font-size: 12px; color: #6b7671;">Smart hiring for better teams</td>
+                  </tr>
+                </table>
+                {%- endblock %}
+                {{ ui.divider(24) }}
+                {% block content %}{% endblock %}
+                {{ ui.divider(28) }}
+                <p style="margin: 0; font-size: 12px; line-height: 19px; color: #6b7671;">{% block footer %}{% endblock %}</p>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>

@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% import "macros.html" as ui %}
+{% block title %}Your sign-in code{% endblock %}
+{% block preheader %}Your HR Mitra sign-in code is {{ code }}{% endblock %}
+{% block content %}
+{% call ui.title("center") %}Your sign-in code{% endcall %}
+{% call ui.text("center", 24) %}Type this code on the sign-in page to finish signing in. It can be used once.{% endcall %}
+{{ ui.code_box(code, minutes) }}
+{{ ui.divider(28) }}
+{% call ui.note() %}If you did not just try to sign in, somebody has your password. Change it.{% endcall %}
+{% endblock %}
+{% block footer %}You are getting this email because somebody signed in to HR Mitra with this address.{% endblock %}
