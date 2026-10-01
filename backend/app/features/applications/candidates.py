@@ -44,7 +44,9 @@ from app.features.cv_screenings import matching
 # stored on every screening that used it, so changing the prompt means a new
 # file beside this one and a new version here, never an edit in place.
 PROMPT_NAME = "read_cv"
-PROMPT_VERSION = "v1"
+# v2 (2026-10-02): also judges the role profile's scoring items
+# (responsibilities, domain, education, achievements, `cv_screenings.rubric`).
+PROMPT_VERSION = "v2"
 
 # Low, not none. A CV needs a little working out, years added up across roles
 # with a career break or two jobs at once, and with no thinking at all the

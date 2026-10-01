@@ -85,6 +85,15 @@ class CvScreening(Owned, Base):
     # examined no requirements, and for every run before T39.
     match_percent: Mapped[int | None] = mapped_column(SmallInteger)
 
+    # The score part by part, with the weights it was scored with and the
+    # flags beside it (2026-10-02, `rubric.breakdown`): `match_percent` is
+    # its total. Null for a run with nothing to score and every run before it.
+    score_breakdown: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    # The share of the must-have skill points this CV earned, 0 to 100: below
+    # `scoring.MUST_HAVE_GATE` the bar never passes it (`policy.against_bar`).
+    # A column of its own because the lists filter by standing in SQL.
+    must_have_percent: Mapped[int | None] = mapped_column(SmallInteger)
+
     # Which model and which prompt produced this, so a quality change can be
     # traced to what changed (T18). Null when no model was called, the rules
     # in code settled it on their own (T17.1), and naming a model there would

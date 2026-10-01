@@ -9,12 +9,12 @@ from collections.abc import Sequence
 from typing import Any, cast
 from uuid import UUID
 
-from sqlalchemy import CursorResult, Select, case, func, literal, or_, select, update
+from sqlalchemy import CursorResult, Select, and_, case, func, literal, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.elements import ColumnElement
 
 from app.core.ownership import Scope
-from app.core.scoring import REVIEW_BAND
+from app.core.scoring import MUST_HAVE_GATE, REVIEW_BAND
 from app.features.cv_screenings.model import CvScreening, ScreeningDecision
 
 # What `reason` says once the candidate it was written about has been
@@ -51,7 +51,12 @@ def _latest(scope: Scope | None) -> Any:
     takes whichever is newest; there is a test that writes exactly that row.
     It is also what lets PostgreSQL start from the `hr_user_id` index.
     """
-    latest = select(CvScreening.application_id, CvScreening.decision, CvScreening.match_percent)
+    latest = select(
+        CvScreening.application_id,
+        CvScreening.decision,
+        CvScreening.match_percent,
+        CvScreening.must_have_percent,
+    )
     if scope is not None:
         latest = latest.where(CvScreening.hr_user_id == scope.hr_user_id)
     return (
@@ -65,10 +70,15 @@ def _standing(latest: Any, bar: Any) -> ColumnElement[str]:
     """`policy.against_bar`, in SQL, the same rule, for the lists that filter
     and count by it. A test runs both over every case and compares them."""
     decision, percent = latest.c.decision, latest.c.match_percent
+    must = latest.c.must_have_percent
     return case(
         (decision == ScreeningDecision.REJECT, literal(ScreeningDecision.REJECT.value)),
         (or_(percent.is_(None), bar.is_(None)), decision),
-        (percent >= bar, literal(ScreeningDecision.PASS.value)),
+        (
+            and_(percent >= bar, or_(must.is_(None), must >= MUST_HAVE_GATE)),
+            literal(ScreeningDecision.PASS.value),
+        ),
+        (percent >= bar, literal(ScreeningDecision.REVIEW.value)),
         (percent >= bar - REVIEW_BAND, literal(ScreeningDecision.REVIEW.value)),
         else_=literal(ScreeningDecision.REJECT.value),
     )
@@ -115,6 +125,8 @@ async def insert(
     missing_requirements: list[dict[str, Any]] | None = None,
     uncertain_requirements: list[dict[str, Any]] | None = None,
     match_percent: int | None = None,
+    score_breakdown: dict[str, Any] | None = None,
+    must_have_percent: int | None = None,
     model_name: str | None = None,
     prompt_version: str | None = None,
 ) -> CvScreening:
@@ -136,6 +148,8 @@ async def insert(
             missing_requirements=missing_requirements or [],
             uncertain_requirements=uncertain_requirements or [],
             match_percent=match_percent,
+            score_breakdown=score_breakdown,
+            must_have_percent=must_have_percent,
             model_name=model_name,
             prompt_version=prompt_version,
         )

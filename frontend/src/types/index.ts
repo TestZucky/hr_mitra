@@ -217,6 +217,39 @@ export interface Screening {
    * arithmetic over the lists above, never an input to the decision. Null for
    * a run with no requirements, and for every run before T39. */
   matchPercent: number | null;
+  /** The score part by part (2026-10-02): its total is `matchPercent`. Null
+   * for a run with nothing to score and every run before it. */
+  scoreBreakdown?: ScoreBreakdown | null;
+}
+
+export type ScorePart =
+  | 'must_have_skills'
+  | 'relevant_experience'
+  | 'role_match'
+  | 'nice_to_have_skills'
+  | 'domain'
+  | 'education_certifications'
+  | 'achievements_projects';
+
+export interface ScoreBreakdown {
+  rubric: string;
+  total: number;
+  parts: Record<
+    ScorePart,
+    {
+      /** Out of 100, re-spread when the opening does not ask about a part. 0
+       * for a part it does not ask about. */
+      weight: number;
+      points: number;
+      items: {
+        label: string;
+        verdict: 'MATCHED' | 'UNCERTAIN' | 'MISSING';
+        evidence: string | null;
+      }[];
+    }
+  >;
+  /** What the HR should see beside the score, never in it. */
+  flags: string[];
 }
 
 /**

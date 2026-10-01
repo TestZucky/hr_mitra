@@ -1111,6 +1111,7 @@ async def screen_cv(db: AsyncSession, scope: Scope, llm: LlmClient, application_
         answered=answered,
         model_name=read.model_name if read else None,
         prompt_version=read.prompt_version if read else None,
+        profile=job.profile,
     )
     application.status = ApplicationStatus.SCREENED
     _advance_if_passing(scope, application, cv_screenings.stand(screening, job.min_match_percent))
@@ -1137,7 +1138,15 @@ async def _read(
             llm,
             application.cv_parsed_text or "",
             [
-                matching.Opening(title=job.title, requirements=job.requirements or [])
+                matching.Opening(
+                    title=job.title,
+                    # The requirements, then what the role profile adds to the
+                    # score, judged in the same read (2026-10-02).
+                    requirements=[
+                        *(job.requirements or []),
+                        *cv_screenings.scoring_items(job.profile),
+                    ],
+                )
                 for job in openings
             ],
         )

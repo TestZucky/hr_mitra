@@ -314,6 +314,10 @@ class ScreeningResponse(BaseModel):
     uncertain_requirements: list[ScreenedRequirement]
     reason: str
     match_percent: int | None
+    # The score part by part, weights, points, items and flags (2026-10-02,
+    # `cv_screenings.rubric`): `match_percent` is its total. Null for a run
+    # with nothing to score and every run before it.
+    score_breakdown: dict[str, Any] | None
     # Null when no model ran, the rules settled it, or nothing could be read
     # (T17.3). A screening nobody can attribute to a prompt is one nobody can
     # improve on, so both travel with it.
@@ -332,6 +336,7 @@ class ScreeningResponse(BaseModel):
             uncertain_requirements=_items(screening.uncertain_requirements),
             reason=standing.reason,
             match_percent=screening.match_percent,
+            score_breakdown=screening.score_breakdown,
             model_name=screening.model_name,
             prompt_version=screening.prompt_version,
             created_at=screening.created_at,
