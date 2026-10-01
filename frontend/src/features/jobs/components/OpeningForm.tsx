@@ -22,7 +22,13 @@ import {
   SALARY_DECIMALS,
   WORK_MODE_LABELS,
 } from '../constants';
-import { COUNTRIES, DEFAULT_COUNTRY, locationText, PLACES_BY_COUNTRY } from '../locations';
+import {
+  COUNTRIES,
+  DEFAULT_COUNTRY,
+  locationText,
+  PLACE_ALIASES,
+  PLACES_BY_COUNTRY,
+} from '../locations';
 import { JdInput } from './JdInput';
 import { MatchBarField } from './MatchBarField';
 import { RocketLaunch } from './RocketLaunch';
@@ -340,7 +346,7 @@ export function OpeningForm({
               label="Job title"
               className="col-span-full"
               error={fieldErrors.title}
-              hint="Pick one of the usual titles, or type your own."
+              hint="Not in the list? Just type your own title, that's fine."
               required
             >
               <ComboBox
@@ -352,7 +358,12 @@ export function OpeningForm({
                 required
               />
             </FormField>
-            <FormField label="Department" error={fieldErrors.department} required>
+            <FormField
+              label="Department"
+              error={fieldErrors.department}
+              hint="Not in the list? Just type it, that's fine."
+              required
+            >
               <ComboBox
                 suggestions={COMMON_DEPARTMENTS}
                 value={form.department}
@@ -373,11 +384,12 @@ export function OpeningForm({
                 aria-invalid={fieldErrors.workMode ? true : undefined}
               />
             </FormField>
-            <FormField label="Country" required={!remote}>
+            <FormField label="Country" hint="HR Mitra is in India for now." required={!remote}>
               <Dropdown
                 value={form.country}
                 options={COUNTRIES}
-                disabled={remote}
+                // India only at launch: shown, not chosen.
+                disabled={remote || COUNTRIES.length === 1}
                 // A place belongs to its country: a new country starts empty.
                 onValueChange={(value) =>
                   setForm((previous) => ({ ...previous, country: value, place: '' }))
@@ -389,11 +401,14 @@ export function OpeningForm({
             <FormField
               label="City or town"
               error={fieldErrors.location}
-              hint={remote ? undefined : 'Pick from the list, or type any place.'}
+              hint={
+                remote ? undefined : "Not in the list? Just type your city or town, that's fine."
+              }
               required={!remote}
             >
               <ComboBox
                 suggestions={PLACES_BY_COUNTRY[form.country] ?? []}
+                aliases={PLACE_ALIASES}
                 value={remote ? '' : form.place}
                 onValueChange={(value) => setField('place', value)}
                 placeholder={

@@ -95,6 +95,29 @@ describe('ComboBox', () => {
     expect(shown).toEqual(['Pune', 'Panipat', 'Imphal']);
   });
 
+  it('finds a place by its old name, so it never looks missing', async () => {
+    function Bengaluru() {
+      const [value, setValue] = useState('');
+      return (
+        <label>
+          City
+          <ComboBox
+            value={value}
+            onValueChange={setValue}
+            suggestions={['Bengaluru', 'Belagavi']}
+            aliases={{ Bangalore: 'Bengaluru' }}
+          />
+        </label>
+      );
+    }
+    render(<Bengaluru />);
+    await userEvent.setup().type(screen.getByLabelText('City'), 'banga');
+
+    expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([
+      'Bengaluru',
+    ]);
+  });
+
   it('picks with the keyboard without submitting the form', async () => {
     const onSubmit = vi.fn((event: Event) => event.preventDefault());
     render(<Place onSubmit={onSubmit as never} />);

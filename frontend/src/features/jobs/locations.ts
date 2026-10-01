@@ -6,7 +6,8 @@ import type { WorkMode } from '@/types';
  * **Suggestions, not a closed list.** The place is a `ComboBox`, so a town that
  * is not here is typed and accepted; the lists exist so the common answer is
  * one pick away. India's covers every state and union territory, down to
- * district towns, because openings are not only in the metros.
+ * district towns, because openings are not only in the metros, and old names
+ * ("Bangalore") find the current one.
  *
  * Kept in the browser rather than fetched: it is a few kilobytes that change
  * about as often as the map does, and the server stores the answer as text.
@@ -294,60 +295,54 @@ const INDIA = [
   'Haldia',
   'Bardhaman',
   'Darjeeling',
+  // Grown cities the first list missed (2026-10-01)
+  'Mira-Bhayandar',
+  'Zirakpur',
+  'Nadiad',
 ] as const;
 
-/** India, and the countries Indian companies most often hire into, each with
- * its main cities. */
+/** The places an opening can be, by country. **India only at launch**
+ * (2026-10-01): the call, the salary in LPA and the payments are India's, so
+ * the country is fixed and other countries come later, with their own rules. */
 export const PLACES_BY_COUNTRY: Record<string, readonly string[]> = {
   India: [...INDIA].sort((a, b) => a.localeCompare(b)),
-  Australia: ['Sydney', 'Melbourne', 'Brisbane', 'Perth', 'Adelaide', 'Canberra'],
-  Bahrain: ['Manama'],
-  Bangladesh: ['Dhaka', 'Chittagong'],
-  Canada: ['Toronto', 'Vancouver', 'Montreal', 'Calgary', 'Ottawa', 'Mississauga'],
-  France: ['Paris', 'Lyon', 'Toulouse'],
-  Germany: ['Berlin', 'Munich', 'Frankfurt', 'Hamburg', 'Stuttgart', 'Cologne'],
-  Ireland: ['Dublin', 'Cork'],
-  Japan: ['Tokyo', 'Osaka', 'Yokohama'],
-  Kenya: ['Nairobi', 'Mombasa'],
-  Kuwait: ['Kuwait City'],
-  Malaysia: ['Kuala Lumpur', 'Penang', 'Johor Bahru'],
-  Nepal: ['Kathmandu', 'Pokhara'],
-  Netherlands: ['Amsterdam', 'Rotterdam', 'The Hague', 'Eindhoven'],
-  'New Zealand': ['Auckland', 'Wellington', 'Christchurch'],
-  Oman: ['Muscat'],
-  Qatar: ['Doha'],
-  'Saudi Arabia': ['Riyadh', 'Jeddah', 'Dammam'],
-  Singapore: ['Singapore'],
-  'South Africa': ['Johannesburg', 'Cape Town', 'Durban'],
-  'Sri Lanka': ['Colombo'],
-  Sweden: ['Stockholm', 'Gothenburg'],
-  Switzerland: ['Zurich', 'Geneva', 'Basel'],
-  'United Arab Emirates': ['Dubai', 'Abu Dhabi', 'Sharjah'],
-  'United Kingdom': ['London', 'Manchester', 'Birmingham', 'Edinburgh', 'Glasgow', 'Leeds'],
-  'United States': [
-    'New York',
-    'San Francisco',
-    'Seattle',
-    'Austin',
-    'Boston',
-    'Chicago',
-    'Dallas',
-    'Los Angeles',
-    'Atlanta',
-    'San Jose',
-    'New Jersey',
-    'Washington, D.C.',
-  ],
 };
 
-/** India first, because most openings are there; the rest by name. A remote
- * role is a work mode, not a country. */
-export const COUNTRIES = [
-  DEFAULT_COUNTRY,
-  ...Object.keys(PLACES_BY_COUNTRY)
-    .filter((country) => country !== DEFAULT_COUNTRY)
-    .sort((a, b) => a.localeCompare(b)),
-];
+export const COUNTRIES = [DEFAULT_COUNTRY];
+
+/** Old and other names people still type, each to the name on the list: an
+ * HR typing "Bangalore" and finding nothing would think the city is missing. */
+export const PLACE_ALIASES: Readonly<Record<string, string>> = {
+  Bangalore: 'Bengaluru',
+  Bombay: 'Mumbai',
+  Madras: 'Chennai',
+  Calcutta: 'Kolkata',
+  Poona: 'Pune',
+  Gurgaon: 'Gurugram',
+  Mysore: 'Mysuru',
+  Mangalore: 'Mangaluru',
+  Hubli: 'Hubballi',
+  Gulbarga: 'Kalaburagi',
+  Belgaum: 'Belagavi',
+  Allahabad: 'Prayagraj',
+  Trivandrum: 'Thiruvananthapuram',
+  Cochin: 'Kochi',
+  Ernakulam: 'Kochi',
+  Calicut: 'Kozhikode',
+  Baroda: 'Vadodara',
+  Vizag: 'Visakhapatnam',
+  Pondicherry: 'Puducherry',
+  Tirupur: 'Tiruppur',
+  Panjim: 'Panaji',
+  Goa: 'Panaji',
+  Benares: 'Varanasi',
+  Banaras: 'Varanasi',
+  Gauhati: 'Guwahati',
+  Simla: 'Shimla',
+  Cawnpore: 'Kanpur',
+  Trichy: 'Tiruchirappalli',
+  Vizianagram: 'Vizianagaram',
+};
 
 /** Where an opening's work is, as a line on screen: "Pune, India (hybrid)",
  * or "Remote". An opening from before work mode was asked shows its place. */
