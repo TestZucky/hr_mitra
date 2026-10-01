@@ -49,6 +49,8 @@ const SAVED: Job = {
   noticePeriod: '30 days',
   minMatchPercent: 60,
   maxHikePercent: 30,
+  aiCallsEnabled: true,
+  aiCallLimit: null,
   jdFileName: null,
   status: 'DRAFT',
   requirementsStatus: 'PENDING',
@@ -130,6 +132,25 @@ describe('CreateJobPage', () => {
     expect(sent).not.toHaveProperty('experience');
     // No status: a new opening is a draft, and the API decides that.
     expect(sent).not.toHaveProperty('status');
+    // AI phone screens on with no limit is the server's default.
+    expect(sent).not.toHaveProperty('aiCallsEnabled');
+    expect(sent).not.toHaveProperty('aiCallLimit');
+  });
+
+  it('sends an AI call limit, and calls switched off', async () => {
+    createJob.mockResolvedValue(SAVED);
+    renderForm();
+    const user = userEvent.setup();
+
+    await user.type(screen.getByLabelText(/call limit/i), '20');
+    await fillAndSubmit();
+    await waitFor(() => expect(createJob).toHaveBeenCalledTimes(1));
+    expect(createJob.mock.calls[0][0]).toMatchObject({ aiCallLimit: 20 });
+
+    await user.click(screen.getByRole('combobox', { name: /send ai phone screens/i }));
+    await user.click(screen.getByRole('option', { name: /^off/i }));
+    // Off, there is no limit to set.
+    expect(screen.queryByLabelText(/call limit/i)).not.toBeInTheDocument();
   });
 
   it('sends the experience range as the text the opening shows', async () => {

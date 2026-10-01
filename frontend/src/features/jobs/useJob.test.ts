@@ -27,6 +27,8 @@ const A_JOB: Job = {
   noticePeriod: '60 days',
   minMatchPercent: 60,
   maxHikePercent: 30,
+  aiCallsEnabled: true,
+  aiCallLimit: null,
   jdFileName: null,
   status: 'OPEN',
   requirementsStatus: 'PENDING',

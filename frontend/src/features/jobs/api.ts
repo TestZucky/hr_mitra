@@ -82,6 +82,10 @@ export interface NewJob {
   minMatchPercent?: number;
   /** 1 to 200; left out, the interviewer does not negotiate salary. */
   maxHikePercent?: number;
+  /** Left out, AI phone screens are on. */
+  aiCallsEnabled?: boolean;
+  /** 1 to 1000; left out, no limit beyond the plan's. */
+  aiCallLimit?: number;
 }
 
 /**
@@ -138,6 +142,22 @@ export function changeMatchBar(jobId: string, minMatchPercent: number): Promise<
   return request<Job>(`/jobs/${encodeURIComponent(jobId)}`, {
     method: 'PATCH',
     body: { minMatchPercent },
+  });
+}
+
+/**
+ * Switch an opening's AI phone screens on or off, and set or lift its call
+ * limit (null). Switching on, or raising the limit, sends a link to whoever
+ * waits in the telephonic round without one. Rejects with `ApiError` 422 for
+ * a limit outside 1 to 1000, and 409 for an opening that is closed or archived.
+ */
+export function changeAiCalls(
+  jobId: string,
+  changes: { aiCallsEnabled: boolean; aiCallLimit: number | null },
+): Promise<Job> {
+  return request<Job>(`/jobs/${encodeURIComponent(jobId)}`, {
+    method: 'PATCH',
+    body: changes,
   });
 }
 

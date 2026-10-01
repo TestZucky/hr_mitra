@@ -1475,6 +1475,90 @@ def test_an_opening_that_is_not_recruiting_sends_no_new_link() -> None:
     asyncio.run(check())
 
 
+async def _second_in_round(client: AsyncClient, db: AsyncSession, job_id: UUID) -> UUID:
+    """Another candidate of the same opening, in the telephonic round."""
+    uploaded = await client.post(
+        f"/jobs/{job_id}/applications",
+        files=[("files", ("arjun.pdf", b"%PDF-1.7 another CV\n%%EOF", PDF_TYPE))],
+    )
+    application_id = UUID(uploaded.json()["accepted"][0]["applicationId"])
+    db.expire_all()
+    application = await db.get(Application, application_id)
+    assert application is not None
+    application.candidate_name = "Arjun Rao"
+    application.candidate_email = "arjun@example.test"
+    application.status = ApplicationStatus.TELEPHONIC_ROUND
+    application.prescreen_questions = [{"category": "TECHNICAL", "text": "Tell me about SEO."}]
+    await db.commit()
+    return application_id
+
+
+def test_an_opening_with_ai_calls_off_sends_no_link_until_switched_on(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    queued: list[UUID] = []
+    monkeypatch.setattr(
+        "app.features.jobs.routes.queue_interview_invite",
+        lambda _queue, _hr_user_id, application_id: queued.append(application_id),
+    )
+
+    async def check() -> None:
+        inbox = Inbox()
+        async with committing_api(mailer=inbox) as (client, db):
+            hr_user_id, application_id = await _in_telephonic_round(client, db)
+            job_id = await _job_of(db, application_id)
+            off = await client.patch(f"/jobs/{job_id}", json={"aiCallsEnabled": False})
+            assert off.json()["aiCallsEnabled"] is False
+
+            await _invite(db, hr_user_id, application_id, inbox)
+            assert inbox.interview_links == []
+            assert (await client.get("/free-plan")).json()["aiPhoneScreens"]["used"] == 0
+
+            # Switched back on: whoever waits in the round is sent a link.
+            await client.patch(f"/jobs/{job_id}", json={"aiCallsEnabled": True})
+            assert queued == [application_id]
+
+            # On or off, never cleared.
+            cleared = await client.patch(f"/jobs/{job_id}", json={"aiCallsEnabled": None})
+            assert cleared.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
+
+    asyncio.run(check())
+
+
+def test_an_opening_sends_no_more_ai_calls_than_its_limit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    queued: list[UUID] = []
+    monkeypatch.setattr(
+        "app.features.jobs.routes.queue_interview_invite",
+        lambda _queue, _hr_user_id, application_id: queued.append(application_id),
+    )
+
+    async def check() -> None:
+        inbox = Inbox()
+        async with committing_api(mailer=inbox) as (client, db):
+            hr_user_id, first = await _in_telephonic_round(client, db)
+            job_id = await _job_of(db, first)
+            second = await _second_in_round(client, db, job_id)
+            limited = await client.patch(f"/jobs/{job_id}", json={"aiCallLimit": 1})
+            assert limited.json()["aiCallLimit"] == 1
+
+            await _invite(db, hr_user_id, first, inbox)
+            await _invite(db, hr_user_id, second, inbox)
+
+            assert len(inbox.interview_links) == 1
+            stats = await client.get(f"/jobs/{job_id}/applications/stats")
+            assert stats.json()["aiCallsUsed"] == 1
+
+            # Raising the limit sends the one left waiting.
+            await client.patch(f"/jobs/{job_id}", json={"aiCallLimit": 2})
+            assert second in queued
+            over = await client.patch(f"/jobs/{job_id}", json={"aiCallLimit": 1001})
+            assert over.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
+
+    asyncio.run(check())
+
+
 def test_the_hr_reads_how_many_free_ai_phone_screens_are_left() -> None:
     """What the page reads to warn before a move that would get no call."""
 
