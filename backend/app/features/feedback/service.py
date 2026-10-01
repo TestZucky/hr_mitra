@@ -1,5 +1,6 @@
-"""Reports, ratings and contact messages: kept in `feedback`, and emailed to
-the owner's inbox when this environment names one (`FEEDBACK_INBOX`).
+"""Reports, ratings and contact messages: kept in `feedback`. Reports and
+contact messages are also emailed to the owner's inbox when this environment
+names one (`FEEDBACK_INBOX`); ratings are not, they are read from the table.
 
 **Kept first, emailed after the commit.** The row is the record; the email is
 how somebody finds out today. A send that fails is logged and the row stays,
@@ -61,8 +62,6 @@ CONTACT_TOPICS = frozenset(
 REPORT_LIMIT = rate_limit.Limit("feedback", per_account=30, per_ip=60, window=timedelta(hours=1))
 CONTACT_PER_IP = 5
 CONTACT_WINDOW = timedelta(hours=1)
-
-_FACES = {1: "Very unhappy", 2: "Unhappy", 3: "Okay", 4: "Happy", 5: "Very happy"}
 
 _TOPIC_WORDS = {
     FeedbackTopic.JOB_EXTRACTION: "Job requirements extraction",
@@ -154,19 +153,20 @@ async def rating_due(db: AsyncSession, scope: Scope) -> int | None:
 async def rate(
     db: AsyncSession,
     scope: Scope,
-    mailer: Mailer,
-    later: BackgroundTasks,
-    settings: Settings,
     *,
     milestone: int,
     rating: int | None,
 ) -> None:
     """The faces, or `None` for a dismissed prompt. **Idempotent**: a milestone
     that is not due, already answered or not reached, is accepted and ignored,
-    so a double click or a second tab is not an error on a thank-you."""
+    so a double click or a second tab is not an error on a thank-you.
+
+    Kept and not emailed: every new HR rates after their first CV, and those
+    sends would spend the Resend allowance that interview links and sign-in
+    codes need."""
     if await rating_due(db, scope) != milestone:
         return
-    feedback = await repository.insert(
+    await repository.insert(
         db,
         Feedback(
             hr_user_id=scope.hr_user_id,
@@ -176,9 +176,6 @@ async def rate(
             milestone=milestone,
         ),
     )
-    # A dismissal is kept, so the prompt does not come back, and not emailed.
-    if rating is not None:
-        await _email_as_hr(db, scope.hr_user_id, mailer, later, settings, feedback)
 
 
 async def contact(
@@ -272,12 +269,8 @@ def compose(
 ) -> tuple[str, str]:
     """The subject and the plain-text body of the email to the inbox."""
     topic = _TOPIC_WORDS[FeedbackTopic(feedback.topic)]
-    if feedback.kind == FeedbackKind.RATING:
-        headline = f"Rating: {_FACES.get(feedback.rating or 0, 'none')}"
-    elif feedback.kind == FeedbackKind.REPORT:
-        headline = f"Report: {topic}"
-    else:
-        headline = f"Contact: {topic}"
+    kind = "Report" if feedback.kind == FeedbackKind.REPORT else "Contact"
+    headline = f"{kind}: {topic}"
     subject = f"[HR Mitra {environment}] {headline}"
 
     lines = [headline, ""]
@@ -285,8 +278,6 @@ def compose(
     lines.append(f"From: {who or 'not given'}")
     if feedback.hr_user_id:
         lines.append(f"HR account: {feedback.hr_user_id}")
-    if feedback.kind == FeedbackKind.RATING:
-        lines.append(f"Asked after: {feedback.milestone} CVs")
     if feedback.subject_id:
         lines.append(f"About: {feedback.subject_id}")
     if feedback.page:
