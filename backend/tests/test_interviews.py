@@ -42,6 +42,7 @@ from app.features.interviews.hearing import Hearing
 from app.features.interviews.listener import CallListeners
 from app.features.interviews.model import HeardState, Interview, InterviewResult, InterviewStatus
 from app.features.interviews.names import INTERVIEW_LABEL, SCORE_TASK
+from app.features.jobs.model import Job
 from tests.database import (
     PHRASE,
     TEST_DATABASE_URL,
@@ -269,6 +270,36 @@ def test_code_decides_from_the_marks(
     scores: tuple[int | None, ...], expected: InterviewResult
 ) -> None:
     assert assessment.result_of(_marks(*scores), _heard(len(scores))) == expected
+
+
+@pytest.mark.parametrize(
+    ("bar", "pass_average", "fail_average"),
+    [
+        (40, 6.0, 3.0),
+        (50, 6.5, 3.5),
+        (60, 7.0, 4.0),
+        (70, 7.5, 4.5),
+        (80, 8.0, 5.0),
+        (100, 9.0, 6.0),
+    ],
+)
+def test_the_opening_bar_sets_how_strictly_a_call_is_marked(
+    bar: int, pass_average: float, fail_average: float
+) -> None:
+    """Agreed 2026-10-01: strict at 80%, a bit relaxed at 50%, and the default
+    60% bar exactly what every call was marked against before."""
+    assert assessment.cutoffs(bar) == assessment.Cutoffs(pass_average, fail_average)
+
+
+def test_the_same_call_passes_a_relaxed_bar_and_is_left_to_the_hr_at_a_strict_one() -> None:
+    marks, heard = _marks(7, 7, 7, 7), _heard(4)
+
+    assert assessment.result_of(marks, heard, bar=assessment.cutoffs(50)) == InterviewResult.PASS
+    assert assessment.result_of(marks, heard, bar=assessment.cutoffs(80)) == InterviewResult.UNSURE
+    # A 4.5 average: the HR's call at the default bar, rejected at 80%.
+    low = _marks(5, 4, 5, 4)
+    assert assessment.result_of(low, heard) == InterviewResult.UNSURE
+    assert assessment.result_of(low, heard, bar=assessment.cutoffs(80)) == InterviewResult.FAIL
 
 
 @pytest.mark.parametrize(
@@ -1303,6 +1334,33 @@ def test_the_score_moves_the_candidate_and_tells_the_hr(
             assert interview.microphone_uri is None
             assert interview.recording_uri in store.objects
             assert inbox.interview_results == [(EMAIL, inbox.interview_results[0][1])]
+
+    asyncio.run(check())
+
+
+def test_a_call_is_marked_against_its_opening_bar_and_says_so() -> None:
+    """Sevens pass the default bar; at an 80% bar the same call is the HR's to
+    decide, and the summary says what the bar asked for."""
+
+    async def check() -> None:
+        store = InMemoryObjectStore()
+        async with committing_api(object_store=store) as (client, db):
+            hr_user_id, application_id, interview_id = await _completed(client, db, store)
+            job = await db.get(Job, await _job_of(db, application_id))
+            assert job is not None
+            job.min_match_percent = 80
+            await db.commit()
+
+            await _score(db, store, hr_user_id, interview_id, _marks(*(7,) * 6), Inbox())
+
+            db.expire_all()
+            interview = await db.get(Interview, interview_id)
+            assert interview is not None
+            assert interview.result == InterviewResult.UNSURE
+            assert interview.summary is not None
+            assert interview.summary.startswith(
+                "Average mark 7.0 of 10; this opening's 80% bar passes at 8 and rejects under 5."
+            )
 
     asyncio.run(check())
 

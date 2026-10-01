@@ -1800,6 +1800,8 @@ class InterviewSubject:
     # The most the interviewer says the opening offers over a candidate's
     # current salary, in percent, or `None` for no negotiation.
     max_hike_percent: int | None
+    # The opening's bar, which also sets how strictly its calls are marked.
+    min_match_percent: int
     # Where the opening is: a closed one has filled the role, and one that is
     # paused or archived takes no calls until the HR brings it back.
     job_closed: bool
@@ -1828,6 +1830,7 @@ async def interview_subject(
         salary_min_lpa=float(job.salary_min_lpa) if job.salary_min_lpa is not None else None,
         salary_max_lpa=float(job.salary_max_lpa) if job.salary_max_lpa is not None else None,
         max_hike_percent=job.max_hike_percent,
+        min_match_percent=job.min_match_percent,
         job_closed=job.status == JobStatus.CLOSED,
         job_recruiting=job.status == JobStatus.OPEN and job.archived_at is None,
     )

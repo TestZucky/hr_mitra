@@ -48,6 +48,10 @@ describe('MatchBarFilter', () => {
     fireEvent.change(screen.getByRole('slider', { name: 'Minimum match' }), {
       target: { value: '75' },
     });
+    // The bar sets how strict the AI phone screen is too.
+    expect(
+      screen.getByText('AI phone screens pass at an average of 7.75 out of 10 or more.'),
+    ).toBeVisible();
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
 
     await waitFor(() => expect(onChanged).toHaveBeenCalledWith({ ...JOB, minMatchPercent: 75 }));
