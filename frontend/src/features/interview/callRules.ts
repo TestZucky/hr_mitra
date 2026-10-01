@@ -129,6 +129,19 @@ interface Target {
 
 const saying = (line: string) => (transcript: string) => sounds(transcript, line);
 const asks = (transcript: string) => transcript.includes('?');
+// The next question in the model's own words: whatever it asked is nearer the
+// next question than the last one. A follow-up about the last answer is nearer
+// the last one, and stays a follow-up.
+const askingNext = (question: string, previous: string) => (transcript: string) => {
+  if (sounds(transcript, question)) return true;
+  if (!asks(transcript)) return false;
+  const asked = lastQuestion(transcript);
+  return share(asked, question) > share(asked, previous);
+};
+// Told to ask the next question and nothing else: any question is it, but
+// the last one again (repeated on request, or after an off-topic one).
+const askingOnly = (question: string, previous: string) => (transcript: string) =>
+  sounds(transcript, question) || (asks(transcript) && !sounds(lastQuestion(transcript), previous));
 // The hike cap raised, not the salary question asked again after an off-topic
 // one. Said as a percentage since 2026-09-30: the pay band never reaches the
 // page, so "budget" and "range" are no longer what she says.
@@ -363,7 +376,7 @@ export class InterviewFlow {
   }
 
   private firstQuestion(question: string): Turn {
-    this.aim({ kind: 'question', index: 0 }, question, saying(question));
+    this.aim({ kind: 'question', index: 0 }, question, askingNext(question, this.script.opening));
     return {
       instructions: `${VOICE} ${HOLD} If they said now is not a good time, tell them warmly they can open the same link again later, then call end_interview with reason "not_a_good_time". If they asked you anything unrelated to this interview, say kindly you can only talk about the interview, and ask again if now is a good time. Otherwise say something brief and natural, and ask: "${question}"`,
       mayEnd: true,
@@ -397,7 +410,16 @@ export class InterviewFlow {
 
   private toQuestion(index: number, previous: string): Turn {
     const question = this.script.questions[index];
-    this.aim({ kind: 'question', index }, question, saying(question));
+    const mayFollowUp = this.step.kind !== 'probe' && this.followUps === 0;
+    // The next question in her own words lands it; a follow-up about the
+    // last answer does not. On the last try, told to ask it and nothing
+    // else, any new question lands it: never the same question again and
+    // again (measured live 2026-10-01: asked three times).
+    this.aim(
+      { kind: 'question', index },
+      question,
+      this.followUps >= 2 ? askingOnly(question, previous) : askingNext(question, previous),
+    );
     // One follow-up per question, at most: a technical answer has had its
     // probe, and any other has had one once a reply asked something of its
     // own. Measured live 2026-09-29: allowed "if unclear, ask a follow-up" on
@@ -410,10 +432,9 @@ export class InterviewFlow {
         question: index,
       };
     }
-    const followUp =
-      this.step.kind === 'probe' || this.followUps > 0
-        ? 'Do not ask anything more about it.'
-        : 'If their answer was unclear, ask one short follow-up about it and stop there.';
+    const followUp = mayFollowUp
+      ? 'If their answer was unclear, ask one short follow-up about it and stop there.'
+      : 'Do not ask anything more about it.';
     return {
       instructions: `${VOICE} Your last question was: "${previous}". Now look at their reply. ${OFF_TOPIC} If they asked you to repeat it, repeat it more simply and stop. ${followUp} ${HOLD} ${aboutTheRole(this.script.roleFacts)} Otherwise: ${REACT} Then ask: "${question}"`,
       mayEnd: false,
@@ -442,19 +463,27 @@ export class InterviewFlow {
   }
 }
 
-/** Whether a transcript says a line: most of its longer words, in any order,
- * loose enough for "Could you tell me" against "Can you tell me". */
-export function sounds(transcript: string, line: string): boolean {
+/** How much of a line's longer words a transcript says, from 0 to 1, in any
+ * order. Looked for in the transcript run together, so "TestLabs" says "Test
+ * Labs" (measured live 2026-10-01: a company name written one way and spoken
+ * the other failed the match, and the question was asked three times). */
+function share(transcript: string, line: string): number {
   const words = (text: string) =>
     text
       .toLowerCase()
       .replace(/[^a-z0-9 ]/g, ' ')
       .split(/\s+/)
       .filter((word) => word.length > 3);
-  const heard = new Set(words(transcript));
+  const heard = transcript.toLowerCase().replace(/[^a-z0-9]/g, '');
   const wanted = words(line);
-  if (wanted.length === 0) return true;
-  return wanted.filter((word) => heard.has(word)).length / wanted.length >= 0.6;
+  if (wanted.length === 0) return 1;
+  return wanted.filter((word) => heard.includes(word)).length / wanted.length;
+}
+
+/** Whether a transcript says a line: most of its longer words, in any order,
+ * loose enough for "Could you tell me" against "Can you tell me". */
+export function sounds(transcript: string, line: string): boolean {
+  return share(transcript, line) >= 0.6;
 }
 
 /** The question at the end of a reply, without what came before it, for

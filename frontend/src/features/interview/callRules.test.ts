@@ -200,6 +200,58 @@ describe('InterviewFlow', () => {
     expect(flow.candidateSpoke()?.instructions).toContain(SCRIPT.opening);
   });
 
+  it('takes the next question in her own words, so it is never asked three times', () => {
+    // Measured live 2026-10-01: "What do you know about Test Labs, and why
+    // would you like to join?" said as "TestLabs" and reworded failed the
+    // word match, and the same question was asked three times.
+    const company = 'What do you know about Test Labs, and why would you like to join?';
+    const flow = new InterviewFlow({
+      ...SCRIPT,
+      questions: [SCRIPT.questions[0], company, 'What is your notice period?'],
+      notes: {},
+    });
+    flow.start();
+    through(flow, SCRIPT.greeting);
+    flow.candidateSpoke();
+    through(flow, SCRIPT.opening);
+    flow.candidateSpoke();
+    through(flow, SCRIPT.questions[0]);
+
+    flow.candidateSpoke();
+    through(flow, 'Got it. So, what drew you to TestLabs, and what do you know about us?');
+    expect(flow.current?.text).toBe(company);
+
+    // Reworded further still, it is still nearer the next question than a
+    // follow-up on the last answer.
+    const next = flow.candidateSpoke();
+    expect(next?.question).toBe(2);
+    through(flow, 'Thanks. How soon could you start, what notice do you have?');
+    expect(flow.current?.text).toBe('What is your notice period?');
+  });
+
+  it('on the last try, any new question is the next one, but not the last one again', () => {
+    const flow = new InterviewFlow({ ...SCRIPT, notes: {} });
+    flow.start();
+    through(flow, SCRIPT.greeting);
+    flow.candidateSpoke();
+    through(flow, SCRIPT.opening);
+    flow.candidateSpoke();
+    through(flow, SCRIPT.questions[0]);
+    flow.candidateSpoke();
+    through(flow, 'Which team was that in?');
+    flow.candidateSpoke();
+    through(flow, 'And how big was it?');
+
+    const forced = flow.candidateSpoke();
+    expect(forced?.instructions).toContain('Say nothing else.');
+    through(flow, 'Sure. Could you tell me about your current role again?');
+    expect(flow.current?.text).toBe(SCRIPT.questions[0]);
+
+    flow.candidateSpoke();
+    through(flow, 'Okay. And what are you hoping to earn?');
+    expect(flow.current?.text).toBe(SCRIPT.questions[1]);
+  });
+
   it('checks in after a silence with the last thing asked', () => {
     const flow = new InterviewFlow(SCRIPT);
     through(flow, SCRIPT.greeting);
@@ -338,6 +390,15 @@ describe('sounds', () => {
       true,
     );
     expect(sounds('What tools do you use?', SCRIPT.questions[0])).toBe(false);
+  });
+
+  it('hears a name written one way and said run together', () => {
+    expect(
+      sounds(
+        'What do you know about TestLabs, and why would you like to join?',
+        'What do you know about Test Labs, and why would you like to join?',
+      ),
+    ).toBe(true);
   });
 });
 
