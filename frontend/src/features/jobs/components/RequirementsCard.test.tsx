@@ -51,7 +51,7 @@ function answering(answer: JobRequirements) {
   fetchRequirements.mockResolvedValue(answer);
 }
 
-function showCard(jobStatus: 'OPEN' | 'CLOSED' = 'OPEN') {
+function showCard(jobStatus: 'DRAFT' | 'OPEN' | 'CLOSED' = 'DRAFT') {
   return render(<RequirementsCard jobId="job-1" jobStatus={jobStatus} />);
 }
 
@@ -67,6 +67,15 @@ describe('RequirementsCard', () => {
     showCard();
 
     expect(await screen.findByText(/reading the job description/i)).toBeInTheDocument();
+  });
+
+  it('is fixed once published, and says why', async () => {
+    answering({ status: 'READY', requirements: [PYTHON] });
+
+    showCard('OPEN');
+
+    expect(await screen.findByText(/This opening is published, so they are fixed/)).toBeVisible();
+    expect(screen.queryByRole('button', { name: /edit/i })).not.toBeInTheDocument();
   });
 
   it('says so when nobody could read the description', async () => {

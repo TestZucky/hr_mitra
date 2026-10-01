@@ -106,6 +106,18 @@ _EMPTY_FILE = "That file is empty."
 _FILE_TOO_LARGE = f"A job description must be at most {MAX_JD_BYTES // (1024 * 1024)} MB."
 _NO_JD = "This job has no job description file."
 _CLOSED = "This job is closed."
+_PUBLISHED = (
+    "This opening is published, so its job description and requirements are fixed: every "
+    "candidate is judged against the same ones. To change them, close it and create a new "
+    "opening."
+)
+# What a published opening's candidates were judged against (2026-10-02): fixed
+# once it takes CVs, so a later edit cannot judge new candidates against a
+# different role than the ones already screened. The bar, pay and department
+# stay editable: the bar applies to everyone at once, and the rest judge nobody.
+FIXED_ONCE_PUBLISHED = frozenset(
+    {"title", "description", "location", "work_mode", "experience", "notice_period"}
+)
 _ARCHIVED = "This job is archived. Restore it to make changes."
 
 
@@ -297,6 +309,8 @@ async def update(
 
     if changes or moving_to:
         _must_be_editable(job)
+    if FIXED_ONCE_PUBLISHED & {key for key, value in changes.items() if value != getattr(job, key)}:
+        _must_be_draft(job)
     if rewritten:
         await rate_limit.guard(client, limits.JD_UPLOAD, hr_user_id=scope.hr_user_id, ip=ip)
 
@@ -421,6 +435,7 @@ async def attach_jd(
 
     job = await get(scope, job_id)
     _must_be_editable(job)
+    _must_be_draft(job)
 
     if not data:
         raise UnprocessableError(
@@ -628,6 +643,7 @@ async def correct_requirements(
     """
     job = await get(scope, job_id)
     _must_be_editable(job)
+    _must_be_draft(job)
 
     job.requirements = requirements.usable(corrected)
     job.requirements_status = RequirementsStatus.READY
@@ -691,6 +707,14 @@ def _must_be_editable(job: Job) -> None:
     if job.status == JobStatus.CLOSED:
         # A closed opening is a record of what happened, not a draft to revise.
         raise ConflictError(_CLOSED, code="JOB_CLOSED")
+
+
+def _must_be_draft(job: Job) -> None:
+    """Refuse a change to what a published opening's candidates are judged
+    against: the description, the JD, the requirements and the role's facts
+    (`FIXED_ONCE_PUBLISHED`)."""
+    if job.status != JobStatus.DRAFT:
+        raise ConflictError(_PUBLISHED, code="JOB_PUBLISHED")
 
 
 def _check_band(job: Job, changes: dict[str, Any]) -> None:

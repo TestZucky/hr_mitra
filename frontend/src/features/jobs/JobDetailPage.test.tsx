@@ -365,11 +365,18 @@ describe('JobDetailPage', () => {
     expect(screen.queryByRole('button', { name: 'Archive' })).not.toBeInTheDocument();
   });
 
-  it('publishes a draft in one click, and asks for the job again', async () => {
+  it('asks to review carefully, then publishes a draft and asks for the job again', async () => {
     fetchJob.mockResolvedValue({ ...JOB, status: 'DRAFT' });
 
     renderPage();
     await userEvent.click(await screen.findByRole('button', { name: 'Publish' }));
+    // Published, the summary is fixed (2026-10-02): said before, not after.
+    const confirm = await screen.findByRole('dialog', {
+      name: 'Review carefully before publishing',
+    });
+    expect(within(confirm).getByText(/cannot be changed/)).toBeVisible();
+    expect(changeJobStatus).not.toHaveBeenCalled();
+    await userEvent.click(within(confirm).getByRole('button', { name: 'Publish' }));
 
     await vi.waitFor(() => expect(changeJobStatus).toHaveBeenCalledWith('job-1', 'OPEN'));
     // The badge, the upload card and the requirements all read the status from
@@ -474,6 +481,10 @@ describe('JobDetailPage', () => {
     const publish = within(dialog).getByRole('button', { name: 'Publish' });
     await vi.waitFor(() => expect(publish).toBeEnabled());
     await userEvent.click(publish);
+    const confirm = await screen.findByRole('dialog', {
+      name: 'Review carefully before publishing',
+    });
+    await userEvent.click(within(confirm).getByRole('button', { name: 'Publish' }));
 
     await vi.waitFor(() => expect(changeJobStatus).toHaveBeenCalledWith('job-1', 'OPEN'));
   });
