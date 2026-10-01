@@ -38,7 +38,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from typing import Any
 
-from app.core.scoring import CREDIT, PREFERRED_WEIGHT, REQUIRED_WEIGHT, REVIEW_BAND
+from app.core.scoring import CREDIT, MUST_HAVE_GATE, PREFERRED_WEIGHT, REQUIRED_WEIGHT, REVIEW_BAND
 from app.features.cv_screenings.matching import MatchVerdict, Resolved
 from app.features.cv_screenings.model import ScreeningDecision
 from app.features.cv_screenings.rules import Checked, Verdict
@@ -109,6 +109,8 @@ class Decision:
     reason: str
     # `None` when there were no requirements to score against.
     match_percent: int | None = None
+    # The score part by part (`rubric.breakdown`), its total the match %.
+    breakdown: dict[str, Any] | None = None
 
 
 def combine(checked: list[Checked], answered: list[Resolved]) -> list[Outcome]:
@@ -274,7 +276,9 @@ def _list(labels: list[str]) -> str:
     return f"{', '.join(labels[:-1])} or {labels[-1]}"
 
 
-def against_bar(decision: str, match_percent: int | None, bar: int | None) -> ScreeningDecision:
+def against_bar(
+    decision: str, match_percent: int | None, bar: int | None, must_have_percent: int | None = None
+) -> ScreeningDecision:
     """What a screening stands as against its opening's bar (D23).
 
     `decision` is what this module decided when the CV was screened; the bar is
@@ -289,6 +293,10 @@ def against_bar(decision: str, match_percent: int | None, bar: int | None) -> Sc
     if match_percent is None or bar is None:
         return ScreeningDecision(decision)
     if match_percent >= bar:
+        # Must-haves are must-haves (2026-10-02): too few shown, and the
+        # bar is not enough to pass on.
+        if must_have_percent is not None and must_have_percent < MUST_HAVE_GATE:
+            return ScreeningDecision.REVIEW
         return ScreeningDecision.PASS
     if match_percent >= bar - REVIEW_BAND:
         return ScreeningDecision.REVIEW
@@ -303,6 +311,7 @@ def reason_against_bar(
     bar: int | None,
     missing: Sequence[dict[str, Any]],
     uncertain: Sequence[dict[str, Any]],
+    must_have_percent: int | None = None,
 ) -> str:
     """The sentence behind `against_bar`'s answer.
 
@@ -311,12 +320,17 @@ def reason_against_bar(
     bar's, so the sentence is too, with what the CV did not show, which is what
     a person deciding a REVIEW needs to look for.
     """
-    verdict = against_bar(decision, match_percent, bar)
+    verdict = against_bar(decision, match_percent, bar, must_have_percent)
     if decision == ScreeningDecision.REJECT or match_percent is None or bar is None:
         return reason
 
     if verdict == ScreeningDecision.PASS:
         said = f"{match_percent}% match, at or above your {bar}% bar."
+    elif match_percent >= bar:
+        said = (
+            f"{match_percent}% match, at or above your {bar}% bar, but only "
+            f"{must_have_percent}% of the must-have skills were shown, so it is yours to decide."
+        )
     elif verdict == ScreeningDecision.REVIEW:
         said = (
             f"{match_percent}% match, within {REVIEW_BAND} points under your {bar}% bar, "

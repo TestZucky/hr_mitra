@@ -19,9 +19,33 @@ DEFAULT_BAR = 60
 # (REVIEW); further under is REJECT (D23).
 REVIEW_BAND = 5
 
-# --- The CV score, 0 to 100 (D17) --------------------------------------------
+# --- The CV score, 0 to 100 (2026-10-02, `cv_screenings.rubric`) -------------
 
-# A must-have requirement counts twice a nice-to-have one.
+# The rubric's name, saved with every screening scored by it, so a change to
+# the weights below never rewrites what an old score meant.
+CV_RUBRIC = "cv-v1"
+
+# Points out of 100 for each part of the CV score. A part the opening does not
+# ask about (no domain, no nice-to-haves) gives its points to the rest, in
+# proportion, so no candidate loses points for something the JD never asked.
+CV_WEIGHTS = {
+    "must_have_skills": 35,
+    "relevant_experience": 25,
+    "role_match": 15,
+    "nice_to_have_skills": 10,
+    "domain": 5,
+    "education_certifications": 5,
+    "achievements_projects": 5,
+}
+
+# Must-have skills are must-haves: a CV showing less than this share of the
+# must-have points is never passed by the bar, however high the rest scored
+# it; the HR decides (REVIEW). Measured 2026-10-02: a Java developer with
+# strong experience and achievements scored 63 for a Python role.
+MUST_HAVE_GATE = 60
+
+# Which opening a CV sent with no opening fits best (T35.1): a must-have it
+# shows counts twice a nice-to-have one. Picks the opening, never the score.
 REQUIRED_WEIGHT = 2
 PREFERRED_WEIGHT = 1
 

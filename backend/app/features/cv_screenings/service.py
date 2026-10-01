@@ -14,7 +14,7 @@ inventing a second path to the same table.
 
 import logging
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 from uuid import UUID
 
@@ -23,7 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import scoring
 from app.core.ownership import Scope
-from app.features.cv_screenings import matching, policy, repository, rules
+from app.features.cv_screenings import matching, policy, repository, rubric, rules
 from app.features.cv_screenings.matching import MatchVerdict
 from app.features.cv_screenings.model import CvScreening, ScreeningDecision
 
@@ -48,7 +48,9 @@ def stand(screening: CvScreening, bar: int | None) -> Standing:
     """This screening against this bar, or against none for a CV in no opening."""
     return Standing(
         screening=screening,
-        decision=policy.against_bar(screening.decision, screening.match_percent, bar),
+        decision=policy.against_bar(
+            screening.decision, screening.match_percent, bar, screening.must_have_percent
+        ),
         reason=policy.reason_against_bar(
             decision=screening.decision,
             reason=screening.reason,
@@ -56,6 +58,7 @@ def stand(screening: CvScreening, bar: int | None) -> Standing:
             bar=bar,
             missing=screening.missing_requirements,
             uncertain=screening.uncertain_requirements,
+            must_have_percent=screening.must_have_percent,
         ),
     )
 
@@ -101,6 +104,12 @@ async def latest_screenings_of(
     return {screening.application_id: screening for screening in newest}
 
 
+def scoring_items(profile: dict[str, Any] | None) -> list[dict[str, Any]]:
+    """What a role profile adds to an opening's numbered items for the read
+    of a CV: scored, never deciding (`rubric.scoring_items`)."""
+    return rubric.scoring_items(profile)
+
+
 def fit(
     requirements: list[dict[str, Any]],
     parsed_data: dict[str, Any] | None,
@@ -136,6 +145,8 @@ async def record(
     missing: list[dict[str, Any]] | None = None,
     uncertain: list[dict[str, Any]] | None = None,
     match_percent: int | None = None,
+    score_breakdown: dict[str, Any] | None = None,
+    must_have_percent: int | None = None,
     model_name: str | None = None,
     prompt_version: str | None = None,
 ) -> CvScreening:
@@ -163,6 +174,8 @@ async def record(
         missing_requirements=missing,
         uncertain_requirements=uncertain,
         match_percent=match_percent,
+        score_breakdown=score_breakdown,
+        must_have_percent=must_have_percent,
         model_name=model_name,
         prompt_version=prompt_version,
     )
@@ -189,6 +202,7 @@ def decide_about(
     requirements: list[dict[str, Any]],
     parsed_data: dict[str, Any] | None,
     answered: list[matching.Resolved],
+    profile: dict[str, Any] | None = None,
 ) -> policy.Decision:
     """The three layers, and nothing written down.
 
@@ -203,8 +217,22 @@ def decide_about(
     would drift from the product the first time the order changed, and would
     report a score for something nobody ships.
     """
-    checked = rules.check_all(requirements, parsed_data)
-    return policy.decide(policy.combine(checked, answered), parsed_data)
+    # The requirements, then the role profile's scoring items, in the order
+    # the read asked about them (`applications._read`).
+    items = [*requirements, *rubric.scoring_items(profile)]
+    outcomes = policy.combine(rules.check_all(items, parsed_data), answered)
+    # **Only the requirements decide** PASS, REVIEW or REJECT; the scoring
+    # items add to the score alone (2026-10-02).
+    decided = policy.decide(
+        [item for item in outcomes if item.requirement.get("kind") not in rubric.SCORED_ONLY],
+        parsed_data,
+    )
+    scored = rubric.breakdown(
+        [rubric.Judged(item.requirement, item.verdict, item.evidence) for item in outcomes],
+        parsed_data,
+        profile,
+    )
+    return replace(decided, match_percent=scored["total"] if scored else None, breakdown=scored)
 
 
 async def screen(
@@ -216,6 +244,7 @@ async def screen(
     answered: list[matching.Resolved],
     model_name: str | None,
     prompt_version: str | None,
+    profile: dict[str, Any] | None = None,
 ) -> CvScreening:
     """Decide one CV against one opening, and write the decision down.
 
@@ -233,7 +262,9 @@ async def screen(
     was a model that answered out of shape. Without a % the decision stands as
     REVIEW for a person (`policy.against_bar`); a failed rule still rejects.
     """
-    decided = decide_about(requirements=requirements, parsed_data=parsed_data, answered=answered)
+    decided = decide_about(
+        requirements=requirements, parsed_data=parsed_data, answered=answered, profile=profile
+    )
     read_by_model = model_name is not None
     return await record(
         scope,
@@ -244,6 +275,12 @@ async def screen(
         missing=[item.stored() for item in decided.missing],
         uncertain=[item.stored() for item in decided.uncertain],
         match_percent=decided.match_percent if read_by_model else None,
+        score_breakdown=decided.breakdown if read_by_model else None,
+        must_have_percent=(
+            decided.breakdown.get("must_have_percent")
+            if read_by_model and decided.breakdown
+            else None
+        ),
         model_name=model_name,
         prompt_version=prompt_version,
     )

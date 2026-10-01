@@ -791,10 +791,12 @@ def test_the_lists_and_the_rows_apply_the_same_rule() -> None:
     case, each side of each edge, a failed rule, no %, no bar, is run
     through both and compared."""
     cases = [
-        (decision, percent, bar)
+        (decision, percent, bar, must)
         for decision in ScreeningDecision
         for percent in (None, 0, 54, 55, 59, 60, 61, 100)
         for bar in (None, 0, 3, 60, 100)
+        # The must-have gate (2026-10-02): none, each side of it.
+        for must in (None, 59, 60)
     ]
 
     async def check() -> None:
@@ -803,12 +805,14 @@ def test_the_lists_and_the_rows_apply_the_same_rule() -> None:
                 column("decision", String),
                 column("match_percent", Integer),
                 column("min_match_percent", Integer),
+                column("must_have_percent", Integer),
                 name="cases",
-            ).data([(decision.value, percent, bar) for decision, percent, bar in cases])
+            ).data([(decision.value, percent, bar, must) for decision, percent, bar, must in cases])
             in_sql = (await db.execute(select(_standing(rows, rows.c.min_match_percent)))).scalars()
 
             assert list(in_sql) == [
-                against_bar(decision, percent, bar).value for decision, percent, bar in cases
+                against_bar(decision, percent, bar, must).value
+                for decision, percent, bar, must in cases
             ]
 
     asyncio.run(check())
