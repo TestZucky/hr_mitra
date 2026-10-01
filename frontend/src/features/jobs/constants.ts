@@ -237,6 +237,10 @@ export const MAX_REQUIREMENT_YEARS = 60;
 export const MAX_HIKE_PERCENT = 200;
 export const DEFAULT_MAX_HIKE_PERCENT = 30;
 
+/** The most AI phone screens one opening may be limited to, mirroring
+ * `MAX_AI_CALL_LIMIT` in `jobs/model.py`. */
+export const MAX_AI_CALL_LIMIT = 1000;
+
 /** Lakhs per annum, to two places, which is what the column holds. */
 export const SALARY_DECIMALS = 2;
 

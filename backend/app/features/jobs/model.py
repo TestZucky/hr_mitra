@@ -23,6 +23,10 @@ MAX_DESCRIPTION_LENGTH = 20_000
 # and this is the answer when the HR leaves it alone.
 DEFAULT_MIN_MATCH_PERCENT = scoring.DEFAULT_BAR
 
+# The most AI phone screens one opening may be limited to: above this it is a
+# typo, and no limit at all is null.
+MAX_AI_CALL_LIMIT = 1000
+
 # The biggest hike on a candidate's current salary an opening can say it
 # offers. Above this it is a typo, not a policy.
 MAX_HIKE_PERCENT = 200
@@ -84,6 +88,9 @@ class Job(Owned, TimestampMixin, Base):
         CheckConstraint(
             f"max_hike_percent BETWEEN 1 AND {MAX_HIKE_PERCENT}", name="max_hike_percent_range"
         ),
+        CheckConstraint(
+            f"ai_call_limit BETWEEN 1 AND {MAX_AI_CALL_LIMIT}", name="ai_call_limit_range"
+        ),
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid7)
@@ -111,6 +118,14 @@ class Job(Owned, TimestampMixin, Base):
     # far less than the budget does. Null: she notes the expectation and
     # does not negotiate.
     max_hike_percent: Mapped[int | None] = mapped_column(SmallInteger)
+
+    # Whether this opening's candidates get the AI phone screen (2026-10-02):
+    # some HRs would rather call every candidate themselves. Off, a passing
+    # candidate still reaches the telephonic round with no link sent; the HR
+    # can still send one by hand. And how many calls this opening may use at
+    # most, null for no limit beyond the account's own credit.
+    ai_calls_enabled: Mapped[bool] = mapped_column(server_default=text("true"))
+    ai_call_limit: Mapped[int | None] = mapped_column(SmallInteger)
 
     # Free text - "4 to 7 years", "Immediate", "60 days". The structured
     # version a machine can compare against lives in `requirements` (T13).

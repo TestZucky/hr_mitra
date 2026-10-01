@@ -216,6 +216,13 @@ def ever_invited(scope: Scope) -> Select[tuple[UUID]]:
     return repository.invited(scope)
 
 
+async def calls_used_for(scope: Scope, job_id: UUID) -> int:
+    """The AI phone screens this opening has used, for its call limit
+    (2026-10-02): every link sent for its candidates, less the ones that gave
+    their screen back unused."""
+    return await repository.charged_among(scope, applications.of_job(scope, job_id))
+
+
 def calls_of(scope: Scope) -> applications.Calls:
     """The telephonic round's sets, as subqueries for an opening's funnel."""
     return applications.Calls(
@@ -292,6 +299,8 @@ async def invite_if_due(
         return None
     if await repository.live_for(scope, application_id) is not None:
         return None
+    if not await _opening_allows_a_call(scope, subject, application_id):
+        return None
     # Looked at before the questions are written, so an HR past the free plan
     # costs no model call per candidate; the claim below is what holds.
     room = await hr_users.used(db, scope.hr_user_id, Usage.AI_CALLS) < (
@@ -328,6 +337,38 @@ async def invite_if_due(
         entity_id=interview.id,
     )
     return interview
+
+
+async def _opening_allows_a_call(
+    scope: Scope, subject: applications.InterviewSubject, application_id: UUID
+) -> bool:
+    """Whether this opening sends AI phone screens on its own (2026-10-02):
+    switched on, and under its call limit if it has one. Only the automatic
+    link: the HR sending one from the candidate page is their own choice.
+
+    **A soft limit**: two candidates of one opening invited at the same moment
+    can take it one past. The free plan's claim is the hard limit, and an
+    opening's limit is the HR's own budget, not a promise to anybody else."""
+    reason = None
+    if not subject.ai_calls_enabled:
+        reason = "interview.calls_off"
+    elif subject.ai_call_limit is not None and (
+        await calls_used_for(scope, subject.job_id) >= subject.ai_call_limit
+    ):
+        reason = "interview.opening_limit_reached"
+    if reason is None:
+        return True
+    # Not an error: the candidate waits in the telephonic round, and the
+    # candidate page tells the HR to call them or send the link themselves.
+    logger.info(
+        "no interview link: the opening sends no more AI calls",
+        extra={
+            "event": reason,
+            "hrUserId": str(scope.hr_user_id),
+            "applicationId": str(application_id),
+        },
+    )
+    return False
 
 
 async def resend(

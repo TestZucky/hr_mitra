@@ -83,6 +83,16 @@ def expired_unused(scope: Scope, now: datetime) -> Select[tuple[UUID]]:
     )
 
 
+async def charged_among(scope: Scope, application_ids: Select[tuple[UUID]]) -> int:
+    """How many of these applications' links hold or have spent an AI phone
+    screen: every link but one that gave its screen back."""
+    return await scope.count(
+        Interview,
+        Interview.application_id.in_(application_ids),
+        Interview.allowance_released_at.is_(None),
+    )
+
+
 def invited(scope: Scope) -> Select[tuple[UUID]]:
     """The applications ever sent a link, as a subquery, whatever came of it."""
     return select(Interview.application_id).where(Interview.hr_user_id == scope.hr_user_id)

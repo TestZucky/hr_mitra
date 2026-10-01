@@ -259,9 +259,11 @@ class ApplicationStats(BaseModel):
     call_unsure: int
     call_failed: int
     shortlisted: int
+    # The AI phone screens this opening has used, against its call limit.
+    ai_calls_used: int
 
     @classmethod
-    def of(cls, stats: Stats) -> "ApplicationStats":
+    def of(cls, stats: Stats, ai_calls_used: int) -> "ApplicationStats":
         return cls(
             total=stats.total,
             passed=stats.passed,
@@ -276,6 +278,7 @@ class ApplicationStats(BaseModel):
             call_unsure=stats.call_unsure,
             call_failed=stats.call_failed,
             shortlisted=stats.shortlisted,
+            ai_calls_used=ai_calls_used,
         )
 
 

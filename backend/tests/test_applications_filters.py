@@ -434,6 +434,7 @@ def test_the_stats_count_the_opening_not_the_page() -> None:
                 "callUnsure": 0,
                 "callFailed": 0,
                 "shortlisted": 0,
+                "aiCallsUsed": 0,
             }
 
     asyncio.run(check())
@@ -497,6 +498,8 @@ def test_the_stats_follow_a_candidate_through_the_telephonic_round() -> None:
                 "callUnsure": 0,
                 "callFailed": 1,
                 "shortlisted": 1,
+                # Six links, none given back: the one called twice used two.
+                "aiCallsUsed": 6,
             }
 
     asyncio.run(check())

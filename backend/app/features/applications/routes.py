@@ -134,7 +134,10 @@ async def application_stats(scope: CallerScope, job_id: UUID) -> ApplicationStat
     Not audited, like the list it sits above: an HR looking at their own
     dashboard is not an action a trail is kept for.
     """
-    return ApplicationStats.of(await service.stats(scope, job_id, calls=interviews.calls_of(scope)))
+    return ApplicationStats.of(
+        await service.stats(scope, job_id, calls=interviews.calls_of(scope)),
+        ai_calls_used=await interviews.calls_used_for(scope, job_id),
+    )
 
 
 @router.get("", responses=problems(401, 404, 422))

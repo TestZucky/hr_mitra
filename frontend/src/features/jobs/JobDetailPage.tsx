@@ -36,6 +36,7 @@ import type { ApplicationStats, ApplicationStatus, JobStatus } from '@/types';
 import { archiveJob, changeJobStatus, restoreJob } from './api';
 import { CandidatesTable } from './components/CandidatesTable';
 import { CvUploadCard } from './components/CvUploadCard';
+import { AiCallsFilter } from './components/AiCallsFilter';
 import { MatchBarFilter } from './components/MatchBarFilter';
 import { PipelineCard } from './components/PipelineCard';
 import { RequirementsCard } from './components/RequirementsCard';
@@ -317,6 +318,15 @@ export function JobDetailPage() {
                     />
                     <MatchBarFilter
                       job={job}
+                      onChanged={(saved) => {
+                        apply(saved);
+                        applications.refresh();
+                      }}
+                      editable={!archived && job.status !== 'CLOSED'}
+                    />
+                    <AiCallsFilter
+                      job={job}
+                      used={stats?.aiCallsUsed ?? null}
                       onChanged={(saved) => {
                         apply(saved);
                         applications.refresh();

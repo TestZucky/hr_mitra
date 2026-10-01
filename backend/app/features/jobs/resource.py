@@ -10,6 +10,7 @@ from pydantic.alias_generators import to_camel
 
 from app.features.jobs.model import (
     DEFAULT_MIN_MATCH_PERCENT,
+    MAX_AI_CALL_LIMIT,
     MAX_DESCRIPTION_LENGTH,
     MAX_HIKE_PERCENT,
     Job,
@@ -81,6 +82,10 @@ class NewJob(BaseModel):
     # The most the interviewer says this opening offers over a candidate's
     # current salary. Left out: no negotiation on the call.
     max_hike_percent: int | None = Field(default=None, ge=1, le=MAX_HIKE_PERCENT)
+    # The AI phone screen for this opening (2026-10-02): on unless the HR
+    # says otherwise, with an optional limit on how many calls it may use.
+    ai_calls_enabled: bool = True
+    ai_call_limit: int | None = Field(default=None, ge=1, le=MAX_AI_CALL_LIMIT)
 
     @field_validator("salary_max_lpa")
     @classmethod
@@ -121,6 +126,8 @@ class JobResponse(BaseModel):
     notice_period: str | None
     min_match_percent: int
     max_hike_percent: int | None
+    ai_calls_enabled: bool
+    ai_call_limit: int | None
 
     # The name HR uploaded, so a client can say which file is attached.
     # `jd_storage_uri` is deliberately **not** here: the object's name is ours,
@@ -151,6 +158,8 @@ class JobResponse(BaseModel):
             notice_period=job.notice_period,
             min_match_percent=job.min_match_percent,
             max_hike_percent=job.max_hike_percent,
+            ai_calls_enabled=job.ai_calls_enabled,
+            ai_call_limit=job.ai_call_limit,
             jd_file_name=job.jd_file_name,
             status=job.status,
             requirements_status=job.requirements_status,
@@ -341,6 +350,10 @@ class JobChanges(BaseModel):
     min_match_percent: int | None = Field(default=None, ge=0, le=100)
     # Null is allowed here: it turns the negotiation off.
     max_hike_percent: int | None = Field(default=None, ge=1, le=MAX_HIKE_PERCENT)
+    # Editable once published: whether a call happens judges nobody. Null on
+    # the limit lifts it; on the switch it is a 422.
+    ai_calls_enabled: bool | None = None
+    ai_call_limit: int | None = Field(default=None, ge=1, le=MAX_AI_CALL_LIMIT)
 
     # An unknown value here is a typo, and 422 says which field. Whether a
     # *known* one is reachable from where the job is now is a rule, not a
@@ -355,6 +368,13 @@ class JobChanges(BaseModel):
         the field was sent: leaving it out still means "leave it alone"."""
         if value is None:
             raise ValueError("must be a number from 0 to 100")
+        return value
+
+    @field_validator("ai_calls_enabled")
+    @classmethod
+    def _calls_on_or_off(cls, value: bool | None) -> bool:
+        if value is None:
+            raise ValueError("must be true or false")
         return value
 
     @field_validator("work_mode")

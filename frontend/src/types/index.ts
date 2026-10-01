@@ -157,6 +157,8 @@ export interface ApplicationStats {
   callUnsure: number;
   callFailed: number;
   shortlisted: number;
+  /** The AI phone screens this opening has used, against `Job.aiCallLimit`. */
+  aiCallsUsed: number;
 }
 
 /** Where a candidate's interview is, as the candidates list is narrowed by
@@ -369,6 +371,12 @@ export interface Job {
   /** The most the AI interviewer offers over a candidate's current salary, in
    * percent, or null when she only notes the expectation. */
   maxHikePercent: number | null;
+  /** Whether a candidate who reaches the telephonic round is sent an AI phone
+   * screen link on their own. Off, the HR calls them or sends one by hand. */
+  aiCallsEnabled: boolean;
+  /** The most AI phone screens this opening sends on its own, or null for no
+   * limit beyond the plan's. */
+  aiCallLimit: number | null;
   /** The uploaded JD's name, or null when none was uploaded (T09.2b). */
   jdFileName: string | null;
   status: JobStatus;

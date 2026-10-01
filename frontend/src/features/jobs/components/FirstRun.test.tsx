@@ -39,6 +39,8 @@ const SAVED: Job = {
   noticePeriod: '30 days',
   minMatchPercent: 60,
   maxHikePercent: 30,
+  aiCallsEnabled: true,
+  aiCallLimit: null,
   jdFileName: null,
   status: 'DRAFT',
   requirementsStatus: 'PENDING',

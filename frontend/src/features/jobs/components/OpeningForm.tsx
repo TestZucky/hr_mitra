@@ -29,6 +29,8 @@ import {
   PLACE_ALIASES,
   PLACES_BY_COUNTRY,
 } from '../locations';
+import { aiCallsBody, type AiCallsValue } from '../aiCalls';
+import { AiCallsField } from './AiCallsField';
 import { JdInput } from './JdInput';
 import { MatchBarField } from './MatchBarField';
 import { RocketLaunch } from './RocketLaunch';
@@ -67,6 +69,8 @@ interface JobForm {
   /** The strictness bar (T39.2). A number, not a string like the rest: it
    * comes from a slider, never from typing. */
   minMatchPercent: number;
+  /** AI phone screens on by default (2026-10-02), with no limit. */
+  aiCalls: AiCallsValue;
 }
 
 const INITIAL_FORM: JobForm = {
@@ -84,6 +88,7 @@ const INITIAL_FORM: JobForm = {
   jd: '',
   // The server's default too, so leaving the slider alone sends what it shows.
   minMatchPercent: 60,
+  aiCalls: { enabled: true, limit: '' },
 };
 
 const WORK_MODES = Object.keys(WORK_MODE_LABELS) as WorkMode[];
@@ -111,6 +116,16 @@ function toNewJob(form: JobForm, workMode: WorkMode): NewJob {
     ...(form.noticePeriod ? { noticePeriod: form.noticePeriod } : {}),
     ...(form.maxHike ? { maxHikePercent: Number(form.maxHike) } : {}),
     minMatchPercent: form.minMatchPercent,
+    ...aiCallsRequest(form.aiCalls),
+  };
+}
+
+/** Only what differs from the server's default (on, no limit) is sent. */
+function aiCallsRequest(value: AiCallsValue): Pick<NewJob, 'aiCallsEnabled' | 'aiCallLimit'> {
+  const { aiCallsEnabled, aiCallLimit } = aiCallsBody(value);
+  return {
+    ...(aiCallsEnabled ? {} : { aiCallsEnabled }),
+    ...(aiCallLimit === null ? {} : { aiCallLimit }),
   };
 }
 
@@ -126,6 +141,7 @@ const FIELD_LABELS: Record<string, string> = {
   salaryMaxLpa: 'Salary max',
   experience: 'Experience',
   maxHikePercent: 'Max hike',
+  aiCallLimit: 'Call limit',
 };
 
 /**
@@ -530,6 +546,19 @@ export function OpeningForm({
           <MatchBarField
             value={form.minMatchPercent}
             onChange={(value) => setForm((previous) => ({ ...previous, minMatchPercent: value }))}
+          />
+        </Section>
+
+        <Section
+          flat={flat}
+          className={flat ? 'mt-7' : 'mt-5'}
+          title="AI phone screen"
+          note="A short AI voice call for every candidate who passes the CV screen. Turn it off to call candidates yourself. Editable on the job page."
+        >
+          <AiCallsField
+            value={form.aiCalls}
+            onChange={(value) => setForm((previous) => ({ ...previous, aiCalls: value }))}
+            limitError={fieldErrors.aiCallLimit}
           />
         </Section>
 

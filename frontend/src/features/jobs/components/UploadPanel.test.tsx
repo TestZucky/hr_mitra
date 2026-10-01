@@ -32,6 +32,8 @@ function job(overrides: Partial<Job> = {}): Job {
     noticePeriod: null,
     minMatchPercent: 60,
     maxHikePercent: 30,
+    aiCallsEnabled: true,
+    aiCallLimit: null,
     jdFileName: null,
     status: 'OPEN',
     requirementsStatus: 'READY',
