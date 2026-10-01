@@ -236,20 +236,30 @@ def _first_name(full_name: str | None) -> str | None:
 
 async def _technical_questions(
     scope: Scope, llm: LlmClient, application_id: UUID, previous: Interview | None
-) -> list[str]:
-    """The call's technical questions: the last link's again, when it had a
-    full set, so a resend costs no model call and asks what the first would
-    have; otherwise written now from the JD and the CV.
+) -> tuple[list[str], list[str]]:
+    """The call's technical questions, and the ones it must never ask, which
+    the new link keeps for its own restarts.
+
+    The last link's again, when it had a full set **and no call was ever
+    started on it**, so a resend for a lost email costs no model call and asks
+    what the first would have. Once a candidate may have heard them, new ones
+    are written avoiding every one an earlier link or attempt asked
+    (2026-10-01): otherwise hanging up and asking the HR for a new link would
+    bring back the same questions, rehearsed.
 
     **Before the free plan's claim**, never after: the claim holds the HR's
     row until the transaction ends, and a model call is seconds."""
+    retired = list(previous.retired_questions or []) if previous is not None else []
     if previous is not None:
         asked = script.technical_of(previous.questions)
-        if len(asked) >= script.TECHNICAL_QUESTIONS:
-            return asked
-    return await applications.interview_questions(
-        scope, llm, application_id, script.TECHNICAL_QUESTIONS
+        if previous.attempts == 0 and len(asked) >= script.TECHNICAL_QUESTIONS:
+            return asked, retired
+        if previous.attempts > 0:
+            retired = [*retired, *asked]
+    written = await applications.interview_questions(
+        scope, llm, application_id, script.TECHNICAL_QUESTIONS, asked=retired
     )
+    return written, retired
 
 
 async def invite_if_due(
@@ -286,12 +296,12 @@ async def invite_if_due(
     room = await hr_users.used(db, scope.hr_user_id, Usage.AI_CALLS) < (
         settings.free_interview_allowance
     )
-    technical = (
+    technical, retired = (
         await _technical_questions(
             scope, llm, application_id, await repository.latest_for(scope, application_id)
         )
         if room
-        else []
+        else ([], [])
     )
     if not room or not await hr_users.claim(
         db, scope.hr_user_id, Usage.AI_CALLS, 1, settings.free_interview_allowance
@@ -307,7 +317,7 @@ async def invite_if_due(
             },
         )
         return None
-    interview = await _create_and_send(db, scope, mailer, settings, subject, technical)
+    interview = await _create_and_send(db, scope, mailer, settings, subject, technical, retired)
     await audit_logs.record(
         db,
         action=INVITED,
@@ -352,7 +362,7 @@ async def resend(
     # Still holding the screen it was paid with, which then moves to the new
     # link: an unused link given back on expiry holds nothing to move.
     unused = live is not None and live.started_at is None and live.allowance_released_at is None
-    technical = await _technical_questions(
+    technical, retired = await _technical_questions(
         scope, llm, application_id, live or await repository.latest_for(scope, application_id)
     )
     if not unused and not await hr_users.claim(
@@ -370,7 +380,7 @@ async def resend(
         # Before the insert: one live link per candidate is a unique index.
         await db.flush()
 
-    interview = await _create_and_send(db, scope, mailer, settings, subject, technical)
+    interview = await _create_and_send(db, scope, mailer, settings, subject, technical, retired)
     await audit_logs.record(
         db,
         action=RESENT,
@@ -460,6 +470,7 @@ async def _create_and_send(
     settings: Settings,
     subject: applications.InterviewSubject,
     technical: list[str],
+    retired: list[str],
 ) -> Interview:
     """The row, then the email. **A send that fails keeps the row** with no
     `email_sent_at`, so the candidate page says the email did not go and offers
@@ -478,6 +489,7 @@ async def _create_and_send(
                 company=subject.company,
                 technical=technical,
             ),
+            retired_questions=retired or None,
         ),
     )
     link = settings.public_base_url.rstrip("/") + LINK_PATH.format(token=token)

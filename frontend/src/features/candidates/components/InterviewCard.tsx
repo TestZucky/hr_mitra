@@ -1,9 +1,10 @@
 import { Loader, Mail, Play, RefreshCw } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { ReportButton } from '@/features/feedback/ReportButton';
-import { ApiError } from '@/lib/api';
+import { waitFor } from '@/features/auth/waitFor';
+import { ApiError, ErrorCode } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { PaidPlanLink } from '@/features/plan/PaidPlanLink';
 import { usedUp } from '@/features/plan/useFreePlan';
@@ -170,20 +171,45 @@ function ResendButton({
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Past the hourly resend limit (20 an hour): said next to the button and the
+  // button held off until the server would take it, rather than a popup or a
+  // button that refuses again on every click (2026-10-01).
+  const [waitSeconds, setWaitSeconds] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (waitSeconds === null) return;
+    const timer = setTimeout(() => {
+      setWaitSeconds(null);
+      setError(null);
+    }, waitSeconds * 1000);
+    return () => clearTimeout(timer);
+  }, [waitSeconds]);
+
   return (
     <div className="flex flex-col items-end gap-1">
       <Button
         variant="ghost"
         size="sm"
-        disabled={busy}
+        disabled={busy || waitSeconds !== null}
         onClick={() => {
           setBusy(true);
           setError(null);
           resendInterview(applicationId)
             .then(onResent)
-            .catch((cause: unknown) =>
-              setError(cause instanceof ApiError ? cause.message : 'Something went wrong.'),
-            )
+            .catch((cause: unknown) => {
+              if (
+                cause instanceof ApiError &&
+                cause.code === ErrorCode.tooManyRequests &&
+                cause.retryAfterSeconds !== undefined
+              ) {
+                setWaitSeconds(cause.retryAfterSeconds);
+                setError(
+                  `You have sent a lot of links in the last hour. You can send another in ${waitFor(cause.retryAfterSeconds)}.`,
+                );
+                return;
+              }
+              setError(cause instanceof ApiError ? cause.message : 'Something went wrong.');
+            })
             .finally(() => setBusy(false));
         }}
       >

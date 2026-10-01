@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ApiError } from '@/lib/api';
 import type { Interview, Allowance } from '@/types';
 import { useInterview } from '../useInterview';
 import { InterviewCard } from './InterviewCard';
@@ -81,6 +82,26 @@ describe('InterviewCard', () => {
 
     await userEvent.click(screen.getByRole('button', { name: /resend link/i }));
     expect(resendInterview).toHaveBeenCalledWith('app-1');
+  });
+
+  it('past the hourly resend limit, says how long to wait and holds the button', async () => {
+    fetchInterview.mockResolvedValue(interview());
+    resendInterview.mockRejectedValue(
+      new ApiError({
+        status: 429,
+        code: 'TOO_MANY_REQUESTS',
+        message: 'Too many requests. Try again shortly.',
+        retryAfterSeconds: 1380,
+      }),
+    );
+    render(<Card applicationId="app-1" />);
+
+    await userEvent.click(await screen.findByRole('button', { name: /resend link/i }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'You have sent a lot of links in the last hour. You can send another in 23 minutes.',
+    );
+    expect(screen.getByRole('button', { name: /resend link/i })).toBeDisabled();
   });
 
   it('shows the result, the summary, and every answer with its mark', async () => {
