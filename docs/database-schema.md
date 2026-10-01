@@ -215,6 +215,8 @@ erDiagram
 | `audit_logs` | Many per everything. Append-only. |
 | `feedback` | Many reports and ratings per HR, and contact messages from nobody in particular. |
 | `free_plan_usage` | One plan per person, spent by any account whose address is theirs (`name+x@`, Gmail's dots, or the same address signed up again). Not owned by an account, so deleting one leaves it; holds a hash, not the address (2026-09-28). |
+| `payments` | Many purchases per HR, each with its Razorpay order. Kept when the account is deleted (`hr_user_id` set to null): a financial record (2026-10-02). |
+| `plan_grants` | One per purchase (or given by the owner): the CVs and AI phone screens it gives, with its own counters, so a returned credit goes back to the grant that paid. Keyed by `email_key` like `free_plan_usage`, never expires. `applications.cv_grant_id` and `interviews.call_grant_id` say which grant paid, null when Free did (2026-10-02, `docs/plans-and-credits.md`). |
 
 ### The job detail columns (T08.1a)
 
@@ -386,12 +388,9 @@ cascades on every owned table, so closing an account still removes everything.
 
 ## Not in the database yet
 
-- **Payment and pricing.** Nothing is stored until payment is actually built.
-  The free allowance needs no column: it is `count(applications)` for the HR
-  compared with a config value (`FREE_CV_ALLOWANCE`). That count is exact for as
-  long as candidate deletion (T30) does not exist. When payment lands, add
-  `payments` (a real one-to-many: one HR, many payments) and a count that
-  deletion cannot reduce — and decide prepaid or postpaid then, not now.
+- **Spending from a grant.** `payments` and `plan_grants` exist (2026-10-02),
+  but nothing writes them until billing is built after launch; every CV and
+  call is still paid by `free_plan_usage`.
 - **Email-verification and password-reset tokens** are signed and stateless; no
   table.
 - **Rate-limit and failed-login counters** live in Redis (T06.3), and so

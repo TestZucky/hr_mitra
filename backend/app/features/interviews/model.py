@@ -70,6 +70,12 @@ class Interview(Owned, TimestampMixin, Base):
         # At most one live link per candidate: a resend cancels the old one
         # first, and this is what makes two invites racing each other fail
         # rather than leave the candidate two working links.
+        # The grant that paid for the call; only the paid ones, as for CVs.
+        Index(
+            "ix_interviews_call_grant_id",
+            "call_grant_id",
+            postgresql_where=text("call_grant_id IS NOT NULL"),
+        ),
         Index(
             "uq_interviews_live_per_application",
             "application_id",
@@ -108,6 +114,12 @@ class Interview(Owned, TimestampMixin, Base):
     # the link that replaced it. Null while it holds it, and for good once a
     # call was started, which spent it.
     allowance_released_at: Mapped[datetime | None]
+
+    # The purchase that paid for this AI phone screen, so a link never used
+    # gives it back to that grant and no other. Null when the free plan paid.
+    call_grant_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("plan_grants.id", ondelete="RESTRICT")
+    )
 
     attempts: Mapped[int] = mapped_column(SmallInteger, server_default=text("0"))
     consented_at: Mapped[datetime | None]
