@@ -13,6 +13,7 @@ from pydantic import SecretStr
 
 from app.core.config import AppEnv, Settings, prod_violations
 from app.core.error_reporting import REDACTED, init_error_reporting, scrub
+from app.core.queue import TryLater
 
 
 def _settings(**overrides: object) -> Settings:
@@ -137,6 +138,19 @@ def test_an_event_with_nothing_to_scrub_survives_unchanged() -> None:
     event = {"message": "boom", "exception": {"values": [{"type": "ValueError"}]}}
 
     assert scrub(event, {}) == event  # type: ignore[arg-type]
+
+
+def test_a_task_that_will_try_later_is_not_reported_but_a_real_failure_is() -> None:
+    """taskiq logs every failed attempt at ERROR, including a task saying it is
+    not ready yet (an interview whose call the server is still hearing). That
+    is the retry working, and reporting it buries the crashes."""
+    event = {"message": "Exception found while executing function."}
+
+    try_later = TryLater("01a0f5ee-…")
+    assert scrub(dict(event), {"exc_info": (TryLater, try_later, None)}) is None  # type: ignore[arg-type]
+
+    boom = ValueError("boom")
+    assert scrub(dict(event), {"exc_info": (ValueError, boom, None)}) == event  # type: ignore[arg-type]
 
 
 @pytest.mark.parametrize(
