@@ -31,9 +31,10 @@ def test_uuid7s_made_in_the_same_millisecond_are_still_unique() -> None:
 
 # The only tables with no owner, each for a reason: `hr_users` is the owner,
 # and `free_plan_usage` belongs to the person behind an address, on purpose
-# outliving any one account (2026-09-28). A table added here needs as good a
-# reason, since nothing can filter it by caller.
-UNOWNED = {"hr_users", "free_plan_usage"}
+# outliving any one account (2026-09-28), and so does `plan_grants`, what that
+# person bought, which is theirs for life (2026-10-02). A table added here
+# needs as good a reason, since nothing can filter it by caller.
+UNOWNED = {"hr_users", "free_plan_usage", "plan_grants"}
 
 
 def test_every_table_but_hr_users_carries_the_tenant_key() -> None:

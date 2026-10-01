@@ -3,7 +3,7 @@ from enum import StrEnum
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import ForeignKey, UniqueConstraint
+from sqlalchemy import ForeignKey, Index, UniqueConstraint, text
 from sqlalchemy.dialects.postgresql import CITEXT, JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -58,6 +58,13 @@ class Application(Owned, TimestampMixin, Base):
         # Scoped to the job, not the HR: the same CV applying to two openings
         # is two applications, and both deserve their own screening.
         UniqueConstraint("job_id", "cv_content_hash"),
+        # The grant that paid for the CV, for what one grant has paid for. Only
+        # the paid ones: Free's CVs, the null rows, are never looked up by it.
+        Index(
+            "ix_applications_cv_grant_id",
+            "cv_grant_id",
+            postgresql_where=text("cv_grant_id IS NOT NULL"),
+        ),
         # No other index. `docs/database-schema.md` asks for `candidate_email`
         # to be indexed with `hr_user_id`, for the erasure that deletes a
         # candidate by address (T30), but `Owned` already indexes
@@ -86,6 +93,13 @@ class Application(Owned, TimestampMixin, Base):
     # matches nothing. The unique constraint above treats nulls as distinct, so
     # it still refuses one file twice for one opening and is silent otherwise.
     job_id: Mapped[UUID | None] = mapped_column(ForeignKey("jobs.id", ondelete="RESTRICT"))
+
+    # The purchase that paid for this CV (`docs/plans-and-credits.md`), so a CV
+    # that turns out unreadable goes back to that grant and no other. Null when
+    # the free plan paid. RESTRICT: a grant that paid for something is kept.
+    cv_grant_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("plan_grants.id", ondelete="RESTRICT")
+    )
 
     status: Mapped[str] = mapped_column(server_default=ApplicationStatus.UPLOADED)
     # What the HR is shown when `status` is FAILED, "the PDF has no text in
