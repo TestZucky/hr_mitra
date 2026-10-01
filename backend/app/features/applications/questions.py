@@ -36,8 +36,9 @@ PROMPT_VERSION = "v2"
 # minute is not the question an HR reads from a list.
 INTERVIEW_PROMPT_NAME = "interview_questions"
 # v2 (2026-10-01) is told what earlier attempts of the call asked, so a
-# restart asks new questions.
-INTERVIEW_PROMPT_VERSION = "v2"
+# restart asks new questions. v3 (2026-10-01) asks only about the most recent
+# company and its projects.
+INTERVIEW_PROMPT_VERSION = "v3"
 
 # Low: the HR is waiting on the button, and writing questions is not arithmetic,
 # but tailoring them to what a CV leaves open is a little more than copying.
