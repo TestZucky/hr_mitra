@@ -167,6 +167,48 @@ describe('InterviewCard', () => {
     expect(await screen.findByText('Went off topic 4 times, call ended')).toBeVisible();
   });
 
+  it('shows each answer out of its points and the call out of 100', async () => {
+    fetchInterview.mockResolvedValue(
+      interview({
+        status: 'COMPLETED',
+        completedAt: '2026-09-27T10:00:00Z',
+        result: 'PASS',
+        answers: [
+          {
+            question: 'Tell me about your recent project.',
+            answer: 'I built the payouts API.',
+            startMs: null,
+            endMs: null,
+            answered: true,
+            score: 8,
+            reason: 'Specific.',
+            quote: 'payouts API',
+            weight: 20,
+            points: 16,
+          },
+          {
+            question: 'What is your notice period?',
+            answer: 'Thirty days.',
+            startMs: null,
+            endMs: null,
+            answered: true,
+            score: 9,
+            reason: 'Clear.',
+            quote: 'Thirty days',
+            weight: 0,
+            points: 0,
+          },
+        ],
+      }),
+    );
+    render(<Card applicationId="app-1" />);
+
+    expect(await screen.findByText('AI phone screen: 16/100')).toBeVisible();
+    expect(screen.getByText('16/20')).toBeVisible();
+    // Worth nothing: a flag, not a mark.
+    expect(screen.getByText('Noted')).toBeVisible();
+  });
+
   it('shows the photos from the call, or says there are none', async () => {
     fetchInterview.mockResolvedValue(
       interview({

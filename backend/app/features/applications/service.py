@@ -1587,6 +1587,7 @@ async def interview_questions(
                 unsettled=await _unsettled(scope, application.id),
                 count=count,
                 asked=asked,
+                responsibilities=(job.profile or {}).get("responsibilities") or [],
             ),
             # The CV as its own message, never spliced into the prompt (T16.2).
             data=application.cv_parsed_text,
@@ -1813,6 +1814,9 @@ class InterviewSubject:
     # The most the interviewer says the opening offers over a candidate's
     # current salary, in percent, or `None` for no negotiation.
     max_hike_percent: int | None
+    # The longest notice the role accepts, in days, from its profile; None when
+    # the JD did not say. The call's notice answer is flagged against it.
+    max_notice_days: int | None
     # The opening's bar, which also sets how strictly its calls are marked.
     min_match_percent: int
     # Where the opening is: a closed one has filled the role, and one that is
@@ -1843,6 +1847,7 @@ async def interview_subject(
         salary_min_lpa=float(job.salary_min_lpa) if job.salary_min_lpa is not None else None,
         salary_max_lpa=float(job.salary_max_lpa) if job.salary_max_lpa is not None else None,
         max_hike_percent=job.max_hike_percent,
+        max_notice_days=(job.profile or {}).get("max_notice_days"),
         min_match_percent=job.min_match_percent,
         job_closed=job.status == JobStatus.CLOSED,
         job_recruiting=job.status == JobStatus.OPEN and job.archived_at is None,

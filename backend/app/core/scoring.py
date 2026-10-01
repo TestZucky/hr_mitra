@@ -55,6 +55,25 @@ CREDIT = {"MATCHED": 1.0, "UNCERTAIN": 0.5, "MISSING": 0.0}
 
 # --- The AI phone screen (D21) ------------------------------------------------
 
+# The rubric's name, saved with every interview link scored by it.
+INTERVIEW_RUBRIC = "interview-v1"
+
+# Points out of 100 for each question of the call (2026-10-02). Notice period
+# and CTC earn none: they are facts, shown as flags, and scoring them would
+# rank a candidate for a short notice or a low ask. Questions the call never
+# reached give their points to the ones it did.
+INTERVIEW_WEIGHTS = {
+    "current_role": 10,
+    "recent_project": 20,
+    "must_have_1": 15,
+    "must_have_2": 15,
+    "must_have_3": 15,
+    "scenario": 15,
+    "interest": 10,
+    "notice_period": 0,
+    "ctc": 0,
+}
+
 # Each answer is marked 0 to 10 and the marks are averaged. A call passes at
 # an average of PASS_AT_BAR_ZERO + bar / BAR_POINTS_PER_MARK, and is rejected
 # under REJECT_GAP below that: at the default 60% bar, 7.0 and 4.0.

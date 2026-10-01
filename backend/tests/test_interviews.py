@@ -86,63 +86,36 @@ def _settings() -> Settings:
 
 
 def test_the_questions_follow_the_agreed_conversation() -> None:
-    """Their role, the company, four technical questions from the JD and CV,
-    notice period, location, and salary last."""
+    """Agreed 2026-10-02: their role, their recent project, three must-have
+    skill questions and a scenario from the JD and CV, why they want a
+    change, notice period, and salary last. No location question: location is
+    a flag from the CV."""
     asked = script.questions_for(
         job_title="Content Writer",
-        job_location="Mumbai",
-        work_mode=None,
         company="Tijori Cloud",
         technical=["Q one?", "Q two?", "Q three?", "Q four?", "Q five?"],
     )
 
     assert len(asked) == script.MAX_QUESTIONS
-    assert "current role" in asked[0]
-    assert "Tijori Cloud" in asked[1]
+    assert asked[0] == script.ROLE_QUESTION
+    assert asked[1] == script.RECENT_PROJECT_QUESTION
     assert asked[2:6] == ["Q one?", "Q two?", "Q three?", "Q four?"]
-    assert "notice period" in asked[6]
-    assert "Mumbai" in asked[7]
+    assert asked[6].startswith(script.INTEREST_START) and "Tijori Cloud" in asked[6]
+    assert asked[7] == script.NOTICE_QUESTION
     assert asked[-1] == script.SALARY_QUESTION
-
-
-def test_without_a_company_the_role_is_asked_about_instead() -> None:
-    asked = script.questions_for(
-        job_title="Content Writer",
-        job_location=None,
-        work_mode=None,
-        company=None,
-        technical=[],
-    )
-
-    assert "Content Writer" in asked[1]
-    assert asked[-1] == script.SALARY_QUESTION
-
-
-@pytest.mark.parametrize(
-    ("location", "work_mode"), [("Remote", None), ("Remote", "REMOTE"), ("India", "REMOTE")]
-)
-def test_a_remote_role_is_not_asked_about_relocating(location: str, work_mode: str | None) -> None:
-    asked = script.questions_for(
-        job_title="Content Writer",
-        job_location=location,
-        work_mode=work_mode,
-        company=None,
-        technical=[],
-    )
-
     assert not any("relocating" in question for question in asked)
 
 
-def test_the_location_question_says_how_the_work_is_done() -> None:
+def test_each_question_carries_its_points_and_notice_and_salary_none() -> None:
     asked = script.questions_for(
-        job_title="Content Writer",
-        job_location="Pune, India",
-        work_mode="HYBRID",
-        company=None,
-        technical=[],
+        job_title="Content Writer", company=None, technical=["A?", "B?", "C?", "D?"]
     )
 
-    assert any("hybrid" in question and "Pune, India" in question for question in asked)
+    weights = script.question_weights(asked)
+
+    assert weights == [10, 20, 15, 15, 15, 15, 10, 0, 0]
+    assert sum(weights) == 100
+    assert "Content Writer" in asked[6]
 
 
 @pytest.mark.parametrize(
@@ -170,20 +143,26 @@ def test_maya_may_say_where_the_work_is_as_the_hr_put_it(
 
 
 def test_the_technical_questions_are_found_in_any_link_ever_made() -> None:
-    """Read from the frozen list, so an old link with its two questions and a
-    new one with more are both probed."""
+    """Read from the frozen list, so a link made before 2026-10-02 (company
+    question, technical, notice) and a new one (technical, then the interest
+    question) are both probed."""
     asked = script.questions_for(
         job_title="Flask Developer",
-        job_location="Pune, India",
-        work_mode="ONSITE",
         company="Tijori Cloud",
         technical=["How did you structure your Flask app?", "How did you test it?"],
     )
-
     assert script.technical_of(asked) == [
         "How did you structure your Flask app?",
         "How did you test it?",
     ]
+    older = [
+        script.ROLE_QUESTION,
+        "What do you know about Tijori Cloud, and why would you like to join?",
+        "How did you deploy it?",
+        script.NOTICE_QUESTION,
+        script.SALARY_QUESTION,
+    ]
+    assert script.technical_of(older) == ["How did you deploy it?"]
     assert script.technical_positions(["Before notice periods were a question?"]) == []
 
 
@@ -197,9 +176,11 @@ def test_the_interview_prompt_ships_and_nothing_is_left_unfilled() -> None:
         requirements=[{"kind": "SKILL", "label": "Flask", "necessity": "REQUIRED"}],
         unsettled=["Celery"],
         count=4,
+        responsibilities=["Build REST APIs"],
     )
 
     assert "{{" not in rendered
+    assert "Responsibilities: Build REST APIs" in rendered
     assert "exactly 4 questions" in rendered
     assert "Left open by the screening: Celery" in rendered
 
@@ -1744,8 +1725,10 @@ def test_a_call_is_marked_against_its_opening_bar_and_says_so() -> None:
             assert interview is not None
             assert interview.result == InterviewResult.UNSURE
             assert interview.summary is not None
-            assert interview.summary.startswith(
-                "Average mark 7.0 of 10; this opening's 80% bar passes at 8 and rejects under 5."
+            # Out of 100 by the link's weights (2026-10-02).
+            assert interview.summary.startswith("Score ")
+            assert "/100; this opening's 80% bar passes at 80 and rejects under 50." in (
+                interview.summary
             )
 
     asyncio.run(check())
@@ -2376,3 +2359,56 @@ def test_a_link_cancelled_before_any_call_gives_its_screen_back(how: str) -> Non
             assert await _screens_used(client) == 0
 
     asyncio.run(check())
+
+
+WEIGHTS = [10, 20, 15, 15, 15, 15, 10, 0, 0]
+
+
+def test_the_call_is_scored_out_of_a_hundred_by_its_weights() -> None:
+    """2026-10-02: each question earns its weight times its mark out of 10;
+    notice period and salary earn nothing; unreached questions give their
+    points to the ones reached."""
+    heard = _heard(9)
+    every_eight = _marks(*(8,) * 9)
+    assert assessment.weighted_total(every_eight, heard, 9, WEIGHTS) == 80
+    # Notice and salary unanswered change nothing.
+    assert assessment.weighted_total(_marks(*(8,) * 7, None, None), heard, 9, WEIGHTS) == 80
+    # Only the first two reached: their marks are the whole score.
+    assert assessment.weighted_total(_marks(10, 5), heard, 2, WEIGHTS) == 67
+
+    rows = assessment.stored(every_eight, heard, WEIGHTS)
+    assert (rows[1]["weight"], rows[1]["points"]) == (20, 16)
+    assert (rows[7]["weight"], rows[7]["points"]) == (0, 0)
+
+
+def test_the_weighted_score_passes_and_fails_against_the_bar() -> None:
+    heard = _heard(9)
+    bar = assessment.cutoffs(60)  # pass at 70, reject under 40
+
+    assert assessment.result_of(_marks(*(8,) * 9), heard, bar=bar, weights=WEIGHTS) == (
+        InterviewResult.PASS
+    )
+    # Salary unanswered: still a PASS, it is a flag, not a mark.
+    assert (
+        assessment.result_of(_marks(*(8,) * 8, None), heard, bar=bar, weights=WEIGHTS)
+        == InterviewResult.PASS
+    )
+    assert assessment.result_of(_marks(*(6,) * 9), heard, bar=bar, weights=WEIGHTS) == (
+        InterviewResult.UNSURE
+    )
+    assert assessment.result_of(_marks(*(3,) * 9), heard, bar=bar, weights=WEIGHTS) == (
+        InterviewResult.FAIL
+    )
+
+
+def test_a_notice_period_past_the_opening_limit_is_a_flag() -> None:
+    marked = Assessment(answers=[], summary="", notice_period_days=60)
+
+    class Subject:
+        max_notice_days = 30
+
+    assert service._notice_flag(marked, Subject()) == (  # type: ignore[arg-type]
+        "Notice: 60 days, and this opening accepts up to 30."
+    )
+    Subject.max_notice_days = 90
+    assert service._notice_flag(marked, Subject()) is None  # type: ignore[arg-type]

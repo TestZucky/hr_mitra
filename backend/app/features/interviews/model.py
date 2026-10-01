@@ -98,6 +98,10 @@ class Interview(Owned, TimestampMixin, Base):
     # The technical questions earlier attempts asked, which a restart's new
     # ones avoid. Null until a link is restarted after a call.
     retired_questions: Mapped[list[str] | None] = mapped_column(JSONB)
+    # Each question's points out of 100, aligned with `questions`, as the
+    # rubric gave them when the link was made (`script.question_weights`).
+    # Null on links made before 2026-10-02: they are scored on the average.
+    question_weights: Mapped[list[int] | None] = mapped_column(JSONB)
 
     # When this link stopped holding the AI phone screen it was paid with
     # (2026-09-29): given back, since nobody started a call on it, or moved to
