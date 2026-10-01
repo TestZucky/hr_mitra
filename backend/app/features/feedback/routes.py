@@ -74,9 +74,6 @@ async def rating_prompt(db: Session, scope: CallerScope) -> RatingPrompt:
 async def rate(
     db: Session,
     scope: CallerScope,
-    mailer: MailerDep,
-    settings: AppSettings,
-    request: Request,
     body: RatingRequest,
 ) -> None:
     """The faces for a milestone, or `rating: null` for "not now". A milestone
@@ -84,9 +81,6 @@ async def rate(
     await service.rate(
         db,
         scope,
-        mailer,
-        after_commit(request),
-        settings,
         milestone=body.milestone,
         rating=body.rating,
     )

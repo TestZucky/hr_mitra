@@ -1,8 +1,9 @@
 """Reports, ratings and the contact form (`/feedback`).
 
 What is worth protecting: a report can only name the caller's own rows, the
-rating is asked once per milestone and "not now" is an answer, what is said
-reaches the inbox when one is set and only the database when none is, and the
+rating is asked once per milestone and "not now" is an answer, a rating is kept
+and never emailed, a report or message reaches the inbox when one is set and
+only the database when none is, and the
 contact form's address cannot smuggle a header into that email.
 """
 
@@ -171,7 +172,7 @@ def test_the_rating_is_asked_once_per_milestone_and_not_now_is_an_answer() -> No
     asyncio.run(check())
 
 
-def test_a_rating_is_emailed_and_a_second_one_for_the_same_milestone_is_ignored() -> None:
+def test_a_rating_is_kept_not_emailed_and_a_second_one_for_the_same_milestone_is_ignored() -> None:
     async def check() -> None:
         inbox = Inbox()
         async with api(mailer=inbox, feedback_inbox=INBOX) as (client, db):
@@ -186,8 +187,7 @@ def test_a_rating_is_emailed_and_a_second_one_for_the_same_milestone_is_ignored(
                 assert response.status_code == HTTPStatus.NO_CONTENT
 
             assert len((await db.scalars(select(Feedback))).all()) == 1
-            assert len(inbox.feedback) == 1
-            assert "Rating: Very happy" in inbox.feedback[0][1]
+            assert inbox.feedback == []
 
     asyncio.run(check())
 
