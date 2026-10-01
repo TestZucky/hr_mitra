@@ -8,7 +8,8 @@ import { cn } from '@/lib/cn';
 import { PaidPlanLink } from '@/features/plan/PaidPlanLink';
 import { usedUp } from '@/features/plan/useFreePlan';
 import type { Interview, Allowance, InterviewAnswer } from '@/types';
-import { interviewPhotoUrl, interviewRecordingUrl, resendInterview } from '../api';
+import { interviewRecordingUrl, resendInterview } from '../api';
+import { InterviewPhotos } from './InterviewPhotos';
 import { RESULT } from '../interviewResult';
 import type { InterviewState } from '../useInterview';
 
@@ -242,17 +243,13 @@ function Scored({ applicationId, interview }: { applicationId: string; interview
       {interview.photoCount > 0 ? (
         <div className="mt-4">
           <p className="mb-1.5 text-[12px] text-ink-muted">Photos from the call</p>
-          <div className="flex flex-wrap gap-2">
-            {Array.from({ length: interview.photoCount }, (_, index) => (
-              <img
-                key={index}
-                src={interviewPhotoUrl(applicationId, index)}
-                alt={`Photo ${index + 1} from the call`}
-                loading="lazy"
-                className="h-24 w-32 rounded-md border border-line object-cover"
-              />
-            ))}
-          </div>
+          <InterviewPhotos
+            applicationId={applicationId}
+            count={interview.photoCount}
+            label="from the call"
+            className="flex flex-wrap gap-2"
+            thumbClassName="h-24 w-32"
+          />
         </div>
       ) : (
         interview.status === 'COMPLETED' && (

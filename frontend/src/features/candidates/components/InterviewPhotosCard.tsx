@@ -1,12 +1,12 @@
 import { Camera } from 'lucide-react';
 import { Card } from '@/components/ui/Card';
 import { cn } from '@/lib/cn';
-import { interviewPhotoUrl } from '../api';
+import { InterviewPhotos } from './InterviewPhotos';
 
 /**
  * Who took the AI interview (2026-09-29): the camera photos from the call,
  * beside what the CV says, so the HR can compare the face with the person
- * they meet. Every view is audit-logged by the API.
+ * they meet. A click opens one large. Every view is audit-logged by the API.
  */
 export function InterviewPhotosCard({
   applicationId,
@@ -23,17 +23,13 @@ export function InterviewPhotosCard({
         <Camera size={14} strokeWidth={2} className="text-ink-muted" />
         Photos from the AI interview
       </h2>
-      <div className="grid grid-cols-3 gap-2">
-        {Array.from({ length: count }, (_, index) => (
-          <img
-            key={index}
-            src={interviewPhotoUrl(applicationId, index)}
-            alt={`Photo ${index + 1} from the AI interview`}
-            loading="lazy"
-            className="aspect-[4/3] w-full rounded-md border border-line object-cover"
-          />
-        ))}
-      </div>
+      <InterviewPhotos
+        applicationId={applicationId}
+        count={count}
+        label="from the AI interview"
+        className="grid grid-cols-3 gap-2"
+        thumbClassName="aspect-[4/3] w-full"
+      />
     </Card>
   );
 }
