@@ -194,6 +194,21 @@ describe('CvUploadCard', () => {
     expect(await screen.findByText('38 of 50 free CVs left')).toBeInTheDocument();
   });
 
+  it('says how many free AI phone screens are left, and when they are used up', async () => {
+    fetchFreePlan.mockResolvedValue({ ...freePlan(0), aiPhoneScreens: { used: 2, allowance: 5 } });
+    const { unmount } = render(<CvUploadCard jobId="job-1" jobStatus="OPEN" />, {
+      wrapper: MemoryRouter,
+    });
+    expect(await screen.findByText('3 of 5 free AI phone screens left')).toBeInTheDocument();
+    unmount();
+
+    fetchFreePlan.mockResolvedValue({ ...freePlan(0), aiPhoneScreens: { used: 5, allowance: 5 } });
+    render(<CvUploadCard jobId="job-1" jobStatus="OPEN" />, { wrapper: MemoryRouter });
+    expect(
+      await screen.findByText(/All 5 free AI phone screens are used, so candidates who pass/),
+    ).toBeInTheDocument();
+  });
+
   it('points to a paid plan once every free CV is used', async () => {
     fetchFreePlan.mockResolvedValue(freePlan(50));
     render(<CvUploadCard jobId="job-1" jobStatus="OPEN" />, { wrapper: MemoryRouter });
