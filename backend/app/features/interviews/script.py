@@ -32,6 +32,8 @@ moment, as a tool's answer, rather than left to the brief.
 
 from typing import Any
 
+from app.core import scoring
+
 # The interviewer's name. A person's name reads warmer than "the assistant",
 # and the opening still says, every time, that she is an AI.
 AGENT_NAME = "Maya"
@@ -73,6 +75,16 @@ REMOTE_MODE = "REMOTE"
 
 SALARY_QUESTION = "What is your current CTC, and what are you expecting for this role?"
 NOTICE_QUESTION = "What is your notice period?"
+ROLE_QUESTION = "Could you tell me briefly about your current role and what you work on day to day?"
+# The second question since 2026-10-02, in place of "what do you know about
+# the company": their own part in recent work says more than a company's
+# website read back.
+RECENT_PROJECT_QUESTION = (
+    "Tell me about the most recent project you worked on, and what you did on it yourself."
+)
+# How the interest question starts, whatever role and company follow, so a
+# link's frozen list can be read back (`technical_positions`).
+INTEREST_START = "Why are you looking for a change"
 
 
 # **Served by code at their moment, not left to the brief.** Measured on
@@ -163,41 +175,64 @@ def role_facts(*, job_title: str, work_mode: str | None, job_location: str | Non
     return facts
 
 
-def questions_for(
-    *,
-    job_title: str,
-    job_location: str | None,
-    work_mode: str | None,
-    company: str | None,
-    technical: list[str],
-) -> list[str]:
-    """The questions for one candidate, in the order they are asked."""
-    about_company = (
-        f"What do you know about {company}, and why would you like to join?"
-        if company
-        else f"What interests you about this {job_title} role?"
-    )
-    asked = [
-        "Could you tell me briefly about your current role and what you work on day to day?",
-        about_company,
+def questions_for(*, job_title: str, company: str | None, technical: list[str]) -> list[str]:
+    """The questions for one candidate, in the order they are asked
+    (2026-10-02): their role, their recent project, three must-have skill
+    questions and a scenario from the role (`technical`), why they want a
+    change, notice period and salary. Each has its points in
+    `scoring.INTERVIEW_WEIGHTS` (`question_weights`)."""
+    at = f" at {company}" if company else ""
+    return [
+        ROLE_QUESTION,
+        RECENT_PROJECT_QUESTION,
         *technical[:TECHNICAL_QUESTIONS],
+        f"{INTEREST_START}, and what interests you about this {job_title} role{at}?",
         NOTICE_QUESTION,
-    ]
-    # A remote role is based nowhere, so there is nothing to relocate to.
-    where = _where(work_mode, job_location)
-    if job_location and where and not _remote(work_mode, job_location):
-        asked.append(f"This role is {where}. Are you there already, or open to relocating?")
-    asked.append(SALARY_QUESTION)
-    return asked[:MAX_QUESTIONS]
+        SALARY_QUESTION,
+    ][:MAX_QUESTIONS]
 
 
 def technical_positions(questions: list[str]) -> list[int]:
-    """Which of a link's frozen questions are the technical ones: those between
-    the company question and the notice period, where `questions_for` puts
-    them. Read from the list itself, so it holds for any link ever made."""
-    if NOTICE_QUESTION not in questions:
-        return []
-    return list(range(FIRST_TECHNICAL, questions.index(NOTICE_QUESTION)))
+    """Which of a link's frozen questions are the technical ones: after the
+    first two, up to the interest question, or the notice period on a link
+    made before it was asked. Read from the list itself, so it holds for any
+    link ever made."""
+    ends = [
+        index
+        for index, question in enumerate(questions)
+        if index >= FIRST_TECHNICAL
+        and (question.startswith(INTEREST_START) or question == NOTICE_QUESTION)
+    ]
+    return list(range(FIRST_TECHNICAL, ends[0])) if ends else []
+
+
+# The technical slots, in the order they are written: three must-have skill
+# questions, then the scenario.
+_TECHNICAL_PARTS = ("must_have_1", "must_have_2", "must_have_3", "scenario")
+
+
+def question_weights(questions: list[str]) -> list[int]:
+    """Each question's points out of 100 (`scoring.INTERVIEW_WEIGHTS`), by
+    what it is, saved with the link so a later change to the weights never
+    rescores it."""
+    technical = technical_positions(questions)
+    weights = scoring.INTERVIEW_WEIGHTS
+    out: list[int] = []
+    for index, question in enumerate(questions):
+        if question == ROLE_QUESTION:
+            part = "current_role"
+        elif question == RECENT_PROJECT_QUESTION:
+            part = "recent_project"
+        elif index in technical:
+            position = technical.index(index)
+            part = _TECHNICAL_PARTS[position] if position < len(_TECHNICAL_PARTS) else ""
+        elif question.startswith(INTEREST_START):
+            part = "interest"
+        else:
+            # The notice period, the salary, or anything unknown: no points.
+            part = ""
+        out.append(weights.get(part, 0))
+    return out
 
 
 def technical_of(questions: list[str]) -> list[str]:

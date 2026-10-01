@@ -19,5 +19,10 @@ def test_a_must_have_counts_twice_and_unclear_earns_half() -> None:
     assert set(scoring.CREDIT) == {verdict.value for verdict in policy.MatchVerdict}
 
 
+def test_each_rubric_adds_up_to_a_hundred() -> None:
+    assert sum(scoring.CV_WEIGHTS.values()) == 100
+    assert sum(scoring.INTERVIEW_WEIGHTS.values()) == 100
+
+
 def test_the_phone_screen_cutoffs_at_the_default_bar() -> None:
     assert assessment.Cutoffs(pass_average=7.0, fail_average=4.0) == assessment.DEFAULT_CUTOFFS

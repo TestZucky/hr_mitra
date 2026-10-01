@@ -499,6 +499,10 @@ export interface InterviewAnswer {
   reason: string;
   /** The candidate's own words the reason rests on, when there are any. */
   quote: string | null;
+  /** Out of 100 (2026-10-02): the question's points, and what the answer
+   * earned of them. Null on a link scored on the average. */
+  weight?: number | null;
+  points?: number | null;
 }
 
 /** One of the free plan's limits (D10): used, of how many. */

@@ -37,8 +37,9 @@ PROMPT_VERSION = "v2"
 INTERVIEW_PROMPT_NAME = "interview_questions"
 # v2 (2026-10-01) is told what earlier attempts of the call asked, so a
 # restart asks new questions. v3 (2026-10-01) asks only about the most recent
-# company and its projects.
-INTERVIEW_PROMPT_VERSION = "v3"
+# company and its projects. v4 (2026-10-02): must-have skills first, the
+# unsettled ones before the rest, then one scenario from the responsibilities.
+INTERVIEW_PROMPT_VERSION = "v4"
 
 # Low: the HR is waiting on the button, and writing questions is not arithmetic,
 # but tailoring them to what a CV leaves open is a little more than copying.
@@ -50,6 +51,7 @@ REQUIREMENTS_PLACEHOLDER = "{{requirements}}"
 UNSETTLED_PLACEHOLDER = "{{unsettled}}"
 COUNT_PLACEHOLDER = "{{count}}"
 ASKED_PLACEHOLDER = "{{asked}}"
+RESPONSIBILITIES_PLACEHOLDER = "{{responsibilities}}"
 
 # What the prompt says when the screening settled everything, or has not run.
 NOTHING_UNSETTLED = "nothing: every requirement was settled"
@@ -103,6 +105,7 @@ def render(
     unsettled: list[str],
     count: int = 0,
     asked: Sequence[str] = (),
+    responsibilities: Sequence[str] = (),
 ) -> str:
     """Put the opening, and what this candidate's screening left open, into
     the prompt. **The CV is not in it**, it goes as the message (T16.2).
@@ -129,6 +132,7 @@ def render(
         .replace(UNSETTLED_PLACEHOLDER, ", ".join(unsettled) or NOTHING_UNSETTLED)
         .replace(COUNT_PLACEHOLDER, str(count))
         .replace(ASKED_PLACEHOLDER, json.dumps(list(asked), ensure_ascii=False))
+        .replace(RESPONSIBILITIES_PLACEHOLDER, "; ".join(responsibilities) or "none listed")
         # Last, so a description that happens to contain a placeholder's text
         # is left as the HR wrote it rather than filled in.
         .replace(DESCRIPTION_PLACEHOLDER, description)

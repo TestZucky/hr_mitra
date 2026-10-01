@@ -31,12 +31,13 @@ const ANSWERS = {
   greeting: "Hi Maya, I'm good, thanks.",
   opening: 'Yes, now is a good time.',
   role: "I'm a backend engineer on the payments team. Day to day I build payout APIs in Python and FastAPI.",
-  company: 'I know Mitra Labs builds hiring software, and I want to work on a product at scale.',
+  recent:
+    'Most recently I built the payout retry service at my company. I designed the retry logic and the idempotency keys myself.',
+  interest: 'I want a bigger role on a product at scale, and this backend role fits what I do best.',
   technical:
     'At my last company I built the payout retry service myself. I added idempotency keys, and the tricky part was duplicate webhooks, which I fixed with a unique constraint.',
   followUp: 'I wrote that part myself, and I added the tests for it.',
   notice: 'My notice period is thirty days.',
-  location: "I'm in Pune already, so hybrid works for me.",
   salary: 'My current CTC is twenty lakhs, and I am expecting twenty six lakhs.',
   closing: 'No questions, thank you.',
   checkIn: 'Yes, I can hear you.',
@@ -146,9 +147,9 @@ function kindOf(tags, said) {
 
 function typeOf(text) {
   if (/current role/i.test(text)) return 'role';
-  if (/know about/i.test(text)) return 'company';
+  if (/most recent project/i.test(text)) return 'recent';
+  if (/looking for a change/i.test(text)) return 'interest';
   if (/notice period/i.test(text)) return 'notice';
-  if (/relocat|already/i.test(text)) return 'location';
   if (/\bCTC\b/.test(text)) return 'salary';
   return 'technical';
 }

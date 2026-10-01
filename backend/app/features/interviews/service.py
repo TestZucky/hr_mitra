@@ -477,19 +477,19 @@ async def _create_and_send(
     `email_sent_at`, so the candidate page says the email did not go and offers
     a resend, rather than the move that led here failing with it."""
     token = secrets.token_urlsafe(32)
+    questions = script.questions_for(
+        job_title=subject.job_title, company=subject.company, technical=technical
+    )
     interview = await repository.insert(
         scope,
         Interview(
             application_id=subject.application_id,
             token_hash=_hash(token),
             expires_at=_now() + timedelta(days=settings.interview_link_days),
-            questions=script.questions_for(
-                job_title=subject.job_title,
-                job_location=subject.job_location,
-                work_mode=subject.job_work_mode,
-                company=subject.company,
-                technical=technical,
-            ),
+            questions=questions,
+            # Each question's points, saved with the link (2026-10-02), so a
+            # later change to the weights never rescores this interview.
+            question_weights=script.question_weights(questions),
             retired_questions=retired or None,
         ),
     )
@@ -1271,7 +1271,10 @@ async def score(
     # The opening's bar as it is now (2026-10-01): a bar changed later
     # re-marks no call, as it re-screens no CV.
     bar = assessment.cutoffs(subject.min_match_percent) if subject else assessment.DEFAULT_CUTOFFS
-    result = assessment.result_of(marked, heard, reached, bar)
+    # Out of 100 by the weights saved with the link (2026-10-02); a link made
+    # before them is scored on the average, as it always was.
+    weights = interview.question_weights
+    result = assessment.result_of(marked, heard, reached, bar, weights)
     if doubt is not None:
         # Not a failure, nobody is rejected on a suspicion; the HR decides,
         # and is told why first.
@@ -1292,13 +1295,20 @@ async def score(
     if slips:
         result = InterviewResult.UNSURE
 
-    interview.answers = assessment.stored(marked, heard)
+    interview.answers = assessment.stored(marked, heard, weights)
     notes = [
         doubt or (None if interview.recording_uri else NO_RECORDING_NOTE),
         *slips,
         _off_topic_note(interview.heard),
         assessment.salary_line(marked, subject.max_hike_percent if subject else None),
-        _against_the_bar(assessment.average_of(marked, heard, reached), bar, subject),
+        _notice_flag(marked, subject),
+        (
+            _score_against_the_bar(
+                assessment.weighted_total(marked, heard, reached, weights), bar, subject
+            )
+            if weights is not None
+            else _against_the_bar(assessment.average_of(marked, heard, reached), bar, subject)
+        ),
     ]
     interview.summary = " ".join([*filter(None, notes), marked.summary.strip()])
     interview.result = result
@@ -1421,6 +1431,28 @@ def _off_topic_note(heard: list[dict[str, Any]] | None) -> str | None:
     times = "once" if count == 1 else f"{count} times"
     ended = ", so the call was ended" if ended_because(heard) == script.ENDED_OFF_TOPIC else ""
     return f"The candidate went off topic {times}{ended}."
+
+
+def _notice_flag(
+    marked: assessment.Assessment, subject: applications.InterviewSubject | None
+) -> str | None:
+    """A notice period past the longest the role accepts, for the HR: a flag,
+    never a mark (2026-10-02)."""
+    days, limit = marked.notice_period_days, subject.max_notice_days if subject else None
+    if days is None or limit is None or days <= limit:
+        return None
+    return f"Notice: {days} days, and this opening accepts up to {limit}."
+
+
+def _score_against_the_bar(
+    total: int, bar: assessment.Cutoffs, subject: applications.InterviewSubject | None
+) -> str:
+    """The score out of 100 and what this opening's bar asks of it."""
+    whose = f"this opening's {subject.min_match_percent}% bar" if subject else "the default bar"
+    return (
+        f"Score {total}/100; {whose} passes at {bar.pass_average * 10:g} "
+        f"and rejects under {bar.fail_average * 10:g}."
+    )
 
 
 def _against_the_bar(

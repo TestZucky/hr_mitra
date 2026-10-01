@@ -19,12 +19,11 @@ function feel(percent: number): string {
   return 'Lenient: anyone showing part of what you ask for.';
 }
 
-/** The average mark out of 10 an AI phone screen needs to pass at this bar:
- * 4 + bar / 20, as the server marks it. */
+/** The score out of 100 an AI phone screen needs to pass at this bar:
+ * 40 + bar / 2, as the server marks it (`app/core/scoring.py`). */
 function callPassMark(percent: number): string {
-  // Up to two places, as the bar moves in fives: 7, 7.25, 7.5, never rounded
-  // to a mark that is not the one.
-  return String(4 + percent / 20);
+  // A half for an odd five (77.5), never rounded to a mark that is not the one.
+  return String(40 + percent / 2);
 }
 
 interface MatchBarFieldProps {
@@ -74,7 +73,7 @@ export function MatchBarField({
       {/* The server's rule (`assessment.cutoffs`), 2026-10-01: the bar sets how
           strictly the AI phone screen is marked too. */}
       <p className="mt-1 text-[12px] text-ink-subtle">
-        AI phone screens pass at an average of {callPassMark(value)} out of 10 or more.
+        AI phone screens pass at {callPassMark(value)} out of 100 or more.
       </p>
 
       {showEditableNote && (

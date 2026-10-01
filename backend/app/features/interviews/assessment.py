@@ -24,7 +24,9 @@ PROMPT_NAME = "assess_interview"
 # candidate did themselves, not on knowing the words.
 # v4 (2026-10-01): the salary numbers come back as numbers, and code compares
 # the hike with the opening's cap (`salary_line`); the call no longer does.
-PROMPT_VERSION = "v4"
+# v5 (2026-10-02): the notice period comes back in days, for the flag against
+# the opening's longest notice (`service._notice_flag`).
+PROMPT_VERSION = "v5"
 
 # Marks out of ten. A PASS answers everything and averages the pass mark or
 # better; a FAIL averages under the fail mark or leaves half the questions
@@ -73,6 +75,9 @@ class Assessment(BaseModel):
     expected_ctc_lpa: float | None = Field(
         default=None, description="The salary they expect, in lakhs per annum, null if not said."
     )
+    notice_period_days: int | None = Field(
+        default=None, description="Their notice period in days, null if not said."
+    )
     summary: str = Field(description="Two or three sentences for the hiring team. No verdict.")
 
 
@@ -106,6 +111,7 @@ def result_of(
     heard: list[Heard],
     reached: int | None = None,
     bar: Cutoffs = DEFAULT_CUTOFFS,
+    weights: list[int] | None = None,
 ) -> InterviewResult:
     """PASS, UNSURE or FAIL from the marks. A question the model did not mark,
     or marked as unanswered, scores nothing.
@@ -124,6 +130,8 @@ def result_of(
     """
     asked = len(heard)
     reached = asked if reached is None else max(0, min(reached, asked))
+    if weights is not None:
+        return _weighted_result(assessment, heard, reached, bar, weights)
     answered = _answered(assessment, heard, reached)
     average = average_of(assessment, heard, reached)
     if reached == asked and len(answered) == asked and average >= bar.pass_average:
@@ -131,6 +139,51 @@ def result_of(
     if reached and (average < bar.fail_average or len(answered) * 2 < reached):
         return InterviewResult.FAIL
     return InterviewResult.UNSURE
+
+
+def _weighted_result(
+    assessment: Assessment, heard: list[Heard], reached: int, bar: Cutoffs, weights: list[int]
+) -> InterviewResult:
+    """The same rule out of 100 (2026-10-02): a PASS answers every scored
+    question and reaches the pass mark; a FAIL is under the fail mark or
+    leaves half the scored questions it reached unanswered. Questions worth
+    nothing (notice period, salary) count for neither."""
+    scored = [index for index in range(len(heard)) if _weight(weights, index) > 0]
+    reached_scored = [index for index in scored if index < reached]
+    numbers = {item.number for item in _answered(assessment, heard, reached)}
+    answered = [index for index in reached_scored if index + 1 in numbers]
+    total = weighted_total(assessment, heard, reached, weights)
+    whole = len(reached_scored) == len(scored) and len(answered) == len(scored)
+    if whole and total >= bar.pass_average * 10:
+        return InterviewResult.PASS
+    if reached_scored and (
+        total < bar.fail_average * 10 or len(answered) * 2 < len(reached_scored)
+    ):
+        return InterviewResult.FAIL
+    return InterviewResult.UNSURE
+
+
+def weighted_total(
+    assessment: Assessment, heard: list[Heard], reached: int | None, weights: list[int]
+) -> int:
+    """The call's score out of 100: each question reached earns its weight
+    times its mark out of 10, an unanswered or unquoted one nothing, and the
+    questions never reached give their points to the ones that were."""
+    reached = len(heard) if reached is None else max(0, min(reached, len(heard)))
+    marks = {item.number: item for item in _answered(assessment, heard, reached)}
+    possible = sum(_weight(weights, index) for index in range(reached))
+    if not possible:
+        return 0
+    earned = sum(
+        _weight(weights, index) * max(0, min(10, marks[index + 1].score)) / 10
+        for index in range(reached)
+        if index + 1 in marks
+    )
+    return int(100 * earned / possible + 0.5)
+
+
+def _weight(weights: list[int], index: int) -> int:
+    return weights[index] if index < len(weights) else 0
 
 
 def average_of(assessment: Assessment, heard: list[Heard], reached: int | None = None) -> float:
@@ -161,7 +214,9 @@ def questions_reached(heard: list[dict[str, Any]] | None, question_marks: list[i
     return max(len(question_marks or []), furthest)
 
 
-def stored(assessment: Assessment, heard: list[Heard]) -> list[dict[str, object]]:
+def stored(
+    assessment: Assessment, heard: list[Heard], weights: list[int] | None = None
+) -> list[dict[str, object]]:
     """Each question with what was said and how it was marked, as the page
     shows it. **A quote the candidate never said is dropped**: a reason must
     rest on their words, from anywhere in the interview, since an answer often
@@ -182,6 +237,18 @@ def stored(assessment: Assessment, heard: list[Heard]) -> list[dict[str, object]
                 "score": max(0, min(10, mark.score)) if mark else 0,
                 "reason": mark.reason if mark else "Not marked.",
                 "quote": quote,
+                # Out of 100 (2026-10-02): the question's weight, and what
+                # the answer earned of it. Null on a link scored on the average.
+                "weight": _weight(weights, number - 1) if weights is not None else None,
+                "points": (
+                    round(
+                        _weight(weights, number - 1)
+                        * (max(0, min(10, mark.score)) if mark and mark.answered and quote else 0)
+                        / 10
+                    )
+                    if weights is not None
+                    else None
+                ),
             }
         )
     return rows
