@@ -77,7 +77,8 @@ const PERSONAS = {
   },
 };
 
-const META = /let me (think|see|check|move|handle|wrap|try|take)|line you gave|i('m| am) reading|next topic|\btool\b/i;
+// Her talking about her own workings, not a question about a candidate's tool.
+const META = /let me (think|see|check|move|handle|wrap|try|take)|line you gave|i('m| am) reading|next topic|\bmy tools?\b/i;
 const SALARY_SAID = /\d|percent|%|\bhike\b|\bbudget\b|\bcap\b|\blakhs?\b|\blpa\b/i;
 
 function args() {

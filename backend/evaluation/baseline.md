@@ -1,6 +1,6 @@
 # Screening evaluation baseline
 
-Run at 2026-09-26T03:35:39+00:00
+Run at 2026-10-01T19:48:29+00:00
 
 - **Model:** gpt-5.4-mini
 - **Cases:** 20
@@ -8,7 +8,7 @@ Run at 2026-09-26T03:35:39+00:00
 
 ## The number that matters
 
-**Wrongly rejected: 0** — an expected PASS that came back REJECT.
+**Wrongly rejected: 0**: an expected PASS that came back REJECT.
 
 A missed PASS that came back REVIEW costs an HR a minute. A wrong REJECT
 costs somebody a job they should have had, and the product's whole promise
@@ -42,6 +42,6 @@ is that it does not do that.
 ## What it cost
 
 - Model calls: 20
-- Tokens: 51806 in, 8695 out
-- Cost: not priced — set `OPENAI_INPUT_PRICE_PER_MTOK` and `OPENAI_OUTPUT_PRICE_PER_MTOK` to have this filled in
+- Tokens: 58186 in, 8400 out
+- Cost: $0.0814 for the whole set, $0.004072 a call
 - Decisions returned: 9 PASS, 4 REJECT, 7 REVIEW
