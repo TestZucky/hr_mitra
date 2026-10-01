@@ -10,7 +10,7 @@ import {
   X,
 } from 'lucide-react';
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { Link, useNavigate, useSearchParams } from 'react-router';
 import { BrandMark } from '@/components/ui/BrandMark';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { Dialog } from '@/components/ui/Dialog';
@@ -31,6 +31,10 @@ import { MainNav } from './Sidebar';
  * that opens the same list as a drawer, and the brand as the way home. A row
  * of tabs here fitted three places on a phone and would not fit a fourth.
  */
+/** `?report=problem`, the link the emails carry (`backend/app/core/mailer.py`). */
+const REPORT_PARAM = 'report';
+const REPORT_VALUE = 'problem';
+
 export function TopBar() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
@@ -38,6 +42,23 @@ export function TopBar() {
   const [signingOut, setSigningOut] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [reporting, setReporting] = useState(false);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const reportAsked = searchParams.get(REPORT_PARAM) === REPORT_VALUE;
+
+  // "Report a problem" in an email lands here with the flag in the address:
+  // the same dialog the menu opens, and closing it takes the flag away.
+  const closeReport = () => {
+    setReporting(false);
+    if (reportAsked) {
+      setSearchParams(
+        (current) => {
+          current.delete(REPORT_PARAM);
+          return current;
+        },
+        { replace: true },
+      );
+    }
+  };
 
   const signOut = async () => {
     setSigningOut(true);
@@ -222,7 +243,7 @@ export function TopBar() {
         <MainNav onNavigate={() => setMenuOpen(false)} />
       </Dialog>
 
-      {reporting && <ReportDialog topic="GENERAL" onClose={() => setReporting(false)} />}
+      {(reporting || reportAsked) && <ReportDialog topic="GENERAL" onClose={closeReport} />}
 
       <ConfirmDialog
         open={confirmingSignOut}

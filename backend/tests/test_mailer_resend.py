@@ -280,3 +280,6 @@ def test_the_welcome_email_links_the_app_and_keeps_a_typed_name_as_text() -> Non
     assert "&lt;b&gt;Asha&lt;/b&gt;" in body["html"]
     assert "<b>Asha</b>" not in body["html"]
     assert "50 CVs, 5 openings and 5 AI" in body["text"]
+    # "Report a problem" opens the app's report form, which stores the report.
+    assert 'href="https://app.test/overview?report=problem"' in body["html"]
+    assert "https://app.test/overview?report=problem" in body["text"]

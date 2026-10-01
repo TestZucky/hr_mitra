@@ -24,7 +24,7 @@ const logout = vi.fn();
 
 afterEach(() => logout.mockReset());
 
-function renderTopBar(user: User = A_USER) {
+function renderTopBar(user: User = A_USER, at = '/overview') {
   const auth: AuthContextValue = {
     user,
     status: 'authenticated',
@@ -35,7 +35,7 @@ function renderTopBar(user: User = A_USER) {
     applyUser: vi.fn(),
   };
   render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[at]}>
       <AuthContext value={auth}>
         <TopBar />
       </AuthContext>
@@ -80,6 +80,18 @@ describe('TopBar', () => {
     renderTopBar({ ...A_USER, isOwner: true });
     await user.click(screen.getByRole('button', { name: /asha menon/i }));
     expect(screen.getByRole('menuitem', { name: 'Admin' })).toBeInTheDocument();
+  });
+
+  it('opens the report form when an email link asks for it', () => {
+    renderTopBar(A_USER, '/overview?report=problem');
+
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+  });
+
+  it('keeps the report form shut on an ordinary visit', () => {
+    renderTopBar();
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
   it('keeps the brand mark as the way home, to the overview', () => {

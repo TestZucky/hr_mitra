@@ -18,7 +18,9 @@ export function RequireAuth() {
   if (status === 'checking') return <AuthPending />;
 
   if (status === 'signedOut') {
-    return <Navigate to={paths.login} replace state={{ from: location.pathname }} />;
+    return (
+      <Navigate to={paths.login} replace state={{ from: location.pathname + location.search }} />
+    );
   }
   return <Outlet />;
 }

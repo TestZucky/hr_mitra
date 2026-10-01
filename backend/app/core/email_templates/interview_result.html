@@ -11,4 +11,4 @@
 {%- endif %}
 {{ ui.button(link, "See the recording and answers") }}
 {% endblock %}
-{% block footer %}Something not working, or an idea for us? Choose &ldquo;Report a problem&rdquo; in the menu under your name. Every report is read.{% endblock %}
+{% block footer %}Something not working, or an idea for us? {{ ui.footer_link(report_link, "Report a problem") }}. Every report is read.{% endblock %}

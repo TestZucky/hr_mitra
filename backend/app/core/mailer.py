@@ -53,6 +53,12 @@ _TEMPLATES = Environment(
 )
 
 
+# What an HR email's "Report a problem" adds to the page it links to: the app
+# opens its report form there (`TopBar.tsx`), and the report is stored like one
+# sent from the menu. Never in a code email, which carries no link at all.
+REPORT_QUERY = "?report=problem"
+
+
 def render_email(template: str, **values: object) -> str:
     """The HTML body of one email, on the shared layout."""
     return _TEMPLATES.get_template(f"{template}.html").render(**values)
@@ -122,8 +128,8 @@ phone screens.
 
 Open HR Mitra: {link}
 
-Something not working, or an idea for us? Choose "Report a problem" in the
-menu under your name. Every report is read.
+Something not working, or an idea for us? Report a problem: {report_link}
+Every report is read.
 """
 
 
@@ -145,6 +151,9 @@ It is recorded so the hiring team can watch it. Start it here when you are ready
 
 The link works until you finish the interview, or until {expires_on}. If it is
 not a good moment once you have started, you can stop and open it again later.
+
+Trouble with the call? Press "Having trouble? Tell us" on the interview page
+and we will look into it.
 """
 
 
@@ -157,6 +166,8 @@ Result: {result}
 
 The recording, every answer and the reasons are on the candidate's page:
 {link}
+
+Something not working, or an idea for us? Report a problem: {report_link}
 """
 
 
@@ -349,6 +360,7 @@ class ResendMailer:
         values = {
             "name": name,
             "link": link,
+            "report_link": link + REPORT_QUERY,
             "cvs": cvs,
             "openings": openings,
             "phone_screens": phone_screens,
@@ -414,6 +426,7 @@ class ResendMailer:
             "result": result,
             "summary": summary,
             "link": link,
+            "report_link": link + REPORT_QUERY,
         }
         await self._send(
             "interview_result",
