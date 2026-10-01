@@ -14,8 +14,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.elements import ColumnElement
 
 from app.core.ownership import Scope
+from app.core.scoring import REVIEW_BAND
 from app.features.cv_screenings.model import CvScreening, ScreeningDecision
-from app.features.cv_screenings.policy import REVIEW_BAND
 
 # What `reason` says once the candidate it was written about has been
 # forgotten. A sentence rather than an empty string: the column is not
