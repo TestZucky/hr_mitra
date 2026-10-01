@@ -10,9 +10,11 @@ Three things:
   second session on our account.
 - **A line into that call** (the "sideband"): the server listens to the same
   session the candidate is on and hears what they said as OpenAI heard it,
-  can see the page try to change the session, and can hang up. **The
-  interview is scored from this, never from anything the browser sends**: a
-  page can be made to upload anything (measured 2026-09-28).
+  can see the page try to change the session, can hang up, and **talks to the
+  interviewer on it** (2026-10-01): it answers her tool calls with the next
+  question and tells her when time is short. **The interview is scored from
+  this, never from anything the browser sends**: a page can be made to upload
+  anything (measured 2026-09-28).
 - **A transcript of an uploaded recording**, for a call the line could not
   hear, whose result then goes to the HR rather than moving anybody.
 
@@ -77,6 +79,8 @@ class VoiceClient(Protocol):
 
     def listen(self, call_id: str) -> AsyncIterator[dict[str, Any]]: ...
 
+    async def send(self, call_id: str, event: dict[str, Any]) -> None: ...
+
     async def hang_up(self, call_id: str) -> None: ...
 
     async def transcribe(self, *, audio: bytes, file_name: str) -> list[Segment]: ...
@@ -97,6 +101,7 @@ class FakeVoiceClient:
     events: list[dict[str, Any]] = field(default_factory=list)
     line_fails: bool = False
     opened: list[dict[str, Any]] = field(default_factory=list)
+    sent: list[dict[str, Any]] = field(default_factory=list)
     hung_up: list[str] = field(default_factory=list)
 
     async def open_call(
@@ -112,6 +117,9 @@ class FakeVoiceClient:
             if call_id in self.hung_up:
                 return
             yield event
+
+    async def send(self, call_id: str, event: dict[str, Any]) -> None:
+        self.sent.append(event)
 
     async def hang_up(self, call_id: str) -> None:
         self.hung_up.append(call_id)
@@ -146,6 +154,8 @@ class OpenAiVoiceClient:
         self._voice = voice
         self._transcription_model = transcription_model
         self._call_transcription_model = call_transcription_model
+        # Each call's open line, for `send`: the same socket `listen` reads.
+        self._lines: dict[str, websockets.ClientConnection] = {}
 
     async def open_call(
         self, *, offer_sdp: str, instructions: str, tools: list[dict[str, Any]]
@@ -168,15 +178,24 @@ class OpenAiVoiceClient:
                     "noise_reduction": {"type": "near_field"},
                     # What the line into the call reads the candidate's
                     # words from, as OpenAI heard them.
-                    "transcription": {"model": self._call_transcription_model},
+                    # English only: a short noise heard as another
+                    # language ("그게") was taken for an answer.
+                    "transcription": {
+                        "model": self._call_transcription_model,
+                        "language": "en",
+                    },
                     # Understands a pause mid-thought as a pause, not the
                     # end of the answer, and lets the candidate interrupt.
                     # "high": on "medium" a short answer ("Yes, now is
                     # fine") left it unsure and it waited out ~4.7 s,
-                    # measured; the reply itself takes under a second. **It never replies
-                    # by itself**: the candidate's page asks for every
-                    # reply, with the exact next line, so there is one
-                    # reply per turn and no tool round trip before it.
+                    # measured; the reply itself takes under a second.
+                    # **She never replies by herself**: this server asks,
+                    # on its line, for a silent decision after each turn
+                    # and then for her reply in its words (2026-10-01,
+                    # `conductor.py`). Left to reply by herself she spoke
+                    # her thinking aloud; the page asking for every reply
+                    # before that repeated questions and could not end
+                    # the call.
                     "turn_detection": {
                         "type": "semantic_vad",
                         "eagerness": "high",
@@ -223,8 +242,12 @@ class OpenAiVoiceClient:
                 additional_headers={"Authorization": f"Bearer {self._key}"},
                 open_timeout=REQUEST_TIMEOUT_SECONDS,
             ) as line:
-                async for raw in line:
-                    yield json.loads(raw)
+                self._lines[call_id] = line
+                try:
+                    async for raw in line:
+                        yield json.loads(raw)
+                finally:
+                    self._lines.pop(call_id, None)
         except websockets.ConnectionClosed:
             return
         except (OSError, websockets.InvalidHandshake, TimeoutError, ValueError) as exc:
@@ -233,6 +256,17 @@ class OpenAiVoiceClient:
                 extra={"event": "voice.line_failed", "cause": type(exc).__name__},
             )
             raise VoiceError("OpenAI could not be reached to listen to the call") from None
+
+    async def send(self, call_id: str, event: dict[str, Any]) -> None:
+        """Say something to the session on the call's open line: a tool's
+        answer, a note to the interviewer, a request to reply."""
+        line = self._lines.get(call_id)
+        if line is None:
+            raise VoiceError("the call's line is not open")
+        try:
+            await line.send(json.dumps(event))
+        except websockets.ConnectionClosed:
+            raise VoiceError("the call's line closed") from None
 
     async def hang_up(self, call_id: str) -> None:
         """End the call for everybody on it. A call already over is not an error."""

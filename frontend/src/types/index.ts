@@ -480,6 +480,10 @@ export interface Interview {
   hasRecording: boolean;
   /** Camera photos from the calls (2026-09-29); 0 when the camera was off. */
   photoCount: number;
+  /** How often the candidate asked about other things (2026-10-01), and
+   * whether the call was ended for it. */
+  offTopicCount: number;
+  endedOffTopic: boolean;
   questions: string[];
   /** Null until scored. */
   answers: InterviewAnswer[] | null;
@@ -501,27 +505,11 @@ export interface PublicInterview {
   maxSeconds: number;
 }
 
-/** One attempt's session: a short-lived secret for the browser to open the
- * call with, and the questions it hands the interviewer one at a time. */
+/** One attempt's session. No script (2026-10-01): the interviewer gets each
+ * line from the server, so the questions never reach the browser ahead of time. */
 export interface StartedInterview {
   /** Which attempt this is: a page that starts again is a new call. */
   attempt: number;
-  questions: string[];
+  questionCount: number;
   maxSeconds: number;
-  /** The first thing said, word for word. */
-  greeting: string;
-  /** Said before the first question: the recording disclosure, and whether
-   * now is a good time. Never scored. */
-  opening: string;
-  /** Said when the questions run out. */
-  closing: string;
-  /** What to do once a question is answered, by its position (as a string key). */
-  notes: Record<string, string>;
-  /** The one gentle counter on salary, when there is a budget to hold to. */
-  negotiation: string | null;
-  /** What Maya may say when asked about the role: the title and where the
-   * work is. Anything else goes to the hiring team. */
-  roleFacts: string;
-  /** Positions in `questions` of the technical ones, each followed up once. */
-  technical: number[];
 }

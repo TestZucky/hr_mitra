@@ -46,6 +46,7 @@ from app.features.audit_logs import service as audit_logs
 from app.features.hr_users import service as hr_users
 from app.features.hr_users.service import Usage
 from app.features.interviews import assessment, repository, script
+from app.features.interviews.hearing import candidate_lines, ended_because, off_topic_count
 from app.features.interviews.model import (
     HeardState,
     Interview,
@@ -652,22 +653,14 @@ class PublicInterview:
 
 @dataclass(frozen=True, slots=True)
 class Started:
-    """What the page needs for one attempt. The opening, the closing and the
-    notes are handed to the interviewer by the page at their moment, rather
-    than trusted to its brief (`script`)."""
+    """What the page needs for one attempt, and no more (2026-10-01): the
+    interviewer gets each line from the server, so the questions, the hike
+    cap and the rest never reach the candidate's browser ahead of time."""
 
     # Which attempt this is, so a page that starts again is a new call.
     attempt: int
-    questions: list[str]
+    question_count: int
     max_seconds: int
-    greeting: str
-    opening: str
-    closing: str
-    notes: dict[int, str]
-    negotiation: str | None
-    role_facts: str
-    # The technical questions' positions: each gets one follow-up.
-    technical: list[int]
 
 
 async def _limit(client: Redis, key: str, quota: int) -> None:
@@ -793,34 +786,10 @@ async def start(
         entity_id=interview.id,
     )
     await db.flush()
-    questions = list(interview.questions)
-    note = script.salary_note(subject.max_hike_percent)
     return Started(
         attempt=interview.attempts,
-        questions=questions,
+        question_count=len(interview.questions),
         max_seconds=settings.interview_max_seconds,
-        greeting=script.greeting(
-            first_name=_first_name(subject.candidate_name), company=subject.company
-        ),
-        opening=script.opening(
-            job_title=subject.job_title,
-            max_minutes=max(1, settings.interview_max_seconds // 60),
-        ),
-        closing=script.CLOSING,
-        negotiation=script.negotiation(subject.max_hike_percent),
-        technical=script.technical_positions(questions),
-        role_facts=script.role_facts(
-            job_title=subject.job_title,
-            work_mode=subject.job_work_mode,
-            job_location=subject.job_location,
-        ),
-        # What to do once a question is answered, by its position, the
-        # budget, with the salary question.
-        notes={
-            index: note
-            for index, question in enumerate(questions)
-            if note and question == script.SALARY_QUESTION
-        },
     )
 
 
@@ -858,8 +827,13 @@ class OpenedInterviewCall:
     interview_id: UUID
     hr_user_id: UUID
     max_seconds: int
-    # The link's questions, for telling which one the interviewer asked.
+    # The agenda the server holds for the call (`agenda.py`): the lines the
+    # interviewer gets from `next_question`, in order.
+    opening: str
     questions: list[str]
+    closing: str
+    technical: list[int]
+    notes: dict[int, str]
 
 
 async def open_call(
@@ -896,27 +870,50 @@ async def open_call(
     subject = await applications.interview_subject(db, scope, interview.application_id)
     if subject is None:
         raise NotFoundError(_NO_LINK)
+    first_name = _first_name(subject.candidate_name)
+    max_minutes = max(1, settings.interview_max_seconds // 60)
     opened = await voice.open_call(
         offer_sdp=offer_sdp,
         instructions=script.instructions(
-            first_name=_first_name(subject.candidate_name),
+            first_name=first_name,
             job_title=subject.job_title,
             company=subject.company,
-            max_minutes=max(1, settings.interview_max_seconds // 60),
+            max_minutes=max_minutes,
+            greeting=script.greeting(first_name=first_name, company=subject.company),
+            role_facts=script.role_facts(
+                job_title=subject.job_title,
+                work_mode=subject.job_work_mode,
+                job_location=subject.job_location,
+            ),
         ),
         tools=script.tools(),
     )
     interview.call_id = opened.call_id
     interview.heard_state = HeardState.LISTENING
     await db.flush()
+    questions = list(interview.questions)
     return OpenedInterviewCall(
         answer_sdp=opened.answer_sdp,
         call_id=opened.call_id,
         interview_id=interview.id,
         hr_user_id=interview.hr_user_id,
         max_seconds=settings.interview_max_seconds,
-        questions=list(interview.questions),
+        opening=script.opening(job_title=subject.job_title, max_minutes=max_minutes),
+        questions=questions,
+        closing=script.CLOSING,
+        technical=script.technical_positions(questions),
+        notes=_answer_notes(questions),
     )
+
+
+def _answer_notes(questions: list[str]) -> dict[int, str]:
+    """What to do with an answer, by question: the salary one is asked and
+    noted, never negotiated (`script.SALARY_NOTE`)."""
+    return {
+        index: script.SALARY_NOTE
+        for index, question in enumerate(questions)
+        if question == script.SALARY_QUESTION
+    }
 
 
 async def store_hearing(
@@ -1116,7 +1113,10 @@ def _heard_to_the_end(interview: Interview, max_seconds: int) -> bool:
     answered the last question, or the time ran out. A call they left before
     either is not one, and the link stays theirs to start again."""
     last = len(interview.questions) - 1
-    if any(item.get("question") == last for item in interview.heard or []):
+    if any(item.get("question") == last for item in candidate_lines(interview.heard)):
+        return True
+    # Ended for going off topic: as far as the call was ever going to get.
+    if ended_because(interview.heard) == script.ENDED_OFF_TOPIC:
         return True
     started, ended = interview.started_at, interview.heard_until
     return (
@@ -1286,10 +1286,21 @@ async def score(
             },
         )
 
+    # What the interviewer said is checked too (2026-10-01): she replies by
+    # herself, and a slip is the HR's to weigh, never a pass.
+    slips = assessment.interviewer_slips(interview.heard)
+    if slips:
+        result = InterviewResult.UNSURE
+
     interview.answers = assessment.stored(marked, heard)
-    note = doubt or (None if interview.recording_uri else NO_RECORDING_NOTE)
-    measured = _against_the_bar(assessment.average_of(marked, heard, reached), bar, subject)
-    interview.summary = (f"{note} " if note else "") + f"{measured} " + marked.summary.strip()
+    notes = [
+        doubt or (None if interview.recording_uri else NO_RECORDING_NOTE),
+        *slips,
+        _off_topic_note(interview.heard),
+        assessment.salary_line(marked, subject.max_hike_percent if subject else None),
+        _against_the_bar(assessment.average_of(marked, heard, reached), bar, subject),
+    ]
+    interview.summary = " ".join([*filter(None, notes), marked.summary.strip()])
     interview.result = result
     interview.scored_at = _now()
     # The candidate-only track has done its job; the call's recording stays.
@@ -1400,6 +1411,16 @@ def _doubt_about_the_hearing(interview: Interview) -> str | None:
         "Our server could not hear the whole call, so this is marked from the candidate's "
         "upload, for you to decide."
     )
+
+
+def _off_topic_note(heard: list[dict[str, Any]] | None) -> str | None:
+    """How often the candidate went off topic, for the HR (2026-10-01)."""
+    count = off_topic_count(heard)
+    if count == 0:
+        return None
+    times = "once" if count == 1 else f"{count} times"
+    ended = ", so the call was ended" if ended_because(heard) == script.ENDED_OFF_TOPIC else ""
+    return f"The candidate went off topic {times}{ended}."
 
 
 def _against_the_bar(

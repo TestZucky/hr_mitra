@@ -1,343 +1,45 @@
 import { describe, expect, it } from 'vitest';
-import { InterviewFlow, clock, recordingType, sounds } from './callRules';
+import { CallTracker, clock, recordingType } from './callRules';
 
 /**
- * The conversation the page drives (D21). Worth protecting: one reply per
- * candidate turn with the exact next line; only a line that was really said
- * moves the interview on; the budget and the closing each get their turn; and
- * a reply the candidate talked over is asked for again.
+ * What the page reads off the call (D21, 2026-10-01), from the server's tags
+ * on each reply only. Worth protecting: each question is marked once, where
+ * her voice begins, even when it is asked again; and the call ends the way
+ * the server says, never on the AI's own say-so.
  */
 
-const SCRIPT = {
-  greeting: 'Hi Rahul, this is Maya from Northwind. How are you doing today?',
-  opening:
-    "Just so you know, I'm an AI assistant, and this call is recorded. Is this a good time to talk?",
-  questions: ['Could you tell me about your current role?', 'What is your salary expectation?'],
-  closing: "That's all my questions. Do you have any questions for the team?",
-  notes: { '1': 'This role can offer up to about a 30% hike. If more, say so once and stop.' },
-  negotiation: 'If they declined, negotiate once, gently, towards a 30% hike.',
-  roleFacts: 'The role is Flask Developer. It is hybrid, based in Pune, India.',
-  technical: [] as number[],
-};
+describe('CallTracker', () => {
+  it('marks each question once, where her voice begins', () => {
+    const tracker = new CallTracker(2);
 
-function through(flow: InterviewFlow, reply: string, at = 0): void {
-  flow.replyStarted(at);
-  flow.replySaid(reply);
-}
+    tracker.replying({});
+    tracker.speaking(1000);
+    expect(tracker.current).toBeNull();
 
-describe('InterviewFlow', () => {
-  it('greets, discloses, asks each question once, raises the budget, and closes', () => {
-    const flow = new InterviewFlow(SCRIPT);
+    tracker.replying({ question: '1', text: 'What do you do?' });
+    tracker.speaking(4200);
+    tracker.speaking(5000);
+    expect(tracker.current).toEqual({ number: 1, of: 2, text: 'What do you do?' });
+    // Asked again when it went unsaid: still the one question.
+    tracker.replying({ question: '1', text: 'What do you do?' });
+    tracker.speaking(6000);
 
-    expect(flow.start().instructions).toContain(SCRIPT.greeting);
-    through(flow, SCRIPT.greeting);
-
-    const opening = flow.candidateSpoke();
-    expect(opening?.instructions).toContain(SCRIPT.opening);
-    through(flow, `Glad to hear it. ${SCRIPT.opening}`);
-
-    // Only the reply after "good time?" may end the call.
-    const first = flow.candidateSpoke();
-    expect(first?.mayEnd).toBe(true);
-    expect(first?.instructions).toContain(SCRIPT.questions[0]);
-    through(flow, `Great. Can you tell me about your current role?`, 4200);
-    expect(flow.current).toEqual({ number: 1, of: 2, text: SCRIPT.questions[0] });
-
-    const second = flow.candidateSpoke();
-    expect(second?.mayEnd).toBe(false);
-    // Each question's reply says which it asks, for the server's line into
-    // the call to place the answer under; the greeting and opening say none.
-    expect([opening?.question, first?.question, second?.question]).toEqual([undefined, 0, 1]);
-    // Asked mid-call about the role, she may answer from the facts, and
-    // only those.
-    expect(second?.instructions).toContain(SCRIPT.roleFacts);
-    through(flow, `Thank you. ${SCRIPT.questions[1]}`, 9000);
-
-    // Salary answered: the budget note, in its own reply.
-    const budget = flow.candidateSpoke();
-    expect(budget?.instructions).toContain('30% hike');
-    through(flow, 'We can offer up to around a 30% hike on your current salary. Would that work?');
-
-    // They agree: a thank-you, which says no closing and asks nothing, so the
-    // closing follows straight away, on its own.
-    expect(flow.candidateSpoke()?.instructions).toContain('negotiate once');
-    flow.replyStarted(0);
-    const closing = flow.replySaid('Thank you, I will note that for the team.');
-    expect(closing?.instructions).toContain(SCRIPT.closing);
-    through(flow, SCRIPT.closing);
-
-    // Asked at the end whether it is remote, she answers from the opening.
-    const goodbye = flow.candidateSpoke();
-    expect(goodbye?.instructions).toContain('thank them by name');
-    expect(goodbye?.instructions).toContain(SCRIPT.roleFacts);
-    through(flow, 'Thank you, Rahul, have a good day.');
-    expect(flow.finished).toBe(true);
-    expect(flow.marks).toEqual([4200, 9000]);
+    tracker.replying({ question: '2', text: 'Notice period?' });
+    tracker.speaking(9000);
+    expect(tracker.marks).toEqual([4200, 9000]);
+    expect(tracker.asked).toBe(2);
   });
 
-  it('follows up each technical answer once, then moves on', () => {
-    const flow = new InterviewFlow({ ...SCRIPT, technical: [0] });
-    through(flow, SCRIPT.greeting);
-    flow.candidateSpoke();
-    through(flow, SCRIPT.opening);
-    flow.candidateSpoke();
-    through(flow, SCRIPT.questions[0], 1000);
+  it('ends the way the server tags the goodbye', () => {
+    const later = new CallTracker(2);
+    later.replying({ ending: 'paused' });
+    expect(later.ending).toBe('paused');
 
-    // Their answer: a follow-up on it, not the next question.
-    const probe = flow.candidateSpoke();
-    expect(probe?.instructions).toContain('follow-up question');
-    expect(probe?.instructions).not.toContain(SCRIPT.questions[1]);
-    expect(probe?.question).toBeUndefined();
-
-    // Asked to repeat, she repeats: still the question, and probed after.
-    through(flow, 'Sure. Could you tell me about your current role?');
-    expect(flow.candidateSpoke()?.instructions).toContain('follow-up question');
-
-    through(flow, 'Got it. What was the hardest decision you made there?');
-    expect(flow.current?.number).toBe(1);
-
-    // Their answer to the follow-up: the next question.
-    const next = flow.candidateSpoke();
-    expect(next?.instructions).toContain(SCRIPT.questions[1]);
-    expect(next?.question).toBe(1);
-  });
-
-  it('asks no more follow-ups after the one on a technical answer, and then moves on', () => {
-    // Measured live 2026-09-29: "if unclear, ask a follow-up" on every turn
-    // gave six follow-ups on one question.
-    const flow = new InterviewFlow({ ...SCRIPT, technical: [0] });
-    through(flow, SCRIPT.greeting);
-    flow.candidateSpoke();
-    through(flow, SCRIPT.opening);
-    flow.candidateSpoke();
-    through(flow, SCRIPT.questions[0], 1000);
-    flow.candidateSpoke();
-    through(flow, 'Got it. What was the hardest decision you made there?');
-
-    // The probe has been asked: no further follow-up is offered.
-    const next = flow.candidateSpoke();
-    expect(next?.instructions).toContain('Do not ask anything more about it.');
-    expect(next?.instructions).not.toContain('ask one short follow-up');
-
-    // She asks one anyway, twice: the next question, and nothing else.
-    through(flow, 'Okay, but which decision exactly?');
-    flow.candidateSpoke();
-    through(flow, 'And why that one?');
-    const forced = flow.candidateSpoke();
-    expect(forced?.instructions).toContain(`ask: "${SCRIPT.questions[1]}" Say nothing else.`);
-    expect(forced?.instructions).toContain('do not answer it');
-    expect(forced?.question).toBe(1);
-  });
-
-  it('asks for the follow-up word for word when the reply stalls', () => {
-    const flow = new InterviewFlow({ ...SCRIPT, technical: [0] });
-    through(flow, SCRIPT.greeting);
-    flow.candidateSpoke();
-    through(flow, SCRIPT.opening);
-    flow.candidateSpoke();
-    through(flow, SCRIPT.questions[0]);
-    flow.candidateSpoke();
-
-    flow.replyStarted(0);
-    const again = flow.replySaid('Okay, thanks.');
-
-    expect(again?.instructions).toContain('one specific example');
-  });
-
-  it('stays on a question the model repeated or followed up instead of moving on', () => {
-    const flow = new InterviewFlow(SCRIPT);
-    through(flow, SCRIPT.greeting);
-    flow.candidateSpoke();
-    through(flow, SCRIPT.opening);
-    flow.candidateSpoke();
-    through(flow, SCRIPT.questions[0], 3000);
-
-    flow.candidateSpoke();
-    // Not the next question: a follow-up. The interview has not moved on.
-    through(flow, 'Could you say a little more about the tools you use?', 8000);
-    expect(flow.current?.number).toBe(1);
-    expect(flow.asked).toBe(1);
-
-    // The candidate answers the follow-up, and the next question is asked again.
-    expect(flow.candidateSpoke()?.instructions).toContain(SCRIPT.questions[1]);
-  });
-
-  it('carries straight on when a reply said neither its line nor a question', () => {
-    const flow = new InterviewFlow(SCRIPT);
-    through(flow, SCRIPT.greeting);
-    flow.candidateSpoke();
-    through(flow, SCRIPT.opening);
-    flow.candidateSpoke();
-
-    flow.replyStarted(3000);
-    const stalled = flow.replySaid('Okay, thanks.');
-
-    expect(stalled?.instructions).toContain(SCRIPT.questions[0]);
-    // And that follow-on reply, said properly, lands the question.
-    through(flow, SCRIPT.questions[0], 4500);
-    expect(flow.marks).toEqual([4500]);
-  });
-
-  it('takes back a line the candidate cut off while it was still playing', () => {
-    const flow = new InterviewFlow(SCRIPT);
-    through(flow, SCRIPT.greeting);
-    flow.candidateSpoke();
-    through(flow, SCRIPT.opening);
-
-    // "Sorry, can you say that again?" over the disclosure.
-    flow.replyCutOff();
-
-    expect(flow.candidateSpoke()?.instructions).toContain(SCRIPT.opening);
-  });
-
-  it('asks again for a line the candidate talked over', () => {
-    const flow = new InterviewFlow(SCRIPT);
-    through(flow, SCRIPT.greeting);
-    flow.candidateSpoke();
-    flow.replyInterrupted();
-
-    // The disclosure was never heard, so it comes round again.
-    expect(flow.candidateSpoke()?.instructions).toContain(SCRIPT.opening);
-  });
-
-  it('checks in after a silence with the last thing asked', () => {
-    const flow = new InterviewFlow(SCRIPT);
-    through(flow, SCRIPT.greeting);
-    flow.candidateSpoke();
-    through(flow, SCRIPT.opening);
-
-    expect(flow.checkIn().instructions).toContain(SCRIPT.opening);
-  });
-});
-
-describe('InterviewFlow, like a real conversation', () => {
-  function atFirstQuestion(): InterviewFlow {
-    const flow = new InterviewFlow(SCRIPT);
-    through(flow, SCRIPT.greeting);
-    flow.candidateSpoke();
-    through(
-      flow,
-      'I am well, thanks! As an AI, I should mention this call is being recorded. Is now okay?',
-    );
-    flow.candidateSpoke();
-    through(flow, `Great. ${SCRIPT.questions[0]}`, 3000);
-    return flow;
-  }
-
-  it('takes the disclosure in her own words, as long as the recording is mentioned', () => {
-    const flow = atFirstQuestion();
-    expect(flow.current?.number).toBe(1);
-  });
-
-  it('allows one clarifying follow-up on any other answer, and only one', () => {
-    const flow = atFirstQuestion();
-
-    expect(flow.candidateSpoke()?.instructions).toContain('ask one short follow-up');
-    through(flow, 'Sorry, which team is that?');
-
-    expect(flow.candidateSpoke()?.instructions).toContain('Do not ask anything more about it.');
-  });
-
-  it('never moves on past an off-topic question, it asks the same question again', () => {
-    const flow = atFirstQuestion();
-
-    // "What is 2 + 2?", declined, and the role question asked again.
-    const turn = flow.candidateSpoke();
-    expect(turn?.instructions).toContain('do not answer it');
-    through(flow, `I can only talk about this interview. ${SCRIPT.questions[0]}`, 7000);
-
-    expect(flow.current?.number).toBe(1);
-    expect(flow.asked).toBe(1);
-  });
-
-  it('discloses that she is an AI after the greeting, even if the greeting was heard', () => {
-    const flow = new InterviewFlow(SCRIPT);
-    through(flow, SCRIPT.greeting);
-    flow.candidateSpoke();
-    // The recording mentioned but not the AI: not yet disclosed.
-    through(flow, 'This call is recorded. Is now a good time?');
-    expect(flow.candidateSpoke()?.instructions).toContain(SCRIPT.opening);
-  });
-
-  it('keeps the budget apart from the closing, and closes after an expectation within it', () => {
-    const flow = atFirstQuestion();
-    flow.candidateSpoke();
-    through(flow, `Got it. ${SCRIPT.questions[1]}`, 9000);
-
-    const budget = flow.candidateSpoke();
-    expect(budget?.instructions).not.toContain(SCRIPT.closing);
-    // Within the budget: "Thank you, noted.", and then the closing, alone.
-    flow.replyStarted(0);
-    const closing = flow.replySaid('Thank you, noted.');
-    expect(closing?.instructions).toContain(SCRIPT.closing);
-    through(flow, SCRIPT.closing);
-    expect(flow.candidateSpoke()?.instructions).toContain('thank them by name');
-  });
-
-  it('waits when asked to hold on, then asks the same question again', () => {
-    const flow = atFirstQuestion();
-
-    // "Sorry, give me a minute."
-    flow.candidateSpoke();
-    flow.replyStarted(5000);
-    expect(flow.replySaid('Of course, take your time.')).toBeNull();
-
-    // "Okay, I'm back.", not an answer: the question comes again, and the
-    // interview stays on it.
-    expect(flow.candidateSpoke()?.instructions).toContain(
-      `welcome them back in a few words, and ask again: "${SCRIPT.questions[0]}"`,
-    );
-    through(flow, `Welcome back. ${SCRIPT.questions[0]}`, 20000);
-    expect(flow.current?.number).toBe(1);
-    expect(flow.asked).toBe(1);
-    // Their answer then moves it on as usual.
-    expect(flow.candidateSpoke()?.instructions).toContain(SCRIPT.questions[1]);
-  });
-
-  it('negotiates salary once, then accepts whatever they say', () => {
-    const flow = atFirstQuestion();
-    flow.candidateSpoke();
-    through(flow, `Got it. ${SCRIPT.questions[1]}`, 9000);
-
-    flow.candidateSpoke();
-    through(flow, 'We can offer up to around a 30% hike on that. Would that work for you?');
-    // They decline: one gentle counter.
-    expect(flow.candidateSpoke()?.instructions).toContain('negotiate once');
-    through(flow, 'The role has real room to grow. Could you consider closer to a 30% hike?');
-    // They decline again: accepted, noted, and on to the close. No third round.
-    const settle = flow.candidateSpoke();
-    expect(settle?.instructions).toContain('Never argue');
-    expect(settle?.instructions).toContain(SCRIPT.closing);
-  });
-
-  it('declines an off-topic question in the salary turns and after the closing', () => {
-    const flow = atFirstQuestion();
-    flow.candidateSpoke();
-    through(flow, `Got it. ${SCRIPT.questions[1]}`, 9000);
-    flow.candidateSpoke();
-    through(flow, 'We can offer up to around a 30% hike on that. Would that work for you?');
-
-    // Measured live: "Who is the Prime Minister of India?" here was answered.
-    const counter = flow.candidateSpoke();
-    expect(counter?.instructions).toContain('do not answer it');
-    through(flow, 'The role has real room to grow. Could you consider closer to a 30% hike?');
-
-    const settle = flow.candidateSpoke();
-    expect(settle?.instructions).toContain('do not answer it');
-    expect(settle?.instructions).toContain(SCRIPT.closing);
-    through(flow, `Thank you, noted. ${SCRIPT.closing}`);
-
-    // "Which AI model are you?" after the closing: declined as well.
-    expect(flow.candidateSpoke()?.instructions).toContain('do not answer it');
-  });
-});
-
-describe('sounds', () => {
-  it('hears a line said in slightly different words, and not a different line', () => {
-    expect(sounds('Great. Can you tell me about your current role?', SCRIPT.questions[0])).toBe(
-      true,
-    );
-    expect(sounds('What tools do you use?', SCRIPT.questions[0])).toBe(false);
+    const done = new CallTracker(2);
+    done.replying(undefined);
+    expect(done.ending).toBeNull();
+    done.replying({ ending: 'completed' });
+    expect(done.ending).toBe('completed');
   });
 });
 

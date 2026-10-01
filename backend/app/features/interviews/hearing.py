@@ -1,16 +1,19 @@
 """What the server's own line into a live call makes of it (D21, 2026-09-28).
 
-The candidate's page drives the call, and the browser uploads the recording,
-so neither can be believed about what the candidate said: a page can be made
-to upload a prepared recording and never join the call at all. The line into
-the call hears the session itself, **as OpenAI heard it**, and this turns its
-events into the candidate's words, each under the question asked before it.
+The browser uploads the recording, so it cannot be believed about what the
+candidate said: a page can be made to upload a prepared recording and never
+join the call at all. The line into the call hears the session itself, **as
+OpenAI heard it**, and this keeps what was said, in order:
 
-Plumbing-free, so the rules can be tested without a call: `listener.py` feeds
-it events, and the result is stored on the interview and scored.
+- the candidate's words, each stretch under the question being asked when
+  they began to speak (the one `next_question` last gave, `conductor.py`);
+- the interviewer's own words (2026-10-01), so the HR can read the whole
+  conversation and the scoring can check what she said;
+- what happened on the call: a warning for going off topic, and why it ended.
+
+Plumbing-free, so the rules can be tested without a call.
 """
 
-import re
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -18,13 +21,14 @@ from typing import Any
 _TRANSCRIBED = "conversation.item.input_audio_transcription.completed"
 _SPEECH_STARTED = "input_audio_buffer.speech_started"
 _SPEECH_STOPPED = "input_audio_buffer.speech_stopped"
-# The page asks for every reply, and tags the ones that ask a question.
-_REPLY = "response.created"
-# The reply finished, with what the interviewer actually said.
-_REPLIED = "response.done"
-# The page never changes the session once the server has opened it, so any
-# change is somebody rewriting the interviewer's instructions from the page.
-_SESSION_CHANGED = "session.updated"
+
+# Who said a stored line. The candidate's lines carry no role, as every call
+# heard before 2026-10-01 stored them.
+INTERVIEWER = "interviewer"
+EVENT = "event"
+# What happened: a warning for going off topic, and why the call ended.
+OFF_TOPIC = "off_topic"
+ENDED = "ended"
 
 
 @dataclass
@@ -39,85 +43,52 @@ class _Said:
 class Hearing:
     """One call, as heard. `take` every event in order; then `heard()`."""
 
-    questions: list[str]
-    tampered: bool = False
-    _question: int | None = None
+    # The question being asked, by position, set as each one is given.
+    question: int | None = None
+    _lines: list[_Said | dict[str, Any]] = field(default_factory=list)
     _said: dict[str, _Said] = field(default_factory=dict)
-    # A tagged reply not yet heard in full: its id, where the interview was
-    # before it, and what the candidate began saying meanwhile.
-    _pending: tuple[str, int | None, list[str]] | None = None
 
     def take(self, event: dict[str, Any]) -> None:
+        """The candidate's speech: where a stretch began and ended, and what
+        was in it."""
         kind = event.get("type")
-        if kind == _SESSION_CHANGED:
-            self.tampered = True
-        elif kind == _REPLY:
-            self._asking(event)
-        elif kind == _REPLIED:
-            self._replied(event)
-        elif kind in (_SPEECH_STARTED, _SPEECH_STOPPED, _TRANSCRIBED):
-            said = self._item(event)
-            if said is None:
-                return
-            if kind == _SPEECH_STARTED:
-                said.start_ms = _ms(event.get("audio_start_ms"))
-            elif kind == _SPEECH_STOPPED:
-                said.end_ms = _ms(event.get("audio_end_ms"))
-            else:
-                said.text = str(event.get("transcript") or "").strip()
+        if kind not in (_SPEECH_STARTED, _SPEECH_STOPPED, _TRANSCRIBED):
+            return
+        said = self._item(event)
+        if said is None:
+            return
+        if kind == _SPEECH_STARTED:
+            said.start_ms = _ms(event.get("audio_start_ms"))
+        elif kind == _SPEECH_STOPPED:
+            said.end_ms = _ms(event.get("audio_end_ms"))
+        else:
+            said.text = str(event.get("transcript") or "").strip()
+
+    def interviewer_said(self, text: str) -> None:
+        if text.strip():
+            self._lines.append({"role": INTERVIEWER, "question": self.question, "text": text})
+
+    def note(self, kind: str, **details: Any) -> None:
+        self._lines.append({"role": EVENT, "kind": kind, **details})
 
     def heard(self) -> list[dict[str, Any]]:
-        """Each stretch of the candidate's speech that had words in it, in the
-        order spoken, with the question it came after (None before the first)."""
-        return [
-            {
-                "question": said.question,
-                "text": said.text,
-                "startMs": said.start_ms,
-                "endMs": said.end_ms,
-            }
-            for said in self._said.values()
-            if said.text
-        ]
-
-    def _asking(self, event: dict[str, Any]) -> None:
-        """A reply the page tagged as asking question `index`. Only moves the
-        interview on: a tag is the page's word, so it places words under a
-        question and nothing more, and one out of range is ignored."""
-        metadata = (event.get("response") or {}).get("metadata") or {}
-        if metadata.get("step") != "question":
-            return
-        try:
-            index = int(metadata.get("index", ""))
-        except (TypeError, ValueError):
-            return
-        if 0 <= index < len(self.questions):
-            reply = (event.get("response") or {}).get("id")
-            self._pending = (reply, self._question, []) if isinstance(reply, str) else None
-            self._question = index
-
-    def _replied(self, event: dict[str, Any]) -> None:
-        """The tagged reply, as said. **Only a reply that asked its question
-        moves the interview on**: one that asked a follow-up instead leaves
-        what comes next under the question being followed up (measured live
-        2026-09-29: six follow-ups on one question put every answer to them
-        under the next, and they were scored against it). A reply with no
-        transcript is taken at the page's word, as before."""
-        response = event.get("response") or {}
-        if self._pending is None or response.get("id") != self._pending[0]:
-            return
-        _, before, started = self._pending
-        self._pending = None
-        said = " ".join(
-            str(part.get("transcript") or "")
-            for item in response.get("output") or []
-            for part in item.get("content") or []
-        ).strip()
-        if self._question is None or not said or sounds(said, self.questions[self._question]):
-            return
-        self._question = before
-        for item_id in started:
-            self._said[item_id].question = before
+        """Everything kept, in order: the candidate's stretches that had words
+        in them, with the question they came after (None before the first),
+        the interviewer's lines, and what happened."""
+        lines: list[dict[str, Any]] = []
+        for line in self._lines:
+            if isinstance(line, dict):
+                lines.append(line)
+            elif line.text:
+                lines.append(
+                    {
+                        "question": line.question,
+                        "text": line.text,
+                        "startMs": line.start_ms,
+                        "endMs": line.end_ms,
+                    }
+                )
+        return lines
 
     def _item(self, event: dict[str, Any]) -> _Said | None:
         item_id = event.get("item_id")
@@ -125,25 +96,31 @@ class Hearing:
             return None
         if item_id not in self._said:
             # Placed under the question being asked when they began to speak.
-            self._said[item_id] = _Said(question=self._question)
-            if self._pending is not None:
-                self._pending[2].append(item_id)
+            said = _Said(question=self.question)
+            self._said[item_id] = said
+            self._lines.append(said)
         return self._said[item_id]
 
 
-def sounds(transcript: str, line: str) -> bool:
-    """Whether a transcript says a line: most of its longer words, in any
-    order. The page's own test (`sounds` in `callRules.ts`), so the server and
-    the page agree on when a question was asked."""
+def candidate_lines(heard: list[dict[str, Any]] | None) -> list[dict[str, Any]]:
+    """The candidate's own words, out of everything a call heard."""
+    return [line for line in heard or [] if line.get("role") is None]
 
-    def words(text: str) -> list[str]:
-        return [word for word in re.sub(r"[^a-z0-9 ]", " ", text.lower()).split() if len(word) > 3]
 
-    heard = set(words(transcript))
-    wanted = words(line)
-    if not wanted:
-        return True
-    return sum(word in heard for word in wanted) / len(wanted) >= 0.6
+def off_topic_count(heard: list[dict[str, Any]] | None) -> int:
+    return sum(
+        1 for line in heard or [] if line.get("role") == EVENT and line.get("kind") == OFF_TOPIC
+    )
+
+
+def ended_because(heard: list[dict[str, Any]] | None) -> str | None:
+    """Why the call ended, if it said, from the last note of it."""
+    reasons = [
+        line.get("reason")
+        for line in heard or []
+        if line.get("role") == EVENT and line.get("kind") == ENDED
+    ]
+    return str(reasons[-1]) if reasons and reasons[-1] else None
 
 
 def _ms(value: object) -> int | None:

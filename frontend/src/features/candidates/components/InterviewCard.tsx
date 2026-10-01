@@ -267,6 +267,15 @@ function Scored({ applicationId, interview }: { applicationId: string; interview
             Completed on attempt {interview.attempts}
           </span>
         )}
+        {/* Asked about other things on the call (2026-10-01): warned each
+            time, and the call ended on the fourth. */}
+        {interview.offTopicCount > 0 && (
+          <span className="text-[12px] text-review">
+            Went off topic{' '}
+            {interview.offTopicCount === 1 ? 'once' : `${interview.offTopicCount} times`}
+            {interview.endedOffTopic ? ', call ended' : ''}
+          </span>
+        )}
       </div>
       {interview.summary && (
         <p className="mt-3 text-[13.5px] leading-[1.6] text-ink">{interview.summary}</p>

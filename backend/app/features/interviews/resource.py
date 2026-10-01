@@ -13,6 +13,8 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel
 
+from app.features.interviews import script
+from app.features.interviews.hearing import ended_because, off_topic_count
 from app.features.interviews.model import Interview
 from app.features.interviews.service import (
     PublicInterview,
@@ -57,6 +59,10 @@ class InterviewResponse(BaseModel):
     # Camera photos from the calls (2026-09-29), each at
     # `GET .../interview/photos/{index}`. 0 when the camera was off.
     photo_count: int
+    # How often the candidate asked about other things (2026-10-01), and
+    # whether the call was ended for it, on the fourth.
+    off_topic_count: int
+    ended_off_topic: bool
     questions: list[str]
     # Null until it has been scored.
     answers: list[InterviewAnswer] | None
@@ -76,6 +82,8 @@ class InterviewResponse(BaseModel):
             completed_at=interview.completed_at,
             has_recording=interview.recording_uri is not None,
             photo_count=len(interview.photos or []),
+            off_topic_count=off_topic_count(interview.heard),
+            ended_off_topic=ended_because(interview.heard) == script.ENDED_OFF_TOPIC,
             questions=list(interview.questions),
             answers=[_answer(item) for item in interview.answers]
             if interview.answers is not None
@@ -133,45 +141,22 @@ class StartRequest(BaseModel):
 
 
 class StartResponse(BaseModel):
-    """The attempt's script: what the page says, and when. No key and no
-    session: the page connects through `POST /interviews/{token}/call`."""
+    """What the page needs for one attempt: no script (2026-10-01), the
+    interviewer gets every line from the server. No key and no session: the
+    page connects through `POST /interviews/{token}/call`."""
 
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
 
     attempt: int
-    questions: list[str]
+    question_count: int
     max_seconds: int
-    # The first thing said, word for word.
-    greeting: str
-    # Said before the first question: the recording disclosure, and whether
-    # now is a good time. Never scored.
-    opening: str
-    # Said when the questions run out.
-    closing: str
-    # What to do once a question is answered, by its position in `questions`.
-    notes: dict[int, str]
-    # The one gentle counter on salary, when there is a budget to hold to.
-    negotiation: str | None
-    # What Maya may say when the candidate asks about the role: the title and
-    # where the work is. Anything else goes to the hiring team.
-    role_facts: str
-    # Positions in `questions` of the technical ones: each gets one follow-up
-    # on the candidate's answer before the next question.
-    technical: list[int]
 
     @classmethod
     def of(cls, started: Started) -> "StartResponse":
         return cls(
             attempt=started.attempt,
-            questions=started.questions,
+            question_count=started.question_count,
             max_seconds=started.max_seconds,
-            greeting=started.greeting,
-            opening=started.opening,
-            closing=started.closing,
-            notes=started.notes,
-            negotiation=started.negotiation,
-            role_facts=started.role_facts,
-            technical=started.technical,
         )
 
 

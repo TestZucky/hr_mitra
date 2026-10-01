@@ -233,11 +233,16 @@ function Welcome({
         </li>
         <li>
           • {view.questionCount} short questions,{' '}
-          <strong className="font-medium">{minutes} minutes</strong> at most.
+          <strong className="font-medium">{minutes} minutes</strong> at most, so keep your answers
+          short and to the point.
         </li>
         <li>• Find a quiet place. Headphones help.</li>
         <li>
           • You can stop and come back to this link later; it starts again from the beginning.
+        </li>
+        <li>
+          • Keep to the interview: the assistant only talks about this role. Off-topic requests get
+          a warning, and after three the call ends.
         </li>
         <li>
           • <strong className="font-medium">Your camera is needed.</strong> It takes 3 photos during

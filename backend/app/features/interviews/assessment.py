@@ -7,18 +7,23 @@ marks always mean the same thing and nothing the candidate said can argue with
 the rule.
 """
 
+import re
 from dataclasses import dataclass
 from typing import Any
 
 from pydantic import BaseModel, Field
 
+from app.features.interviews.agenda import discloses
+from app.features.interviews.hearing import INTERVIEWER, candidate_lines
 from app.features.interviews.model import InterviewResult
 
 PROMPT_NAME = "assess_interview"
 # v2: the interview travels as its own message (T16.2), not inside the rules.
 # v3: technical answers, each with its follow-up, are marked on work the
 # candidate did themselves, not on knowing the words.
-PROMPT_VERSION = "v3"
+# v4 (2026-10-01): the salary numbers come back as numbers, and code compares
+# the hike with the opening's cap (`salary_line`); the call no longer does.
+PROMPT_VERSION = "v4"
 
 # Marks out of ten. A PASS answers everything and averages the pass mark or
 # better; a FAIL averages under the fail mark or leaves half the questions
@@ -59,6 +64,12 @@ class Assessment(BaseModel):
     """The model's whole answer."""
 
     answers: list[MarkedAnswer]
+    current_ctc_lpa: float | None = Field(
+        default=None, description="Their current salary in lakhs per annum, null if not said."
+    )
+    expected_ctc_lpa: float | None = Field(
+        default=None, description="The salary they expect, in lakhs per annum, null if not said."
+    )
     summary: str = Field(description="Two or three sentences for the hiring team. No verdict.")
 
 
@@ -187,7 +198,7 @@ def from_the_call(heard: list[dict[str, Any]], asked: list[str]) -> list[Heard]:
     before the first question (the greeting) is nobody's answer, as in
     `split_by_question`."""
     parts: list[list[dict[str, Any]]] = [[] for _ in asked]
-    for item in heard:
+    for item in candidate_lines(heard):
         question = item.get("question")
         if isinstance(question, int) and 0 <= question < len(asked) and item.get("text"):
             parts[question].append(item)
@@ -225,3 +236,51 @@ def split_by_question(
         )
         for question, parts in zip(asked, heard, strict=True)
     ]
+
+
+# What the interviewer must never say (2026-10-01): she replies by herself now,
+# so what she said is checked, and a call where she slipped goes to the HR.
+_OUTCOME = re.compile(
+    r"\b(you(?:'ve| have)? (?:passed|cleared|failed)|you(?:'re| are) "
+    r"(?:selected|hired|rejected|shortlisted)|congratulations)\b",
+    re.IGNORECASE,
+)
+_SALARY_FIGURE = re.compile(
+    r"(?:₹|\brs\.?)\s?\d|\b\d+(?:\.\d+)?\s?(?:lpa|lakhs?|lacs?|crores?)\b", re.IGNORECASE
+)
+
+
+def interviewer_slips(heard: list[dict[str, Any]] | None) -> list[str]:
+    """Why what the interviewer said needs the HR to look, or none: she did
+    not say she is an AI and that the call is recorded, said something about
+    the outcome, or said a salary figure. A call heard before she replied by
+    herself has none of her lines, and nothing to check."""
+    said = [str(line.get("text") or "") for line in heard or [] if line.get("role") == INTERVIEWER]
+    if not said:
+        return []
+    slips = []
+    if not any(discloses(line) for line in said):
+        slips.append("The interviewer did not clearly say she is an AI and the call is recorded.")
+    if any(_OUTCOME.search(line) for line in said):
+        slips.append("The interviewer said something about the outcome.")
+    if any(_SALARY_FIGURE.search(line) for line in said):
+        slips.append("The interviewer said a salary figure.")
+    return slips
+
+
+def salary_line(assessment: Assessment, max_hike_percent: int | None) -> str | None:
+    """The candidate's salary for the HR, and the hike they expect against
+    the opening's cap (2026-10-01): worked out here, after the call, rather
+    than negotiated on it. None when they gave neither number."""
+    current, expected = assessment.current_ctc_lpa, assessment.expected_ctc_lpa
+    if current is None and expected is None:
+        return None
+    if current is None or expected is None or current <= 0:
+        said = f"expects {expected:g} LPA" if expected is not None else f"earns {current:g} LPA"
+        return f"Salary: {said}; the other figure was not given."
+    hike = round((expected / current - 1) * 100)
+    line = f"Salary: {current:g} LPA now, expects {expected:g} LPA, a {hike}% hike"
+    if max_hike_percent is None:
+        return f"{line}."
+    within = "within" if hike <= max_hike_percent else "above"
+    return f"{line}, {within} this opening's {max_hike_percent}% cap."
