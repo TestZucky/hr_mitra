@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ApiError } from '@/lib/api';
-import type { JobRequirements, Requirement } from '@/types';
+import type { JobRequirements, Requirement, RoleProfile } from '@/types';
 import { fetchRequirements, saveRequirements } from './api';
 
 /**
@@ -23,7 +23,7 @@ export interface RequirementsState {
   error: ApiError | null;
   retry: () => void;
   /** Rejects with `ApiError` for the caller to show; the list is left alone. */
-  save: (requirements: Requirement[]) => Promise<void>;
+  save: (requirements: Requirement[], profile?: RoleProfile) => Promise<void>;
   saving: boolean;
 }
 
@@ -64,10 +64,10 @@ export function useRequirements(jobId: string): RequirementsState {
   const retry = useCallback(() => setAttempt((previous) => previous + 1), []);
 
   const save = useCallback(
-    async (requirements: Requirement[]) => {
+    async (requirements: Requirement[], profile?: RoleProfile) => {
       setSaving(true);
       try {
-        const saved = await saveRequirements(question.jobId, requirements);
+        const saved = await saveRequirements(question.jobId, requirements, profile);
         // Under the same question, so this counts as the current answer and the
         // card does not flash back to "loading" after a save.
         setAnswered({ question, requirements: saved, error: null });

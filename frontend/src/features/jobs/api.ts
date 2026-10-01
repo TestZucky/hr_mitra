@@ -8,6 +8,7 @@ import type {
   JobRequirements,
   JobStatus,
   Requirement,
+  RoleProfile,
   ScreeningNarrowing,
   WorkMode,
 } from '@/types';
@@ -188,10 +189,12 @@ export function fetchRequirements(jobId: string, signal?: AbortSignal): Promise<
 export function saveRequirements(
   jobId: string,
   requirements: Requirement[],
+  profile?: RoleProfile,
 ): Promise<JobRequirements> {
   return request<JobRequirements>(`/jobs/${encodeURIComponent(jobId)}/requirements`, {
     method: 'PUT',
-    body: { requirements },
+    // Left out, the profile read from the JD stays.
+    body: profile ? { requirements, profile } : { requirements },
   });
 }
 

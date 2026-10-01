@@ -19,12 +19,18 @@ from app.features.jobs.model import (
 from app.features.jobs.requirements import (
     MAX_ALTERNATIVES,
     MAX_LABEL_LENGTH,
+    MAX_LANGUAGES,
+    MAX_NOTICE_DAYS,
     MAX_REQUIREMENTS,
+    MAX_RESPONSIBILITIES,
     MAX_YEARS,
+    EmploymentType,
     ExtractedRequirements,
     Necessity,
     Requirement,
     RequirementKind,
+    RoleProfile,
+    Seniority,
 )
 
 # Long enough for any real title or place name, short enough that neither is a
@@ -241,6 +247,21 @@ class RequirementBody(BaseModel):
         return cls.model_validate(stored)
 
 
+class RoleProfileBody(BaseModel):
+    """What the role is beside what it requires (`requirements.RoleProfile`)."""
+
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True, extra="forbid")
+
+    responsibilities: list[str] = Field(default_factory=list, max_length=MAX_RESPONSIBILITIES)
+    education: str | None = Field(default=None, max_length=MAX_LABEL_LENGTH)
+    domain: str | None = Field(default=None, max_length=MAX_LABEL_LENGTH)
+    seniority: Seniority | None = None
+    employment_type: EmploymentType | None = None
+    experience_max_years: float | None = Field(default=None, gt=0, le=MAX_YEARS)
+    languages: list[str] = Field(default_factory=list, max_length=MAX_LANGUAGES)
+    max_notice_days: int | None = Field(default=None, ge=0, le=MAX_NOTICE_DAYS)
+
+
 class RequirementsCorrection(BaseModel):
     """The requirements as the HR says they should be.
 
@@ -253,6 +274,14 @@ class RequirementsCorrection(BaseModel):
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True, extra="forbid")
 
     requirements: list[RequirementBody] = Field(max_length=MAX_REQUIREMENTS)
+    # The role's profile as the HR corrected it (2026-10-02); left out, the
+    # one read from the JD stays.
+    profile: RoleProfileBody | None = None
+
+    def role_profile(self) -> RoleProfile | None:
+        return (
+            None if self.profile is None else RoleProfile.model_validate(self.profile.model_dump())
+        )
 
     def extracted(self) -> ExtractedRequirements:
         """The same shape a model's answer arrives in, so both go through one
@@ -278,12 +307,15 @@ class RequirementsResponse(BaseModel):
 
     status: str
     requirements: list[RequirementBody]
+    # Null until the description has been read.
+    profile: RoleProfileBody | None
 
     @classmethod
     def of(cls, job: Job) -> "RequirementsResponse":
         return cls(
             status=job.requirements_status,
             requirements=[RequirementBody.of(item) for item in job.requirements or []],
+            profile=None if job.profile is None else RoleProfileBody.model_validate(job.profile),
         )
 
 

@@ -200,7 +200,7 @@ async def replace_requirements(
     409 for an archived or a closed job, the same as editing one.
     """
     job = await service.correct_requirements(
-        db, scope, client_ip(request), job_id, body.extracted()
+        db, scope, client_ip(request), job_id, body.extracted(), body.role_profile()
     )
     return RequirementsResponse.of(job)
 

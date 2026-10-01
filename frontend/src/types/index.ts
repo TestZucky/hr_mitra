@@ -37,6 +37,24 @@ export interface Requirement {
 export interface JobRequirements {
   status: RequirementsStatus;
   requirements: Requirement[];
+  /** What the role is beside what it requires (2026-10-02), null until read. */
+  profile: RoleProfile | null;
+}
+
+export type Seniority = 'JUNIOR' | 'MID' | 'SENIOR' | 'LEAD';
+export type EmploymentType = 'FULL_TIME' | 'PART_TIME' | 'CONTRACT' | 'INTERNSHIP';
+
+/** What the role is: read from the JD with the requirements, corrected with
+ * them while the opening is a draft, fixed with them once published. */
+export interface RoleProfile {
+  responsibilities: string[];
+  education: string | null;
+  domain: string | null;
+  seniority: Seniority | null;
+  employmentType: EmploymentType | null;
+  experienceMaxYears: number | null;
+  languages: string[];
+  maxNoticeDays: number | null;
 }
 /**
  * How far one uploaded CV has got (T10.1).

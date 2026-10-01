@@ -30,7 +30,10 @@ EXTRACTION_TASK = "extract_job_requirements"
 # screening that used it, so changing the prompt means a new file beside this
 # one and a new version here, never an edit in place.
 PROMPT_NAME = "extract_requirements"
-PROMPT_VERSION = "v3"
+# v4 (2026-10-02): also the role's profile (responsibilities, education,
+# domain, seniority and the rest), which the CV score and the AI phone screen
+# read; a degree moves from the requirements to the profile's education.
+PROMPT_VERSION = "v4"
 
 # None: this is copying a list out of a document, not working anything out, and
 # at the provider's default the thinking took 34 s of a 37 s call. Measured on
@@ -107,11 +110,57 @@ class Requirement(BaseModel):
     )
 
 
+class Seniority(StrEnum):
+    JUNIOR = "JUNIOR"
+    MID = "MID"
+    SENIOR = "SENIOR"
+    LEAD = "LEAD"
+
+
+class EmploymentType(StrEnum):
+    FULL_TIME = "FULL_TIME"
+    PART_TIME = "PART_TIME"
+    CONTRACT = "CONTRACT"
+    INTERNSHIP = "INTERNSHIP"
+
+
+# A role's main duties, as a short list a scenario question and the role match
+# are built from: a page of them is a description, not a list.
+MAX_RESPONSIBILITIES = 8
+MAX_RESPONSIBILITY_LENGTH = 200
+MAX_LANGUAGES = 5
+# Past a season of notice, a number is a typo.
+MAX_NOTICE_DAYS = 180
+
+
+class RoleProfile(BaseModel):
+    """What the role is, beside what it requires (2026-10-02): read by the CV
+    score (role match, domain, education, seniority) and the AI phone screen
+    (the scenario question, the notice period flag). Every field may be empty:
+    a description that does not say leaves it empty, never guessed."""
+
+    responsibilities: list[str] = Field(
+        default_factory=list, description="The role's main duties, short, as the JD says them."
+    )
+    education: str | None = Field(default=None, description="The degree or education asked for.")
+    domain: str | None = Field(default=None, description="The industry: FinTech, Healthcare.")
+    seniority: Seniority | None = None
+    employment_type: EmploymentType | None = None
+    experience_max_years: float | None = Field(
+        default=None, description="The top of a years range: 7 for 4 to 7 years. Null if none."
+    )
+    languages: list[str] = Field(default_factory=list, description="Spoken languages asked for.")
+    max_notice_days: int | None = Field(
+        default=None, description="The longest notice period accepted, in days. Null if not said."
+    )
+
+
 class ExtractedRequirements(BaseModel):
     """The model's whole answer. A wrapper, because the API cannot be
     constrained to a bare list, the schema it takes has to be an object."""
 
     requirements: list[Requirement]
+    profile: RoleProfile = Field(default_factory=RoleProfile)
 
 
 def render(prompt_text: str, *, title: str, description: str) -> str:
@@ -170,3 +219,24 @@ def _shortened(text: str) -> str:
     if " " in cut:
         cut = cut[: cut.rindex(" ")]
     return cut.rstrip(" ,;") + "…"
+
+
+def usable_profile(profile: RoleProfile) -> dict[str, Any]:
+    """What goes in `jobs.profile`: trimmed, empty entries dropped, lists and
+    numbers held to what a real role has."""
+    duties = [text.strip()[:MAX_RESPONSIBILITY_LENGTH] for text in profile.responsibilities]
+    languages = [text.strip() for text in profile.languages]
+    years = profile.experience_max_years
+    notice = profile.max_notice_days
+    return {
+        "responsibilities": [text for text in duties if text][:MAX_RESPONSIBILITIES],
+        "education": (profile.education or "").strip()[:MAX_LABEL_LENGTH] or None,
+        "domain": (profile.domain or "").strip()[:MAX_LABEL_LENGTH] or None,
+        "seniority": profile.seniority.value if profile.seniority else None,
+        "employment_type": profile.employment_type.value if profile.employment_type else None,
+        "experience_max_years": years if years is not None and 0 < years <= MAX_YEARS else None,
+        "languages": [text for text in languages if text][:MAX_LANGUAGES],
+        "max_notice_days": notice
+        if notice is not None and 0 <= notice <= MAX_NOTICE_DAYS
+        else None,
+    }

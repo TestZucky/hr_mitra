@@ -608,6 +608,7 @@ async def extract_requirements(
 
     if await _still_waiting(db, scope, job):
         job.requirements = requirements.usable(completion.content)
+        job.profile = requirements.usable_profile(completion.content.profile)
         job.requirements_status = RequirementsStatus.READY
         # The count, never the requirements: they are the customer's hiring brief.
         logger.info(
@@ -629,6 +630,7 @@ async def correct_requirements(
     ip: str,
     job_id: UUID,
     corrected: requirements.ExtractedRequirements,
+    profile: requirements.RoleProfile | None = None,
 ) -> Job:
     """Replace what a job asks for with what the HR says it asks for.
 
@@ -646,6 +648,9 @@ async def correct_requirements(
     _must_be_draft(job)
 
     job.requirements = requirements.usable(corrected)
+    if profile is not None:
+        # Left out of the request, the profile read from the JD stays.
+        job.profile = requirements.usable_profile(profile)
     job.requirements_status = RequirementsStatus.READY
     await _record(db, scope, ip, job, REQUIREMENTS_CORRECTED)
     await db.flush()

@@ -136,6 +136,10 @@ class Job(Owned, TimestampMixin, Base):
 
     # Extracted from the description by T13 and editable by the HR afterwards.
     requirements: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONB)
+    # What the role is beside what it requires (2026-10-02,
+    # `requirements.RoleProfile`): read with the requirements, corrected with
+    # them, fixed with them once published. Null until read.
+    profile: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     requirements_status: Mapped[str] = mapped_column(server_default=RequirementsStatus.PENDING)
 
     status: Mapped[str] = mapped_column(server_default=JobStatus.DRAFT)

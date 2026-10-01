@@ -76,7 +76,11 @@ def test_a_new_job_says_its_requirements_are_not_read_yet() -> None:
             response = await client.get(f"/jobs/{job_id}/requirements")
 
             assert response.status_code == HTTPStatus.OK
-            assert response.json() == {"status": RequirementsStatus.PENDING, "requirements": []}
+            assert response.json() == {
+                "status": RequirementsStatus.PENDING,
+                "requirements": [],
+                "profile": None,
+            }
 
     asyncio.run(check())
 
@@ -143,7 +147,11 @@ def test_an_empty_list_is_an_answer_and_not_an_absence() -> None:
             written = await _put(client, job_id, {"requirements": []})
 
             assert written.status_code == HTTPStatus.OK
-            assert written.json() == {"status": RequirementsStatus.READY, "requirements": []}
+            assert written.json() == {
+                "status": RequirementsStatus.READY,
+                "requirements": [],
+                "profile": None,
+            }
 
     asyncio.run(check())
 
@@ -281,7 +289,11 @@ def test_a_list_that_cannot_be_screened_against_is_refused(body: dict[str, Any],
             assert refused.status_code == HTTPStatus.UNPROCESSABLE_ENTITY, why
             # Unchanged: nothing half-applied on the way to being refused.
             unchanged = await client.get(f"/jobs/{job_id}/requirements")
-            assert unchanged.json() == {"status": RequirementsStatus.PENDING, "requirements": []}
+            assert unchanged.json() == {
+                "status": RequirementsStatus.PENDING,
+                "requirements": [],
+                "profile": None,
+            }
 
     asyncio.run(check())
 
@@ -329,3 +341,38 @@ async def _actions(db: AsyncSession) -> list[str]:
     db.expire_all()  # written by another connection since this one last looked
     entries = (await db.scalars(select(AuditLog).order_by(AuditLog.id))).all()
     return [entry.action for entry in entries if entry.entity_type == "job"]
+
+
+def test_the_role_profile_is_corrected_with_the_requirements() -> None:
+    """2026-10-02: what the role is, beside what it requires, read from the JD
+    and corrected by the HR in the same save; left out, it stays."""
+
+    async def check() -> None:
+        async with committing_api() as (client, db):
+            await _sign_in(client, db)
+            job_id = await _a_job(client)
+            profile = {
+                "responsibilities": ["  Build REST APIs  ", ""],
+                "education": "Bachelor's in CS",
+                "domain": "FinTech",
+                "seniority": "SENIOR",
+                "employmentType": "FULL_TIME",
+                "experienceMaxYears": 7,
+                "languages": ["English"],
+                "maxNoticeDays": 30,
+            }
+
+            written = await _put(client, job_id, {"requirements": [], "profile": profile})
+
+            assert written.status_code == HTTPStatus.OK
+            saved = written.json()["profile"]
+            assert saved["responsibilities"] == ["Build REST APIs"]
+            assert (saved["seniority"], saved["maxNoticeDays"]) == ("SENIOR", 30)
+            again = await _put(client, job_id, {"requirements": []})
+            assert again.json()["profile"] == saved
+            refused = await _put(
+                client, job_id, {"requirements": [], "profile": {"maxNoticeDays": 999}}
+            )
+            assert refused.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
+
+    asyncio.run(check())
