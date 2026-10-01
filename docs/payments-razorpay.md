@@ -181,7 +181,8 @@ page with the numbers filled in, instead of "ask about a paid plan".
   PAN, Aadhaar (DigiLocker) or passport, and a bank account in the same name.
   No GST certificate is asked for in that category. Razorpay reviews the
   website: pricing, terms, privacy, contact and **the refund and cancellation
-  policy** (`/refunds`, drafted).
+  policy** (`/refunds`: "no refunds" since 2026-10-02; the full policy is
+  written with the payment gateway).
 - **GST**: registration is generally needed only past ₹20 lakh a year of
   turnover for services (₹10 lakh in some states); confirm with a CA,
   including the rules for online services sold across states.
@@ -201,8 +202,9 @@ page with the numbers filled in, instead of "ask about a paid plan".
 | Enable purchases behind a flag first (owner only), then for everyone? | A safe first week in production |
 | Invoices while unregistered: a plain receipt now, a GST invoice after registration? | What the HR can claim |
 
-Decided 2026-09-29: an unused grant bought by mistake is refunded (the
-`/refunds` policy, nothing spent on it within 7 days, covers it); prices are shown without
+Decided 2026-09-29, **changed 2026-10-02: no refunds for now** (credits
+never expire); was: an unused grant bought by mistake is refunded within 7
+days; prices are shown without
 GST with a "+ GST" note once registered, and as the whole price before.
 
 ## International customers (not at launch)

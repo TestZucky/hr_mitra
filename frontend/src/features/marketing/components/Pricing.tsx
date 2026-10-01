@@ -210,9 +210,9 @@ export function Pricing() {
           ))}
         </div>
         <p className="mt-6 text-center text-[13px] text-ink-muted">
-          Prepaid, one-off purchases that never expire and never renew by themselves. See the{' '}
+          Prepaid, one-off purchases that never expire and never renew by themselves.{' '}
           <Link to={paths.refunds} className="font-medium text-primary underline">
-            refund and cancellation policy
+            No refunds
           </Link>
           .
         </p>
