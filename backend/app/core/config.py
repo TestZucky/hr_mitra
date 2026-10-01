@@ -270,18 +270,22 @@ class Settings(BaseSettings):
     # Configuration rather than a constant because it is a commercial number,
     # not an engineering one: it is the thing that gets changed for a pilot
     # customer, and a change to it should not need a release.
-    free_cv_allowance: int = Field(default=50, ge=0)
+    # Raised for the experimenting phase (2026-10-02): 500 CVs, 10 openings
+    # and 50 AI phone screens, back to 50 / 5 / 5 once established. The same
+    # numbers are the defaults in `compose.yaml` and are shown on the landing
+    # page from `frontend/src/features/plan/payAsYouScan.ts`.
+    free_cv_allowance: int = Field(default=500, ge=0)
 
     # How many openings an HR may create on the free plan, counted over every
     # opening they have ever made, so archiving one does not free a slot. A
     # commercial number, like the CV allowance, for the same reason.
-    free_job_allowance: int = Field(default=5, ge=0)
+    free_job_allowance: int = Field(default=10, ge=0)
 
     # How many candidates an HR may send the AI phone screen (D21) on the free
     # plan. A call costs about thirty CV screenings, so it has its own limit.
     # Past it the candidate still reaches the telephonic round, and the HR
     # calls them instead of the AI.
-    free_interview_allowance: int = Field(default=5, ge=0)
+    free_interview_allowance: int = Field(default=50, ge=0)
 
     # How long a candidate's CV and parsed data are kept before the purge
     # forgets them (T30.1). **The row survives**, what goes is the file and

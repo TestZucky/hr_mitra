@@ -2,7 +2,12 @@ import { Check } from 'lucide-react';
 import { Link } from 'react-router';
 import { buttonStyles } from '@/components/ui/buttonStyles';
 import { cn } from '@/lib/cn';
-import { CALL_PRICE_RUPEES, CV_PRICE_RUPEES, estimate } from '@/features/plan/payAsYouScan';
+import {
+  CALL_PRICE_RUPEES,
+  CV_PRICE_RUPEES,
+  estimate,
+  FREE_PLAN,
+} from '@/features/plan/payAsYouScan';
 import { paths } from '@/routes/paths';
 import { Reveal } from './Reveal';
 import { SectionHeading } from './SectionHeading';
@@ -55,7 +60,11 @@ const PLANS: Plan[] = [
     name: 'Free',
     price: '₹0',
     note: 'To try it on real openings. No card required.',
-    allowance: ['50 CVs screened', '5 job openings', '5 AI phone screens'],
+    allowance: [
+      `${FREE_PLAN.cvs} CVs screened`,
+      `${FREE_PLAN.openings} job openings`,
+      `${FREE_PLAN.calls} AI phone screens`,
+    ],
     action: 'Start Free',
     available: true,
   },
@@ -185,7 +194,7 @@ export function Pricing() {
                 shouldn't be expensive.
               </>
             }
-            lead="Start free with 50 CVs, 5 openings and 5 AI phone screens. Then pay only for what you screen: Pay As You Scan is coming soon."
+            lead={`Start free with ${FREE_PLAN.cvs} CVs, ${FREE_PLAN.openings} openings and ${FREE_PLAN.calls} AI phone screens. Then pay only for what you screen: Pay As You Scan is coming soon.`}
             center
             className="mb-13"
           />

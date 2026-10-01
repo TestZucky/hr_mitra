@@ -35,8 +35,8 @@ export function usedUp(allowance: Allowance | null | undefined): boolean {
 
 /**
  * Close enough to the limit to say so before it refuses something: the last
- * fifth of it, and never less than the last one. One of 5 openings or AI
- * phone screens, 10 of 50 CVs.
+ * fifth of it, and never less than the last one: the last 2 of 10 openings,
+ * 10 of 50 AI phone screens, 100 of 500 CVs.
  */
 export function runningLow(allowance: Allowance | null | undefined): boolean {
   return allowance != null && leftOf(allowance) <= Math.max(1, Math.floor(allowance.allowance / 5));

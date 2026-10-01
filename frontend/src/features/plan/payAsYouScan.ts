@@ -11,6 +11,11 @@
  */
 
 /** A CV screened: costs us about ₹0.35. */
+/** The free plan, as the landing page shows it: the server's allowances
+ * (`backend/app/core/config.py`). Raised for the experimenting phase
+ * (2026-10-02), back to 50 / 5 / 5 once established. */
+export const FREE_PLAN = { cvs: 500, openings: 10, calls: 50 } as const;
+
 export const CV_PRICE_RUPEES = 1;
 
 /** An AI phone screen: its estimated cost (₹24 for up to 10 minutes) + ₹5. */
