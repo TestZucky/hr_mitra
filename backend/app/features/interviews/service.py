@@ -77,10 +77,10 @@ CANCELLED_BY_DECISION = "interview.cancelled_by_decision"
 CALL_GIVEN_BACK = "interview.call_given_back"
 ENTITY = "interview"
 
-# Enough for a bad connection or two and a candidate who tried at a bad moment;
-# past this a link is somebody leaning on it, and each attempt costs a session
-# whose length only the candidate's page keeps to.
-MAX_ATTEMPTS = 5
+# Enough for a bad connection or two (2026-10-01, was five); past this a link
+# is somebody leaning on it, or hearing the questions to come back with
+# rehearsed answers, and each attempt costs a session. The HR can resend.
+MAX_ATTEMPTS = 3
 
 # Two files of at most ten minutes at a voice bitrate are about two megabytes
 # each. This leaves room for a browser that records less efficiently
