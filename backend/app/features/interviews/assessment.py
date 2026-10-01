@@ -20,11 +20,27 @@ PROMPT_NAME = "assess_interview"
 # candidate did themselves, not on knowing the words.
 PROMPT_VERSION = "v3"
 
-# Marks out of ten. A PASS answers everything and averages this or better; a
-# FAIL averages under the lower one or leaves half the questions unanswered;
-# everything between is the HR's to decide.
-PASS_AVERAGE = 7.0
-FAIL_AVERAGE = 4.0
+# Marks out of ten. A PASS answers everything and averages the pass mark or
+# better; a FAIL averages under the fail mark or leaves half the questions
+# unanswered; everything between is the HR's to decide.
+
+
+@dataclass(frozen=True, slots=True)
+class Cutoffs:
+    pass_average: float
+    fail_average: float
+
+
+def cutoffs(min_match_percent: int) -> Cutoffs:
+    """The averages a call passes at and fails under, **from the opening's
+    bar** (2026-10-01): strict at 80%, a bit relaxed at 50%, as the HR set it
+    for the CVs. 4 + bar / 20 to pass, three below that to fail, so the
+    default 60% bar is 7.0 and 4.0, as every call was marked before."""
+    pass_average = 4 + max(0, min(100, min_match_percent)) / 20
+    return Cutoffs(pass_average=pass_average, fail_average=pass_average - 3)
+
+
+DEFAULT_CUTOFFS = Cutoffs(pass_average=7.0, fail_average=4.0)
 
 
 class MarkedAnswer(BaseModel):
@@ -72,7 +88,10 @@ def transcript(heard: list[Heard]) -> str:
 
 
 def result_of(
-    assessment: Assessment, heard: list[Heard], reached: int | None = None
+    assessment: Assessment,
+    heard: list[Heard],
+    reached: int | None = None,
+    bar: Cutoffs = DEFAULT_CUTOFFS,
 ) -> InterviewResult:
     """PASS, UNSURE or FAIL from the marks. A question the model did not mark,
     or marked as unanswered, scores nothing.
@@ -91,19 +110,31 @@ def result_of(
     """
     asked = len(heard)
     reached = asked if reached is None else max(0, min(reached, asked))
+    answered = _answered(assessment, heard, reached)
+    average = average_of(assessment, heard, reached)
+    if reached == asked and len(answered) == asked and average >= bar.pass_average:
+        return InterviewResult.PASS
+    if reached and (average < bar.fail_average or len(answered) * 2 < reached):
+        return InterviewResult.FAIL
+    return InterviewResult.UNSURE
+
+
+def average_of(assessment: Assessment, heard: list[Heard], reached: int | None = None) -> float:
+    """The average mark over the questions reached, an unanswered or unquoted
+    one counting as nothing: what `result_of` holds against the cutoffs."""
+    reached = len(heard) if reached is None else max(0, min(reached, len(heard)))
+    answered = _answered(assessment, heard, reached)
+    return sum(max(0, min(10, item.score)) for item in answered) / reached if reached else 0.0
+
+
+def _answered(assessment: Assessment, heard: list[Heard], reached: int) -> list[MarkedAnswer]:
     everything = _said(heard)
     marks = {item.number: item for item in assessment.answers if 1 <= item.number <= reached}
-    answered = [
+    return [
         marks[number]
         for number in range(1, reached + 1)
         if number in marks and marks[number].answered and _quoted(marks[number], everything)
     ]
-    average = sum(max(0, min(10, item.score)) for item in answered) / reached if reached else 0.0
-    if reached == asked and len(answered) == asked and average >= PASS_AVERAGE:
-        return InterviewResult.PASS
-    if reached and (average < FAIL_AVERAGE or len(answered) * 2 < reached):
-        return InterviewResult.FAIL
-    return InterviewResult.UNSURE
 
 
 def questions_reached(heard: list[dict[str, Any]] | None, question_marks: list[int] | None) -> int:

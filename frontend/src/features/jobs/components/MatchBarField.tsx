@@ -19,6 +19,14 @@ function feel(percent: number): string {
   return 'Lenient: anyone showing part of what you ask for.';
 }
 
+/** The average mark out of 10 an AI phone screen needs to pass at this bar:
+ * 4 + bar / 20, as the server marks it. */
+function callPassMark(percent: number): string {
+  // Up to two places, as the bar moves in fives: 7, 7.25, 7.5, never rounded
+  // to a mark that is not the one.
+  return String(4 + percent / 20);
+}
+
 interface MatchBarFieldProps {
   value: number;
   onChange: (value: number) => void;
@@ -63,6 +71,11 @@ export function MatchBarField({
         </output>
       </div>
       <p className={cn('mt-1.5 text-[12px] text-ink-subtle')}>{feel(value)}</p>
+      {/* The server's rule (`assessment.cutoffs`), 2026-10-01: the bar sets how
+          strictly the AI phone screen is marked too. */}
+      <p className="mt-1 text-[12px] text-ink-subtle">
+        AI phone screens pass at an average of {callPassMark(value)} out of 10 or more.
+      </p>
 
       {showEditableNote && (
         <p className="mt-3 text-[12px] leading-[1.6] text-ink-subtle">

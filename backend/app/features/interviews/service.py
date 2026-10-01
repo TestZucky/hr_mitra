@@ -1267,9 +1267,11 @@ async def score(
         reasoning_effort="low",
     )
     marked = completion.content
-    result = assessment.result_of(
-        marked, heard, assessment.questions_reached(interview.heard, interview.question_marks)
-    )
+    reached = assessment.questions_reached(interview.heard, interview.question_marks)
+    # The opening's bar as it is now (2026-10-01): a bar changed later
+    # re-marks no call, as it re-screens no CV.
+    bar = assessment.cutoffs(subject.min_match_percent) if subject else assessment.DEFAULT_CUTOFFS
+    result = assessment.result_of(marked, heard, reached, bar)
     if doubt is not None:
         # Not a failure, nobody is rejected on a suspicion; the HR decides,
         # and is told why first.
@@ -1286,7 +1288,8 @@ async def score(
 
     interview.answers = assessment.stored(marked, heard)
     note = doubt or (None if interview.recording_uri else NO_RECORDING_NOTE)
-    interview.summary = (f"{note} " if note else "") + marked.summary.strip()
+    measured = _against_the_bar(assessment.average_of(marked, heard, reached), bar, subject)
+    interview.summary = (f"{note} " if note else "") + f"{measured} " + marked.summary.strip()
     interview.result = result
     interview.scored_at = _now()
     # The candidate-only track has done its job; the call's recording stays.
@@ -1396,6 +1399,18 @@ def _doubt_about_the_hearing(interview: Interview) -> str | None:
     return (
         "Our server could not hear the whole call, so this is marked from the candidate's "
         "upload, for you to decide."
+    )
+
+
+def _against_the_bar(
+    average: float, bar: assessment.Cutoffs, subject: applications.InterviewSubject | None
+) -> str:
+    """The average and what this opening's bar asks of it, so the HR can see
+    why a call passed, failed or was left to them."""
+    whose = f"this opening's {subject.min_match_percent}% bar" if subject else "the default bar"
+    return (
+        f"Average mark {average:.1f} of 10; {whose} passes at {bar.pass_average:g} "
+        f"and rejects under {bar.fail_average:g}."
     )
 
 
