@@ -366,3 +366,40 @@ def test_the_hike_cap_is_optional_bounded_and_can_be_turned_off() -> None:
             assert cleared.json()["maxHikePercent"] is None
 
     asyncio.run(check())
+
+
+def test_a_published_opening_keeps_what_its_candidates_are_judged_against() -> None:
+    """Agreed 2026-10-02: an edit after CVs arrive would judge new candidates
+    against a different role than the ones already screened. Fixed once
+    published; the bar, pay and department stay editable."""
+
+    async def check() -> None:
+        async with committing_api() as (client, db):
+            await _sign_in(client, db)
+            job_id = await _a_job(client)
+            assert (await _patch(client, job_id, title="Backend Engineer")).status_code == 200
+            await _patch(client, job_id, status=JobStatus.OPEN)
+
+            for change in (
+                {"title": "Staff Engineer"},
+                {"description": "Go and Kafka."},
+                {"location": "Mumbai"},
+                {"experience": "1 to 2 years"},
+            ):
+                refused = await _patch(client, job_id, **change)
+                assert refused.status_code == HTTPStatus.CONFLICT, change
+                assert refused.json()["code"] == "JOB_PUBLISHED"
+            requirements = await client.put(
+                f"/jobs/{job_id}/requirements", json={"requirements": []}
+            )
+            assert requirements.status_code == HTTPStatus.CONFLICT
+
+            allowed = await _patch(
+                client, job_id, minMatchPercent=70, salaryMaxLpa="30.00", department="Platform"
+            )
+            assert allowed.status_code == HTTPStatus.OK
+            # Sending a fixed field unchanged is not a change.
+            same = await _patch(client, job_id, title="Backend Engineer")
+            assert same.status_code == HTTPStatus.OK
+
+    asyncio.run(check())

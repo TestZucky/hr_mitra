@@ -124,11 +124,15 @@ export function RequirementsCard({
   // rewrite what its candidates were judged against; an archived one is refused
   // for a reason the HR can undo. The sentence says which, and being able to
   // edit is the absence of one.
+  // Published, they are fixed too (2026-10-02): every candidate is judged
+  // against the same summary, so it is reviewed before publishing, not after.
   const frozen = archived
     ? 'This opening is archived, so they can no longer be changed.'
     : jobStatus === 'CLOSED'
       ? 'This opening is closed, so they can no longer be changed.'
-      : null;
+      : jobStatus === 'OPEN' || jobStatus === 'HOLD'
+        ? 'This opening is published, so they are fixed: every candidate is judged against the same ones. To change them, close it and create a new opening.'
+        : null;
   const editable = frozen === null;
 
   const startEditing = () => {
@@ -192,7 +196,14 @@ export function RequirementsCard({
         )}
 
         {status === 'ready' && answer !== null && drafts === null && (
-          <Reading answer={answer} frozen={frozen} />
+          <>
+            {/* Published, a note in place of the Edit button, so the HR
+                knows it is fixed on purpose and what to do instead. */}
+            {(jobStatus === 'OPEN' || jobStatus === 'HOLD') && !archived && (
+              <p className="mb-4 text-[12px] leading-[1.6] text-ink-subtle">{frozen}</p>
+            )}
+            <Reading answer={answer} frozen={frozen} />
+          </>
         )}
 
         {drafts !== null && (

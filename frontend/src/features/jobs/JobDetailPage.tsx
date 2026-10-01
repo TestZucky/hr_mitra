@@ -472,6 +472,12 @@ function ArchiveButton({
  */
 type Move = 'OPEN' | 'HOLD' | 'CLOSED';
 
+/** Said before publishing, wherever it is done from (2026-10-02): once
+ * published, the summary is fixed, so this is the moment to check it. */
+const PUBLISH_TITLE = 'Review carefully before publishing';
+const PUBLISH_NOTE =
+  'Once published, the job description and requirements cannot be changed, so every candidate is judged against the same ones. Please check them properly: they decide who passes. To hire against a different description later, close this opening and create a new one.';
+
 const ONE_CLICK: Record<Exclude<JobStatus, 'CLOSED'>, { to: Move; label: string; busy: string }> = {
   DRAFT: { to: 'OPEN', label: 'Publish', busy: 'Publishing…' },
   OPEN: { to: 'HOLD', label: 'Pause', busy: 'Pausing…' },
@@ -492,7 +498,7 @@ function StatusActions({
   onChanged: () => void;
 }) {
   const [busy, setBusy] = useState<Move | null>(null);
-  const [asking, setAsking] = useState<'HOLD' | 'CLOSED' | null>(null);
+  const [asking, setAsking] = useState<'PUBLISH' | 'HOLD' | 'CLOSED' | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
 
   if (status === 'CLOSED') return null;
@@ -527,7 +533,13 @@ function StatusActions({
           // button; pausing and resuming are not the page's main action.
           variant={status === 'DRAFT' ? 'primary' : 'ghost'}
           disabled={busy !== null}
-          onClick={() => (next.to === 'HOLD' ? setAsking('HOLD') : void move(next.to))}
+          onClick={() =>
+            status === 'DRAFT'
+              ? setAsking('PUBLISH')
+              : next.to === 'HOLD'
+                ? setAsking('HOLD')
+                : void move(next.to)
+          }
         >
           <Icon size={14} strokeWidth={1.75} aria-hidden />
           {busy === next.to ? next.busy : next.label}
@@ -541,6 +553,17 @@ function StatusActions({
           {failed}
         </p>
       )}
+      <ConfirmDialog
+        open={asking === 'PUBLISH'}
+        title={PUBLISH_TITLE}
+        confirmLabel={busy === 'OPEN' ? 'Publishing…' : 'Publish'}
+        confirmVariant="primary"
+        busy={busy === 'OPEN'}
+        onConfirm={() => void move('OPEN')}
+        onCancel={() => setAsking(null)}
+      >
+        {PUBLISH_NOTE}
+      </ConfirmDialog>
       <ConfirmDialog
         open={asking === 'HOLD'}
         title="Pause this opening?"
@@ -642,6 +665,7 @@ function ReviewDialog({
   // editing. Both poll while it is PENDING.
   const { answer } = useRequirements(jobId);
   const [busy, setBusy] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
   const stillReading = answer === null || answer.status === 'PENDING';
 
@@ -688,11 +712,25 @@ function ReviewDialog({
         <Button variant="ghost" onClick={onClose} disabled={busy}>
           Later
         </Button>
-        <Button onClick={() => void publish()} disabled={busy || stillReading}>
+        <Button onClick={() => setConfirming(true)} disabled={busy || stillReading}>
           <Send size={14} strokeWidth={1.75} aria-hidden />
           {busy ? 'Publishing…' : stillReading ? 'Reading the description…' : 'Publish'}
         </Button>
       </div>
+      <ConfirmDialog
+        open={confirming}
+        title={PUBLISH_TITLE}
+        confirmLabel={busy ? 'Publishing…' : 'Publish'}
+        confirmVariant="primary"
+        busy={busy}
+        onConfirm={() => {
+          setConfirming(false);
+          void publish();
+        }}
+        onCancel={() => setConfirming(false)}
+      >
+        {PUBLISH_NOTE}
+      </ConfirmDialog>
     </Dialog>
   );
 }
