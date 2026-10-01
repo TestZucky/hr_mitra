@@ -17,6 +17,7 @@ empty list.
 """
 
 import json
+from collections.abc import Sequence
 from enum import StrEnum
 from typing import Any
 
@@ -34,7 +35,9 @@ PROMPT_VERSION = "v2"
 # its own, because a question read out by a voice agent and answered in a
 # minute is not the question an HR reads from a list.
 INTERVIEW_PROMPT_NAME = "interview_questions"
-INTERVIEW_PROMPT_VERSION = "v1"
+# v2 (2026-10-01) is told what earlier attempts of the call asked, so a
+# restart asks new questions.
+INTERVIEW_PROMPT_VERSION = "v2"
 
 # Low: the HR is waiting on the button, and writing questions is not arithmetic,
 # but tailoring them to what a CV leaves open is a little more than copying.
@@ -45,6 +48,7 @@ DESCRIPTION_PLACEHOLDER = "{{description}}"
 REQUIREMENTS_PLACEHOLDER = "{{requirements}}"
 UNSETTLED_PLACEHOLDER = "{{unsettled}}"
 COUNT_PLACEHOLDER = "{{count}}"
+ASKED_PLACEHOLDER = "{{asked}}"
 
 # What the prompt says when the screening settled everything, or has not run.
 NOTHING_UNSETTLED = "nothing: every requirement was settled"
@@ -97,6 +101,7 @@ def render(
     requirements: list[dict[str, Any]] | None,
     unsettled: list[str],
     count: int = 0,
+    asked: Sequence[str] = (),
 ) -> str:
     """Put the opening, and what this candidate's screening left open, into
     the prompt. **The CV is not in it**, it goes as the message (T16.2).
@@ -122,6 +127,7 @@ def render(
         .replace(REQUIREMENTS_PLACEHOLDER, listed)
         .replace(UNSETTLED_PLACEHOLDER, ", ".join(unsettled) or NOTHING_UNSETTLED)
         .replace(COUNT_PLACEHOLDER, str(count))
+        .replace(ASKED_PLACEHOLDER, json.dumps(list(asked), ensure_ascii=False))
         # Last, so a description that happens to contain a placeholder's text
         # is left as the HR wrote it rather than filled in.
         .replace(DESCRIPTION_PLACEHOLDER, description)

@@ -116,17 +116,19 @@ async def get_public_interview(
 async def start_interview(
     db: Session,
     client: RedisClient,
+    llm: Llm,
     settings: AppSettings,
     request: Request,
     token: str,
     body: StartRequest,
 ) -> StartResponse:
     """Consent, and the script for one attempt. Every attempt starts from the
-    first question; the link is used up only by a completed interview. The
-    call itself is opened by `POST /{token}/call`."""
+    first question, and a restart after a call asks new technical ones; the
+    link is used up only by a completed interview. The call itself is opened
+    by `POST /{token}/call`."""
     if not body.consent:
         raise UnprocessableError("The interview needs your consent to start.")
-    started = await service.start(db, client, settings, client_ip(request), token)
+    started = await service.start(db, client, llm, settings, client_ip(request), token)
     return StartResponse.of(started)
 
 

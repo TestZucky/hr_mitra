@@ -74,6 +74,7 @@ PHOTO_TAKEN = "interview.photo_taken"
 PHOTO_VIEWED = "interview.photo_viewed"
 CANCELLED_ON_CLOSE = "interview.cancelled_on_close"
 CANCELLED_BY_DECISION = "interview.cancelled_by_decision"
+QUESTIONS_RETIRED = "interview.questions_retired"
 CALL_GIVEN_BACK = "interview.call_given_back"
 ENTITY = "interview"
 
@@ -721,13 +722,18 @@ async def public_view(
 async def start(
     db: AsyncSession,
     client: Redis,
+    llm: LlmClient,
     settings: Settings,
     ip: str,
     token: str,
 ) -> Started:
     """Consent given, an attempt begins, and the page gets its script. Every
     attempt starts from the first question. **No session yet**: the page
-    connects through `open_call`, once, for this attempt."""
+    connects through `open_call`, once, for this attempt.
+
+    **A restart after a call asks new technical questions** (2026-10-01), so
+    the candidate cannot hear them once, hang up and come back rehearsed. The
+    other questions stay: their answers are facts, not something to prepare."""
     await _limit(client, f"interview-start:{ip}", START_PER_IP)
     # Locked: the attempt count is read, checked and raised, and two starts at
     # once would both see room under the cap, each minting a paid session.
@@ -748,6 +754,12 @@ async def start(
         raise ConflictError(_ROLE_FILLED, code="INTERVIEW_ROLE_FILLED")
     if not subject.job_recruiting:
         raise ConflictError(_PAUSED, code="INTERVIEW_PAUSED")
+
+    if interview.call_id is not None:
+        # The row stays locked over the model call, a few seconds: a second
+        # start of the same link waits for this one rather than paying for
+        # its own questions.
+        await _retire_technical(scope, llm, interview)
 
     now = _now()
     interview.consented_at = interview.consented_at or now
@@ -796,6 +808,30 @@ async def start(
             index: note
             for index, question in enumerate(questions)
             if note and question == script.SALARY_QUESTION
+        },
+    )
+
+
+async def _retire_technical(scope: Scope, llm: LlmClient, interview: Interview) -> None:
+    """Swap the link's technical questions for ones no attempt has asked. The
+    old ones go to `retired_questions`, which the new ones are written to
+    avoid. **Never refuses a start**: with nothing new to ask (no model
+    answer and no unused fallback), the questions stay as they were."""
+    retired = [*(interview.retired_questions or []), *script.technical_of(interview.questions)]
+    fresh = await applications.interview_questions(
+        scope, llm, interview.application_id, script.TECHNICAL_QUESTIONS, asked=retired
+    )
+    if not fresh:
+        return
+    interview.questions = script.with_technical(interview.questions, fresh)
+    interview.retired_questions = retired
+    logger.info(
+        "a restarted interview got new technical questions",
+        extra={
+            "event": QUESTIONS_RETIRED,
+            "hrUserId": str(interview.hr_user_id),
+            "interviewId": str(interview.id),
+            "retired": len(retired),
         },
     )
 
