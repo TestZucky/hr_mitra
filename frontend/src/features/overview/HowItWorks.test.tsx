@@ -1,13 +1,13 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { stubLocalStorage } from '@/test/memoryStorage';
 import { HowItWorks } from './HowItWorks';
 
 /**
- * What it promises: the HR sees, before anything happens, that a candidate
- * who passes gets an AI interview call on their own, and can fold it away for
- * good on this device.
+ * What it promises: the HR sees, before anything happens, that screening
+ * forks three ways and a pass is sent an AI interview call on its own, and can
+ * fold it away for good on this device.
  */
 describe('HowItWorks', () => {
   beforeEach(() => {
@@ -16,20 +16,24 @@ describe('HowItWorks', () => {
 
   afterEach(cleanup);
 
-  it('shows the steps in order, and says which ones happen by themselves', () => {
+  it('draws the steps, then the three ways a screening can go', () => {
     render(<HowItWorks />);
 
-    const steps = screen
-      .getAllByRole('listitem')
-      .filter((item) => item.closest('ol') === item.parentElement);
-    expect(steps.map((step) => step.querySelector('p')?.textContent)).toEqual([
+    const steps = within(screen.getByRole('list', { name: 'Steps' })).getAllByRole('listitem');
+    // The arrows are drawing, hidden from screen readers; the words are what is read.
+    expect(steps.map((step) => step.textContent?.replace('→', ''))).toEqual([
       'Create an opening',
-      'Upload CVs',
-      'AI screens each CV',
-      'AI interview call',
-      'Result to you',
+      'Add CVs',
+      'AI screening',
     ]);
-    expect(screen.getAllByText('Automatic')).toHaveLength(3);
+    const outcomes = within(screen.getByRole('list', { name: 'After screening' })).getAllByRole(
+      'listitem',
+    );
+    expect(outcomes.map((outcome) => outcome.textContent?.replace(/\W*↓\W*/g, ' > '))).toEqual([
+      'Pass > AI interview call > Result to you',
+      'Review > Needs your input',
+      'Reject > Ends here',
+    ]);
   });
 
   it('stays folded once folded, on this device', async () => {
