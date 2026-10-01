@@ -997,6 +997,39 @@ def test_a_resend_asks_the_same_technical_questions_without_a_model_call() -> No
     asyncio.run(check())
 
 
+def test_a_resend_after_a_started_call_asks_new_technical_questions() -> None:
+    """A candidate who heard the questions, hung up and asked for a new link
+    must not get the same ones back (2026-10-01). The new link keeps the old
+    ones as retired, so its own restarts avoid them too."""
+
+    async def check() -> None:
+        inbox = Inbox()
+        llm = FakeLlmClient()
+        async with committing_api(mailer=inbox, llm=llm) as (client, db):
+            hr_user_id, application_id = await _in_telephonic_round(client, db)
+            await _with_cv(db, application_id)
+            written = FakeLlmClient()
+            written.script(WRITTEN)
+            await _invite(db, hr_user_id, application_id, inbox, written)
+            await client.post(f"/interviews/{_token(inbox)}/start", json={"consent": True})
+
+            llm.script(FRESH)
+            resent = await client.post(f"/applications/{application_id}/interview")
+
+            assert resent.status_code == HTTPStatus.CREATED
+            assert ASKED[0] in llm.asked[0].prompt
+            db.expire_all()
+            live = (
+                await db.scalars(
+                    select(Interview).where(Interview.status == InterviewStatus.INVITED)
+                )
+            ).one()
+            assert script.technical_of(live.questions) == FRESH.questions
+            assert live.retired_questions == ASKED
+
+    asyncio.run(check())
+
+
 async def _job_of(db: AsyncSession, application_id: UUID) -> UUID:
     application = await db.get(Application, application_id)
     assert application is not None and application.job_id is not None
