@@ -71,6 +71,20 @@ class Hearing:
     def note(self, kind: str, **details: Any) -> None:
         self._lines.append({"role": EVENT, "kind": kind, **details})
 
+    def candidate_since_interviewer(self) -> str | None:
+        """What the candidate has said since her last line, or None while any
+        of it is still being transcribed: not known yet is not "nothing"."""
+        words: list[str] = []
+        for line in reversed(self._lines):
+            if isinstance(line, dict):
+                if line.get("role") == INTERVIEWER:
+                    break
+                continue
+            if not line.text:
+                return None
+            words.append(line.text)
+        return " ".join(reversed(words))
+
     def heard(self) -> list[dict[str, Any]]:
         """Everything kept, in order: the candidate's stretches that had words
         in them, with the question they came after (None before the first),

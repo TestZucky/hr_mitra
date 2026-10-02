@@ -216,3 +216,40 @@ def sounds(said: str, line: str) -> bool:
     if not wanted:
         return True
     return sum(word in heard for word in wanted) / len(wanted) >= 0.6
+
+
+# Words that make a turn a question or a request, not an answer: a reply to it
+# is hers to give. Checked at the start of the turn, and "?" anywhere.
+_ASKING = re.compile(
+    r"^\s*(what|how|why|when|where|which|who|whom|whose|is|are|am|was|were|do|does|did|can|"
+    r"could|would|will|should|shall|may|sorry|pardon|excuse me|come again)\b"
+    r"|\b(repeat|say (that|it) again|once more|didn'?t (get|catch|hear)|did not (get|catch|"
+    r"hear)|not clear|what do you mean|rephrase)\b",
+    re.IGNORECASE,
+)
+# "I don't know" and its kin: an answer, however short (2026-10-02).
+_NO_ANSWER = re.compile(
+    r"\b(don'?t|do not|can'?t|cannot|couldn'?t) (really )?(know|remember|recall|say)\b"
+    r"|\bnot sure\b|\bno idea\b|\bhaven'?t (done|worked|used)\b|\bnever (done|worked|used)\b"
+    r"|\b(rather|prefer) not\b|\bskip\b|\bpass\b|\bnext question\b",
+    re.IGNORECASE,
+)
+# Fewer words than this, and not a "don't know": maybe a sound or a word she
+# could not make out, which a reply asking again is for.
+_ANSWER_WORDS = 4
+
+
+def asks(said: str) -> bool:
+    """Whether the candidate's turn is a question or a request of theirs."""
+    return "?" in said or bool(_ASKING.search(said))
+
+
+def answered(said: str) -> bool:
+    """Whether the candidate's turn is an answer to the question, so a reply of
+    hers instead of moving on is overruled (2026-10-02: "I don't remember"
+    got "that's fine, let's move on" before the next question, and a CTC
+    answer got the role's details nobody asked for). A question of theirs, or
+    a request to repeat, is not an answer: she replies to that."""
+    if not said.strip() or asks(said):
+        return False
+    return bool(_NO_ANSWER.search(said)) or len(said.split()) >= _ANSWER_WORDS

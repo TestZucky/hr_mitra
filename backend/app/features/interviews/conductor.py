@@ -36,7 +36,15 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from app.features.interviews import script
-from app.features.interviews.agenda import VOICE, Agenda, Step, discloses, sounds
+from app.features.interviews.agenda import (
+    VOICE,
+    Agenda,
+    Step,
+    answered,
+    asks,
+    discloses,
+    sounds,
+)
 from app.features.interviews.hearing import ENDED, OFF_TOPIC, Hearing
 
 # The goodbye is said before the call is hung up; the page usually closes it
@@ -299,8 +307,13 @@ class Conductor:
                 self._bye_after_reply = True
         elif name == script.REPLY and str(arguments.get("text") or "").strip():
             text = str(arguments["text"]).strip()
-            if self._replies_here >= MAX_REPLIES or text == self._last_reply:
-                # A third reply, or the same one again: the call moves on.
+            if (
+                self._replies_here >= MAX_REPLIES
+                or text == self._last_reply
+                or self._they_answered()
+            ):
+                # A third reply, the same one again, or a reply to an answer
+                # (no follow-ups, 2026-10-02): the call moves on.
                 step = self._advance(at)
             else:
                 self._replies_here += 1
@@ -313,6 +326,20 @@ class Conductor:
             # else: the agenda moves on, and decides when the call is over.
             step = self._advance(at)
         return [self._answer(str(call.get("call_id") or ""), step.answer), self._say(step)]
+
+    def _they_answered(self) -> bool:
+        """Whether the candidate's last turn answered what she asked: then a
+        reply of hers is a follow-up or a remark, and the call moves on
+        instead. During a question, an answer; after the closing, anything
+        but a question of theirs means they have none ("No questions, thank
+        you." got the role's details, 2026-10-02). Not known yet (still being
+        transcribed) is left to her."""
+        said = self.hearing.candidate_since_interviewer()
+        if said is None or not said.strip():
+            return False
+        if self.agenda.question is not None:
+            return answered(said)
+        return self.agenda.closed and not asks(said)
 
     def _advance(self, at: float) -> Step:
         """The next step of the agenda: the opening again while the

@@ -37,7 +37,7 @@ from app.features.applications.questions import InterviewQuestions
 from app.features.audit_logs.model import AuditLog
 from app.features.hr_users.model import HrUser
 from app.features.interviews import assessment, listener, script, service, tasks
-from app.features.interviews.agenda import Agenda
+from app.features.interviews.agenda import Agenda, answered
 from app.features.interviews.assessment import Assessment, MarkedAnswer
 from app.features.interviews.conductor import (
     GOODBYE_SECONDS,
@@ -878,6 +878,74 @@ def test_no_question_comes_before_the_disclosure_is_heard() -> None:
     conductor.take(_replied(said=OPENING_SAID, reply="r4"), 4)
     moved = conductor.take(_replied(script.NEXT_QUESTION, reply="r5"), 5)
     assert _answers(moved)[0]["question"] == 1
+
+
+@pytest.mark.parametrize(
+    ("said", "is_answer"),
+    [
+        ("I don't remember that one, sorry.", True),
+        ("Not sure.", True),
+        ("Around eighteen lakhs now, expecting twenty four.", True),
+        ("I built the payments API in FastAPI.", True),
+        ("Can you repeat that?", False),
+        ("Sorry, I didn't catch that", False),
+        ("Is this role remote", False),
+        ("Hmm", False),
+        ("", False),
+    ],
+)
+def test_an_answer_is_told_from_a_question_or_a_request(said: str, is_answer: bool) -> None:
+    assert answered(said) is is_answer
+
+
+def _on_question_one(conductor: Conductor, candidate_said: str) -> None:
+    _opened(conductor)
+    conductor.take(_replied(script.NEXT_QUESTION, reply="q1"), 3)
+    conductor.take(_replied(said="Okay. Question 0?", reply="q1s"), 4)
+    for event in _speech("c1", candidate_said, 5000, 6000):
+        conductor.take(event, 5)
+
+
+def test_a_reply_to_an_answer_moves_on_instead() -> None:
+    """Measured 2026-10-02: "I don't remember" got "that's fine, let's move
+    on" before the next question, and a CTC answer got role details nobody
+    asked for. A reply of hers to an answer is overruled: the call moves on."""
+    conductor = _conducted()
+    _on_question_one(conductor, "I don't remember that one, sorry.")
+
+    sends = conductor.take(
+        _replied(script.REPLY, reply="d1", text="That's fine, let's move on."), 6
+    )
+
+    assert "Question 1?" in _replies(sends)[0]
+
+
+def test_no_questions_for_the_team_ends_the_call_rather_than_a_reply() -> None:
+    """Measured 2026-10-02: "No questions, thank you." after the closing got
+    the role's details read out. Anything but a question there is done."""
+    conductor = _conducted(questions=1)
+    _opened(conductor)
+    conductor.take(_replied(script.NEXT_QUESTION, reply="q1"), 3)
+    conductor.take(_replied(said="Okay. Question 0?", reply="q1s"), 4)
+    conductor.take(_replied(script.NEXT_QUESTION, reply="c1"), 5)
+    conductor.take(_replied(said=script.CLOSING, reply="c1s"), 6)
+    for event in _speech("c2", "No questions, thank you.", 7000, 8000):
+        conductor.take(event, 7)
+
+    conductor.take(_replied(script.REPLY, reply="r9", text="The role is hybrid, in Pune."), 8)
+
+    assert conductor.ended == script.COMPLETED
+
+
+def test_a_question_of_theirs_still_gets_her_reply() -> None:
+    conductor = _conducted()
+    _on_question_one(conductor, "Sorry, can you repeat that?")
+
+    sends = conductor.take(
+        _replied(script.REPLY, reply="d1", text="Sure. What do you work on day to day?"), 6
+    )
+
+    assert "What do you work on day to day?" in _replies(sends)[0]
 
 
 def test_a_follow_up_keeps_its_answers_under_the_question_it_follows_up() -> None:
