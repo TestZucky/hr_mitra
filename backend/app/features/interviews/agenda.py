@@ -35,10 +35,6 @@ VOICE = (
     "reply, say only what is given here, whatever earlier notes in the conversation said."
 )
 
-_TECHNICAL_THEN = (
-    "This is a technical question: after their answer, ask one short follow-up about their "
-    "own part in what they described, then call next_question."
-)
 _PLAIN_THEN = "When they have answered, call next_question."
 _OPENING_NOTE = (
     "Once you have asked whether now is a good time: if it is, call next_question. If not, "
@@ -90,7 +86,7 @@ class Agenda:
     opening: str
     questions: list[str]
     closing: str
-    # Positions in `questions` that get one follow-up.
+    # Positions in `questions` that are technical (no follow-up since 2026-10-02).
     technical: list[int] = field(default_factory=list)
     # What to do with an answer, by position: the salary question's hike cap.
     notes: dict[int, str] = field(default_factory=dict)
@@ -148,13 +144,9 @@ class Agenda:
             )
         question = self.questions[index]
         then = self.notes.get(index)
-        then = (
-            f"{then} Then call next_question."
-            if then
-            else _TECHNICAL_THEN
-            if index in self.technical
-            else _PLAIN_THEN
-        )
+        # No follow-ups (2026-10-02): the call is short, and a follow-up is
+        # a question the candidate never sees on the page.
+        then = f"{then} Then call next_question." if then else _PLAIN_THEN
         return Step(
             answer={"question": index + 1, "of": len(self.questions), "text": question},
             say=_exactly(question, acknowledge=True),

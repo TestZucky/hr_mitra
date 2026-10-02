@@ -70,6 +70,10 @@ export const KEPT_NOTE =
   'If you close this page, it will be sent the next time you open this link on this device.';
 // If the goodbye's end never arrives, the page closes the call after this.
 const GOODBYE_FALLBACK_MS = 12_000;
+// The server hangs up at the time limit; if it never does (its line into the
+// call was lost), the page ends the call this long after, so no call runs on.
+// The server's own hard stop (`OVERRUN_SECONDS` in `listener.py`).
+const OVERRUN_MS = 60_000;
 // If the greeting's end never arrives, the microphone opens anyway after this.
 const GREETING_FALLBACK_MS = 10_000;
 // How long a dropped connection may take to come back before the call is paused.
@@ -110,6 +114,7 @@ export function useInterviewCall(
     startedAt: number;
     tracker: CallTracker;
     goodbye: number | undefined;
+    overrun: number | undefined;
     greeting: number | undefined;
     ending: boolean;
     finished: Recording | null;
@@ -122,6 +127,7 @@ export function useInterviewCall(
     if (!held) return;
     window.clearTimeout(held.goodbye);
     window.clearTimeout(held.greeting);
+    window.clearTimeout(held.overrun);
     held.channel.close();
     held.pc.close();
     held.microphone.getTracks().forEach((track) => track.stop());
@@ -264,6 +270,7 @@ export function useInterviewCall(
         tracker,
         goodbye: undefined,
         greeting: undefined,
+        overrun: undefined,
         ending: false,
         finished: null,
       };
@@ -291,6 +298,13 @@ export function useInterviewCall(
         // her brief, now that the audio reaches them.
         channel.send(JSON.stringify({ type: 'response.create' }));
         held.greeting = window.setTimeout(openMicrophone, GREETING_FALLBACK_MS);
+        held.overrun = window.setTimeout(
+          () => {
+            timeUp.current = true;
+            void end('completed');
+          },
+          started.maxSeconds * 1000 + OVERRUN_MS,
+        );
       };
       channel.onclose = closed;
 
