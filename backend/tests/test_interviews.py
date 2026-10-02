@@ -37,7 +37,7 @@ from app.features.applications.questions import InterviewQuestions
 from app.features.audit_logs.model import AuditLog
 from app.features.hr_users.model import HrUser
 from app.features.interviews import assessment, listener, script, service, tasks
-from app.features.interviews.agenda import Agenda, answered
+from app.features.interviews.agenda import Agenda, declined, greets_back
 from app.features.interviews.assessment import Assessment, MarkedAnswer
 from app.features.interviews.conductor import (
     GOODBYE_SECONDS,
@@ -207,6 +207,7 @@ def test_the_brief_introduces_maya_as_an_ai_and_holds_no_question() -> None:
     assert "I don't know" in brief and script.NOT_A_GOOD_TIME in brief
     assert [tool["name"] for tool in script.tools()] == [
         script.NEXT_QUESTION,
+        script.WAIT,
         script.REPLY,
         script.OFF_TOPIC,
         script.END_INTERVIEW,
@@ -656,6 +657,7 @@ def test_the_link_opens_the_page_and_starts_a_session_we_configured() -> None:
             assert not re.search(r"\b(6|10)(\.0+)? LPA", brief)
             assert [tool["name"] for tool in voice.opened[0]["tools"]] == [
                 script.NEXT_QUESTION,
+                script.WAIT,
                 script.REPLY,
                 script.OFF_TOPIC,
                 script.END_INTERVIEW,
@@ -882,12 +884,15 @@ def test_no_question_comes_before_the_disclosure_is_heard() -> None:
 
 
 @pytest.mark.parametrize(
-    ("said", "is_answer"),
+    ("said", "is_declined"),
     [
         ("I don't remember that one, sorry.", True),
         ("Not sure.", True),
-        ("Around eighteen lakhs now, expecting twenty four.", True),
-        ("I built the payments API in FastAPI.", True),
+        # A substantive turn is never "definitely finished": a pause
+        # mid-thought commits one too, and judging it finished by word count
+        # skipped questions while the candidate was mid-answer (2026-10-02).
+        ("Around eighteen lakhs now, expecting twenty four.", False),
+        ("I built the payments API in FastAPI.", False),
         ("Can you repeat that?", False),
         ("Sorry, I didn't catch that", False),
         ("Is this role remote", False),
@@ -895,8 +900,23 @@ def test_no_question_comes_before_the_disclosure_is_heard() -> None:
         ("", False),
     ],
 )
-def test_an_answer_is_told_from_a_question_or_a_request(said: str, is_answer: bool) -> None:
-    assert answered(said) is is_answer
+def test_only_a_decline_definitely_finishes_a_question(said: str, is_declined: bool) -> None:
+    assert declined(said) is is_declined
+
+
+@pytest.mark.parametrize(
+    ("said", "greets"),
+    [
+        ("I'm good, how are you?", True),
+        ("Fine, thanks. How about you", True),
+        ("Good, and you?", True),
+        ("Doing well. What about yourself?", True),
+        ("I'm good, thanks.", False),
+        ("Yes, now is a good time.", False),
+    ],
+)
+def test_a_greeting_back_is_read_from_the_candidates_words(said: str, greets: bool) -> None:
+    assert greets_back(said) is greets
 
 
 def _on_question_one(conductor: Conductor, candidate_said: str) -> None:
@@ -919,6 +939,96 @@ def test_a_reply_to_an_answer_moves_on_instead() -> None:
     )
 
     assert "Question 1?" in _replies(sends)[0]
+
+
+def test_a_greeting_back_is_answered_before_the_opening() -> None:
+    """Measured live 2026-10-02: "I'm good, how are you?" got the opening
+    read at them with no greeting back. Her replies are written blind, so
+    code reads the greeting back from what was heard and tells her to answer
+    it first."""
+    conductor = _conducted()
+    for event in _speech("g1", "I'm good, how are you?", 500, 1500):
+        conductor.take(event, 1)
+
+    sends = conductor.take(_replied(script.NEXT_QUESTION, reply="o1"), 2)
+
+    assert "thank them for asking" in _replies(sends)[0]
+    assert "Is now a good time?" in _replies(sends)[0]
+
+
+def test_a_plain_answer_to_the_greeting_gets_the_plain_opening() -> None:
+    conductor = _conducted()
+    for event in _speech("g1", "I'm good, thanks.", 500, 1500):
+        conductor.take(event, 1)
+
+    sends = conductor.take(_replied(script.NEXT_QUESTION, reply="o1"), 2)
+
+    assert "thank them for asking" not in _replies(sends)[0]
+    assert "Is now a good time?" in _replies(sends)[0]
+
+
+def test_waiting_mid_answer_says_nothing_and_stays_on_the_question() -> None:
+    """Measured live 2026-10-02: a pause mid-thought was committed as a turn
+    and the call jumped to the next question. `wait` lets her keep listening:
+    nothing is said, and the question stands."""
+    conductor = _conducted()
+    _on_question_one(conductor, "So in my current role I")
+
+    sends = conductor.take(_replied(script.WAIT, reply="w1"), 6)
+
+    assert _replies(sends) == []
+    assert _answers(sends) == [{"ok": True}]
+    assert conductor.agenda.question == 0
+    # The rest of the answer arrives, and the call moves on as ever.
+    for event in _speech("c2", "I build dashboards in React.", 7000, 8000):
+        conductor.take(event, 7)
+    moved = conductor.take(_replied(script.NEXT_QUESTION, reply="q2"), 8)
+    assert _answers(moved)[0]["question"] == 2
+
+
+def test_quiet_after_a_wait_on_a_finished_answer_moves_on() -> None:
+    """Eval 2026-10-02 (call 1): a wait on a finished answer went quiet, the
+    check-in re-asked the question, "yes, I can hear you" reset the count,
+    and Q5 was asked four times. Quiet after a wait on an answer-like turn
+    means the answer was finished: the call moves on, never a check-in."""
+    conductor = _conducted()
+    _on_question_one(conductor, "At my last company I built the payout retry service myself.")
+    conductor.take(_replied(script.WAIT, reply="w1"), 6)
+
+    sends = conductor.tick(6 + SILENCE_SECONDS)
+
+    assert "Question 1?" in _replies(sends)[0]
+    assert "hear" not in _replies(sends)[0]
+    assert conductor.agenda.question == 1
+
+
+def test_quiet_after_a_wait_on_a_noise_still_checks_in() -> None:
+    """A wait on something that was never an answer ("Hmm"), then silence:
+    real mic trouble, which the check-in is for. The question stands."""
+    conductor = _conducted()
+    _on_question_one(conductor, "Hmm")
+    conductor.take(_replied(script.WAIT, reply="w1"), 6)
+
+    sends = conductor.tick(6 + SILENCE_SECONDS)
+
+    assert "hear you" in _replies(sends)[0]
+    assert conductor.agenda.question == 0
+
+
+def test_a_reply_while_the_answer_is_still_coming_does_not_skip() -> None:
+    """Measured live 2026-10-02: a substantive turn counted as a finished
+    answer by word count, so her reply ("go on", the missing half of the
+    salary answer) was overruled into the next question. Only a decline
+    overrules her: the reply is spoken and the question stands."""
+    conductor = _conducted()
+    _on_question_one(conductor, "My current CTC is twelve lakhs.")
+
+    sends = conductor.take(
+        _replied(script.REPLY, reply="d1", text="And what are you expecting for this role?"), 6
+    )
+
+    assert "what are you expecting" in _replies(sends)[0]
+    assert conductor.agenda.question == 0
 
 
 def test_no_questions_for_the_team_ends_the_call_rather_than_a_reply() -> None:
