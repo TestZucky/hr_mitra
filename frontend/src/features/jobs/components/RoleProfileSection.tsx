@@ -42,9 +42,7 @@ export function RoleProfileView({ profile }: { profile: RoleProfile | null }) {
 
   return (
     <div className="mt-5 border-t border-line pt-4">
-      <h3 className="text-[12px] font-semibold tracking-[0.02em] text-ink-muted uppercase">
-        About the role
-      </h3>
+      <h3 className="text-[13px] font-semibold text-ink">About the role</h3>
       {facts.length > 0 && (
         <p className="mt-2 text-[13px] leading-[1.6] text-ink">{facts.join(' · ')}</p>
       )}
@@ -72,9 +70,7 @@ export function RoleProfileEditor({
 
   return (
     <fieldset className="mt-6 border-t border-line pt-4">
-      <legend className="text-[12px] font-semibold tracking-[0.02em] text-ink-muted uppercase">
-        About the role
-      </legend>
+      <legend className="text-[13px] font-semibold text-ink">About the role</legend>
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
         <label>
           <span className={label}>Seniority</span>

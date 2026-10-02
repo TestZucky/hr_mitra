@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { buttonStyles } from '@/components/ui/buttonStyles';
 import { Card } from '@/components/ui/Card';
 import { MENU_ITEM, Menu } from '@/components/ui/Menu';
+import { ReportButton } from '@/features/feedback/ReportButton';
 import { cn } from '@/lib/cn';
 import type { ApplicationDetail } from '@/types';
 
@@ -24,7 +25,12 @@ export function ContactCard({
 
   return (
     <Card className={cn('p-4 sm:p-5', className)}>
-      <h2 className="mb-3 text-[13.5px] font-semibold text-ink">Contact</h2>
+      {/* Reportable like the rest of what was read out of the CV: a wrong or
+          missing email or phone is the extraction's mistake (2026-10-02). */}
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <h2 className="text-[13.5px] font-semibold text-ink">Contact</h2>
+        <ReportButton topic="CV_EXTRACTION" subjectId={application.id} className="-my-1" />
+      </div>
       {email === null && phone === null ? (
         <p className="text-[12.5px] text-ink-subtle">No contact details were found in the CV.</p>
       ) : (

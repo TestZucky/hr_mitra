@@ -1,14 +1,18 @@
 import {
   Archive,
+  Ban,
   Banknote,
   Building2,
   Calendar,
   CircleX,
   Clock,
+  Copy,
   Loader,
+  Link2Off,
   Lock,
   MapPin,
   Pause,
+  PhoneOff,
   Play,
   RotateCcw,
   SearchX,
@@ -23,7 +27,7 @@ import { BackButton } from '@/components/ui/BackButton';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { buttonStyles } from '@/components/ui/buttonStyles';
-import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { ConfirmDialog, type ConfirmPoint } from '@/components/ui/ConfirmDialog';
 import { Dialog } from '@/components/ui/Dialog';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { FilterTabs } from '@/components/ui/FilterTabs';
@@ -209,21 +213,32 @@ export function JobDetailPage() {
             {job.noticePeriod && <MetaItem icon={Calendar}>{job.noticePeriod} notice</MetaItem>}
           </div>
         </div>
-        {!archived && (
-          <div className="flex shrink-0 flex-wrap items-start justify-end gap-2 max-sm:w-full max-sm:justify-start max-sm:pl-12">
+        <div className="flex shrink-0 flex-wrap items-start justify-end gap-2 max-sm:w-full max-sm:justify-start max-sm:pl-12">
+          {!archived && (
             <StatusActions
               jobId={job.id}
               status={job.status}
               unusedLinks={stats?.waiting ?? null}
               onChanged={retry}
             />
+          )}
+          {/* A new opening filled in from this one (2026-10-02), from any
+              state: the usual way to hire for a similar role, or for this
+              one again once it is closed. */}
+          <Link
+            to={`${paths.createJob}?from=${encodeURIComponent(job.id)}`}
+            className={buttonStyles({ variant: 'ghost' })}
+          >
+            <Copy size={14} strokeWidth={1.75} aria-hidden /> Duplicate
+          </Link>
+          {!archived && (
             <ArchiveButton
               jobId={job.id}
               candidateCount={stats?.total ?? null}
               unusedLinks={stats?.waiting ?? null}
             />
-          </div>
-        )}
+          )}
+        </div>
       </header>
 
       {archived && <ArchivedBanner jobId={job.id} onRestored={retry} />}
@@ -457,16 +472,14 @@ function ArchiveButton({
         busy={busy}
         onConfirm={() => void archive()}
         onCancel={() => setAsking(false)}
-      >
-        It leaves your jobs list and stops taking changes and CVs. {keptSentence(candidateCount)}{' '}
-        You can restore it from Profile → Archived openings at any time.
-        {unusedLinks !== 0 && (
-          <LinksNote>
-            {linksSentence(unusedLinks)} While it is archived, anyone who opens one is told hiring
-            is paused. Restore it and the links work again until they expire.
-          </LinksNote>
-        )}
-      </ConfirmDialog>
+        lead="It leaves your jobs list. You can restore it anytime."
+        points={[
+          { icon: Ban, text: 'Takes no more CVs or changes.' },
+          { icon: Users, text: keptSentence(candidateCount) },
+          ...linksPoint(unusedLinks, 'pauses until you restore it', 'pause until you restore it'),
+          { icon: RotateCcw, text: 'Restore from Profile → Archived openings.' },
+        ]}
+      />
     </div>
   );
 }
@@ -487,24 +500,12 @@ type Move = 'OPEN' | 'HOLD' | 'CLOSED';
 /** Said before publishing, wherever it is done from (2026-10-02): once
  * published, the summary is fixed, so this is the moment to check it. */
 const PUBLISH_TITLE = 'Ready to publish?';
-const PUBLISH_POINTS: { icon: LucideIcon; text: string }[] = [
+const PUBLISH_LEAD = 'Check the description and requirements once more. After publishing:';
+const PUBLISH_POINTS: ConfirmPoint[] = [
   { icon: Lock, text: 'The job description and requirements lock.' },
   { icon: Users, text: 'Every candidate is scored against them.' },
   { icon: RotateCcw, text: 'To change them later, close this and create a new opening.' },
 ];
-const PUBLISH_NOTE = (
-  <>
-    <p>Check the description and requirements once more. After publishing:</p>
-    <ul className="mt-3 flex flex-col gap-2">
-      {PUBLISH_POINTS.map(({ icon: Icon, text }) => (
-        <li key={text} className="flex items-start gap-2.5 text-ink-body">
-          <Icon size={15} strokeWidth={2} aria-hidden className="mt-[3px] shrink-0 text-primary" />
-          {text}
-        </li>
-      ))}
-    </ul>
-  </>
-);
 
 const ONE_CLICK: Record<Exclude<JobStatus, 'CLOSED'>, { to: Move; label: string; busy: string }> = {
   DRAFT: { to: 'OPEN', label: 'Publish', busy: 'Publishing…' },
@@ -589,9 +590,9 @@ function StatusActions({
         busy={busy === 'OPEN'}
         onConfirm={() => void move('OPEN')}
         onCancel={() => setAsking(null)}
-      >
-        {PUBLISH_NOTE}
-      </ConfirmDialog>
+        lead={PUBLISH_LEAD}
+        points={PUBLISH_POINTS}
+      />
       <ConfirmDialog
         open={asking === 'HOLD'}
         title="Pause this opening?"
@@ -600,15 +601,13 @@ function StatusActions({
         busy={busy === 'HOLD'}
         onConfirm={() => void move('HOLD')}
         onCancel={() => setAsking(null)}
-      >
-        It stops taking CVs and sends no interview links until you resume it.
-        {unusedLinks !== 0 && (
-          <LinksNote>
-            {linksSentence(unusedLinks)} While it is paused, anyone who opens one is told hiring is
-            paused. Resume it and the links work again until they expire.
-          </LinksNote>
-        )}
-      </ConfirmDialog>
+        lead="You can resume it anytime."
+        points={[
+          { icon: Ban, text: 'Takes no CVs.' },
+          { icon: PhoneOff, text: 'Sends no new interview links.' },
+          ...linksPoint(unusedLinks, 'pauses until you resume it', 'pause until you resume it'),
+        ]}
+      />
       <ConfirmDialog
         open={asking === 'CLOSED'}
         title="Close this opening?"
@@ -616,36 +615,34 @@ function StatusActions({
         busy={busy === 'CLOSED'}
         onConfirm={() => void move('CLOSED')}
         onCancel={() => setAsking(null)}
-      >
-        It stops taking CVs, and its requirements can no longer be changed. Its candidates stay.
-        This cannot be undone. To hire for it again, create a new opening. To only pause it, use
-        Pause; to only take it off your list, archive it.
-        {unusedLinks !== 0 && (
-          <LinksNote>
-            {linksSentence(unusedLinks)} Those links stop working, and anyone who opens one is told
-            the role has been filled. Candidates are not emailed.
-          </LinksNote>
-        )}
-      </ConfirmDialog>
+        lead="This cannot be undone."
+        points={[
+          { icon: Ban, text: 'Takes no more CVs, and the requirements lock.' },
+          { icon: Users, text: 'Its candidates stay.' },
+          ...linksPoint(
+            unusedLinks,
+            'stops working; the candidate is not emailed',
+            'stop working; candidates are not emailed',
+          ),
+          { icon: Pause, text: 'Only need a break? Pause instead. Tidying up? Archive.' },
+        ]}
+      />
     </div>
   );
 }
 
-/** What happens to the interview links candidates have not used yet, its own
- * paragraph so it is not lost at the end of the one above. Left out when the
- * stats say there are none. */
-function LinksNote({ children }: { children: ReactNode }) {
-  return <span className="mt-3 block">{children}</span>;
-}
-
-/** Who holds a link that still works and no call yet, when the count is known. */
-function linksSentence(unusedLinks: number | null): string {
-  if (unusedLinks === null) {
-    return 'Candidates may hold interview links they have not used yet.';
-  }
-  return unusedLinks === 1
-    ? '1 candidate has an interview link they have not used yet.'
-    : `${unusedLinks} candidates have interview links they have not used yet.`;
+/** The point about interview links nobody has used yet and what happens to
+ * them (`one` for a single link, `many` otherwise), or nothing when the stats
+ * say there are none. */
+function linksPoint(unusedLinks: number | null, one: string, many: string): ConfirmPoint[] {
+  if (unusedLinks === 0) return [];
+  const text =
+    unusedLinks === null
+      ? `Any unused interview links ${many}.`
+      : unusedLinks === 1
+        ? `1 unused interview link ${one}.`
+        : `${unusedLinks} unused interview links ${many}.`;
+  return [{ icon: Link2Off, text }];
 }
 
 /**
@@ -756,9 +753,9 @@ function ReviewDialog({
           void publish();
         }}
         onCancel={() => setConfirming(false)}
-      >
-        {PUBLISH_NOTE}
-      </ConfirmDialog>
+        lead={PUBLISH_LEAD}
+        points={PUBLISH_POINTS}
+      />
     </Dialog>
   );
 }
@@ -773,8 +770,8 @@ function ReviewDialog({
 function keptSentence(candidateCount: number | null): string {
   if (candidateCount === null) return 'Everything sent to it is kept.';
   if (candidateCount === 0) return 'No CVs have been sent to it yet.';
-  if (candidateCount === 1) return 'The one candidate sent to it is kept, with their CV.';
-  return `All ${candidateCount} candidates sent to it, their screenings and their CVs are kept.`;
+  if (candidateCount === 1) return 'Its one candidate and CV are kept.';
+  return `All ${candidateCount} candidates and their CVs are kept.`;
 }
 
 /** What an archived opening says about itself, and the one way back. */

@@ -90,6 +90,61 @@ const INITIAL_FORM: JobForm = {
   aiCalls: true,
 };
 
+/** The form filled in from an existing opening, reading back what the form
+ * wrote: "Pune, India", "2-4 years", "18.00". Anything it cannot read back is
+ * left empty, to type again, rather than guessed. */
+function formFrom(job: Job): JobForm {
+  const [place, country] = placeAndCountry(job);
+  const [experienceMin, experienceMax] = yearsFrom(job.experience);
+  return {
+    ...INITIAL_FORM,
+    title: job.title,
+    department: job.department ?? '',
+    workMode: job.workMode ?? '',
+    country,
+    place,
+    salaryMin: lakhs(job.salaryMinLpa),
+    salaryMax: lakhs(job.salaryMaxLpa),
+    experienceMin,
+    experienceMax,
+    noticePeriod: job.noticePeriod ?? '',
+    maxHike: job.maxHikePercent === null ? '' : String(job.maxHikePercent),
+    jd: job.description,
+    minMatchPercent: job.minMatchPercent,
+    aiCalls: job.aiCallsEnabled,
+  };
+}
+
+function placeAndCountry(job: Job): [string, string] {
+  if (job.workMode === 'REMOTE' || !job.location) return ['', DEFAULT_COUNTRY];
+  const cut = job.location.lastIndexOf(', ');
+  const country = cut >= 0 ? job.location.slice(cut + 2) : '';
+  return COUNTRIES.includes(country)
+    ? [job.location.slice(0, cut), country]
+    : [job.location, DEFAULT_COUNTRY];
+}
+
+/** "18.00" as the form types it, "18". */
+function lakhs(value: string | null): string {
+  return value === null ? '' : String(Number(value));
+}
+
+/** `experienceText` read back: "Fresher", "3+ years", "Up to 3 years",
+ * "2 years", "2-4 years". */
+function yearsFrom(text: string | null): [string, string] {
+  if (!text) return ['', ''];
+  if (text === 'Fresher') return ['0', '0'];
+  let match = /^(\d+)\+ years$/.exec(text);
+  if (match) return [match[1], ''];
+  match = /^Up to (\d+) years?$/.exec(text);
+  if (match) return ['', match[1]];
+  match = /^(\d+) years?$/.exec(text);
+  if (match) return [match[1], match[1]];
+  match = /^(\d+)-(\d+) years$/.exec(text);
+  if (match) return [match[1], match[2]];
+  return ['', ''];
+}
+
 const WORK_MODES = Object.keys(WORK_MODE_LABELS) as WorkMode[];
 const WORK_MODE_BY_LABEL = Object.fromEntries(
   WORK_MODES.map((mode) => [WORK_MODE_LABELS[mode], mode]),
@@ -242,6 +297,9 @@ interface OpeningFormProps {
   documentOnly?: boolean;
   /** Where Cancel goes. Left out on the first run: there is nowhere back to. */
   cancelTo?: string;
+  /** An opening to start from (2026-10-02, Duplicate): every field filled in
+   * from it, to change what differs. The JD comes as its text. */
+  copyOf?: Job;
 }
 
 export function OpeningForm({
@@ -249,9 +307,10 @@ export function OpeningForm({
   submitLabel,
   cancelTo,
   documentOnly = false,
+  copyOf,
 }: OpeningFormProps) {
   const navigate = useNavigate();
-  const [form, setForm] = useState<JobForm>(INITIAL_FORM);
+  const [form, setForm] = useState<JobForm>(() => (copyOf ? formFrom(copyOf) : INITIAL_FORM));
   const [jdFile, setJdFile] = useState<File | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
