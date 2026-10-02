@@ -1,11 +1,11 @@
-import { HiringFlow } from '@/components/HiringFlow';
+import { HiringPipeline } from './HiringPipeline';
 import { Reveal } from './Reveal';
 import { SectionHeading } from './SectionHeading';
 
 /**
  * The flow a visitor signs up for, drawn rather than told: what they do, what
- * the AI does on its own, and where it comes back to them. The same drawing
- * the overview shows once they are in.
+ * the AI does on its own, and where it comes back to them. The same steps the
+ * overview's `HiringFlow` shows once they are in, here with CVs moving through.
  */
 export function HowItWorks() {
   return (
@@ -23,7 +23,7 @@ export function HowItWorks() {
           />
         </Reveal>
         <Reveal>
-          <HiringFlow className="mx-auto max-w-[860px]" />
+          <HiringPipeline className="mx-auto max-w-[960px]" />
         </Reveal>
       </div>
     </section>
