@@ -1,13 +1,13 @@
 import { DEFAULT_PASS_SHARE } from '@/features/plan/payAsYouScan';
 
 /*
- * The time one role's screening takes, by hand and with HR Mitra: the one
- * model behind the Time Calculator and the working day in [[Difference]], so
- * the two can never quote different numbers.
+ * The time one role's screening takes, by hand and with HR Mitra: the model
+ * behind the working day in [[Difference]], so its numbers are argued here
+ * rather than typed into the section.
  *
  * The assumptions behind every number, in one place so they can be argued
  * with, and deliberately pessimistic about us wherever there was a choice,
- * because a calculator that flatters the product is worth nothing to the
+ * because a comparison that flatters the product is worth nothing to the
  * person reading it.
  *
  * Read at 6 minutes a CV, the middle of the 5 to 7 a careful screen takes. One

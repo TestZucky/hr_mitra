@@ -7,9 +7,8 @@ import { SectionHeading } from './SectionHeading';
 /**
  * The difference as numbers a reader takes in at a glance: one wide tile for
  * the time (the claim that matters), small tiles for the rest, and a strip for
- * the four steps. Every number comes from the model the Time Calculator uses
- * (`timeModel.ts`) or the price list (`payAsYouScan.ts`), so this section can
- * never promise what the calculator does not.
+ * the four steps. Every number comes from the time model (`timeModel.ts`) or
+ * the price list (`payAsYouScan.ts`), never typed in here.
  *
  * One column on a phone, two from `sm`, three from `lg`; the strip runs down
  * the tile on a phone, two by two from `sm`, and across it from `lg`.
