@@ -30,14 +30,12 @@ export function TimeCalculator() {
       <div className="mx-auto max-w-[700px]">
         <Reveal>
           <SectionHeading
-            label="Time Calculator"
             title={
               <>
                 How much time are you losing <br className="hidden md:inline" />
                 to resume screening?
               </>
             }
-            lead="Reading, calling, deciding. The whole funnel for one role, not just the pile of CVs."
             center
           />
         </Reveal>
