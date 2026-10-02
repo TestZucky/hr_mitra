@@ -219,6 +219,7 @@ body:has(dialog[open]) {
   --animate-drop-in: drop-in 0.55s var(--ease-reveal) both;
   --animate-enter-left: enter-left 0.7s var(--ease-reveal) both;
   --animate-strike: strike 0.5s cubic-bezier(0.65, 0, 0.35, 1) both;
+  --animate-ripple: ripple 1.7s var(--ease-reveal) infinite;
 }
 
 /* The hero's two light sources, drifting past each other out of step. */
@@ -299,6 +300,20 @@ body:has(dialog[open]) {
   from {
     background-size: 0% 2px;
     color: var(--color-ink-strong);
+  }
+}
+
+/* The ring round How It Works' screening step: out and gone, then a beat of
+   nothing, so it reads as a heartbeat rather than a spinner. */
+@keyframes ripple {
+  0% {
+    opacity: 0.55;
+    transform: scale(1);
+  }
+  70%,
+  100% {
+    opacity: 0;
+    transform: scale(1.9);
   }
 }
 
