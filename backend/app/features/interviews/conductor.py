@@ -107,6 +107,10 @@ class Conductor:
     _speaking: bool = False
     # The AI and recording disclosure has been heard: no question before it.
     _disclosed: bool = False
+    # Her first line, the greeting, has been said. A turn before it is not an
+    # answer to anything (2026-10-02: a "hello" over the connection was
+    # decided on, and she said she could not hear them instead of greeting).
+    _greeted: bool = False
     # The line her reply in flight must say, and the reply asked for it.
     _must_say: str | None = None
     _must_say_reply: dict[str, Any] | None = None
@@ -140,7 +144,7 @@ class Conductor:
             self._speaking = False
         elif kind == "input_audio_buffer.committed":
             # The candidate finished a turn: she decides what follows.
-            if self.ended is not None or self._bye_after_reply:
+            if self.ended is not None or self._bye_after_reply or not self._greeted:
                 return []
             if self._replying:
                 self._turn_waiting = True
@@ -228,6 +232,7 @@ class Conductor:
             for part in item.get("content") or []
         ).strip()
         self.hearing.interviewer_said(said)
+        self._greeted = True
         self._disclosed = self._disclosed or discloses(said)
         if self._bye_after_reply:
             if self.hang_up_at is None:

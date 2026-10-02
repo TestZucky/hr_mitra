@@ -778,8 +778,25 @@ def test_the_server_hears_the_call_under_each_question_it_gave() -> None:
     asyncio.run(check())
 
 
-def _conducted(questions: int = 2, technical: list[int] | None = None) -> Conductor:
-    return Conductor(
+GREETING_SAID = "Hi Priya, this is Maya from Tijori Cloud. How are you doing today?"
+
+
+def _greeting() -> dict[str, Any]:
+    """The greeting the page asks for, which carries none of our tags."""
+    return {
+        "type": "response.done",
+        "response": {
+            "id": "greeting",
+            "status": "completed",
+            "output": [{"type": "message", "content": [{"transcript": GREETING_SAID}]}],
+        },
+    }
+
+
+def _conducted(
+    questions: int = 2, technical: list[int] | None = None, *, greeted: bool = True
+) -> Conductor:
+    conductor = Conductor(
         agenda=Agenda(
             opening="Is now a good time?",
             questions=[f"Question {number}?" for number in range(questions)],
@@ -788,6 +805,22 @@ def _conducted(questions: int = 2, technical: list[int] | None = None) -> Conduc
         ),
         max_seconds=600,
     )
+    if greeted:
+        conductor.take(_greeting(), 0.5)
+    return conductor
+
+
+def test_nothing_heard_before_the_greeting_is_decided_on() -> None:
+    """Measured live 2026-10-02: a "hello" as the call connected was decided
+    on, and she said she could not hear them instead of greeting. Until her
+    greeting has been said, a turn of theirs is not an answer to anything."""
+    conductor = _conducted(greeted=False)
+
+    assert conductor.take({"type": "input_audio_buffer.committed"}, 0.2) == []
+
+    conductor.take(_greeting(), 1)
+    decide = conductor.take({"type": "input_audio_buffer.committed"}, 2)
+    assert decide[0]["response"]["tool_choice"] == "required"
 
 
 def _answers(sends: list[dict[str, Any]]) -> list[dict[str, Any]]:
