@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/Button';
 import { buttonStyles } from '@/components/ui/buttonStyles';
 import { Card, CardHeader } from '@/components/ui/Card';
 import { ComboBox, Dropdown, FormField, NumberField } from '@/components/ui/FormControls';
+import { Switch } from '@/components/ui/Switch';
 import { PaidPlanLink } from '@/features/plan/PaidPlanLink';
 import { ApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
@@ -29,8 +30,6 @@ import {
   PLACE_ALIASES,
   PLACES_BY_COUNTRY,
 } from '../locations';
-import { aiCallsBody, type AiCallsValue } from '../aiCalls';
-import { AiCallsField } from './AiCallsField';
 import { JdInput } from './JdInput';
 import { MatchBarField } from './MatchBarField';
 import { RocketLaunch } from './RocketLaunch';
@@ -70,7 +69,7 @@ interface JobForm {
    * comes from a slider, never from typing. */
   minMatchPercent: number;
   /** AI phone screens on by default (2026-10-02), with no limit. */
-  aiCalls: AiCallsValue;
+  aiCalls: boolean;
 }
 
 const INITIAL_FORM: JobForm = {
@@ -88,7 +87,7 @@ const INITIAL_FORM: JobForm = {
   jd: '',
   // The server's default too, so leaving the slider alone sends what it shows.
   minMatchPercent: 60,
-  aiCalls: { enabled: true, limit: '' },
+  aiCalls: true,
 };
 
 const WORK_MODES = Object.keys(WORK_MODE_LABELS) as WorkMode[];
@@ -116,16 +115,8 @@ function toNewJob(form: JobForm, workMode: WorkMode): NewJob {
     ...(form.noticePeriod ? { noticePeriod: form.noticePeriod } : {}),
     ...(form.maxHike ? { maxHikePercent: Number(form.maxHike) } : {}),
     minMatchPercent: form.minMatchPercent,
-    ...aiCallsRequest(form.aiCalls),
-  };
-}
-
-/** Only what differs from the server's default (on, no limit) is sent. */
-function aiCallsRequest(value: AiCallsValue): Pick<NewJob, 'aiCallsEnabled' | 'aiCallLimit'> {
-  const { aiCallsEnabled, aiCallLimit } = aiCallsBody(value);
-  return {
-    ...(aiCallsEnabled ? {} : { aiCallsEnabled }),
-    ...(aiCallLimit === null ? {} : { aiCallLimit }),
+    // On is the server's default, so only "off" is sent.
+    ...(form.aiCalls ? {} : { aiCallsEnabled: false }),
   };
 }
 
@@ -141,7 +132,6 @@ const FIELD_LABELS: Record<string, string> = {
   salaryMaxLpa: 'Salary max',
   experience: 'Experience',
   maxHikePercent: 'Max hike',
-  aiCallLimit: 'Call limit',
 };
 
 /**
@@ -511,6 +501,15 @@ export function OpeningForm({
                 aria-invalid={fieldErrors.maxHikePercent ? true : undefined}
               />
             </FormField>
+            {/* A plain on/off, asked once here and changeable on the job page,
+                where the call limit lives too (2026-10-02). */}
+            <Switch
+              className="col-span-full"
+              label="AI phone screen"
+              description="A short AI voice call for candidates who pass the CV screen."
+              checked={form.aiCalls}
+              onChange={(on) => setForm((previous) => ({ ...previous, aiCalls: on }))}
+            />
           </div>
         </Section>
 
@@ -546,19 +545,6 @@ export function OpeningForm({
           <MatchBarField
             value={form.minMatchPercent}
             onChange={(value) => setForm((previous) => ({ ...previous, minMatchPercent: value }))}
-          />
-        </Section>
-
-        <Section
-          flat={flat}
-          className={flat ? 'mt-7' : 'mt-5'}
-          title="AI phone screen"
-          note="A short AI voice call for every candidate who passes the CV screen. Turn it off to call candidates yourself. Editable on the job page."
-        >
-          <AiCallsField
-            value={form.aiCalls}
-            onChange={(value) => setForm((previous) => ({ ...previous, aiCalls: value }))}
-            limitError={fieldErrors.aiCallLimit}
           />
         </Section>
 

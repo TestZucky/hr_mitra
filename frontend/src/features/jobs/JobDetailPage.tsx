@@ -6,6 +6,7 @@ import {
   CircleX,
   Clock,
   Loader,
+  Lock,
   MapPin,
   Pause,
   Play,
@@ -13,6 +14,7 @@ import {
   SearchX,
   Send,
   TriangleAlert,
+  Users,
   type LucideIcon,
 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
@@ -484,9 +486,25 @@ type Move = 'OPEN' | 'HOLD' | 'CLOSED';
 
 /** Said before publishing, wherever it is done from (2026-10-02): once
  * published, the summary is fixed, so this is the moment to check it. */
-const PUBLISH_TITLE = 'Review carefully before publishing';
-const PUBLISH_NOTE =
-  'Once published, the job description and requirements cannot be changed, so every candidate is judged against the same ones. Please check them properly: they decide who passes. To hire against a different description later, close this opening and create a new one.';
+const PUBLISH_TITLE = 'Ready to publish?';
+const PUBLISH_POINTS: { icon: LucideIcon; text: string }[] = [
+  { icon: Lock, text: 'The job description and requirements lock.' },
+  { icon: Users, text: 'Every candidate is scored against them.' },
+  { icon: RotateCcw, text: 'To change them later, close this and create a new opening.' },
+];
+const PUBLISH_NOTE = (
+  <>
+    <p>Check the description and requirements once more. After publishing:</p>
+    <ul className="mt-3 flex flex-col gap-2">
+      {PUBLISH_POINTS.map(({ icon: Icon, text }) => (
+        <li key={text} className="flex items-start gap-2.5 text-ink-body">
+          <Icon size={15} strokeWidth={2} aria-hidden className="mt-[3px] shrink-0 text-primary" />
+          {text}
+        </li>
+      ))}
+    </ul>
+  </>
+);
 
 const ONE_CLICK: Record<Exclude<JobStatus, 'CLOSED'>, { to: Move; label: string; busy: string }> = {
   DRAFT: { to: 'OPEN', label: 'Publish', busy: 'Publishing…' },

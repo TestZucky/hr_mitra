@@ -374,9 +374,9 @@ describe('JobDetailPage', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Publish' }));
     // Published, the summary is fixed (2026-10-02): said before, not after.
     const confirm = await screen.findByRole('dialog', {
-      name: 'Review carefully before publishing',
+      name: 'Ready to publish?',
     });
-    expect(within(confirm).getByText(/cannot be changed/)).toBeVisible();
+    expect(within(confirm).getByText(/requirements lock/)).toBeVisible();
     expect(changeJobStatus).not.toHaveBeenCalled();
     await userEvent.click(within(confirm).getByRole('button', { name: 'Publish' }));
 
@@ -484,7 +484,7 @@ describe('JobDetailPage', () => {
     await vi.waitFor(() => expect(publish).toBeEnabled());
     await userEvent.click(publish);
     const confirm = await screen.findByRole('dialog', {
-      name: 'Review carefully before publishing',
+      name: 'Ready to publish?',
     });
     await userEvent.click(within(confirm).getByRole('button', { name: 'Publish' }));
 

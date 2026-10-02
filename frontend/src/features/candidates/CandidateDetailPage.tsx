@@ -22,6 +22,7 @@ import { InterviewDigestCard } from './components/InterviewDigestCard';
 import { InterviewPhotosCard } from './components/InterviewPhotosCard';
 import { PrescreenQuestionsCard } from './components/PrescreenQuestionsCard';
 import { RecommendationCard } from './components/RecommendationCard';
+import { ScoreBreakdownList } from './components/ScoreBreakdownList';
 import { ScreeningHistoryCard } from './components/ScreeningHistoryCard';
 import { ScreeningSummaryCard } from './components/ScreeningSummaryCard';
 import { nextSteps } from './nextSteps';
@@ -203,11 +204,16 @@ export function CandidateDetailPage() {
             ) : application.screening === null ? (
               <ScreeningSummaryCard screening={null} />
             ) : (
-              <RecommendationCard
-                applicationId={application.id}
-                screening={application.screening}
-                onSeeAll={() => setTab('screening')}
-              />
+              <>
+                <RecommendationCard
+                  applicationId={application.id}
+                  screening={application.screening}
+                  onSeeAll={() => setTab('screening')}
+                />
+                {application.screening.scoreBreakdown && (
+                  <ScoreBreakdownList breakdown={application.screening.scoreBreakdown} />
+                )}
+              </>
             )}
           </div>
           <div className="flex min-w-0 flex-col gap-4 lg:col-span-2">
