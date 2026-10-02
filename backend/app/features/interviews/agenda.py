@@ -276,3 +276,20 @@ def declined(said: str) -> bool:
     if not said.strip() or asks(said):
         return False
     return bool(_NO_ANSWER.search(said))
+
+
+# Fewer words than this, and not a "don't know": maybe a sound or a word she
+# could not make out, which the silence check-in is for.
+_ANSWER_WORDS = 4
+
+
+def answerish(said: str) -> bool:
+    """Whether the candidate's turn reads like an answer at all, not a
+    question or a noise. Never enough by itself to move the call on (that is
+    `declined`, or her own call): it is read **after a wait and a silence**,
+    where it means the answer she waited on was in fact finished (eval
+    2026-10-02: a wait on a finished answer looped "can you hear me" and the
+    question four times)."""
+    if not said.strip() or asks(said):
+        return False
+    return bool(_NO_ANSWER.search(said)) or len(said.split()) >= _ANSWER_WORDS

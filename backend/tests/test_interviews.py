@@ -986,6 +986,35 @@ def test_waiting_mid_answer_says_nothing_and_stays_on_the_question() -> None:
     assert _answers(moved)[0]["question"] == 2
 
 
+def test_quiet_after_a_wait_on_a_finished_answer_moves_on() -> None:
+    """Eval 2026-10-02 (call 1): a wait on a finished answer went quiet, the
+    check-in re-asked the question, "yes, I can hear you" reset the count,
+    and Q5 was asked four times. Quiet after a wait on an answer-like turn
+    means the answer was finished: the call moves on, never a check-in."""
+    conductor = _conducted()
+    _on_question_one(conductor, "At my last company I built the payout retry service myself.")
+    conductor.take(_replied(script.WAIT, reply="w1"), 6)
+
+    sends = conductor.tick(6 + SILENCE_SECONDS)
+
+    assert "Question 1?" in _replies(sends)[0]
+    assert "hear" not in _replies(sends)[0]
+    assert conductor.agenda.question == 1
+
+
+def test_quiet_after_a_wait_on_a_noise_still_checks_in() -> None:
+    """A wait on something that was never an answer ("Hmm"), then silence:
+    real mic trouble, which the check-in is for. The question stands."""
+    conductor = _conducted()
+    _on_question_one(conductor, "Hmm")
+    conductor.take(_replied(script.WAIT, reply="w1"), 6)
+
+    sends = conductor.tick(6 + SILENCE_SECONDS)
+
+    assert "hear you" in _replies(sends)[0]
+    assert conductor.agenda.question == 0
+
+
 def test_a_reply_while_the_answer_is_still_coming_does_not_skip() -> None:
     """Measured live 2026-10-02: a substantive turn counted as a finished
     answer by word count, so her reply ("go on", the missing half of the

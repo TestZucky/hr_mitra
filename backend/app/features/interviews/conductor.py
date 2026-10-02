@@ -41,6 +41,7 @@ from app.features.interviews.agenda import (
     VOICE,
     Agenda,
     Step,
+    answerish,
     asks,
     declined,
     discloses,
@@ -114,6 +115,9 @@ class Conductor:
     _closed_at: float | None = None
     _quiet_since: float | None = None
     _check_ins: int = 0
+    # Her last decision was a wait: quiet after it is read against the turn
+    # she waited on, not checked in on (eval 2026-10-02).
+    _waiting: bool = False
     _speaking: bool = False
     # The AI and recording disclosure has been heard: no question before it.
     _disclosed: bool = False
@@ -198,19 +202,28 @@ class Conductor:
         if (
             self._quiet_since is not None
             and not self._speaking
-            and self._check_ins < MAX_CHECK_INS
             and at - self._quiet_since >= SILENCE_SECONDS
         ):
-            self._check_ins += 1
-            self._quiet_since = None
-            line = self.agenda.current_line
-            again = f' then ask again, briefly: "{line}"' if line else ""
-            return [
-                self._reply(
-                    f"{VOICE} The candidate has been quiet. In one short sentence, check they "
-                    f"can hear you,{again}"
-                )
-            ]
+            said = self.hearing.candidate_since_interviewer() or ""
+            if self._waiting and self.agenda.question is not None and answerish(said):
+                # She waited on an answer-like turn and nothing more came for
+                # a while: the answer was in fact finished, however it read
+                # when they stopped. Moving on, never a check-in: "can you
+                # hear me" to a candidate who had answered looped the
+                # question (eval 2026-10-02, Q5 asked four times).
+                self._quiet_since = None
+                return [self._say(self._advance(at))]
+            if self._check_ins < MAX_CHECK_INS:
+                self._check_ins += 1
+                self._quiet_since = None
+                line = self.agenda.current_line
+                again = f' then ask again, briefly: "{line}"' if line else ""
+                return [
+                    self._reply(
+                        f"{VOICE} The candidate has been quiet. In one short sentence, check "
+                        f"they can hear you,{again}"
+                    )
+                ]
         return []
 
     def _done(self, response: dict[str, Any], at: float) -> list[dict[str, Any]]:
@@ -309,9 +322,11 @@ class Conductor:
                 self._bye_after_reply = True
         elif name == script.WAIT:
             # The candidate has not finished answering: nothing is said, and
-            # their next turn is decided on as every turn is. The silence
-            # check-in and the stall timer still move a stuck call on.
+            # their next turn is decided on as every turn is. Quiet after a
+            # wait moves a finished answer on (`tick`); the check-ins and the
+            # stall timer still cover a call that is truly stuck.
             self._quiet_since = at
+            self._waiting = True
             return [self._answer(str(call.get("call_id") or ""), {"ok": True})]
         elif name == script.REPLY and str(arguments.get("text") or "").strip():
             text = str(arguments["text"]).strip()
@@ -393,6 +408,7 @@ class Conductor:
         self._must_say_step = step if step.line else None
         self._note_due = step.note
         self._quiet_since = None
+        self._waiting = False
         return reply
 
     def _page_ending(self) -> str:
