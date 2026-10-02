@@ -4,7 +4,9 @@ import { leftOf, runningLow, useFreePlan, usedUp } from '@/features/plan/useFree
 import { cn } from '@/lib/cn';
 import { paths } from '@/routes/paths';
 import type { Allowance } from '@/types';
+import { useSearchParams } from 'react-router';
 import { OpeningForm } from './components/OpeningForm';
+import { useJob } from './useJob';
 
 /**
  * Creating an opening when there are already others.
@@ -16,17 +18,36 @@ import { OpeningForm } from './components/OpeningForm';
  */
 export function CreateJobPage() {
   const { freePlan } = useFreePlan();
+  // `?from=` an opening's id: Duplicate (2026-10-02), the form filled in from it.
+  const [params] = useSearchParams();
+  const from = params.get('from') ?? '';
+  const source = useJob(from);
+  const copying = from !== '' && source.job !== null;
 
   return (
     <div className="mx-auto max-w-[760px] p-4 sm:p-6 lg:p-10">
       <PageHeader
-        title="Create an opening"
-        subtitle="Two minutes now, and every CV that arrives is screened against it."
-        backTo={paths.jobs}
+        title={copying ? 'Duplicate an opening' : 'Create an opening'}
+        subtitle={
+          copying
+            ? `Filled in from “${source.job?.title}”. Change what is different, then save.`
+            : 'Two minutes now, and every CV that arrives is screened against it.'
+        }
+        backTo={copying ? paths.jobDetail(from) : paths.jobs}
         className="mb-7"
       />
       {freePlan !== null && <FreeOpeningsLeft jobs={freePlan.jobs} />}
-      <OpeningForm submitLabel="Save as draft" cancelTo={paths.jobs} />
+      {from !== '' && source.status === 'loading' ? (
+        <p className="py-12 text-center text-[14px] text-ink-muted">Loading the opening…</p>
+      ) : (
+        // Keyed, so the copy fills the form once it has loaded.
+        <OpeningForm
+          key={copying ? from : 'new'}
+          submitLabel="Save as draft"
+          cancelTo={copying ? paths.jobDetail(from) : paths.jobs}
+          copyOf={copying ? (source.job ?? undefined) : undefined}
+        />
+      )}
     </div>
   );
 }

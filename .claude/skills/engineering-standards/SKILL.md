@@ -103,6 +103,14 @@ is `-`, not `—`. The product owner asked for this on 2026-09-27; check with
 already in use (`<name>.vN.md`) is never edited in place, and test data that
 quotes a real document keeps its text.
 
+### Confirmation pop-ups are short and all the same shape
+
+Every "are you sure?" uses `ConfirmDialog` (`frontend/src/components/ui/`)
+with a question for a title, at most one short `lead` line, then two to four
+`points`, each an icon and a few words. No paragraphs: the product owner
+found them hard to read (2026-10-02). A link or extra note goes in
+`children`, under the points. The confirming button is a verb, never "OK".
+
 ## Which reference to read
 
 Read only what the change touches, they are independent.
@@ -137,4 +145,5 @@ A change is ready to merge when:
   example `.env.example`) and has a safe default or fails fast at startup.
 - Any diagram in the docs is Mermaid.
 - No em dash (`—`) was added anywhere.
+- Any new confirmation uses `ConfirmDialog` with a lead and icon points.
 - The diff contains only this change.

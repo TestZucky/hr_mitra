@@ -14,12 +14,13 @@ import { CreateJobPage } from './CreateJobPage';
  * saves and the file does not.
  */
 
-const { createJob, uploadJd, fetchFreePlan } = vi.hoisted(() => ({
+const { createJob, uploadJd, fetchFreePlan, fetchJob } = vi.hoisted(() => ({
   createJob: vi.fn(),
   uploadJd: vi.fn(),
   fetchFreePlan: vi.fn(),
+  fetchJob: vi.fn(),
 }));
-vi.mock('./api', () => ({ createJob, uploadJd }));
+vi.mock('./api', () => ({ createJob, uploadJd, fetchJob }));
 vi.mock('@/features/plan/api', () => ({ fetchFreePlan }));
 
 function freePlan(jobsUsed: number) {
@@ -63,6 +64,7 @@ afterEach(() => {
   createJob.mockReset();
   uploadJd.mockReset();
   navigate.mockReset();
+  fetchJob.mockReset();
 });
 
 function renderForm() {
@@ -109,6 +111,39 @@ async function fillAndSubmit({ file }: { file?: File } = {}) {
 const A_PDF = () => new File(['%PDF-1.7'], 'jd.pdf', { type: 'application/pdf' });
 
 describe('CreateJobPage', () => {
+  it('fills the form from the opening being duplicated', async () => {
+    fetchJob.mockResolvedValue({
+      ...SAVED,
+      location: 'Pune, India',
+      experience: '2-4 years',
+      aiCallsEnabled: false,
+    });
+    createJob.mockResolvedValue(SAVED);
+    render(
+      <MemoryRouter initialEntries={[`${paths.createJob}?from=job-1`]}>
+        <CreateJobPage />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByRole('heading', { name: 'Duplicate an opening' })).toBeVisible();
+    expect(screen.getByLabelText(/job title/i)).toHaveValue('Senior Backend Engineer');
+    expect(screen.getByLabelText(/city or town/i)).toHaveValue('Pune');
+    expect(screen.getByLabelText(/salary from/i)).toHaveValue('18');
+    expect(screen.getByLabelText(/experience from/i)).toHaveValue('2');
+    expect(screen.getByLabelText(/experience to/i)).toHaveValue('4');
+    expect(screen.getByLabelText(/^job description$/i)).toHaveValue('Python and PostgreSQL.');
+    expect(screen.getByRole('switch', { name: 'AI phone screen' })).not.toBeChecked();
+
+    await userEvent.click(screen.getByRole('button', { name: /save as draft/i }));
+    await waitFor(() => expect(createJob).toHaveBeenCalledTimes(1));
+    expect(createJob.mock.calls[0][0]).toMatchObject({
+      title: 'Senior Backend Engineer',
+      location: 'Pune, India',
+      experience: '2-4 years',
+      aiCallsEnabled: false,
+    });
+  });
+
   it('sends what was typed, and leaves the empty optional fields out', async () => {
     createJob.mockResolvedValue(SAVED);
     renderForm();

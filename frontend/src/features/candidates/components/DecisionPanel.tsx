@@ -1,4 +1,4 @@
-import { Loader } from 'lucide-react';
+import { ArrowRight, ClipboardCheck, Link2Off, Loader, MailX, Phone, PhoneOff } from 'lucide-react';
 import { useState } from 'react';
 import { buttonStyles } from '@/components/ui/buttonStyles';
 import { Card } from '@/components/ui/Card';
@@ -153,7 +153,7 @@ export function DecisionPanel({
       {offersTheRound && interviewAllowance !== null && (
         <ConfirmDialog
           open={confirmingNoCall}
-          title="Your free AI phone screens are used up"
+          title="Free AI phone screens used up"
           confirmLabel="Move without an AI call"
           confirmVariant="primary"
           onCancel={() => setConfirmingNoCall(false)}
@@ -161,15 +161,17 @@ export function DecisionPanel({
             setConfirmingNoCall(false);
             choose('TELEPHONIC_ROUND');
           }}
+          lead={`All ${interviewAllowance.allowance} free AI phone screens are sent.`}
+          points={[
+            {
+              icon: ArrowRight,
+              text: `${application.candidateName ?? 'This candidate'} moves to the telephonic round.`,
+            },
+            { icon: PhoneOff, text: 'No AI call link is sent.' },
+            { icon: Phone, text: 'Call them yourself.' },
+          ]}
         >
-          <p>
-            You have sent all {interviewAllowance.allowance} AI phone screens on the free plan.{' '}
-            {application.candidateName ?? 'This candidate'} will move to the telephonic round, but
-            no AI call link will be sent, so you will need to call them yourself.
-          </p>
-          <p className="mt-2">
-            Want more AI phone screens? <PaidPlanLink />.
-          </p>
+          Want more? <PaidPlanLink />.
         </ConfirmDialog>
       )}
 
@@ -183,18 +185,18 @@ export function DecisionPanel({
           if (overriding !== null) choose(overriding.verdict);
           setOverriding(null);
         }}
-      >
-        <p>
-          {overriding?.overrides} {application.candidateName ?? 'This candidate'} will{' '}
-          {overriding?.verdict === 'SHORTLISTED'
-            ? 'be shortlisted'
-            : 'move to the telephonic round and be sent an AI interview link'}
-          .
-        </p>
-        <p className="mt-2">
-          This is recorded as your decision against the AI, and shown on the candidate.
-        </p>
-      </ConfirmDialog>
+        lead={overriding?.overrides}
+        points={[
+          {
+            icon: ArrowRight,
+            text:
+              overriding?.verdict === 'SHORTLISTED'
+                ? `${application.candidateName ?? 'This candidate'} is shortlisted.`
+                : `${application.candidateName ?? 'This candidate'} moves to the telephonic round and gets an AI interview link.`,
+          },
+          { icon: ClipboardCheck, text: 'Recorded as your decision, shown on the candidate.' },
+        ]}
+      />
 
       {cancelsLink && (
         <ConfirmDialog
@@ -207,11 +209,12 @@ export function DecisionPanel({
             if (cancellingLink !== null) choose(cancellingLink);
             setCancellingLink(null);
           }}
-        >
-          {application.candidateName ?? 'This candidate'} has not used their AI interview link yet.
-          Deciding now cancels it: if they open it, they are told the interview is no longer needed.
-          They are not emailed.
-        </ConfirmDialog>
+          lead={`${application.candidateName ?? 'This candidate'} has not used it yet.`}
+          points={[
+            { icon: Link2Off, text: 'Deciding now cancels the link.' },
+            { icon: MailX, text: 'They are not emailed; the link says it is no longer needed.' },
+          ]}
+        />
       )}
 
       {error !== null && (

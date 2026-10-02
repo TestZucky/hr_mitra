@@ -147,7 +147,7 @@ describe('DecisionPanel', () => {
     await userEvent.click(screen.getByRole('button', { name: /move to telephonic round/i }));
 
     // Told before the click lands, not left to find out there is no link.
-    expect(screen.getByText(/no AI call link will be sent/i)).toBeVisible();
+    expect(screen.getByText('No AI call link is sent.')).toBeVisible();
     expect(screen.getByRole('link', { name: /paid plan/i })).toHaveAttribute(
       'href',
       '/contact?topic=BILLING',

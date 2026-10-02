@@ -344,7 +344,7 @@ describe('JobDetailPage', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Archive' }));
 
     expect(await screen.findByText('Archive this opening?')).toBeVisible();
-    expect(screen.getByText(/All 47 candidates sent to it/)).toBeVisible();
+    expect(screen.getByText('All 47 candidates and their CVs are kept.')).toBeVisible();
     expect(archiveJob).not.toHaveBeenCalled();
 
     await userEvent.click(screen.getByRole('button', { name: 'Archive it' }));
@@ -435,7 +435,7 @@ describe('JobDetailPage', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Close this opening?' });
     await vi.waitFor(() =>
       expect(dialog).toHaveTextContent(
-        '2 candidates have interview links they have not used yet. Those links stop working',
+        '2 unused interview links stop working; candidates are not emailed.',
       ),
     );
   });

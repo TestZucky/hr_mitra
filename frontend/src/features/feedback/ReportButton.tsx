@@ -27,6 +27,7 @@ const TOPICS: Record<ReportTopic, { title: string; reasons: string[] }> = {
     title: 'Report a problem with the CV details',
     reasons: [
       'Wrong name or contact',
+      'Email or phone missing',
       'Wrong experience',
       'Missed skills',
       'Wrong education',
@@ -54,6 +55,7 @@ const TOPICS: Record<ReportTopic, { title: string; reasons: string[] }> = {
       'Recording did not play',
       'Candidate could not join',
       'AI asked the wrong questions',
+      'Photos missing or wrong',
     ],
   },
   GENERAL: {

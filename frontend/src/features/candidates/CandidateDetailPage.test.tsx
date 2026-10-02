@@ -120,7 +120,9 @@ describe('CandidateDetailPage', () => {
     // The verdict right after the name (T39.5), not heading a card below.
     expect(within(name.parentElement as HTMLElement).getByText('REVIEW')).toBeVisible();
     // In the contact card, as links that email and dial.
-    const contact = screen.getByRole('heading', { name: 'Contact' }).parentElement as HTMLElement;
+    const contact = screen
+      .getByRole('heading', { name: 'Contact' })
+      .closest('.rounded-md') as HTMLElement;
     expect(within(contact).getByRole('link', { name: 'priya@example.test' })).toHaveAttribute(
       'href',
       'mailto:priya@example.test',

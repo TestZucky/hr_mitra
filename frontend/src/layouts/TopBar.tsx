@@ -2,7 +2,9 @@ import {
   ChartColumn,
   ChevronDown,
   Compass,
+  FileX,
   Flag,
+  KeyRound,
   LifeBuoy,
   LogOut,
   Menu as MenuIcon,
@@ -252,10 +254,11 @@ export function TopBar() {
         busy={signingOut}
         onConfirm={signOut}
         onCancel={() => setConfirmingSignOut(false)}
-      >
-        You will need your email and password to get back in. Anything you have typed but not saved
-        will be lost.
-      </ConfirmDialog>
+        points={[
+          { icon: KeyRound, text: 'You need your email and password to get back in.' },
+          { icon: FileX, text: 'Anything not saved is lost.' },
+        ]}
+      />
     </header>
   );
 }
