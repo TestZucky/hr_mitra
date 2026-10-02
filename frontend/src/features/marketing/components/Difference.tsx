@@ -1,252 +1,159 @@
-import {
-  Brain,
-  FileSearch,
-  Gavel,
-  ListFilter,
-  PhoneCall,
-  Sparkles,
-  type LucideIcon,
-} from 'lucide-react';
+import { ArrowRight, CircleCheck } from 'lucide-react';
+import { CV_PRICE_RUPEES, FREE_PLAN } from '@/features/plan/payAsYouScan';
+import { funnel, totalMinutes } from '../timeModel';
 import { Reveal } from './Reveal';
 import { SectionHeading } from './SectionHeading';
 
 /**
- * Two roads carrying the same hundred CVs to the same two people worth
- * interviewing. Both roads stop there, because that is where the product
- * stops: this is pre-screening, and who gets hired is still the HR's call.
+ * The difference as numbers a reader takes in at a glance: one wide tile for
+ * the time (the claim that matters), small tiles for the rest, and a strip for
+ * the four steps. Every number comes from the model the Time Calculator uses
+ * (`timeModel.ts`) or the price list (`payAsYouScan.ts`), so this section can
+ * never promise what the calculator does not.
  *
- * The argument is the shape, not the sentences: one road is dashed, stops five
- * times and loses people between the stops; the other is a lit line straight
- * through one machine. So the copy stays out of the way, an eyebrow, a
- * number, and one short line under each road.
- *
- * Every traveller is a rail spanning its lane with a dot pinned to the rail's
- * left edge. Moving the rail by a percentage moves the dot by that share of
- * the lane, which keeps the journey fluid at any width and on the compositor,
- * with nothing measured in JavaScript. The station positions below are the
- * same percentages the keyframes stop at; change one and the other has to
- * change with it.
+ * One column on a phone, two from `sm`, three from `lg`; the strip runs down
+ * the tile on a phone, two by two from `sm`, and across it from `lg`.
  *
  * On this near-black the greys from the product palette land around 3.7:1, so
  * every piece of text here is white at an opacity instead.
  */
-interface Station {
-  label: string;
-  icon: LucideIcon;
-  /** Where it sits along the lane, matching a stop in `lane-manual`. */
-  at: string;
+const RESUMES = 100;
+
+function formatDuration(minutes: number): string {
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  if (hours === 0) return `${rest} min`;
+  return rest === 0 ? `${hours}h` : `${hours}h ${rest}m`;
 }
 
-const MANUAL_STATIONS: Station[] = [
-  { label: 'Read', icon: FileSearch, at: '10%' },
-  { label: 'Understand', icon: Brain, at: '30%' },
-  { label: 'Shortlist', icon: ListFilter, at: '50%' },
-  { label: 'Call', icon: PhoneCall, at: '70%' },
-  { label: 'Decide', icon: Gavel, at: '90%' },
+const TILE = 'h-full rounded-2xl border border-line-dark bg-white/[0.035] p-6 md:p-7';
+const EYEBROW = 'text-[10.5px] font-bold tracking-[1.2px] text-white/55 uppercase';
+const BIG = 'text-[44px] leading-none font-bold tracking-[-1.6px] tabular-nums md:text-[52px]';
+const CAPTION = 'mt-2.5 text-[14px] leading-[1.55] text-white/70';
+
+const STEPS = [
+  { name: 'Upload', detail: 'about 5 minutes' },
+  { name: 'Screened', detail: 'every CV, against the opening' },
+  { name: 'Phone screened', detail: 'the top fits, by our AI' },
+  { name: 'Ranked', detail: 'ready for you to meet' },
 ];
-
-interface Traveller {
-  delay: string;
-  /** Leaves the road between the call and the decision. */
-  lost?: boolean;
-}
-
-const MANUAL_TRAVELLERS: Traveller[] = [
-  { delay: '0s' },
-  { delay: '1.7s', lost: true },
-  { delay: '3.4s' },
-  { delay: '5.1s', lost: true },
-  { delay: '6.8s' },
-  { delay: '8.5s' },
-];
-
-/** Eight at a third of the manual pace: our road is never empty. */
-const MITRA_TRAVELLERS: Traveller[] = [
-  { delay: '0s' },
-  { delay: '0.35s' },
-  { delay: '0.7s' },
-  { delay: '1.05s' },
-  { delay: '1.4s' },
-  { delay: '1.75s' },
-  { delay: '2.1s' },
-  { delay: '2.45s' },
-];
-
-/*
- * Five stations will not fit on a phone between two counts, so below `md` the
- * road takes the full width of the card and the counts sit above it as their
- * own row. One set of markup does both: the lane is `basis-full` and ordered
- * last until there is room, where it becomes the middle of a single line.
- */
-const ROW = 'flex flex-wrap items-center gap-x-3 gap-y-3 md:flex-nowrap md:gap-5';
-const LANE = 'relative order-3 h-16 min-w-0 basis-full md:order-2 md:h-20 md:flex-1';
-const END = 'order-2 ml-auto md:order-3 md:ml-0';
-const STATION =
-  'absolute top-1/2 z-10 flex size-8 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full md:size-9';
-/* Under the station rather than on it, and only where there is room: at phone
-   width five words on one road collide. The icons still read without them. */
-const STATION_LABEL =
-  'absolute top-[calc(50%+22px)] hidden -translate-x-1/2 text-[9px] font-bold tracking-[0.6px] whitespace-nowrap text-white/50 uppercase sm:block md:top-[calc(50%+26px)]';
-const EYEBROW = 'text-[10.5px] font-bold tracking-[1.2px] uppercase';
-const TRAVELLER =
-  'absolute top-1/2 left-0 size-[7px] -translate-x-1/2 -translate-y-1/2 rounded-full';
-const FOOTNOTE = 'mt-5 text-[13.5px] leading-[1.6] text-white/70';
-
-interface NodeProps {
-  value: string;
-  unit: string;
-  bright?: boolean;
-  className?: string;
-}
-
-/** The count at either end of a road: the number loud, the noun quiet. */
-function Node({ value, unit, bright, className }: NodeProps) {
-  return (
-    <div
-      className={`shrink-0 rounded-xl border px-2.5 py-2 text-center md:px-5 md:py-3.5 ${
-        bright
-          ? 'border-primary bg-primary/15 shadow-[0_0_40px_-8px_rgba(26,107,74,0.85)]'
-          : 'border-line-dark bg-white/[0.04]'
-      } ${className ?? ''}`}
-    >
-      <div
-        className={`text-[22px] leading-none font-bold tracking-[-1.2px] tabular-nums md:text-[38px] md:tracking-[-1.4px] ${
-          bright ? 'text-primary-soft' : 'text-white'
-        }`}
-      >
-        {value}
-      </div>
-      <div className="mt-1 text-[9.5px] font-semibold tracking-[0.7px] text-white/55 uppercase">
-        {unit}
-      </div>
-    </div>
-  );
-}
 
 export function Difference() {
+  const stages = funnel(RESUMES);
+  const manual = formatDuration(totalMinutes(stages, 'manual'));
+  const mitra = formatDuration(totalMinutes(stages, 'mitra'));
+
   return (
     <section
       id="difference"
       className="scroll-mt-15 overflow-hidden bg-surface-dark px-5 py-16 md:px-8 md:py-24"
     >
-      <div className="mx-auto max-w-[900px]">
+      <div className="mx-auto max-w-[1040px]">
         <Reveal>
           <SectionHeading
             title={<span className="text-white">What makes us different?</span>}
-            lead="Same hundred CVs. Same two people worth interviewing. One of these takes your whole week."
+            lead="The numbers for one role and a hundred CVs. No story needed."
             center
-            className="mb-14 [&>p]:max-w-[640px] [&>p]:text-white/70"
+            className="mb-12 md:mb-14 [&>p]:max-w-[640px] [&>p]:text-white/70"
           />
         </Reveal>
 
-        {/* The old road */}
-        <Reveal>
-          <div className="rounded-2xl border border-dashed border-line-dark p-5 md:p-7">
-            <div className="mb-5 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-              <span className={`${EYEBROW} text-white/55`}>The old way</span>
-              <span className="text-[15px] font-bold tracking-[-0.4px] text-reject-line tabular-nums md:text-[17px]">
-                12+ hours
-              </span>
-            </div>
-
-            <div className={ROW}>
-              <Node value="100" unit="CVs" />
-              <Node value="2" unit="worth interviewing" className={END} />
-
-              <div className={LANE}>
-                <span className="absolute inset-x-0 top-1/2 -translate-y-1/2 border-t border-dashed border-line-dark" />
-
-                {MANUAL_STATIONS.map(({ label, icon: Icon, at }) => (
-                  <span key={label}>
-                    <span
-                      style={{ left: at }}
-                      className={`${STATION} border border-line-dark bg-surface-dark`}
-                    >
-                      <Icon size={14} strokeWidth={1.75} className="text-white/60" aria-hidden />
-                    </span>
-                    <span style={{ left: at }} className={STATION_LABEL}>
-                      {label}
-                    </span>
-                  </span>
-                ))}
-
-                {MANUAL_TRAVELLERS.map(({ delay, lost }) => (
-                  <span
-                    key={delay}
-                    aria-hidden
-                    style={{ animationDelay: delay }}
-                    className="absolute inset-0 animate-lane-manual motion-reduce:hidden"
-                  >
-                    <span
-                      style={{ animationDelay: delay }}
-                      className={`${TRAVELLER} ${lost ? 'animate-dropoff bg-reject' : 'bg-white/70'}`}
-                    />
-                  </span>
-                ))}
-              </div>
-            </div>
-
-            <p className={FOOTNOTE}>
-              Read everything. Think it over. Call a few.{' '}
-              <span className="text-reject-line">Lose the rest on the way.</span>
-            </p>
-          </div>
-        </Reveal>
-
-        {/* Ours */}
-        <Reveal delay={140}>
-          <div className="mt-4 rounded-2xl border border-primary/50 bg-primary/[0.07] p-5 md:mt-5 md:p-7">
-            <div className="mb-5 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-              <span className={`${EYEBROW} text-primary-soft`}>With HR Mitra</span>
-              <span className="text-[15px] font-bold tracking-[-0.4px] text-primary-soft tabular-nums md:text-[17px]">
-                Under an hour
-              </span>
-            </div>
-
-            <div className={ROW}>
-              <Node value="100" unit="CVs" />
-
-              {/* Lit as the CVs land in the machine rather than on a clock of
-                  its own: `arrive` and `lane-mitra` share the same six seconds. */}
-              <div className={`relative shrink-0 ${END}`}>
-                <span
-                  aria-hidden
-                  className="absolute -inset-2 animate-arrive rounded-2xl bg-primary/35 blur-xl motion-reduce:hidden"
-                />
-                <div className="relative">
-                  <Node value="2" unit="best interview fits" bright />
-                </div>
-              </div>
-
-              <div className={LANE}>
-                <span className="absolute inset-x-0 top-1/2 h-[3px] -translate-y-1/2 rounded-full bg-gradient-to-r from-primary/25 via-primary to-primary-soft" />
-
-                <span
-                  className={`${STATION} left-1/2 border border-primary bg-primary shadow-[0_0_30px_-4px_rgba(26,107,74,0.95)]`}
-                >
-                  <Sparkles size={16} strokeWidth={2} className="text-white" aria-hidden />
+        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 md:gap-4 lg:grid-cols-3">
+          <Reveal className="sm:col-span-2">
+            <div className={`${TILE} flex flex-col justify-center`}>
+              <div className={EYEBROW}>Screening {RESUMES} CVs</div>
+              <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+                <span className="text-[26px] leading-none font-semibold tracking-[-0.8px] text-white/45 tabular-nums line-through decoration-reject-line decoration-[3px] md:text-[36px]">
+                  {manual}
                 </span>
-                <span className={`${STATION_LABEL} left-1/2 text-primary-soft`}>HR Mitra</span>
-
-                {MITRA_TRAVELLERS.map(({ delay }) => (
-                  <span
-                    key={delay}
-                    aria-hidden
-                    style={{ animationDelay: delay }}
-                    className="absolute inset-0 animate-lane-mitra motion-reduce:hidden"
-                  >
-                    <span className={`${TRAVELLER} bg-primary-soft`} />
-                  </span>
-                ))}
+                <ArrowRight
+                  size={26}
+                  strokeWidth={2.2}
+                  className="hidden shrink-0 text-primary-soft sm:block"
+                  aria-hidden
+                />
+                <span className="text-[52px] leading-none font-bold tracking-[-2px] text-primary-soft tabular-nums md:text-[68px]">
+                  {mitra}
+                </span>
               </div>
+              <p className={CAPTION}>
+                Of your own time, from a full stack to your best fits, phone screens already done.
+              </p>
             </div>
+          </Reveal>
 
-            <p className={FOOTNOTE}>
-              Every CV screened. The shortlist called for you.{' '}
-              <span className="text-primary-soft">Nobody good gets missed.</span>
-            </p>
-          </div>
-        </Reveal>
+          <Reveal delay={80}>
+            <div className="h-full rounded-2xl border border-primary/60 bg-primary/[0.12] p-6 shadow-[0_0_40px_-12px_rgba(26,107,74,0.9)] md:p-7">
+              <div className={`${BIG} text-primary-soft`}>2</div>
+              <p className="mt-2.5 text-[15px] leading-[1.5] font-semibold text-white">
+                best fits, already phone screened
+              </p>
+              <p className="mt-1 text-[13.5px] text-white/60">ranked, scored, ready to meet</p>
+            </div>
+          </Reveal>
+
+          <Reveal delay={120}>
+            <div className={TILE}>
+              <div className={`${BIG} text-white`}>
+                {RESUMES}
+                <span className="text-[22px] font-medium tracking-[-0.4px] text-white/50">
+                  {' '}
+                  of {RESUMES}
+                </span>
+              </div>
+              <p className={CAPTION}>CVs actually read, not skimmed</p>
+            </div>
+          </Reveal>
+
+          <Reveal delay={160}>
+            <div className={TILE}>
+              <div className={`${BIG} text-white`}>0</div>
+              <p className={CAPTION}>CVs left unread at the bottom of the pile</p>
+            </div>
+          </Reveal>
+
+          <Reveal delay={200}>
+            <div className={TILE}>
+              <div className={`${BIG} text-white`}>
+                &#8377;{CV_PRICE_RUPEES}
+                <span className="text-[22px] font-medium tracking-[-0.4px] text-white/50">
+                  {' '}
+                  a CV
+                </span>
+              </div>
+              <p className={CAPTION}>
+                Pay only for what you screen. Start free with {FREE_PLAN.cvs} CVs.
+              </p>
+            </div>
+          </Reveal>
+
+          <Reveal delay={240} className="sm:col-span-2 lg:col-span-3">
+            <ol
+              className={`${TILE} grid grid-cols-1 gap-4 sm:grid-cols-2 lg:flex lg:items-center lg:gap-3`}
+            >
+              {STEPS.map((step, index) => (
+                <li key={step.name} className="flex items-center gap-3 lg:flex-1">
+                  <CircleCheck
+                    size={22}
+                    strokeWidth={1.8}
+                    className="shrink-0 text-primary-soft"
+                    aria-hidden
+                  />
+                  <div className="min-w-0">
+                    <div className="text-[14.5px] font-semibold text-white">{step.name}</div>
+                    <div className="text-[12.5px] text-white/60">{step.detail}</div>
+                  </div>
+                  {index < STEPS.length - 1 && (
+                    <span
+                      aria-hidden
+                      className="ml-auto hidden h-px min-w-6 flex-1 bg-line-dark lg:block"
+                    />
+                  )}
+                </li>
+              ))}
+            </ol>
+          </Reveal>
+        </div>
       </div>
     </section>
   );
