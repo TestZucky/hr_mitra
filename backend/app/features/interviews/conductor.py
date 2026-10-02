@@ -2,8 +2,9 @@
 
 **She decides silently, then speaks in the server's words.** Each time the
 candidate finishes a turn, this asks the interviewer for a decision with no
-voice at all: one tool, `next_question`, `reply` (a follow-up, a repeat, or an
-answer about the role, in words she writes), `off_topic` or `end_interview`.
+voice at all: one tool, `next_question`, `wait` (the answer is still coming:
+nothing said), `reply` (a repeat, or an answer about the role, in words she
+writes), `off_topic` or `end_interview`.
 Only then is her spoken reply asked for, with the exact words: the opening, a
 question, her own reply, a warning, a goodbye. Measured live on 2026-10-01:
 left to reply by herself and call tools as she went, she spoke her thinking
@@ -40,9 +41,10 @@ from app.features.interviews.agenda import (
     VOICE,
     Agenda,
     Step,
-    answered,
     asks,
+    declined,
     discloses,
+    greets_back,
     sounds,
 )
 from app.features.interviews.hearing import ENDED, OFF_TOPIC, Hearing
@@ -305,6 +307,12 @@ class Conductor:
             if step.ends:
                 self._end(script.ENDED_OFF_TOPIC)
                 self._bye_after_reply = True
+        elif name == script.WAIT:
+            # The candidate has not finished answering: nothing is said, and
+            # their next turn is decided on as every turn is. The silence
+            # check-in and the stall timer still move a stuck call on.
+            self._quiet_since = at
+            return [self._answer(str(call.get("call_id") or ""), {"ok": True})]
         elif name == script.REPLY and str(arguments.get("text") or "").strip():
             text = str(arguments["text"]).strip()
             if (
@@ -312,8 +320,9 @@ class Conductor:
                 or text == self._last_reply
                 or self._they_answered()
             ):
-                # A third reply, the same one again, or a reply to an answer
-                # (no follow-ups, 2026-10-02): the call moves on.
+                # A third reply, the same one again, or a reply to a turn
+                # that definitely finished the question (no follow-ups,
+                # 2026-10-02): the call moves on.
                 step = self._advance(at)
             else:
                 self._replies_here += 1
@@ -328,29 +337,34 @@ class Conductor:
         return [self._answer(str(call.get("call_id") or ""), step.answer), self._say(step)]
 
     def _they_answered(self) -> bool:
-        """Whether the candidate's last turn answered what she asked: then a
-        reply of hers is a follow-up or a remark, and the call moves on
-        instead. During a question, an answer; after the closing, anything
-        but a question of theirs means they have none ("No questions, thank
-        you." got the role's details, 2026-10-02). Not known yet (still being
-        transcribed) is left to her."""
+        """Whether the candidate's last turn definitely finished the question,
+        so a reply of hers is a remark and the call moves on instead. During
+        a question, only a decline ("I don't know"): anything longer may be an
+        answer still coming, and a reply of hers then ("go on", the missing
+        half of the salary answer) must not skip the question (2026-10-02).
+        After the closing, anything but a question of theirs means they have
+        none ("No questions, thank you." got the role's details, 2026-10-02).
+        Not known yet (still being transcribed) is left to her."""
         said = self.hearing.candidate_since_interviewer()
         if said is None or not said.strip():
             return False
         if self.agenda.question is not None:
-            return answered(said)
+            return declined(said)
         return self.agenda.closed and not asks(said)
 
     def _advance(self, at: float) -> Step:
         """The next step of the agenda: the opening again while the
         disclosure is still unheard, and a line cut off before it was heard,
         again, before anything new."""
+        # A greeting back ("how are you?") is read from what was heard: her
+        # reply is written blind and cannot see it (2026-10-02).
+        greeted_back = greets_back(self.hearing.candidate_since_interviewer() or "")
         if self.agenda.served == 0 and not self._disclosed:
-            return self.agenda.opening_again()
+            return self.agenda.opening_again(greeted_back=greeted_back)
         if self._unheard is not None:
             step, self._unheard = self._unheard, None
             return step
-        step = self.agenda.next()
+        step = self.agenda.next(greeted_back=greeted_back)
         self.hearing.question = self.agenda.question
         self._replies_here, self._last_reply = 0, ""
         if self.agenda.question is not None:

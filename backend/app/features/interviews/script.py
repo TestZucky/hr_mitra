@@ -48,10 +48,12 @@ FIRST_TECHNICAL = 2
 # notice period, location and salary. Ten minutes has room for all of them.
 MAX_QUESTIONS = 5 + TECHNICAL_QUESTIONS
 
-# Her tools: the next line, something of her own to say, a question that is
-# not about the interview, and the end of the call. She calls one after each
-# thing the candidate says, without speaking (2026-10-01).
+# Her tools: the next line, a wait for the rest of an answer, something of
+# her own to say, a question that is not about the interview, and the end of
+# the call. She calls one after each thing the candidate says, without
+# speaking (2026-10-01).
 NEXT_QUESTION = "next_question"
+WAIT = "wait"
 REPLY = "reply"
 OFF_TOPIC = "off_topic"
 END_INTERVIEW = "end_interview"
@@ -278,10 +280,13 @@ Start the call by saying exactly: "{greeting}" Nothing else.
 
 How the call runs: after each thing the candidate says, you decide what happens next by
 calling exactly one tool, without speaking. You are then told exactly what to say.
-- {NEXT_QUESTION}: they have answered your greeting, or the question you are on. "I don't know",
-  "I don't remember", "I haven't done that" or "I'd rather not say" is an answer, however short.
-  So is an answer given while you were still asking. A sound, a single unclear word, or
-  something not in English is not an answer: use {REPLY} to ask them to say it again.
+- {NEXT_QUESTION}: they have finished answering your greeting, or the question you are on.
+  "I don't know", "I don't remember", "I haven't done that" or "I'd rather not say" is a
+  finished answer, however short. So is an answer given while you were still asking. A sound, a
+  single unclear word, or something not in English is not an answer: use {REPLY} to ask them to
+  say it again.
+- {WAIT}: they paused mid-thought, or what they said so far is clearly not their whole answer:
+  say nothing and keep listening. Never after a finished answer, however short.
 - {REPLY}: anything else worth saying, in your own words, one or two short sentences: the
   question you are on again more simply when they ask you to repeat it, a request to say it
   again when you could not make it out, or an answer about the role when they asked about it.
@@ -314,7 +319,15 @@ def tools() -> list[dict[str, Any]]:
             "type": "function",
             "name": NEXT_QUESTION,
             "description": "Move on to the next question, or the closing, once the candidate "
-            "has answered. You are then told exactly what to say.",
+            "has finished answering. You are then told exactly what to say.",
+            "parameters": {"type": "object", "properties": {}},
+        },
+        {
+            "type": "function",
+            "name": WAIT,
+            "description": "The candidate has not finished answering: a pause mid-thought, or "
+            "an answer that is clearly unfinished. Say nothing and keep listening. Never after "
+            "a finished answer, however short.",
             "parameters": {"type": "object", "properties": {}},
         },
         {

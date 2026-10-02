@@ -59,6 +59,22 @@ _ENDED_OFF_TOPIC = (
 _SAYS_AI = re.compile(r"\bA\.?I\b")
 _SAYS_RECORDED = re.compile(r"record", re.IGNORECASE)
 
+# The candidate greeting back ("I'm good, how are you?"): her replies are
+# written blind (`conductor._reply`, input: []), so she cannot see it herself;
+# code reads it from what was heard and tells her to answer it (2026-10-02,
+# a candidate who asked how she was got the opening read at them instead).
+_GREETS_BACK = re.compile(
+    r"\bhow (are|about) you\b|\bhow('s| is| are) (it going|things)\b"
+    r"|\bhow (have|'ve) you been\b|\b(and|what about) (you|yourself)\b",
+    re.IGNORECASE,
+)
+
+
+def greets_back(said: str) -> bool:
+    """Whether the candidate's turn asks how she is, as people answer a
+    greeting: then her next line answers it before anything else."""
+    return bool(_GREETS_BACK.search(said))
+
 
 def discloses(said: str) -> bool:
     """Whether a line says she is an AI and that the call is recorded: the
@@ -122,8 +138,9 @@ class Agenda:
             return self.questions[index]
         return self.closing if self.closed else None
 
-    def next(self) -> Step:
-        """The next step."""
+    def next(self, *, greeted_back: bool = False) -> Step:
+        """The next step. `greeted_back`: the candidate asked how she is,
+        which only the step serving the opening answers."""
         if self.served > len(self.questions):
             return Step(
                 answer={"done": True},
@@ -133,7 +150,7 @@ class Agenda:
             )
         self.served += 1
         if self.served == 0:
-            return self.opening_again()
+            return self.opening_again(greeted_back=greeted_back)
         index = self.question
         if index is None:
             return Step(
@@ -154,13 +171,20 @@ class Agenda:
             line=question,
         )
 
-    def opening_again(self) -> Step:
-        """The opening, said again: it was not heard in full, and no question
-        comes before it is."""
+    def opening_again(self, *, greeted_back: bool = False) -> Step:
+        """The opening, said first or again (it was not heard in full, and no
+        question comes before it is). The reply is written blind, so what to
+        answer first is spelled out here: a greeting back gets greeted back."""
+        first = (
+            "First say briefly that you are doing well and thank them for asking, like "
+            '"I\'m doing well, thanks for asking!".'
+            if greeted_back
+            else "First answer what they just said in a few words, like a person would "
+            '(to "I\'m good", "Glad to hear it.").'
+        )
         return Step(
             answer={},
-            say=f"{VOICE} First answer what they just said in a few words, like a person would "
-            '(to "I\'m good", "Glad to hear it."). Then say exactly, keeping every part of it: '
+            say=f"{VOICE} {first} Then say exactly, keeping every part of it: "
             f'"{self.opening}" Say nothing else.',
             note=_OPENING_NOTE,
             line=self.opening,
@@ -234,9 +258,6 @@ _NO_ANSWER = re.compile(
     r"|\b(rather|prefer) not\b|\bskip\b|\bpass\b|\bnext question\b",
     re.IGNORECASE,
 )
-# Fewer words than this, and not a "don't know": maybe a sound or a word she
-# could not make out, which a reply asking again is for.
-_ANSWER_WORDS = 4
 
 
 def asks(said: str) -> bool:
@@ -244,12 +265,14 @@ def asks(said: str) -> bool:
     return "?" in said or bool(_ASKING.search(said))
 
 
-def answered(said: str) -> bool:
-    """Whether the candidate's turn is an answer to the question, so a reply of
-    hers instead of moving on is overruled (2026-10-02: "I don't remember"
-    got "that's fine, let's move on" before the next question, and a CTC
-    answer got the role's details nobody asked for). A question of theirs, or
-    a request to repeat, is not an answer: she replies to that."""
+def declined(said: str) -> bool:
+    """Whether the candidate's turn says they cannot or will not answer: the
+    one kind of answer that is definitely finished, so a reply of hers is
+    overruled and the call moves on (2026-10-02: "I don't remember" got
+    "that's fine, let's move on" before the next question). Anything else may
+    be an answer still coming, a pause mid-thought committed as a turn: judged
+    too often as finished by word count (2026-10-02, questions skipped while
+    the candidate was mid-answer), so her reply stands and she decides."""
     if not said.strip() or asks(said):
         return False
-    return bool(_NO_ANSWER.search(said)) or len(said.split()) >= _ANSWER_WORDS
+    return bool(_NO_ANSWER.search(said))
