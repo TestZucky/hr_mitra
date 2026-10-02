@@ -48,7 +48,7 @@ from app.features.interviews.agenda import (
     greets_back,
     sounds,
 )
-from app.features.interviews.hearing import ENDED, OFF_TOPIC, Hearing
+from app.features.interviews.hearing import ENDED, OFF_TOPIC, TRANSCRIBED, Hearing
 
 # The goodbye is said before the call is hung up; the page usually closes it
 # first, the moment her voice stops. This is for a page that does not.
@@ -64,6 +64,10 @@ SILENCE_SECONDS = 20.0
 MAX_CHECK_INS = 2
 # Replies of her own on one question, a follow-up and a repeat, before it moves on.
 MAX_REPLIES = 2
+# How long a decision waits for the turn's transcript. Decided deaf, the
+# greeting back was missed and empty turns were answered (2026-10-02); past
+# this, the transcript is taken as lost and she decides with what there is.
+TRANSCRIPT_WAIT_SECONDS = 1.5
 # Why the call ended when time ran out.
 TIME_UP = "time_up"
 
@@ -96,6 +100,9 @@ _ITEM_EVENTS = ("conversation.item.added", "conversation.item.created", "convers
 class Conductor:
     agenda: Agenda
     max_seconds: int
+    # Her first line, word for word: said wrong, it is said again in the
+    # server's words (2026-10-02, a greeting improvised and one doubled).
+    greeting: str | None = None
     hearing: Hearing = field(default_factory=Hearing)
     tampered: bool = False
     # Why the call ended, once it has.
@@ -118,6 +125,8 @@ class Conductor:
     # Her last decision was a wait: quiet after it is read against the turn
     # she waited on, not checked in on (eval 2026-10-02).
     _waiting: bool = False
+    # When a decision held for the turn's transcript goes ahead without it.
+    _decide_due: float | None = None
     _speaking: bool = False
     # The AI and recording disclosure has been heard: no question before it.
     _disclosed: bool = False
@@ -154,17 +163,45 @@ class Conductor:
             return self._done(event.get("response") or {}, at)
         elif kind == "input_audio_buffer.speech_started":
             self._speaking, self._quiet_since, self._check_ins = True, None, 0
+            # More speech: a decision held for the last turn's transcript
+            # belongs to this turn now, whose commit will raise it again.
+            self._decide_due = None
         elif kind == "input_audio_buffer.speech_stopped":
             self._speaking = False
         elif kind == "input_audio_buffer.committed":
-            # The candidate finished a turn: she decides what follows.
+            # The candidate finished a turn: she decides what follows, once
+            # their words are in.
             if self.ended is not None or self._bye_after_reply or not self._greeted:
                 return []
             if self._replying:
                 self._turn_waiting = True
                 return []
-            return [self._decide()]
+            return self._turn_finished(at)
+        elif (
+            kind == TRANSCRIBED
+            # The words a held decision was waiting for.
+            and self._decide_due is not None
+            and not self._replying
+            and self.ended is None
+        ):
+            return self._turn_finished(at)
         return []
+
+    def _turn_finished(self, at: float) -> list[dict[str, Any]]:
+        """Her decision on a finished turn, held until its words are known:
+        decided deaf, the greeting back was missed and an echo of her own
+        voice was answered with "sorry, I didn't catch that" (2026-10-02)."""
+        said = self.hearing.candidate_since_interviewer()
+        if said is None:
+            # Still being transcribed: a moment's wait, not forever (`tick`).
+            self._decide_due = at + TRANSCRIPT_WAIT_SECONDS
+            return []
+        self._decide_due = None
+        if not said.strip():
+            # A turn with no words in it: an echo, a breath, room noise.
+            # Nothing happened; keep listening.
+            return []
+        return [self._decide()]
 
     def tick(self, at: float) -> list[dict[str, Any]]:
         """The clock, `at` seconds in. Returns what to send."""
@@ -187,6 +224,11 @@ class Conductor:
             self._warned_short = self._short_due = True
         if self.ended is not None or self._replying:
             return []
+        if self._decide_due is not None and at >= self._decide_due:
+            # The transcript never came (failed, or slower than its wait):
+            # she decides with what there is, as every call once did.
+            self._decide_due = None
+            return [self._decide()]
         if (
             self._served_at is not None
             and not self._nudged
@@ -255,6 +297,7 @@ class Conductor:
             for part in item.get("content") or []
         ).strip()
         self.hearing.interviewer_said(said)
+        first = not self._greeted
         self._greeted = True
         self._disclosed = self._disclosed or discloses(said)
         if self._bye_after_reply:
@@ -262,6 +305,11 @@ class Conductor:
                 self.hang_up_at = at + GOODBYE_SECONDS
             return []
         completed = response.get("status") == "completed"
+        if first and completed and self.greeting is not None and not sounds(said, self.greeting):
+            # The greeting is the one reply the page asks for, spoken from
+            # the brief; said wrong (improvised, "I can't hear you" to a
+            # noise, measured live), it is said again, scripted, once.
+            return [self._reply(f'{VOICE} Say exactly: "{self.greeting}" Say nothing else.')]
         if (
             completed
             and self._must_say is not None

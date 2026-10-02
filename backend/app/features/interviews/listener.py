@@ -79,6 +79,7 @@ class CallListeners:
                 notes=call.notes,
             ),
             max_seconds=call.max_seconds,
+            greeting=call.greeting,
         )
         events: asyncio.Queue[Any] = asyncio.Queue()
         reader = asyncio.create_task(self._read(call.call_id, events))

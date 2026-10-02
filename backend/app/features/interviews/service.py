@@ -868,6 +868,8 @@ class OpenedInterviewCall:
     interview_id: UUID
     hr_user_id: UUID
     max_seconds: int
+    # Her first line, word for word, so the conductor can check it was said.
+    greeting: str
     # The agenda the server holds for the call (`agenda.py`): the lines the
     # interviewer gets from `next_question`, in order.
     opening: str
@@ -913,6 +915,7 @@ async def open_call(
         raise NotFoundError(_NO_LINK)
     first_name = _first_name(subject.candidate_name)
     max_minutes = max(1, settings.interview_max_seconds // 60)
+    greeting = script.greeting(first_name=first_name, company=subject.company)
     opened = await voice.open_call(
         offer_sdp=offer_sdp,
         instructions=script.instructions(
@@ -920,7 +923,7 @@ async def open_call(
             job_title=subject.job_title,
             company=subject.company,
             max_minutes=max_minutes,
-            greeting=script.greeting(first_name=first_name, company=subject.company),
+            greeting=greeting,
             role_facts=script.role_facts(
                 job_title=subject.job_title,
                 work_mode=subject.job_work_mode,
@@ -939,6 +942,7 @@ async def open_call(
         interview_id=interview.id,
         hr_user_id=interview.hr_user_id,
         max_seconds=settings.interview_max_seconds,
+        greeting=greeting,
         opening=script.opening(job_title=subject.job_title, max_minutes=max_minutes),
         questions=questions,
         closing=script.CLOSING,

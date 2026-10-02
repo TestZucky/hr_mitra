@@ -17,8 +17,9 @@ Plumbing-free, so the rules can be tested without a call.
 from dataclasses import dataclass, field
 from typing import Any
 
-# The candidate's words, as OpenAI's transcription of the live audio heard them.
-_TRANSCRIBED = "conversation.item.input_audio_transcription.completed"
+# The candidate's words, as OpenAI's transcription of the live audio heard
+# them. Public: the conductor holds a decision until this has arrived.
+TRANSCRIBED = "conversation.item.input_audio_transcription.completed"
 _SPEECH_STARTED = "input_audio_buffer.speech_started"
 _SPEECH_STOPPED = "input_audio_buffer.speech_stopped"
 
@@ -37,6 +38,9 @@ class _Said:
     start_ms: int | None = None
     end_ms: int | None = None
     text: str = ""
+    # The transcription has arrived: empty text then means nothing was said
+    # (an echo, a breath), not "not known yet".
+    done: bool = False
 
 
 @dataclass
@@ -52,7 +56,7 @@ class Hearing:
         """The candidate's speech: where a stretch began and ended, and what
         was in it."""
         kind = event.get("type")
-        if kind not in (_SPEECH_STARTED, _SPEECH_STOPPED, _TRANSCRIBED):
+        if kind not in (_SPEECH_STARTED, _SPEECH_STOPPED, TRANSCRIBED):
             return
         said = self._item(event)
         if said is None:
@@ -63,6 +67,7 @@ class Hearing:
             said.end_ms = _ms(event.get("audio_end_ms"))
         else:
             said.text = str(event.get("transcript") or "").strip()
+            said.done = True
 
     def interviewer_said(self, text: str) -> None:
         if text.strip():
@@ -73,16 +78,18 @@ class Hearing:
 
     def candidate_since_interviewer(self) -> str | None:
         """What the candidate has said since her last line, or None while any
-        of it is still being transcribed: not known yet is not "nothing"."""
+        of it is still being transcribed: not known yet is not "nothing".
+        Transcribed and empty is "" and really is nothing (2026-10-03)."""
         words: list[str] = []
         for line in reversed(self._lines):
             if isinstance(line, dict):
                 if line.get("role") == INTERVIEWER:
                     break
                 continue
-            if not line.text:
+            if not line.done:
                 return None
-            words.append(line.text)
+            if line.text:
+                words.append(line.text)
         return " ".join(reversed(words))
 
     def heard(self) -> list[dict[str, Any]]:
