@@ -58,20 +58,24 @@ CREDIT = {"MATCHED": 1.0, "UNCERTAIN": 0.5, "MISSING": 0.0}
 # The rubric's name, saved with every interview link scored by it.
 INTERVIEW_RUBRIC = "interview-v1"
 
-# Points out of 100 for each question of the call (2026-10-02). Notice period
-# and CTC earn none: they are facts, shown as flags, and scoring them would
-# rank a candidate for a short notice or a low ask. Questions the call never
-# reached give their points to the ones it did.
+# Points out of 100 for each question of the call, as the product owner set
+# them (2026-10-02, second pass). The reason for switching, the notice period
+# and the CTC carry a little: an HR needs all three answered, so a clear answer
+# earns its points, but how short the notice or how low the ask never ranks a
+# candidate (the marker scores whether it was answered clearly, and an
+# opening's notice limit is a flag). The candidate's own questions at the end
+# are not scored. Questions the call never reached give their points to the
+# ones it did. Saved with each link, so a change here never rescores one.
 INTERVIEW_WEIGHTS = {
-    "current_role": 10,
-    "recent_project": 20,
+    "current_role": 15,
+    "recent_project": 15,
     "must_have_1": 15,
     "must_have_2": 15,
-    "must_have_3": 15,
+    "must_have_3": 10,
     "scenario": 15,
-    "interest": 10,
-    "notice_period": 0,
-    "ctc": 0,
+    "interest": 5,
+    "notice_period": 5,
+    "ctc": 5,
 }
 
 # Each answer is marked 0 to 10 and the marks are averaged. A call passes at

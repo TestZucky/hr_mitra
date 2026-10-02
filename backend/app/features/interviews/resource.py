@@ -68,6 +68,9 @@ class InterviewResponse(BaseModel):
     answers: list[InterviewAnswer] | None
     summary: str | None
     result: str | None
+    # The call's score out of 100, the one the result was decided on. Null
+    # until scored, and on a call scored on the older average out of 10.
+    score: int | None
 
     @classmethod
     def of(cls, interview: Interview) -> "InterviewResponse":
@@ -90,6 +93,7 @@ class InterviewResponse(BaseModel):
             else None,
             summary=interview.summary,
             result=interview.result,
+            score=interview.score,
         )
 
 

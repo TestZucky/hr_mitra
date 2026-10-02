@@ -3,7 +3,7 @@ import { Phone } from 'lucide-react';
 import { Card } from '@/components/ui/Card';
 import { cn } from '@/lib/cn';
 import type { InterviewState } from '../useInterview';
-import { RESULT } from '../interviewResult';
+import { answerMark, callScore, RESULT } from '../interviewResult';
 
 /**
  * The telephonic round on the overview: where it stands and, once scored, the
@@ -38,14 +38,21 @@ export function InterviewDigestCard({
   else
     body = (
       <>
-        <span
-          className={cn(
-            'inline-block rounded-full border px-2.5 py-0.5 text-[12px] font-medium',
-            RESULT[interview.result].tone,
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span
+            className={cn(
+              'inline-block rounded-full border px-2.5 py-0.5 text-[12px] font-medium',
+              RESULT[interview.result].tone,
+            )}
+          >
+            {RESULT[interview.result].label}
+          </span>
+          {callScore(interview) !== null && (
+            <span className="text-[13.5px] font-semibold text-ink tabular-nums">
+              Score: {callScore(interview)}/100
+            </span>
           )}
-        >
-          {RESULT[interview.result].label}
-        </span>
+        </div>
         {interview.summary && (
           <div className="mt-3 rounded-control bg-surface-muted px-3 py-2.5">
             <h3 className="text-[12px] font-semibold text-ink">Summary</h3>
@@ -63,7 +70,7 @@ export function InterviewDigestCard({
                 </span>
               </span>
               <span className="shrink-0 font-medium text-ink-muted tabular-nums">
-                {answer.answered ? `${answer.score}/10` : '-'}
+                {answerMark(answer)}
               </span>
             </li>
           ))}

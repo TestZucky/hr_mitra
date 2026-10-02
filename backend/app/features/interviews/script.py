@@ -228,8 +228,12 @@ def question_weights(questions: list[str]) -> list[int]:
             part = _TECHNICAL_PARTS[position] if position < len(_TECHNICAL_PARTS) else ""
         elif question.startswith(INTEREST_START):
             part = "interest"
+        elif question == NOTICE_QUESTION:
+            part = "notice_period"
+        elif question == SALARY_QUESTION:
+            part = "ctc"
         else:
-            # The notice period, the salary, or anything unknown: no points.
+            # Anything unknown: no points.
             part = ""
         out.append(weights.get(part, 0))
     return out
