@@ -26,7 +26,10 @@ PROMPT_NAME = "assess_interview"
 # the hike with the opening's cap (`salary_line`); the call no longer does.
 # v5 (2026-10-02): the notice period comes back in days, for the flag against
 # the opening's longest notice (`service._notice_flag`).
-PROMPT_VERSION = "v5"
+# v6 (2026-10-02): no follow-ups on the call any more; the reason for switching
+# and the notice period are marked on a clear answer, as salary is, now that
+# they carry points.
+PROMPT_VERSION = "v6"
 
 # Marks out of ten. A PASS answers everything and averages the pass mark or
 # better; a FAIL averages under the fail mark or leaves half the questions

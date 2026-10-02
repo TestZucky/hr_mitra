@@ -1337,6 +1337,10 @@ async def score(
         result = InterviewResult.UNSURE
 
     interview.answers = assessment.stored(marked, heard, weights)
+    score = (
+        assessment.weighted_total(marked, heard, reached, weights) if weights is not None else None
+    )
+    interview.score = score
     notes = [
         doubt or (None if interview.recording_uri else NO_RECORDING_NOTE),
         *slips,
@@ -1344,10 +1348,8 @@ async def score(
         assessment.salary_line(marked, subject.max_hike_percent if subject else None),
         _notice_flag(marked, subject),
         (
-            _score_against_the_bar(
-                assessment.weighted_total(marked, heard, reached, weights), bar, subject
-            )
-            if weights is not None
+            _score_against_the_bar(score, bar, subject)
+            if score is not None
             else _against_the_bar(assessment.average_of(marked, heard, reached), bar, subject)
         ),
     ]
@@ -1408,6 +1410,7 @@ async def _leave_to_the_hr(
 ) -> None:
     """Needs your decision, with no marks, and the HR told so as usual."""
     interview.result = InterviewResult.UNSURE
+    interview.score = None
     interview.summary = UNSCORED_SUMMARY
     await db.flush()
     subject = await applications.interview_subject(db, scope, interview.application_id)

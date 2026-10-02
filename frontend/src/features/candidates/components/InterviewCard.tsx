@@ -11,7 +11,7 @@ import { usedUp } from '@/features/plan/useFreePlan';
 import type { Interview, Allowance, InterviewAnswer } from '@/types';
 import { interviewRecordingUrl, resendInterview } from '../api';
 import { InterviewPhotos } from './InterviewPhotos';
-import { RESULT } from '../interviewResult';
+import { answerMark, callScore, RESULT } from '../interviewResult';
 import type { InterviewState } from '../useInterview';
 
 /**
@@ -229,9 +229,7 @@ function Scored({ applicationId, interview }: { applicationId: string; interview
   const audio = useRef<HTMLAudioElement>(null);
   // Out of 100 by the link's weights (2026-10-02); older calls show marks
   // out of 10, as they were scored.
-  const answers = interview.answers ?? [];
-  const weighted = answers.some((answer) => answer.weight != null);
-  const total = answers.reduce((sum, answer) => sum + (answer.points ?? 0), 0);
+  const total = callScore(interview);
   const result = interview.result ? RESULT[interview.result] : null;
 
   /** Just this answer: from where it starts, stopping where it ends. */
@@ -314,7 +312,7 @@ function Scored({ applicationId, interview }: { applicationId: string; interview
           <track kind="captions" />
         </audio>
       )}
-      {weighted && (
+      {total !== null && (
         <p className="mt-4 text-[13px] font-semibold text-ink">AI phone screen: {total}/100</p>
       )}
       <ol className="mt-4 divide-y divide-line-soft border-t border-line-soft">
@@ -342,14 +340,4 @@ function Scored({ applicationId, interview }: { applicationId: string; interview
       </ol>
     </div>
   );
-}
-
-/** One answer's mark: its points of the question's weight on a weighted call,
- * "flag" for a question worth nothing (notice, salary), out of 10 before. */
-function answerMark(answer: InterviewAnswer): string {
-  if (answer.weight != null) {
-    if (answer.weight === 0) return answer.answered ? 'Noted' : 'Not answered';
-    return `${answer.points ?? 0}/${answer.weight}`;
-  }
-  return answer.answered ? `${answer.score}/10` : 'Not answered';
 }

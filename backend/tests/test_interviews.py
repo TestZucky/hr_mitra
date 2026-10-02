@@ -106,14 +106,15 @@ def test_the_questions_follow_the_agreed_conversation() -> None:
     assert not any("relocating" in question for question in asked)
 
 
-def test_each_question_carries_its_points_and_notice_and_salary_none() -> None:
+def test_each_question_carries_its_points_as_the_product_owner_set_them() -> None:
     asked = script.questions_for(
         job_title="Content Writer", company=None, technical=["A?", "B?", "C?", "D?"]
     )
 
     weights = script.question_weights(asked)
 
-    assert weights == [10, 20, 15, 15, 15, 15, 10, 0, 0]
+    # Role, project, three must-haves, the scenario, why switch, notice, CTC.
+    assert weights == [15, 15, 15, 15, 10, 15, 5, 5, 5]
     assert sum(weights) == 100
     assert "Content Writer" in asked[6]
 
@@ -1930,6 +1931,8 @@ def test_the_hr_reads_the_interview_and_plays_the_recording() -> None:
 
             read = (await client.get(f"/applications/{application_id}/interview")).json()
             assert read["result"] == "PASS"
+            # The score the result was decided on, out of 100 (2026-10-02).
+            assert read["score"] == 80
             assert read["hasRecording"] is True
             assert read["answers"][1]["answer"] == "I like the fintech audience."
 
@@ -2548,24 +2551,24 @@ def test_a_link_cancelled_before_any_call_gives_its_screen_back(how: str) -> Non
     asyncio.run(check())
 
 
-WEIGHTS = [10, 20, 15, 15, 15, 15, 10, 0, 0]
+WEIGHTS = [15, 15, 15, 15, 10, 15, 5, 5, 5]
 
 
 def test_the_call_is_scored_out_of_a_hundred_by_its_weights() -> None:
-    """2026-10-02: each question earns its weight times its mark out of 10;
-    notice period and salary earn nothing; unreached questions give their
-    points to the ones reached."""
+    """2026-10-02: each question earns its weight times its mark out of 10,
+    notice period and CTC included; unreached questions give their points to
+    the ones reached."""
     heard = _heard(9)
     every_eight = _marks(*(8,) * 9)
     assert assessment.weighted_total(every_eight, heard, 9, WEIGHTS) == 80
-    # Notice and salary unanswered change nothing.
-    assert assessment.weighted_total(_marks(*(8,) * 7, None, None), heard, 9, WEIGHTS) == 80
+    # Notice and CTC unanswered: their ten points are lost.
+    assert assessment.weighted_total(_marks(*(8,) * 7, None, None), heard, 9, WEIGHTS) == 72
     # Only the first two reached: their marks are the whole score.
-    assert assessment.weighted_total(_marks(10, 5), heard, 2, WEIGHTS) == 67
+    assert assessment.weighted_total(_marks(10, 5), heard, 2, WEIGHTS) == 75
 
     rows = assessment.stored(every_eight, heard, WEIGHTS)
-    assert (rows[1]["weight"], rows[1]["points"]) == (20, 16)
-    assert (rows[7]["weight"], rows[7]["points"]) == (0, 0)
+    assert (rows[1]["weight"], rows[1]["points"]) == (15, 12)
+    assert (rows[7]["weight"], rows[7]["points"]) == (5, 4)
 
 
 def test_the_weighted_score_passes_and_fails_against_the_bar() -> None:
@@ -2575,10 +2578,11 @@ def test_the_weighted_score_passes_and_fails_against_the_bar() -> None:
     assert assessment.result_of(_marks(*(8,) * 9), heard, bar=bar, weights=WEIGHTS) == (
         InterviewResult.PASS
     )
-    # Salary unanswered: still a PASS, it is a flag, not a mark.
+    # CTC unanswered: over the pass mark, but not every scored question was
+    # answered, so it is the HR's to decide.
     assert (
         assessment.result_of(_marks(*(8,) * 8, None), heard, bar=bar, weights=WEIGHTS)
-        == InterviewResult.PASS
+        == InterviewResult.UNSURE
     )
     assert assessment.result_of(_marks(*(6,) * 9), heard, bar=bar, weights=WEIGHTS) == (
         InterviewResult.UNSURE

@@ -552,6 +552,9 @@ export interface Interview {
   answers: InterviewAnswer[] | null;
   summary: string | null;
   result: InterviewResult | null;
+  /** The call's score out of 100, the one the result was decided on. Null
+   * until scored, and on calls scored before it was saved. */
+  score: number | null;
 }
 
 /** What the link's page may show, `GET /interviews/{token}`. */

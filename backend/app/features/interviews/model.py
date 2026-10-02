@@ -108,6 +108,10 @@ class Interview(Owned, TimestampMixin, Base):
     # rubric gave them when the link was made (`script.question_weights`).
     # Null on links made before 2026-10-02: they are scored on the average.
     question_weights: Mapped[list[int] | None] = mapped_column(JSONB)
+    # The call's score out of 100 by `question_weights` (2026-10-02), the same
+    # number the verdict was decided on. Null until scored, and on a link
+    # scored on the plain average.
+    score: Mapped[int | None] = mapped_column(SmallInteger)
 
     # When this link stopped holding the AI phone screen it was paid with
     # (2026-09-29): given back, since nobody started a call on it, or moved to
