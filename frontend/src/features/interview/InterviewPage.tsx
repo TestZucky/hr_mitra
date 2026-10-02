@@ -415,7 +415,8 @@ function LiveCall({
       secondsLeft={state.secondsLeft}
       jobTitle={jobTitle}
       speaking={state.speaking}
-      muted={state.muted}
+      muted={state.muted || state.awaitingGreeting}
+      awaitingGreeting={state.awaitingGreeting}
       you={firstName}
       question={state.question}
       camera={camera}
@@ -437,6 +438,7 @@ function CallStage({
   jobTitle,
   speaking,
   muted,
+  awaitingGreeting,
   you,
   question,
   camera,
@@ -448,6 +450,8 @@ function CallStage({
   jobTitle: string;
   speaking: 'agent' | 'candidate' | null;
   muted: boolean;
+  /** The microphone is off until Maya has said hello. */
+  awaitingGreeting: boolean;
   you: string | null;
   question: { number: number; of: number; text: string } | null;
   /** The candidate's own camera, shown to them. */
@@ -511,6 +515,10 @@ function CallStage({
               {question.text}
             </p>
           </>
+        ) : awaitingGreeting ? (
+          <p className="text-[15px] text-white/70">
+            Your microphone turns on once Maya has said hello.
+          </p>
         ) : (
           <p className="text-[15px] text-white/70">
             {speaking === 'agent' ? 'Maya is speaking…' : 'Speak whenever you are ready.'}
@@ -522,7 +530,7 @@ function CallStage({
         <button
           type="button"
           onClick={onToggleMute}
-          disabled={!live}
+          disabled={!live || awaitingGreeting}
           aria-pressed={muted}
           aria-label={muted ? 'Unmute microphone' : 'Mute microphone'}
           className={cn(

@@ -40,6 +40,11 @@ export interface CallState {
   question: { number: number; of: number; text: string } | null;
   speaking: 'agent' | 'candidate' | null;
   muted: boolean;
+  /** The microphone stays off until Maya's greeting has been heard
+   * (2026-10-02): a "hello" or room noise over it was taken as the
+   * candidate's turn, and she answered that ("I can't hear you") instead of
+   * greeting them. */
+  awaitingGreeting: boolean;
   error: string | null;
 }
 
@@ -65,6 +70,8 @@ export const KEPT_NOTE =
   'If you close this page, it will be sent the next time you open this link on this device.';
 // If the goodbye's end never arrives, the page closes the call after this.
 const GOODBYE_FALLBACK_MS = 12_000;
+// If the greeting's end never arrives, the microphone opens anyway after this.
+const GREETING_FALLBACK_MS = 10_000;
 // How long a dropped connection may take to come back before the call is paused.
 const RECONNECT_GRACE_MS = 5_000;
 
@@ -84,6 +91,7 @@ export function useInterviewCall(
     question: null,
     speaking: null,
     muted: false,
+    awaitingGreeting: true,
     error: null,
   });
   const update = useCallback(
@@ -102,6 +110,7 @@ export function useInterviewCall(
     startedAt: number;
     tracker: CallTracker;
     goodbye: number | undefined;
+    greeting: number | undefined;
     ending: boolean;
     finished: Recording | null;
   } | null>(null);
@@ -112,6 +121,7 @@ export function useInterviewCall(
     const held = call.current;
     if (!held) return;
     window.clearTimeout(held.goodbye);
+    window.clearTimeout(held.greeting);
     held.channel.close();
     held.pc.close();
     held.microphone.getTracks().forEach((track) => track.stop());
@@ -189,6 +199,17 @@ export function useInterviewCall(
         microphone.getTracks().forEach((track) => track.stop());
         return;
       }
+      // Off until the greeting has been heard: nothing the candidate's room
+      // makes reaches her before she has said hello.
+      microphone.getAudioTracks().forEach((track) => (track.enabled = false));
+      const openMicrophone = () => {
+        const held = call.current;
+        if (!held || held.greeting === undefined) return;
+        window.clearTimeout(held.greeting);
+        held.greeting = undefined;
+        microphone.getAudioTracks().forEach((track) => (track.enabled = true));
+        update({ awaitingGreeting: false });
+      };
 
       const context = new AudioContext();
       const mixed = context.createMediaStreamDestination();
@@ -242,6 +263,7 @@ export function useInterviewCall(
         startedAt: 0,
         tracker,
         goodbye: undefined,
+        greeting: undefined,
         ending: false,
         finished: null,
       };
@@ -268,6 +290,7 @@ export function useInterviewCall(
         // The one thing the page says: go. She greets the candidate from
         // her brief, now that the audio reaches them.
         channel.send(JSON.stringify({ type: 'response.create' }));
+        held.greeting = window.setTimeout(openMicrophone, GREETING_FALLBACK_MS);
       };
       channel.onclose = closed;
 
@@ -283,6 +306,8 @@ export function useInterviewCall(
           case 'output_audio_buffer.stopped':
           case 'output_audio_buffer.cleared':
             update({ speaking: null });
+            // Her first line, the greeting, has been heard: their turn.
+            openMicrophone();
             // Her goodbye has been heard: the call can close.
             if (event.type === 'output_audio_buffer.stopped' && held.tracker.ending) {
               void end(held.tracker.ending);
@@ -351,11 +376,12 @@ export function useInterviewCall(
 
   const toggleMute = useCallback(() => {
     const held = call.current;
-    if (!held) return;
+    // Before the greeting the microphone is not theirs to turn on yet.
+    if (!held || state.awaitingGreeting) return;
     const muted = !state.muted;
     held.microphone.getAudioTracks().forEach((track) => (track.enabled = !muted));
     update({ muted });
-  }, [state.muted, update]);
+  }, [state.muted, state.awaitingGreeting, update]);
 
   const leave = useCallback(() => void end('paused'), [end]);
   const resend = useCallback(() => {
