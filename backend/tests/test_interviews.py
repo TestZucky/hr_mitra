@@ -888,7 +888,9 @@ def test_a_follow_up_keeps_its_answers_under_the_question_it_follows_up() -> Non
     conductor.take(_replied(script.NEXT_QUESTION, reply="r2"), 2)
     # The note on the question comes once it has been asked, not before.
     asked = conductor.take(_replied(said="Okay. Question 0?", reply="r2b"), 2)
-    assert "follow-up" in asked[0]["item"]["content"][0]["text"]
+    # No follow-ups (2026-10-02): answered, she moves on.
+    note = asked[0]["item"]["content"][0]["text"]
+    assert "call next_question" in note and "follow-up" not in note
     for event in _speech("i1", "I added an index.", 1000, 2000):
         conductor.take(event, 3)
     conductor.take(_replied(said="Okay, but which index exactly?", reply="r3"), 4)

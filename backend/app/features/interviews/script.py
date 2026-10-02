@@ -9,8 +9,9 @@
    a good time. If not, the link stays valid and the call ends.
 3. The questions, in order: their current role; the company (what they know
    of it and why they would join); the technical questions, written from the
-   JD and their CV when the link is made, each followed by one follow-up on
-   their answer; notice period; location; salary.
+   JD and their CV when the link is made; notice period; location; salary.
+   **No follow-ups** (2026-10-02): the call is short, and the page shows
+   only the questions themselves.
 4. **Salary, asked and noted.** Current and expected CTC, and nothing said
    back about the cap: negotiating live went wrong (2026-10-01), so the hike
    against the opening's cap is worked out after the call, for the HR.
@@ -44,8 +45,7 @@ TECHNICAL_QUESTIONS = 4
 # Where they start: after their current role and the company.
 FIRST_TECHNICAL = 2
 # Every question the call asks: their role, the company, the technical ones,
-# notice period, location and salary. Ten minutes, with a follow-up on each
-# technical answer, has room for all of them.
+# notice period, location and salary. Ten minutes has room for all of them.
 MAX_QUESTIONS = 5 + TECHNICAL_QUESTIONS
 
 # Her tools: the next line, something of her own to say, a question that is
@@ -278,10 +278,10 @@ calling exactly one tool, without speaking. You are then told exactly what to sa
   "I don't remember", "I haven't done that" or "I'd rather not say" is an answer, however short.
   So is an answer given while you were still asking. A sound, a single unclear word, or
   something not in English is not an answer: use {REPLY} to ask them to say it again.
-- {REPLY}: anything else worth saying, in your own words, one or two short sentences: one short
-  follow-up about their own part in what they described (a technical question gets exactly one,
-  other questions none unless the answer was unclear), the question you are on again more
-  simply when they ask you to repeat it, or an answer about the role. About the role you may
+- {REPLY}: anything else worth saying, in your own words, one or two short sentences: the
+  question you are on again more simply when they ask you to repeat it, a request to say it
+  again when you could not make it out, or an answer about the role. Never a follow-up question:
+  once they have answered, call {NEXT_QUESTION}. About the role you may
   only say: {role_facts} For anything else about it (pay, team, next steps), the hiring team
   will get back to them.
 - {OFF_TOPIC}: they asked for something unrelated to this interview and the role: general
@@ -315,8 +315,8 @@ def tools() -> list[dict[str, Any]]:
         {
             "type": "function",
             "name": REPLY,
-            "description": "Say something of your own: one short follow-up about their "
-            "answer, the question again more simply, or an answer about the role.",
+            "description": "Say something of your own: the question again more simply, a "
+            "request to say it again, or an answer about the role. Never a follow-up question.",
             "parameters": {
                 "type": "object",
                 "properties": {
