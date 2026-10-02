@@ -4,10 +4,10 @@ import { cn } from '@/lib/cn';
 import { CtaButton } from './CtaButton';
 import { HeroBackdrop } from './HeroBackdrop';
 
-const REASSURANCES = ['Free to use', 'No credit card required', 'Start in minutes'];
+const REASSURANCES = ['Free to use', 'No credit card required', 'Start instantly'];
 
 const CHORES = [
-  'Understand what the JD actually requires',
+  'Understand the complexity of JD',
   'Go through hundreds of CVs, one by one',
   'Figure out which candidates are a real fit',
   'Pre-screen every candidate before the interview',
@@ -16,15 +16,17 @@ const CHORES = [
 /*
  * The hero's timeline, in milliseconds. Only the question is on screen at
  * first. Then one chore at a time: it drops in, holds long enough to be read,
- * is struck out, and only then does the next one arrive. The pitch comes in
- * once the last chore is gone.
+ * and the next one arrives as it is struck out. The pitch comes in once the
+ * last chore is gone, about 5 s in (2026-10-03: the old 10.5 s, each chore
+ * waiting for the last strike, kept visitors waiting for the point).
+ * `DROP_MS` and `STRIKE_MS` are the `drop-in` and `strike` keyframe lengths.
  */
-const FIRST_CHORE_AT = 900;
+const FIRST_CHORE_AT = 400;
 const DROP_MS = 550;
-const READ_MS = 1200;
+const READ_MS = 550;
 const STRIKE_MS = 500;
-const CHORE_STEP = DROP_MS + READ_MS + STRIKE_MS + 150;
-const PITCH_AT = FIRST_CHORE_AT + CHORES.length * CHORE_STEP;
+const CHORE_STEP = DROP_MS + READ_MS;
+const PITCH_AT = FIRST_CHORE_AT + CHORES.length * CHORE_STEP + STRIKE_MS;
 /* The pitch's four parts slide in from the left one after another. */
 const PITCH_STEP = 140;
 
@@ -104,9 +106,12 @@ export function Hero() {
               'mx-auto mt-6 max-w-[52ch] text-[16px] leading-[1.7] text-pretty text-ink-muted lg:mx-0 lg:text-[17px]',
             )}
           >
-            HR Mitra reads every CV against what your opening actually requires and gives you a
-            shortlist with the evidence behind every decision. Then, an AI phone screen helps you
-            pre-screen every candidate who makes the cut.
+            HR Mitra screens every CV against your job requirements, shows the evidence, and AI
+            pre-screens every shortlisted candidate.
+            <br />
+            <span className="font-medium text-ink-strong">
+              Let us do the screening. You focus on hiring.
+            </span>
           </p>
 
           <div

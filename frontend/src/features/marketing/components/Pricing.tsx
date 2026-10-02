@@ -187,7 +187,6 @@ export function Pricing() {
       <div className="mx-auto max-w-[1100px]">
         <Reveal>
           <SectionHeading
-            label="Pricing"
             title={
               <>
                 Simple pricing. Because screening <br className="hidden md:inline" />
