@@ -146,6 +146,7 @@ class OpenAiVoiceClient:
         voice: str,
         transcription_model: str,
         call_transcription_model: str,
+        vad_eagerness: str = "high",
     ) -> None:
         self._http = http
         self._sdk = sdk
@@ -154,6 +155,7 @@ class OpenAiVoiceClient:
         self._voice = voice
         self._transcription_model = transcription_model
         self._call_transcription_model = call_transcription_model
+        self._vad_eagerness = vad_eagerness
         # Each call's open line, for `send`: the same socket `listen` reads.
         self._lines: dict[str, websockets.ClientConnection] = {}
 
@@ -186,9 +188,12 @@ class OpenAiVoiceClient:
                     },
                     # Understands a pause mid-thought as a pause, not the
                     # end of the answer, and lets the candidate interrupt.
-                    # "high": on "medium" a short answer ("Yes, now is
-                    # fine") left it unsure and it waited out ~4.7 s,
-                    # measured; the reply itself takes under a second.
+                    # Eagerness "high" by default: on "medium" a short
+                    # answer ("Yes, now is fine") left it unsure and it
+                    # waited out ~4.7 s, measured; the reply itself takes
+                    # under a second. A setting since 2026-10-03
+                    # (OPENAI_REALTIME_VAD_EAGERNESS), to try calmer
+                    # commits without a deploy.
                     # **She never replies by herself**: this server asks,
                     # on its line, for a silent decision after each turn
                     # and then for her reply in its words (2026-10-01,
@@ -198,7 +203,7 @@ class OpenAiVoiceClient:
                     # the call.
                     "turn_detection": {
                         "type": "semantic_vad",
-                        "eagerness": "high",
+                        "eagerness": self._vad_eagerness,
                         "create_response": False,
                         "interrupt_response": True,
                     },
@@ -322,6 +327,7 @@ def create_voice_client(settings: Settings) -> VoiceClient:
         voice=settings.openai_realtime_voice,
         transcription_model=settings.openai_transcription_model,
         call_transcription_model=settings.openai_call_transcription_model,
+        vad_eagerness=settings.openai_realtime_vad_eagerness,
     )
 
 

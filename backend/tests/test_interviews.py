@@ -45,6 +45,7 @@ from app.features.interviews.conductor import (
     SILENCE_SECONDS,
     STALL_SECONDS,
     TIME_UP,
+    TRANSCRIPT_WAIT_SECONDS,
     Conductor,
 )
 from app.features.interviews.hearing import candidate_lines, ended_because, off_topic_count
@@ -747,6 +748,8 @@ def test_the_server_hears_the_call_under_each_question_it_gave() -> None:
     async def check() -> None:
         voice = FakeVoiceClient(
             events=[
+                # The greeting the page asks for, said as scripted.
+                _replied(said=GREETING_SAID, reply="r0"),
                 _replied(script.NEXT_QUESTION, reply="r1"),
                 _replied(said=OPENED, reply="r1b"),
                 *_speech("i1", "Yes, now is fine.", 900, 1800),
@@ -822,8 +825,92 @@ def test_nothing_heard_before_the_greeting_is_decided_on() -> None:
     assert conductor.take({"type": "input_audio_buffer.committed"}, 0.2) == []
 
     conductor.take(_greeting(), 1)
+    for event in _speech("g1", "Hello, I am here.", 1200, 1600):
+        conductor.take(event, 2)
     decide = conductor.take({"type": "input_audio_buffer.committed"}, 2)
     assert decide[0]["response"]["tool_choice"] == "required"
+
+
+def test_the_decision_waits_for_the_turns_transcript() -> None:
+    """Measured live 2026-10-02: she decided before the words arrived, so the
+    greeting back in "I'm good, how are you?" was never seen. A committed
+    turn whose transcription is still on the way holds the decision until
+    the words are in."""
+    conductor = _conducted()
+    conductor.take({"type": "input_audio_buffer.speech_started", "item_id": "t1"}, 1)
+    conductor.take({"type": "input_audio_buffer.speech_stopped", "item_id": "t1"}, 2)
+
+    assert conductor.take({"type": "input_audio_buffer.committed"}, 2.1) == []
+
+    arrived = conductor.take(
+        {
+            "type": "conversation.item.input_audio_transcription.completed",
+            "item_id": "t1",
+            "transcript": "I'm good, how are you?",
+        },
+        2.6,
+    )
+    assert arrived[0]["response"]["tool_choice"] == "required"
+
+
+def test_a_transcript_that_never_comes_still_gets_a_decision() -> None:
+    """Transcription failed or is slow: the decision is held a moment, never
+    forever, and then she decides with what there is."""
+    conductor = _conducted()
+    conductor.take({"type": "input_audio_buffer.speech_started", "item_id": "t1"}, 1)
+    conductor.take({"type": "input_audio_buffer.speech_stopped", "item_id": "t1"}, 2)
+    assert conductor.take({"type": "input_audio_buffer.committed"}, 2.1) == []
+
+    assert conductor.tick(3) == []
+    late = conductor.tick(2.1 + TRANSCRIPT_WAIT_SECONDS)
+    assert late[0]["response"]["tool_choice"] == "required"
+
+
+def test_a_turn_with_no_words_in_it_is_ignored() -> None:
+    """Measured live 2026-10-02: an echo of her own question was committed as
+    a turn, and a candidate who had said nothing got "sorry, I didn't catch
+    that". A turn whose transcription holds no words gets no decision at
+    all: nothing happened."""
+    conductor = _conducted()
+    for event in _speech("e1", "", 1000, 1400):
+        conductor.take(event, 1)
+
+    assert conductor.take({"type": "input_audio_buffer.committed"}, 1.5) == []
+    assert conductor.tick(1.5 + TRANSCRIPT_WAIT_SECONDS + 1) == []
+
+
+def test_a_greeting_said_wrong_is_said_again_in_the_servers_words() -> None:
+    """Measured live 2026-10-02: a noise as the call connected got "I can't
+    hear you" instead of the greeting. Her first line is checked against the
+    greeting and scripted once more when it was not said."""
+    conductor = Conductor(
+        agenda=Agenda(
+            opening="Is now a good time?", questions=["Question 0?"], closing=script.CLOSING
+        ),
+        max_seconds=600,
+        greeting=GREETING_SAID,
+    )
+
+    sends = conductor.take(
+        {
+            "type": "response.done",
+            "response": {
+                "id": "g",
+                "status": "completed",
+                "output": [
+                    {
+                        "type": "message",
+                        "content": [{"transcript": "I cannot hear you, sorry."}],
+                    }
+                ],
+            },
+        },
+        1,
+    )
+
+    assert f'Say exactly: "{GREETING_SAID}"' in _replies(sends)[0]
+    # Said right the second time, the call goes on: no third try.
+    assert conductor.take(_greeting(), 2) == []
 
 
 def _answers(sends: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -1158,6 +1245,8 @@ def test_each_turn_is_decided_with_no_voice_then_said_in_our_words() -> None:
     aloud ("let me think how to handle that"). Each turn now gets a decision
     that cannot speak, then a reply in the server's words."""
     conductor = _conducted()
+    for event in _speech("t1", "Yes, now works for me.", 500, 900):
+        conductor.take(event, 1)
 
     decide = conductor.take({"type": "input_audio_buffer.committed"}, 1)
 

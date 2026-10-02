@@ -226,6 +226,11 @@ class Settings(BaseSettings):
     # the next of our own questions.
     openai_realtime_model: str = "gpt-realtime-2.1-mini"
     openai_realtime_voice: str = "marin"
+    # How eagerly a pause is taken as the end of the candidate's turn. "high"
+    # since 2026-10-01 (on "medium" a short answer waited out ~4.7 s,
+    # measured); a knob since 2026-10-03, so echoey rooms can be tried on a
+    # calmer setting without a deploy.
+    openai_realtime_vad_eagerness: Literal["low", "medium", "high", "auto"] = "high"
     openai_transcription_model: str = "whisper-1"
     # What the line into a live call transcribes the candidate with (D21), as
     # OpenAI hears them; the interview is scored from this. A realtime
