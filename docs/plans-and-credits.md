@@ -16,7 +16,7 @@ numbers below, real payments). Decisions made so far are listed at the end.
 
 | | Free | Pay As You Scan |
 | --- | --- | --- |
-| Price | ₹0 | What the HR asks for: ₹1 a CV, ₹29 an AI phone screen (the call: its cost + ₹5) |
+| Price | ₹0 | What the HR asks for: ₹10 a CV, ₹29 an AI phone screen (the call: its cost + ₹5) |
 | Lasts | For good | For good: a grant never expires |
 | CVs screened | 500 | As many as bought |
 | Job openings | 10 | No limit (an opening costs almost nothing to run) |
@@ -93,7 +93,7 @@ works out what to buy:
 ```mermaid
 flowchart LR
     Q["100 CVs, 10% pass"] --> C["AI phone screens =<br/>ceil(100 x 10%) = 10"]
-    C --> P["price = 100 x ₹1 + 10 x ₹29<br/>= ₹390"]
+    C --> P["price = 100 x ₹10 + 10 x ₹29<br/>= ₹1,290"]
     P --> G["grant: 100 CVs, 10 calls,<br/>buffer floor(10 x 20%) = 2"]
 ```
 
