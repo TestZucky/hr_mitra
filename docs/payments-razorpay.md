@@ -17,7 +17,7 @@ Pay As You Scan; Weekly and the 1-Day Boost are dropped.
 
 - **One thing to buy, Pay As You Scan**, prepaid and one-off (no
   subscriptions, no saved cards, nothing billed afterwards): the HR asks for a
-  number of CVs and AI phone screens, and pays ₹1 a CV and ₹29 a call (the
+  number of CVs and AI phone screens, and pays ₹10 a CV and ₹29 a call (the
   call's estimated cost + ₹5). A grant never expires. The estimator that suggests the
   numbers, and how the limits hold, are in
   [`plans-and-credits.md`](plans-and-credits.md).
