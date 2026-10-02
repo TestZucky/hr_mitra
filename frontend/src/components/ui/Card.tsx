@@ -1,4 +1,4 @@
-import type { HTMLAttributes } from 'react';
+import type { ComponentProps, HTMLAttributes } from 'react';
 import { cn } from '@/lib/cn';
 
 /**
@@ -9,7 +9,8 @@ import { cn } from '@/lib/cn';
  * ruled onto one flat sheet. The shadow is what says this is a thing lying on
  * the page; the line only finishes its edge, which is why it is the soft one.
  */
-export function Card({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
+// `ComponentProps`, so a card can take a `ref` (React 19 passes it as a prop).
+export function Card({ className, ...props }: ComponentProps<'div'>) {
   return (
     <div
       className={cn('rounded-md border border-line/70 bg-surface shadow-sm', className)}

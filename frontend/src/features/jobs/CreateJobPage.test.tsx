@@ -137,20 +137,18 @@ describe('CreateJobPage', () => {
     expect(sent).not.toHaveProperty('aiCallLimit');
   });
 
-  it('sends an AI call limit, and calls switched off', async () => {
+  it('sends AI phone screens switched off', async () => {
     createJob.mockResolvedValue(SAVED);
     renderForm();
-    const user = userEvent.setup();
 
-    await user.type(screen.getByLabelText(/call limit/i), '20');
+    const toggle = screen.getByRole('switch', { name: 'AI phone screen' });
+    expect(toggle).toBeChecked();
+    await userEvent.setup().click(toggle);
     await fillAndSubmit();
-    await waitFor(() => expect(createJob).toHaveBeenCalledTimes(1));
-    expect(createJob.mock.calls[0][0]).toMatchObject({ aiCallLimit: 20 });
 
-    await user.click(screen.getByRole('combobox', { name: /send ai phone screens/i }));
-    await user.click(screen.getByRole('option', { name: /^off/i }));
-    // Off, there is no limit to set.
-    expect(screen.queryByLabelText(/call limit/i)).not.toBeInTheDocument();
+    await waitFor(() => expect(createJob).toHaveBeenCalledTimes(1));
+    expect(createJob.mock.calls[0][0]).toMatchObject({ aiCallsEnabled: false });
+    expect(createJob.mock.calls[0][0]).not.toHaveProperty('aiCallLimit');
   });
 
   it('sends the experience range as the text the opening shows', async () => {

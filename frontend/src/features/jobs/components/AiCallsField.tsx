@@ -1,16 +1,13 @@
-import { Dropdown, FormField, NumberField } from '@/components/ui/FormControls';
+import { FormField, NumberField } from '@/components/ui/FormControls';
+import { Switch } from '@/components/ui/Switch';
 import type { AiCallsValue } from '../aiCalls';
 import { MAX_AI_CALL_LIMIT } from '../constants';
 
 /**
  * Whether an opening sends AI phone screens on its own, and how many at most
- * (2026-10-02). One control for the opening form and the job page's dialog,
- * so both ask the same question in the same words.
+ * (2026-10-02), as the job page changes them. The opening form asks only the
+ * on/off, with the same switch.
  */
-
-const ON = 'On';
-const OFF = 'Off, I will call them myself';
-
 export function AiCallsField({
   value,
   onChange,
@@ -21,14 +18,13 @@ export function AiCallsField({
   limitError?: string;
 }) {
   return (
-    <div className="grid gap-4 sm:grid-cols-2 [&>*]:min-w-0">
-      <FormField label="Send AI phone screens">
-        <Dropdown
-          value={value.enabled ? ON : OFF}
-          options={[ON, OFF]}
-          onValueChange={(picked) => onChange({ ...value, enabled: picked === ON })}
-        />
-      </FormField>
+    <div className="flex flex-col gap-4">
+      <Switch
+        label="AI phone screen"
+        description="A short AI voice call for candidates who pass the CV screen."
+        checked={value.enabled}
+        onChange={(enabled) => onChange({ ...value, enabled })}
+      />
       {value.enabled && (
         <FormField
           label="Call limit for this opening"

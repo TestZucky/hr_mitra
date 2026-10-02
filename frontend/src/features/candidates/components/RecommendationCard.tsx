@@ -3,7 +3,6 @@ import { Card } from '@/components/ui/Card';
 import { ReportButton } from '@/features/feedback/ReportButton';
 import { cn } from '@/lib/cn';
 import type { Screening, ScreeningDecision } from '@/types';
-import { ScoreBreakdownList } from './ScoreBreakdownList';
 
 /**
  * The AI analysis in one card: the verdict, the requirements the CV met, and
@@ -74,8 +73,6 @@ export function RecommendationCard({
           )}
         </div>
       </div>
-
-      {screening.scoreBreakdown && <ScoreBreakdownList breakdown={screening.scoreBreakdown} />}
 
       <div className="mt-4 grid gap-4 sm:grid-cols-2">
         <section>
