@@ -1,4 +1,6 @@
 import { ArrowRight, CircleCheck } from 'lucide-react';
+import { cn } from '@/lib/cn';
+import { useScrollProgress } from '@/lib/useScrollProgress';
 import { CV_PRICE_RUPEES, FREE_PLAN } from '@/features/plan/payAsYouScan';
 import { funnel, totalMinutes } from '../timeModel';
 import { Reveal } from './Reveal';
@@ -127,33 +129,81 @@ export function Difference() {
           </Reveal>
 
           <Reveal delay={240} className="sm:col-span-2 lg:col-span-3">
-            <ol
-              className={`${TILE} grid grid-cols-1 gap-4 sm:grid-cols-2 lg:flex lg:items-center lg:gap-3`}
-            >
-              {STEPS.map((step, index) => (
-                <li key={step.name} className="flex items-center gap-3 lg:flex-1">
-                  <CircleCheck
-                    size={22}
-                    strokeWidth={1.8}
-                    className="shrink-0 text-primary-soft"
-                    aria-hidden
-                  />
-                  <div className="min-w-0">
-                    <div className="text-[14.5px] font-semibold text-white">{step.name}</div>
-                    <div className="text-[12.5px] text-white/60">{step.detail}</div>
-                  </div>
-                  {index < STEPS.length - 1 && (
-                    <span
-                      aria-hidden
-                      className="ml-auto hidden h-px min-w-6 flex-1 bg-line-dark lg:block"
-                    />
-                  )}
-                </li>
-              ))}
-            </ol>
+            <StepsProgress />
           </Reveal>
         </div>
       </div>
     </section>
+  );
+}
+
+/**
+ * The four steps as a progression the reader scrolls through: each step lights
+ * up as the strip rises, and from `lg`, where they sit in a row, the line to
+ * the next one fills on the way. Scrolling back up undoes it. Under reduced
+ * motion `useScrollProgress` starts finished, so every step is simply done.
+ */
+function StepsProgress() {
+  const { ref, progress } = useScrollProgress<HTMLOListElement>();
+  // Where the progression is, in steps: 0 is the first lit, STEPS.length - 1
+  // the last. The first lights the moment the strip starts to move.
+  const at = progress * (STEPS.length - 1);
+  const started = progress > 0;
+
+  return (
+    <ol
+      ref={ref}
+      className={`${TILE} grid grid-cols-1 gap-4 sm:grid-cols-2 lg:flex lg:items-center lg:gap-3`}
+    >
+      {STEPS.map((step, index) => {
+        const lit = started && at >= index - 0.001;
+        // How much of the line from this step to the next is filled.
+        const fill = Math.min(1, Math.max(0, at - index));
+        return (
+          <li key={step.name} className="flex items-center gap-3 lg:flex-1">
+            <CircleCheck
+              size={22}
+              strokeWidth={1.8}
+              className={cn(
+                'shrink-0 transition-[color,scale] duration-500 ease-reveal',
+                lit
+                  ? 'scale-100 text-primary-soft drop-shadow-[0_0_6px_rgba(210,232,221,0.55)]'
+                  : 'scale-90 text-white/25',
+              )}
+              aria-hidden
+            />
+            <div className="min-w-0">
+              <div
+                className={cn(
+                  'text-[14.5px] font-semibold transition-colors duration-500',
+                  lit ? 'text-white' : 'text-white/45',
+                )}
+              >
+                {step.name}
+              </div>
+              <div
+                className={cn(
+                  'text-[12.5px] transition-colors duration-500',
+                  lit ? 'text-white/60' : 'text-white/35',
+                )}
+              >
+                {step.detail}
+              </div>
+            </div>
+            {index < STEPS.length - 1 && (
+              <span
+                aria-hidden
+                className="relative ml-auto hidden h-px min-w-6 flex-1 overflow-hidden bg-line-dark lg:block"
+              >
+                <span
+                  className="absolute inset-y-0 left-0 w-full origin-left bg-primary-soft"
+                  style={{ transform: `scaleX(${fill})` }}
+                />
+              </span>
+            )}
+          </li>
+        );
+      })}
+    </ol>
   );
 }
