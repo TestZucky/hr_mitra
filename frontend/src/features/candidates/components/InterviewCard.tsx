@@ -5,13 +5,13 @@ import { Card } from '@/components/ui/Card';
 import { ReportButton } from '@/features/feedback/ReportButton';
 import { waitFor } from '@/features/auth/waitFor';
 import { ApiError, ErrorCode } from '@/lib/api';
-import { cn } from '@/lib/cn';
 import { PaidPlanLink } from '@/features/plan/PaidPlanLink';
 import { usedUp } from '@/features/plan/useFreePlan';
 import type { Interview, Allowance, InterviewAnswer } from '@/types';
 import { interviewRecordingUrl, resendInterview } from '../api';
 import { InterviewPhotos } from './InterviewPhotos';
-import { answerMark, callScore, RESULT } from '../interviewResult';
+import { answerMark, callScore } from '../interviewResult';
+import { InterviewSummary } from './InterviewSummary';
 import type { InterviewState } from '../useInterview';
 
 /**
@@ -230,7 +230,6 @@ function Scored({ applicationId, interview }: { applicationId: string; interview
   // Out of 100 by the link's weights (2026-10-02); older calls show marks
   // out of 10, as they were scored.
   const total = callScore(interview);
-  const result = interview.result ? RESULT[interview.result] : null;
 
   /** Just this answer: from where it starts, stopping where it ends. */
   const play = (answer: InterviewAnswer) => {
@@ -250,39 +249,22 @@ function Scored({ applicationId, interview }: { applicationId: string; interview
 
   return (
     <div>
-      <div className="flex flex-wrap items-center gap-2">
-        {result && (
-          <span
-            className={cn('rounded-full border px-2.5 py-0.5 text-[12px] font-medium', result.tone)}
-          >
-            {result.label}
-          </span>
-        )}
-        {interview.completedAt && (
-          <span className="text-[12px] text-ink-subtle">
-            {DATE.format(new Date(interview.completedAt))}
-          </span>
-        )}
+      <InterviewSummary interview={interview} />
+      <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-ink-subtle">
+        {interview.completedAt && <span>{DATE.format(new Date(interview.completedAt))}</span>}
         {/* A restart is worth knowing about when reading the result: the
             candidate had heard the call before (2026-10-01). */}
-        {interview.attempts > 1 && (
-          <span className="text-[12px] text-ink-subtle">
-            Completed on attempt {interview.attempts}
-          </span>
-        )}
-        {/* Asked about other things on the call (2026-10-01): warned each
-            time, and the call ended on the fourth. */}
-        {interview.offTopicCount > 0 && (
-          <span className="text-[12px] text-review">
+        {interview.attempts > 1 && <span>Completed on attempt {interview.attempts}</span>}
+        {/* Off topic is among the notes on calls scored since 2026-10-03;
+            said here for the ones before, and for how the call ended. */}
+        {interview.offTopicCount > 0 && interview.notes === null && (
+          <span className="text-review">
             Went off topic{' '}
             {interview.offTopicCount === 1 ? 'once' : `${interview.offTopicCount} times`}
             {interview.endedOffTopic ? ', call ended' : ''}
           </span>
         )}
       </div>
-      {interview.summary && (
-        <p className="mt-3 text-[13.5px] leading-[1.6] text-ink">{interview.summary}</p>
-      )}
       {/* Who took the call (2026-09-29): for the HR to compare with the
           person they meet. Only once there is a call to have taken them. */}
       {interview.photoCount > 0 ? (
@@ -312,9 +294,14 @@ function Scored({ applicationId, interview }: { applicationId: string; interview
           <track kind="captions" />
         </audio>
       )}
-      {total !== null && (
-        <p className="mt-4 text-[13px] font-semibold text-ink">AI phone screen: {total}/100</p>
-      )}
+      <h3 className="mt-5 text-[13px] font-semibold text-ink">
+        Question by question
+        {total !== null && (
+          <span className="ml-1.5 font-normal text-ink-subtle">
+            points of each question&apos;s share
+          </span>
+        )}
+      </h3>
       <ol className="mt-4 divide-y divide-line-soft border-t border-line-soft">
         {(interview.answers ?? []).map((answer, index) => (
           <li key={index} className="py-3">

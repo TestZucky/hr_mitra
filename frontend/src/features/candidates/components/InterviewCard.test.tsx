@@ -63,6 +63,8 @@ function interview(overrides: Partial<Interview> = {}): Interview {
     questions: ['What do you do?'],
     answers: null,
     summary: null,
+    notes: null,
+    narrative: null,
     result: null,
     score: null,
     ...overrides,
@@ -204,7 +206,7 @@ describe('InterviewCard', () => {
     );
     render(<Card applicationId="app-1" />);
 
-    expect(await screen.findByText('AI phone screen: 16/100')).toBeVisible();
+    expect(await screen.findByLabelText('Score 16 out of 100')).toBeVisible();
     expect(screen.getByText('16/20')).toBeVisible();
     // Worth nothing: a flag, not a mark.
     expect(screen.getByText('Noted')).toBeVisible();

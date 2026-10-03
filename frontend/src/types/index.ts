@@ -551,6 +551,11 @@ export interface Interview {
   /** Null until scored. */
   answers: InterviewAnswer[] | null;
   summary: string | null;
+  /** The summary in two parts (2026-10-03): the app's own notes (off topic,
+   * salary, notice, the score against the bar), and the model's account.
+   * Null `notes` on calls scored before; their `narrative` is the summary. */
+  notes: string[] | null;
+  narrative: string | null;
   result: InterviewResult | null;
   /** The call's score out of 100, the one the result was decided on. Null
    * until scored, and on calls scored before it was saved. */

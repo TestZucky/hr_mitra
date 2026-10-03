@@ -73,6 +73,12 @@ class InterviewResponse(BaseModel):
     # Null until it has been scored.
     answers: list[InterviewAnswer] | None
     summary: str | None
+    # The summary in two parts (2026-10-03), for the page to lay out: the
+    # app's own notes (off topic, salary, notice, the score against the bar),
+    # and the model's account after them. Null `notes` on a call scored
+    # before, whose `narrative` is then the whole summary.
+    notes: list[str] | None
+    narrative: str | None
     result: str | None
     # The call's score out of 100, the one the result was decided on. Null
     # until scored, and on a call scored on the older average out of 10.
@@ -98,9 +104,27 @@ class InterviewResponse(BaseModel):
             if interview.answers is not None
             else None,
             summary=interview.summary,
+            notes=_notes(interview),
+            narrative=_narrative(interview),
             result=interview.result,
             score=interview.score,
         )
+
+
+def _notes(interview: Interview) -> list[str] | None:
+    if not isinstance(interview.notes, list):
+        return None
+    return [note for note in interview.notes if isinstance(note, str) and note]
+
+
+def _narrative(interview: Interview) -> str | None:
+    """The summary after the notes it begins with: the model's own account."""
+    summary = interview.summary
+    notes = _notes(interview)
+    if summary is None or not notes:
+        return summary
+    opening = " ".join(notes)
+    return summary[len(opening) :].strip() if summary.startswith(opening) else summary
 
 
 def _answer(item: dict[str, Any]) -> InterviewAnswer:

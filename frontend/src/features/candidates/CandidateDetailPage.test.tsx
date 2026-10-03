@@ -358,6 +358,8 @@ describe('CandidateDetailPage', () => {
       questions: [],
       answers: [],
       summary: null,
+      notes: null,
+      narrative: null,
       result: 'PASS',
     });
 

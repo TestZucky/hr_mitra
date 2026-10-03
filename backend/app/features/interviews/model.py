@@ -159,5 +159,8 @@ class Interview(Owned, TimestampMixin, Base):
     # never the browser's), how each answer was assessed, and the result.
     answers: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONB)
     summary: Mapped[str | None]
+    # The app's own notes on the scored call (2026-10-03), each a sentence,
+    # which the summary also begins with: listed apart on the page.
+    notes: Mapped[list[str] | None] = mapped_column(JSONB)
     result: Mapped[str | None]
     scored_at: Mapped[datetime | None]
