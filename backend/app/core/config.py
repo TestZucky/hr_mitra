@@ -218,25 +218,11 @@ class Settings(BaseSettings):
     # quietly screening CVs. Unset is fine until `LLM_PROVIDER` is `openai`.
     openai_model: str | None = None
 
-    # The candidate's interview (D6, D21): a speech-to-speech model the
-    # candidate's browser talks to directly, with a key minted per attempt, and
-    # the transcription of their side afterwards. Defaulted, unlike the model
-    # above: nothing is screened with these, and the interview is the one place
-    # a smaller model is the point, it only acknowledges, clarifies and asks
-    # the next of our own questions.
-    openai_realtime_model: str = "gpt-realtime-2.1-mini"
-    openai_realtime_voice: str = "marin"
-    # How eagerly a pause is taken as the end of the candidate's turn. "high"
-    # since 2026-10-01 (on "medium" a short answer waited out ~4.7 s,
-    # measured); a knob since 2026-10-03, so echoey rooms can be tried on a
-    # calmer setting without a deploy.
-    openai_realtime_vad_eagerness: Literal["low", "medium", "high", "auto"] = "high"
+    # The candidate's interview (D6, D21): since 2026-10-03 a GPT-Live session,
+    # full duplex, from one prompt per candidate (`interviews/live_call.py`).
+    # The voice is the HR's country's (`interviews/script.VOICES`).
+    openai_live_model: str = "gpt-live-1"
     openai_transcription_model: str = "whisper-1"
-    # What the line into a live call transcribes the candidate with (D21), as
-    # OpenAI hears them; the interview is scored from this. A realtime
-    # transcription model, which `whisper-1` for recordings is not always.
-    openai_call_transcription_model: str = "gpt-4o-mini-transcribe"
-
     # How long an interview link lasts if nobody completes it, and how long one
     # attempt may run (D21): the link is used up only by a completed interview.
     interview_link_days: int = Field(default=10, ge=1, le=60)

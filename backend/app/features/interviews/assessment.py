@@ -14,8 +14,7 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 from app.core import scoring
-from app.features.interviews.agenda import discloses
-from app.features.interviews.hearing import INTERVIEWER, candidate_lines
+from app.features.interviews.hearing import INTERVIEWER, candidate_lines, discloses
 from app.features.interviews.model import InterviewResult
 
 PROMPT_NAME = "assess_interview"

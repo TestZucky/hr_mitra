@@ -27,12 +27,13 @@ being written as though it were permanent.
 | Requirements extraction | The job's title and description — the HR's own words |
 | Candidate extraction | **The full text of the CV** |
 | Requirement matching | **The full text of the CV**, plus the requirements |
-| The interview (D21), live | **The candidate's voice**, straight from their browser to the realtime model; the instructions carry their first name, the role and the company |
-| The interview, afterwards | **The candidate's recorded voice**, sent once to be transcribed; then the questions and what they said, to be marked |
+| The interview (D21), live | **The candidate's voice**, straight from their browser to OpenAI's GPT-Live model (`gpt-live-1`, since 2026-10-03), which also transcribes both sides for our server; the instructions carry their first name, the role, the company, the job description with its pay lines removed, and their questions. Sessions are opened with `store: false`. |
+| The interview, afterwards | The questions and what they said on the call, to be marked; **their recorded voice** only for a call our server could not hear, sent once to be transcribed |
 
 The interview is the one place audio reaches OpenAI, and the one place a
-candidate's browser talks to OpenAI directly — with a secret we mint per
-attempt that is good for two minutes and one session. Recordings are kept in
+candidate's browser talks to OpenAI directly. Our server opens each session
+with its own key and hands the browser only the connection answer, so the
+browser never holds a key and cannot open a session of its own. Recordings are kept in
 our bucket, never theirs, and deleted with the candidate (T30). **Camera
 photos** taken during the call (2026-09-29, up to three per attempt, with the
 candidate's consent) never reach OpenAI: they go from the browser to our API

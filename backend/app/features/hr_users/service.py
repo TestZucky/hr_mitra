@@ -65,6 +65,8 @@ class Profile(NamedTuple):
     # Not the timestamp: when it happened is ours, and a client only ever asks
     # whether it has.
     email_verified: bool
+    # Where they hire, as an ISO 3166 code: the phone screen's voice follows it.
+    country: str
 
 
 def _profile_of(hr_user: HrUser) -> Profile:
@@ -75,6 +77,7 @@ def _profile_of(hr_user: HrUser) -> Profile:
         hr_user.email,
         hr_user.company_name,
         hr_user.email_verified_at is not None,
+        hr_user.country,
     )
 
 

@@ -1,32 +1,32 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { StartedInterview } from '@/types';
+import { ApiError } from '@/lib/api';
 import {
-  CallTracker,
+  CallWatch,
   RECORDING_BITS_PER_SECOND,
   recordingType,
+  type CallEvent,
   type Ending,
-  type ReplyTags,
 } from './callRules';
 
 /**
- * The call itself (D21), between this browser and OpenAI's realtime model,
+ * The call itself (D21), between this browser and OpenAI's GPT-Live model,
  * nothing of ours is in the audio path.
  *
  * - **WebRTC** carries the voices both ways; a data channel carries the
- *   model's events. The model hears the candidate and is interrupted the
- *   moment they speak.
- * - **Maya runs the call** (2026-10-01). She replies by herself, and our
- *   server, on its own line into the call, hands her each question, keeps
- *   time, and hangs up. The page sends her one "go" when the line is up, and
- *   nothing after: it only watches her tool calls (`CallTracker`) to show the
- *   question and to know how the call ends.
+ *   call's events. Full duplex (2026-10-03): she listens while she speaks,
+ *   and handles pauses and interruptions herself.
+ * - **Maya runs the call** from her brief. Our server, on its own line into
+ *   the call, starts her greeting, keeps time, and ends the session. The page
+ *   sends the call nothing: it reads both sides' words (`CallWatch`) to show
+ *   who is speaking and what she is saying, and the end of the session.
  * - **Two recordings**: the whole call, for the HR to listen to, and the
  *   candidate's voice alone, which the server transcribes and scores.
  *
- * A call ends one of three ways: **completed**, the goodbye after the last
- * question, time up, or ended for going off topic, and the recording is sent;
- * **paused**, not a good time, leaving, or a dropped line, and nothing is
- * sent, the link still works; or **failed** to send.
+ * A call ends one of three ways: **completed**, the server ended the session
+ * after her goodbye or at the time limit, and the recording is sent;
+ * **paused**, leaving, a dropped line, or the server saying the candidate
+ * asked to talk later, and the link still works; or **failed** to send.
  */
 
 export type CallPhase =
@@ -35,9 +35,8 @@ export type CallPhase =
 export interface CallState {
   phase: CallPhase;
   secondsLeft: number;
-  /** The question being answered, by number from 1, and its words when the
-   * page saw them. */
-  question: { number: number; of: number; text: string } | null;
+  /** What Maya is saying now, as a caption. */
+  caption: string | null;
   speaking: 'agent' | 'candidate' | null;
   muted: boolean;
   /** The microphone stays off until Maya's greeting has been heard
@@ -68,8 +67,8 @@ type OpenCall = (offerSdp: string) => Promise<string>;
 export const KEPT_NOTE =
   'Your interview could not be sent yet. Check your connection and try again. ' +
   'If you close this page, it will be sent the next time you open this link on this device.';
-// If the goodbye's end never arrives, the page closes the call after this.
-const GOODBYE_FALLBACK_MS = 12_000;
+// Nobody has said anything for this long: nobody is speaking.
+const QUIET_MS = 1_200;
 // The server hangs up at the time limit; if it never does (its line into the
 // call was lost), the page ends the call this long after, so no call runs on.
 // The server's own hard stop (`OVERRUN_SECONDS` in `listener.py`).
@@ -79,11 +78,6 @@ const GREETING_FALLBACK_MS = 10_000;
 // How long a dropped connection may take to come back before the call is paused.
 const RECONNECT_GRACE_MS = 5_000;
 
-interface RealtimeEvent {
-  type: string;
-  response?: { metadata?: ReplyTags | null };
-}
-
 export function useInterviewCall(
   started: StartedInterview,
   send: Send,
@@ -92,7 +86,7 @@ export function useInterviewCall(
   const [state, setState] = useState<CallState>({
     phase: 'connecting',
     secondsLeft: started.maxSeconds,
-    question: null,
+    caption: null,
     speaking: null,
     muted: false,
     awaitingGreeting: true,
@@ -111,9 +105,8 @@ export function useInterviewCall(
     context: AudioContext;
     recorders: MediaRecorder[];
     chunks: Blob[][];
-    startedAt: number;
-    tracker: CallTracker;
-    goodbye: number | undefined;
+    watch: CallWatch;
+    quiet: number | undefined;
     overrun: number | undefined;
     greeting: number | undefined;
     ending: boolean;
@@ -125,7 +118,7 @@ export function useInterviewCall(
   const release = useCallback(() => {
     const held = call.current;
     if (!held) return;
-    window.clearTimeout(held.goodbye);
+    window.clearTimeout(held.quiet);
     window.clearTimeout(held.greeting);
     window.clearTimeout(held.overrun);
     held.channel.close();
@@ -140,7 +133,13 @@ export function useInterviewCall(
       try {
         await send(recording);
         update({ phase: 'done' });
-      } catch {
+      } catch (cause) {
+        // The server heard her goodbye before any question: they asked to
+        // talk later, and the link stays theirs (2026-10-03).
+        if (cause instanceof ApiError && cause.code === 'CALL_PAUSED') {
+          update({ phase: 'paused', error: null });
+          return;
+        }
         update({ phase: 'failed', error: KEPT_NOTE });
       }
     },
@@ -172,15 +171,16 @@ export function useInterviewCall(
       update({ phase: 'closing', speaking: null });
       const recorded = await stopRecording();
       release();
-      // A call that never reached a question has nothing to score.
-      if (outcome === 'paused' || !recorded || held.tracker.asked === 0) {
+      if (outcome === 'paused' || !recorded) {
         update({ phase: 'paused' });
         return;
       }
       held.finished = {
         call: recorded[0],
         microphone: recorded[1],
-        questionMarks: held.tracker.marks,
+        // Which question each answer is under is the server's to know, from
+        // what it heard on the call.
+        questionMarks: [],
       };
       await upload(held.finished);
     },
@@ -191,7 +191,7 @@ export function useInterviewCall(
   const closed = useCallback(() => {
     const held = call.current;
     if (!held) return;
-    void end(held.tracker.ending ?? (timeUp.current ? 'completed' : 'paused'));
+    void end(held.watch.ending ?? (timeUp.current ? 'completed' : 'paused'));
   }, [end]);
 
   useEffect(() => {
@@ -258,7 +258,6 @@ export function useInterviewCall(
       });
 
       const channel = pc.createDataChannel('oai-events');
-      const tracker = new CallTracker(started.questionCount);
       call.current = {
         pc,
         channel,
@@ -266,9 +265,8 @@ export function useInterviewCall(
         context,
         recorders,
         chunks,
-        startedAt: 0,
-        tracker,
-        goodbye: undefined,
+        watch: new CallWatch(),
+        quiet: undefined,
         greeting: undefined,
         overrun: undefined,
         ending: false,
@@ -292,11 +290,8 @@ export function useInterviewCall(
           });
           return;
         }
-        held.startedAt = performance.now();
         update({ phase: 'live' });
-        // The one thing the page says: go. She greets the candidate from
-        // her brief, now that the audio reaches them.
-        channel.send(JSON.stringify({ type: 'response.create' }));
+        // Our server starts her greeting now that the audio reaches them.
         held.greeting = window.setTimeout(openMicrophone, GREETING_FALLBACK_MS);
         held.overrun = window.setTimeout(
           () => {
@@ -311,41 +306,19 @@ export function useInterviewCall(
       channel.onmessage = (message) => {
         const held = call.current;
         if (!held) return;
-        const event = JSON.parse(String(message.data)) as RealtimeEvent;
-        switch (event.type) {
-          case 'output_audio_buffer.started':
-            held.tracker.speaking(performance.now() - held.startedAt);
-            update({ speaking: 'agent' });
-            break;
-          case 'output_audio_buffer.stopped':
-          case 'output_audio_buffer.cleared':
+        const event = JSON.parse(String(message.data)) as CallEvent;
+        const speaking = held.watch.heard(event, performance.now());
+        if (speaking) {
+          update({ speaking, caption: held.watch.caption.trim() || null });
+          window.clearTimeout(held.quiet);
+          held.quiet = window.setTimeout(() => {
             update({ speaking: null });
-            // Her first line, the greeting, has been heard: their turn.
-            openMicrophone();
-            // Her goodbye has been heard: the call can close.
-            if (event.type === 'output_audio_buffer.stopped' && held.tracker.ending) {
-              void end(held.tracker.ending);
-            }
-            break;
-          case 'input_audio_buffer.speech_started':
-            update({ speaking: 'candidate' });
-            break;
-          case 'input_audio_buffer.speech_stopped':
-            update({ speaking: null });
-            break;
-          case 'response.created': {
-            // The server's tags on the reply: the question it asks, and
-            // whether the call ends after it.
-            const wasEnding = held.tracker.ending;
-            held.tracker.replying(event.response?.metadata ?? undefined);
-            update({ question: held.tracker.current });
-            if (held.tracker.ending && !wasEnding) {
-              // The goodbye follows; if its end never arrives, close anyway.
-              const ending = held.tracker.ending;
-              held.goodbye = window.setTimeout(() => void end(ending), GOODBYE_FALLBACK_MS);
-            }
-            break;
-          }
+            // Her first line, the greeting, is over: their turn.
+            if (speaking === 'agent') openMicrophone();
+          }, QUIET_MS);
+        } else if (held.watch.ending) {
+          // The server ended the session: after her goodbye, or at the time.
+          void end(held.watch.ending);
         }
       };
 

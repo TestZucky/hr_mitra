@@ -6,121 +6,139 @@ join the call at all. The line into the call hears the session itself, **as
 OpenAI heard it**, and this keeps what was said, in order:
 
 - the candidate's words, each stretch under the question being asked when
-  they began to speak (the one `next_question` last gave, `conductor.py`);
-- the interviewer's own words (2026-10-01), so the HR can read the whole
-  conversation and the scoring can check what she said;
-- what happened on the call: a warning for going off topic, and why it ended.
+  they began to speak;
+- the interviewer's own words, so the HR can read the whole conversation and
+  the scoring can check what she said;
+- what happened on the call: why it ended.
 
-Plumbing-free, so the rules can be tested without a call.
+A GPT-Live session (2026-10-03) sends both sides' words as a stream of pieces
+with no "turn finished" marker, so a line is everything one side said until
+the other speaks, or she goes quiet (`close_quiet`). Which question the
+candidate is answering comes from her own words: a line of hers that says
+most of a question is that question (`asks`).
+
+Stored as every call has been since 2026-10-01, so the scoring and the pages
+read calls from before and after alike. Plumbing-free, so the rules can be
+tested without a call.
 """
 
+import re
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
-# The candidate's words, as OpenAI's transcription of the live audio heard
-# them. Public: the conductor holds a decision until this has arrived.
-TRANSCRIBED = "conversation.item.input_audio_transcription.completed"
-_SPEECH_STARTED = "input_audio_buffer.speech_started"
-_SPEECH_STOPPED = "input_audio_buffer.speech_stopped"
+# Both sides' words as GPT-Live hears and says them, in pieces.
+HEARD = "session.input_transcript.delta"
+SAID = "session.output_transcript.delta"
 
 # Who said a stored line. The candidate's lines carry no role, as every call
 # heard before 2026-10-01 stored them.
 INTERVIEWER = "interviewer"
 EVENT = "event"
-# What happened: a warning for going off topic, and why the call ended.
+# What happened: why the call ended. Calls before 2026-10-03 also noted each
+# warning for going off topic.
 OFF_TOPIC = "off_topic"
 ENDED = "ended"
 
+# Her line is over when she has said nothing for this long.
+QUIET_SECONDS = 1.2
+
 
 @dataclass
-class _Said:
+class _Line:
+    candidate: bool
     question: int | None
+    text: str = ""
     start_ms: int | None = None
     end_ms: int | None = None
-    text: str = ""
-    # The transcription has arrived: empty text then means nothing was said
-    # (an echo, a breath), not "not known yet".
-    done: bool = False
+    # When its last piece arrived, on the listener's clock, in seconds.
+    last_at: float = 0.0
 
 
 @dataclass
 class Hearing:
-    """One call, as heard. `take` every event in order; then `heard()`."""
+    """One call, as heard. `take` every event in order; then `heard()`.
 
-    # The question being asked, by position, set as each one is given.
+    `match` reads a finished line of hers and says which question it asks, if
+    any; the candidate's words after it are filed under that question."""
+
+    match: Callable[[str], int | None] = lambda _: None
+    # The question being asked, by position.
     question: int | None = None
-    _lines: list[_Said | dict[str, Any]] = field(default_factory=list)
-    _said: dict[str, _Said] = field(default_factory=dict)
+    _lines: list[dict[str, Any]] = field(default_factory=list)
+    _open: _Line | None = None
 
-    def take(self, event: dict[str, Any]) -> None:
-        """The candidate's speech: where a stretch began and ended, and what
-        was in it."""
+    def take(self, event: dict[str, Any], at: float) -> str | None:
+        """A piece of either side's words, `at` seconds into the call. Returns
+        a line of hers that this piece finished, if any."""
         kind = event.get("type")
-        if kind not in (_SPEECH_STARTED, _SPEECH_STOPPED, TRANSCRIBED):
-            return
-        said = self._item(event)
-        if said is None:
-            return
-        if kind == _SPEECH_STARTED:
-            said.start_ms = _ms(event.get("audio_start_ms"))
-        elif kind == _SPEECH_STOPPED:
-            said.end_ms = _ms(event.get("audio_end_ms"))
-        else:
-            said.text = str(event.get("transcript") or "").strip()
-            said.done = True
+        if kind not in (HEARD, SAID):
+            return None
+        piece = str(event.get("delta") or "")
+        candidate = kind == HEARD
+        finished = None
+        if self._open is not None and self._open.candidate != candidate:
+            finished = self._close()
+        if self._open is None:
+            self._open = _Line(
+                candidate=candidate,
+                question=self.question,
+                start_ms=_ms(event.get("start_ms")),
+            )
+        line = self._open
+        line.text += piece
+        line.end_ms = _ms(event.get("end_ms")) or line.end_ms
+        line.last_at = at
+        return finished
 
-    def interviewer_said(self, text: str) -> None:
-        if text.strip():
-            self._lines.append({"role": INTERVIEWER, "question": self.question, "text": text})
+    def close_quiet(self, at: float) -> str | None:
+        """Her line, once she has gone quiet: returned, as `take` would."""
+        line = self._open
+        if line is None or line.candidate or at - line.last_at < QUIET_SECONDS:
+            return None
+        return self._close()
+
+    def finish(self) -> None:
+        """The call is over: whatever line is open is kept."""
+        self._close()
 
     def note(self, kind: str, **details: Any) -> None:
+        self._close()
         self._lines.append({"role": EVENT, "kind": kind, **details})
-
-    def candidate_since_interviewer(self) -> str | None:
-        """What the candidate has said since her last line, or None while any
-        of it is still being transcribed: not known yet is not "nothing".
-        Transcribed and empty is "" and really is nothing (2026-10-03)."""
-        words: list[str] = []
-        for line in reversed(self._lines):
-            if isinstance(line, dict):
-                if line.get("role") == INTERVIEWER:
-                    break
-                continue
-            if not line.done:
-                return None
-            if line.text:
-                words.append(line.text)
-        return " ".join(reversed(words))
 
     def heard(self) -> list[dict[str, Any]]:
         """Everything kept, in order: the candidate's stretches that had words
         in them, with the question they came after (None before the first),
-        the interviewer's lines, and what happened."""
-        lines: list[dict[str, Any]] = []
-        for line in self._lines:
-            if isinstance(line, dict):
-                lines.append(line)
-            elif line.text:
-                lines.append(
-                    {
-                        "question": line.question,
-                        "text": line.text,
-                        "startMs": line.start_ms,
-                        "endMs": line.end_ms,
-                    }
-                )
+        the interviewer's lines, and what happened. The line still open
+        included."""
+        lines = list(self._lines)
+        if self._open is not None and self._open.text.strip():
+            lines.append(_stored(self._open))
         return lines
 
-    def _item(self, event: dict[str, Any]) -> _Said | None:
-        item_id = event.get("item_id")
-        if not isinstance(item_id, str):
+    def _close(self) -> str | None:
+        """Keep the open line. One of hers is read for the question it asks,
+        so what the candidate says next is filed under it."""
+        line, self._open = self._open, None
+        if line is None or not line.text.strip():
             return None
-        if item_id not in self._said:
-            # Placed under the question being asked when they began to speak.
-            said = _Said(question=self.question)
-            self._said[item_id] = said
-            self._lines.append(said)
-        return self._said[item_id]
+        if line.candidate:
+            self._lines.append(_stored(line))
+            return None
+        said = " ".join(line.text.split())
+        asked = self.match(said)
+        if asked is not None:
+            self.question = asked
+            line.question = asked
+        self._lines.append(_stored(line))
+        return said
+
+
+def _stored(line: _Line) -> dict[str, Any]:
+    text = " ".join(line.text.split())
+    if not line.candidate:
+        return {"role": INTERVIEWER, "question": line.question, "text": text}
+    return {"question": line.question, "text": text, "startMs": line.start_ms, "endMs": line.end_ms}
 
 
 def candidate_lines(heard: list[dict[str, Any]] | None) -> list[dict[str, Any]]:
@@ -129,6 +147,7 @@ def candidate_lines(heard: list[dict[str, Any]] | None) -> list[dict[str, Any]]:
 
 
 def off_topic_count(heard: list[dict[str, Any]] | None) -> int:
+    """Warnings for going off topic, on a call from before 2026-10-03."""
     return sum(
         1 for line in heard or [] if line.get("role") == EVENT and line.get("kind") == OFF_TOPIC
     )
@@ -142,6 +161,26 @@ def ended_because(heard: list[dict[str, Any]] | None) -> str | None:
         if line.get("role") == EVENT and line.get("kind") == ENDED
     ]
     return str(reasons[-1]) if reasons and reasons[-1] else None
+
+
+def overlap(said: str, line: str) -> float:
+    """How much of a line's longer words a reply said, 0 to 1, run together
+    so "Mitra Labs" heard as "MitraLabs" still counts."""
+    heard = re.sub(r"[^a-z0-9]", "", said.lower())
+    wanted = [word for word in re.sub(r"[^a-z0-9 ]", " ", line.lower()).split() if len(word) > 3]
+    if not wanted:
+        return 1.0
+    return sum(word in heard for word in wanted) / len(wanted)
+
+
+_SAYS_AI = re.compile(r"\bA\.?I\b")
+_SAYS_RECORDED = re.compile(r"record", re.IGNORECASE)
+
+
+def discloses(said: str) -> bool:
+    """Whether a line says she is an AI and that the call is recorded: the
+    disclosure the opening carries, which must be heard before any question."""
+    return bool(_SAYS_AI.search(said) and _SAYS_RECORDED.search(said))
 
 
 def _ms(value: object) -> int | None:

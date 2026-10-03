@@ -232,10 +232,8 @@ export const MAX_SALARY_LPA = 999.99;
  * Anything past it is a typo the form can refuse as it is typed. */
 export const MAX_REQUIREMENT_YEARS = 60;
 
-/** The hike cap's bounds, mirroring `MAX_HIKE_PERCENT` in `jobs/model.py`,
- * and what a new opening starts with: a common offer on a switch in India. */
+/** The hike cap's bound, mirroring `MAX_HIKE_PERCENT` in `jobs/model.py`. */
 export const MAX_HIKE_PERCENT = 200;
-export const DEFAULT_MAX_HIKE_PERCENT = 30;
 
 /** The most AI phone screens one opening may be limited to, mirroring
  * `MAX_AI_CALL_LIMIT` in `jobs/model.py`. */

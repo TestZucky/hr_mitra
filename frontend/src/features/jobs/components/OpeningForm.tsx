@@ -14,7 +14,6 @@ import { createJob, uploadJd, type NewJob } from '../api';
 import {
   COMMON_DEPARTMENTS,
   COMMON_JOB_TITLES,
-  DEFAULT_MAX_HIKE_PERCENT,
   experienceText,
   MAX_HIKE_PERCENT,
   MAX_REQUIREMENT_YEARS,
@@ -83,7 +82,8 @@ const INITIAL_FORM: JobForm = {
   experienceMin: '',
   experienceMax: '',
   noticePeriod: '30 days',
-  maxHike: String(DEFAULT_MAX_HIKE_PERCENT),
+  // Optional (2026-10-03): the AI interviewer mentions it only when set.
+  maxHike: '',
   jd: '',
   // The server's default too, so leaving the slider alone sends what it shows.
   minMatchPercent: 60,
@@ -545,12 +545,12 @@ export function OpeningForm({
                 onValueChange={(value) => setField('noticePeriod', value)}
               />
             </FormField>
-            {/* What the AI interviewer says instead of the pay band, which
-                never reaches the candidate's browser (2026-09-30). */}
+            {/* What the AI interviewer may say instead of the pay band, which
+                never reaches her (2026-10-03): optional. */}
             <FormField
               label="Max hike on current salary (%)"
               error={fieldErrors.maxHikePercent}
-              hint="What the AI interviewer offers if a candidate asks for more. Leave empty to just note their expectation."
+              hint="Optional. If a candidate asks about the hike, the AI interviewer says up to this much. Leave empty and she says the hiring team will discuss pay."
             >
               <NumberField
                 value={form.maxHike}

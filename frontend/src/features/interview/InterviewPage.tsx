@@ -418,7 +418,7 @@ function LiveCall({
       muted={state.muted || state.awaitingGreeting}
       awaitingGreeting={state.awaitingGreeting}
       you={firstName}
-      question={state.question}
+      caption={state.caption}
       camera={camera}
       onToggleMute={toggleMute}
       onLeave={leave}
@@ -429,7 +429,7 @@ function LiveCall({
 /**
  * The call, as a meeting screen: who is on it, who is speaking, that it is
  * being recorded and how long is left, and the two things a person does on a
- * call, mute, and leave. The question is shown as a caption, so a candidate
+ * call, mute, and leave. What she says is shown as a caption, so a candidate
  * who missed a word can still read it.
  */
 function CallStage({
@@ -440,7 +440,7 @@ function CallStage({
   muted,
   awaitingGreeting,
   you,
-  question,
+  caption,
   camera,
   onToggleMute,
   onLeave,
@@ -453,7 +453,8 @@ function CallStage({
   /** The microphone is off until Maya has said hello. */
   awaitingGreeting: boolean;
   you: string | null;
-  question: { number: number; of: number; text: string } | null;
+  /** What Maya is saying now. */
+  caption: string | null;
   /** The candidate's own camera, shown to them. */
   camera: MediaStream | null;
   onToggleMute: () => void;
@@ -506,15 +507,8 @@ function CallStage({
           <p className="flex items-center justify-center gap-2 text-[15px] text-white/80">
             <Loader size={15} className="animate-spin" /> Connecting…
           </p>
-        ) : question ? (
-          <>
-            <div className="text-[11px] font-semibold tracking-[0.4px] text-white/50 uppercase">
-              Question {question.number} of {question.of}
-            </div>
-            <p className="mx-auto mt-1 max-w-[640px] text-[16px] leading-[1.5] text-white">
-              {question.text}
-            </p>
-          </>
+        ) : caption ? (
+          <p className="mx-auto max-w-[640px] text-[16px] leading-[1.5] text-white">{caption}</p>
         ) : awaitingGreeting ? (
           <p className="text-[15px] text-white/70">
             Your microphone turns on once Maya has said hello.

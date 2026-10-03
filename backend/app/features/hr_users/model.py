@@ -29,6 +29,11 @@ class HrUser(TimestampMixin, Base):
     # exists without it.
     company_name: Mapped[str | None]
 
+    # Where the HR hires (2026-10-03), as an ISO 3166 code: the AI phone
+    # screen's voice and accent follow it (`interviews/script.VOICES`). India
+    # for every account until another country is offered.
+    country: Mapped[str] = mapped_column(String(2), server_default=text("'IN'"))
+
     # Null for an HR who has only ever signed in through an identity provider.
     # Nullable from day one so adding Google SSO (D4) changes no column.
     password_hash: Mapped[str | None]

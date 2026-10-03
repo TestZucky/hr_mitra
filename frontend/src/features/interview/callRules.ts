@@ -1,15 +1,6 @@
 /**
  * What the page reads off the call (D21), kept apart from WebRTC so it can be
  * tested.
- *
- * **Maya runs the call; the page only watches** (2026-10-01). She replies by
- * herself and asks our server for each question through her `next_question`
- * tool, which the server answers on its own line into the call. Until then the
- * page asked for every reply with the exact next line and read her words back
- * to move on, which asked a question again whenever she worded it her own way
- * or the candidate spoke over her, and left her no way to end the call. The
- * page now sends her nothing but the first "go", and reads the server's tags
- * on her replies to know which question she is on and how the call ends.
  */
 
 /** Recording formats in the order they are tried. Chrome and Firefox record
@@ -27,57 +18,49 @@ export function recordingType(isSupported: (type: string) => boolean): string | 
  * **paused** sends nothing and leaves the link working. */
 export type Ending = 'completed' | 'paused';
 
-/** The server's tags on a reply it asked her for (`conductor.py`). */
-export interface ReplyTags {
-  question?: string;
-  text?: string;
-  ending?: string;
+/** Who is speaking, from the call's transcript. */
+export type Speaker = 'agent' | 'candidate';
+
+/** A transcript event as the call's data channel carries it. */
+export interface CallEvent {
+  type: string;
+  delta?: string;
 }
 
+// A new line of hers once she has been quiet this long, in milliseconds.
+const NEW_LINE_MS = 1_500;
+
 /**
- * What the page knows of the call, **from the server's tags only**: the AI
- * may call for the end of the call too early, or the server may move on
- * without her, so her own tool calls are not read.
+ * What the page reads off the call (D21), from the call's own events: both
+ * sides' words as they are said, and the end of the session. Only reads:
+ * the page sends the call nothing, and the server, on its own line into it,
+ * starts the greeting and ends the session (2026-10-03).
  */
-export class CallTracker {
-  private markDue = false;
-  private last = 0;
-  /** When each question was put, in milliseconds into the recording. */
-  readonly marks: number[] = [];
-  /** The question being answered, by number from 1, and its words. */
-  current: { number: number; of: number; text: string } | null = null;
-  /** Set once the call is to end after the reply under way, and how. */
+export class CallWatch {
+  /** Set once the session has ended: the server ends it after her goodbye
+   * or at the time limit, so the recording is sent; the server says if the
+   * candidate asked to talk later instead. */
   ending: Ending | null = null;
+  /** What she is saying now, shown as a caption. */
+  caption = '';
+  private last: Speaker | null = null;
+  private herLastAt = 0;
 
-  constructor(private readonly questionCount: number) {}
-
-  /** A reply the server asked for has begun. */
-  replying(tags: ReplyTags | undefined): void {
-    const number = Number(tags?.question);
-    // Asked again when it went unsaid: still the one question.
-    if (Number.isInteger(number) && number > 0 && number !== this.current?.number) {
-      this.current = { number, of: this.questionCount, text: tags?.text ?? '' };
-      // An unanswered question gone back to before the closing (2026-10-03)
-      // was put already: one mark per question, when it was first put.
-      if (number > this.last) {
-        this.last = number;
-        this.markDue = true;
-      }
+  /** One event, `now` in milliseconds. Returns who is speaking, if it says. */
+  heard(event: CallEvent, now: number): Speaker | null {
+    if (event.type === 'session.output_transcript.delta') {
+      if (this.last !== 'agent' || now - this.herLastAt > NEW_LINE_MS) this.caption = '';
+      this.caption += event.delta ?? '';
+      this.herLastAt = now;
+      this.last = 'agent';
+      return 'agent';
     }
-    if (tags?.ending === 'completed' || tags?.ending === 'paused') this.ending = tags.ending;
-  }
-
-  /** Her voice began, `atMs` into the recording: a question just given is
-   * put from here. */
-  speaking(atMs: number): void {
-    if (!this.markDue) return;
-    this.markDue = false;
-    this.marks.push(Math.max(0, Math.round(atMs)));
-  }
-
-  /** How many questions were put to the candidate. */
-  get asked(): number {
-    return this.marks.length;
+    if (event.type === 'session.input_transcript.delta') {
+      this.last = 'candidate';
+      return 'candidate';
+    }
+    if (event.type === 'session.closed') this.ending = 'completed';
+    return null;
   }
 }
 
