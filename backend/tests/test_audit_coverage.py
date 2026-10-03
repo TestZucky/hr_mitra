@@ -113,6 +113,7 @@ AUDITED: dict[tuple[str, str], str] = {
     ("PUT", "/applications/{application_id}/decision"): SHORTLISTED,
     ("POST", "/applications/{application_id}/prescreen-questions"): QUESTIONS_WRITTEN,
     ("POST", "/candidates/erasure"): CANDIDATE_ERASED,
+    ("DELETE", "/applications/{application_id}"): CANDIDATE_ERASED,
     # The interview (D21): the HR sending a new link, and the candidate's own
     # two steps, recorded against the HR who owns the interview.
     ("POST", "/applications/{application_id}/interview"): INTERVIEW_RESENT,

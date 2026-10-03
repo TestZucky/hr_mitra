@@ -16,6 +16,7 @@ import { NO_OPENING, retryScreening } from './api';
 import { CandidateHeader, FromTheCvCard } from './components/CandidateProfileCard';
 import { ContactButton, ContactCard } from './components/ContactCard';
 import { DecisionPanel } from './components/DecisionPanel';
+import { DeleteCandidateButton } from './components/DeleteCandidateButton';
 import { DownloadCvButton } from './components/DownloadCvButton';
 import { InterviewCard } from './components/InterviewCard';
 import { InterviewDigestCard } from './components/InterviewDigestCard';
@@ -180,6 +181,10 @@ export function CandidateDetailPage() {
           <div className="flex items-start gap-2">
             <DownloadCvButton applicationId={application.id} fileName={application.cvFileName} />
             <ContactButton application={application} />
+            {/* Not while the worker has the CV: the server refuses then. */}
+            {!inFlight(application) && (
+              <DeleteCandidateButton applicationId={application.id} name={name} backTo={home.to} />
+            )}
           </div>
         }
       />

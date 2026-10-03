@@ -80,7 +80,8 @@ export function DownloadCvButton({
         ) : (
           <Download size={13} strokeWidth={1.75} />
         )}
-        {working ? 'Preparing…' : 'Download CV'}
+        {/* Icon only on a phone, where the header row has no room left. */}
+        <span className="max-sm:hidden">{working ? 'Preparing…' : 'Download CV'}</span>
       </Button>
       {error !== null && (
         <p role="alert" className="mt-1.5 text-[12px] text-reject">

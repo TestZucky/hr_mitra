@@ -368,6 +368,27 @@ async def read_application(scope: CallerScope, application_id: UUID) -> Applicat
     return ApplicationDetailResponse.of(await service.detail(scope, application_id))
 
 
+@application_router.delete(
+    "/{application_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=problems(401, 404, 409, 422),
+)
+async def delete_application(
+    db: Session, scope: CallerScope, store: Store, request: Request, application_id: UUID
+) -> None:
+    """Delete one candidate from their opening: the CV, the screening, any
+    interview recording and photos, and the row itself. Credits already spent
+    on them are not given back."""
+    await service.delete_application(
+        db,
+        scope,
+        store,
+        client_ip(request),
+        application_id,
+        also_forget=lambda ids: interviews.forget_for(db, store, ids),
+    )
+
+
 @application_router.get("/{application_id}/cv", responses=problems(401, 404, 422))
 async def download_cv(
     db: Session, scope: CallerScope, store: Store, request: Request, application_id: UUID

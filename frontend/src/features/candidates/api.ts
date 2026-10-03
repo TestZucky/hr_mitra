@@ -51,6 +51,19 @@ export function fetchCvDownload(applicationId: string): Promise<CvDownload> {
 }
 
 /**
+ * Delete this candidate from their opening: the CV, the screening and any call
+ * recording. Credits already spent on them are not given back.
+ *
+ * Rejects with `ApiError`: 409 while the CV is still being screened, 404 for
+ * one that is not the caller's.
+ */
+export function deleteApplication(applicationId: string): Promise<void> {
+  return request<void>(`/applications/${encodeURIComponent(applicationId)}`, {
+    method: 'DELETE',
+  });
+}
+
+/**
  * What the HR decided about this candidate.
  *
  * `expectedUpdatedAt` is the `updatedAt` from the copy they were looking at,
