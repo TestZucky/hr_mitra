@@ -301,15 +301,26 @@ async def update(
     reaches first, and a constraint violation is a 500, not the 422 the
     caller should get.
 
-    A changed description is read again (T13.1): the requirements were taken
-    out of the old wording, and leaving them would screen CVs against an
-    opening that no longer says that. **On the same meter as a JD upload**,
+    A changed description is read again (T13.1), and so is one whose form
+    fields read with it changed (location, work mode, experience, notice
+    period, 2026-10-03): the requirements were taken out of the old wording,
+    and leaving them would screen CVs against an opening that no longer says
+    that. **On the same meter as a JD upload**,
     because it is the same model call, and without one a loop of edits was a
     way to spend on the model without end. 429 past it.
     """
     job = await get(scope, job_id)
     moving_to = changes.pop("status", None)
     rewritten = "description" in changes and changes["description"] != job.description
+    # The form's fields are read with it (2026-10-03), so changing one is
+    # reading it again too, once there is a description to read.
+    rewritten = rewritten or (
+        bool(job.description.strip())
+        and any(
+            field in changes and changes[field] != getattr(job, field)
+            for field in requirements.FORM_FIELDS
+        )
+    )
 
     if changes or moving_to:
         _must_be_editable(job)
@@ -589,7 +600,17 @@ async def extract_requirements(
     prompt = load_prompt(requirements.PROMPT_NAME, requirements.PROMPT_VERSION)
     try:
         completion = await llm.complete(
-            prompt=requirements.render(prompt.text, title=job.title, description=job.description),
+            prompt=requirements.render(
+                prompt.text,
+                title=job.title,
+                description=job.description,
+                form=requirements.form_details(
+                    location=job.location,
+                    work_mode=job.work_mode,
+                    experience=job.experience,
+                    notice_period=job.notice_period,
+                ),
+            ),
             prompt_version=prompt.version,
             expecting=requirements.ExtractedRequirements,
             reasoning_effort=requirements.REASONING_EFFORT,

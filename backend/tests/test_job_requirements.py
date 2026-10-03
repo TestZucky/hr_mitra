@@ -430,9 +430,10 @@ def test_creating_a_job_queues_the_extraction() -> None:
 
 
 def test_a_rewritten_description_is_read_again_and_other_edits_are_not() -> None:
-    """The requirements came out of the old wording. An edit to the title or
-    the notice period did not change what the opening asks for, and re-reading
-    on every `PATCH` would spend a model call on each one."""
+    """The requirements came out of the old wording. An edit to the title did
+    not change what the opening asks for, and re-reading on every `PATCH`
+    would spend a model call on each one. The notice period does since
+    2026-10-03: the form is read with the description."""
 
     async def check() -> None:
         async with transaction() as db:
@@ -490,7 +491,39 @@ def test_a_rewritten_description_is_read_again_and_other_edits_are_not() -> None
             # current.
             assert job.requirements_status == RequirementsStatus.PENDING
 
+            # The form's notice period is read with it (2026-10-03).
+            notice = BackgroundTasks()
+            await service.update(
+                db,
+                scope,
+                redis,
+                TaskQueue(broker, notice),
+                "203.0.113.5",
+                job.id,
+                {"notice_period": "30 days"},
+            )
+            assert [name for name, _ in _queued(notice)] == [requirements.EXTRACTION_TASK]
+
     asyncio.run(check())
+
+
+def test_the_form_goes_into_the_prompt_beside_the_description() -> None:
+    """Agreed 2026-10-03: a JD often says no notice period while the form
+    does, so the profile is read from both, and a field left empty says so."""
+    rendered = requirements.render(
+        load_prompt(requirements.PROMPT_NAME, requirements.PROMPT_VERSION).text,
+        title="Python Developer",
+        description=SAMPLE_JD,
+        form=requirements.form_details(
+            location="Pune", work_mode="HYBRID", experience=None, notice_period="30 days"
+        ),
+    )
+
+    assert "Location: Pune\nWork mode: Hybrid\nExperience: not given\nNotice period: 30 days" in (
+        rendered
+    )
+    assert "the form wins" in rendered
+    assert requirements.FORM_PLACEHOLDER not in rendered
 
 
 def test_creating_a_job_really_puts_a_message_on_the_stream() -> None:
