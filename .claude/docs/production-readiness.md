@@ -61,7 +61,7 @@ when signing up), which can cover the first months.
 | Service | Unit cost | Guard |
 | --- | --- | --- |
 | OpenAI: CV screening (gpt-5.4-mini) | ~₹0.35 per CV | Hard monthly limit on the prod project, for example $20 (~₹1,750), see "Spend caps" |
-| OpenAI: voice interview (realtime-mini, 10 min) | ~₹24 per call | Same limit |
+| OpenAI: voice interview (GPT-Live `gpt-live-1`, 10 min, since 2026-10-03) | ~₹44 per call | Same limit |
 | Razorpay (once billing is live; on hold) | ~2% + GST per payment, no monthly fee | None needed |
 
 Example: 5 HRs each screening 100 CVs and running 10 voice interviews is about

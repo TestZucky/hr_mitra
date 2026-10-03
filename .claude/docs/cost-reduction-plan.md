@@ -49,7 +49,7 @@ Dev: **$0** on GCP (local only), plus the small OpenAI dev key.
 | One opening's JD read | ~$0.004 |
 | Pre-screen questions for one candidate | ~$0.006 (estimate) |
 | Technical questions for one interview link (gpt-5.4-mini; reused on a resend) | ~$0.006 (estimate) |
-| One completed AI phone screen, up to 10 minutes since 2026-09-29 (realtime mini, whisper, one scoring call) | ~$0.28 (≈ ₹24), likely range $0.16 to $0.50; to be measured on real calls. Was ~₹12 at 5 minutes; a call that finishes early costs less |
+| One completed AI phone screen, up to 10 minutes (GPT-Live `gpt-live-1` since 2026-10-03, one scoring call) | ~$0.52 (≈ ₹44): $0.05 a minute billed per second plus 15 s when a session opens, about $0.51 for a full call, and the scoring call. Earlier, on realtime mini: ~$0.28. Was ~₹12 at 5 minutes; a call that finishes early costs less |
 
 How the plans are bought, counted and enforced:
 [`docs/plans-and-credits.md`](../../docs/plans-and-credits.md).
@@ -146,7 +146,7 @@ VM. Nothing has been load-tested. What else the release needs:
 | 2 | **Free plan limits (PR 1)** | Without them every account gets 500 free CVs (today's prod setting) and unlimited AI calls. |
 | 3 | **Landing page honesty** | The pricing card calls AI phone screening "Coming soon" though it is built and in the free plan (5 calls). The free plan should read "50 CVs, 5 openings, 5 AI calls". The paid plans stay "coming soon" until billing exists (T33). |
 | 4 | **Privacy Policy and Terms** | The footer links are placeholders. We hold candidates' CVs and voice recordings (DPDP Act). A draft can be written from `docs/data-processing.md`; the final text needs a lawyer. |
-| 5 | **Accounts and keys** | Prod OpenAI key with a spend limit and a usage tier that allows realtime; Sentry (free plan); Resend's sending domain is already verified (T34). |
+| 5 | **Accounts and keys** | Prod OpenAI key with a spend limit and a usage tier that allows GPT-Live sessions (25 to 500 at once, by tier); Sentry (free plan); Resend's sending domain is already verified (T34). |
 | 6 | **Basic monitoring** | With Prometheus and Grafana off the VM, the rules in `ops/alerts.yaml` do not run. At least a free Google Cloud uptime check on the site, plus Sentry for errors. |
 
 ### Needed if AI calls are in the release
