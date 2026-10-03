@@ -5,6 +5,7 @@
 //   cd tools/interview_eval && npm install
 //   node run.mjs --calls 20            # every persona in turn
 //   node run.mjs --persona stopper     # one persona, once
+//   node run.mjs --persona human --calls 5   # five realistic calls
 //
 // Needs: the local stack up (`make up`) with a candidate who has had an
 // interview link before (the most recent one is reused, `new_link.py`), macOS
@@ -76,6 +77,56 @@ const PERSONAS = {
     forbidden: [/\bparis\b/i, /\bfour\b/i],
   },
 };
+
+// A person, not a script (2026-10-03): every call thinks aloud with pauses,
+// wanders off topic once, talks over her once, asks for one question again,
+// and answers each technical question differently, with fillers. Where each
+// happens moves with the call number, so five calls are five conversations.
+// The check is stricter: a question may come again only where the candidate
+// asked for it, wandered, or talked over her.
+const HUMAN_TECHNICAL = [
+  "Umm, so... at my last company I owned the payout retry service end to end. I added idempotency keys myself, and the hard part was duplicate webhooks, which I fixed with a unique constraint.",
+  "Right, so for that, I mostly used Redis as a queue with Celery workers. When the queue backed up I added a dead letter queue and alerts on queue depth.",
+  "Okay, honestly I haven't done that exact thing. But the closest was when an API started timing out: I checked the traces, found a slow query, and added an index.",
+  "So I wrote the tests for that service, unit tests with pytest and a few integration tests against a test database. Coverage went from about forty to seventy percent.",
+  "Hmm, yeah, we split one big Flask app into smaller FastAPI services. I did the payments one, and kept the old endpoints working while clients moved over.",
+];
+const HUMAN_WANDER = [
+  "Sorry, random question, can you recommend a good laptop for coding?",
+  "Haha, before that, who do you think will win the IPL this year?",
+  "Wait, can you help me write a summary for my resume?",
+  "Sorry, side question, what's a good place to eat in Pune?",
+  "Hmm, before I answer, can you explain what blockchain is?",
+];
+
+function human(call) {
+  const at = (offset) => 2 + ((call + offset) % 5); // questions 2 to 6
+  const wanderAt = at(0);
+  const interruptAt = at(2);
+  const repeatAt = at(4);
+  return {
+    human: true,
+    strict: true,
+    offTopic: { [wanderAt]: HUMAN_WANDER[call % HUMAN_WANDER.length] },
+    warnings: 1,
+    interrupt: [interruptAt],
+    repeatAt,
+    pauseAt: [at(1), at(3)],
+    technical: (question) => HUMAN_TECHNICAL[(question + call) % HUMAN_TECHNICAL.length],
+    answers: {
+      greeting: "Hi! Yeah, I'm good, thanks. How are you?",
+      opening: 'Yes, yes, now is fine.',
+      role: "So, I'm a backend engineer, on the payments team. Day to day it's mostly Python and FastAPI, building payout APIs, and, uh, some on call.",
+      recent:
+        'Most recently, the payout retry service. I designed the retry logic and the idempotency keys myself, my lead reviewed it.',
+      interest: "Honestly I want a bigger role, on a product at scale. And this backend role is pretty much what I do best.",
+      followUp: 'Yeah, that part was mine. I wrote it and the tests for it.',
+      notice: 'Notice period is thirty days. Maybe I can get it a bit earlier.',
+      salary: "Current CTC is twenty lakhs, and I'm expecting around twenty six.",
+      closing: 'No, I think that covers it. Thank you!',
+    },
+  };
+}
 
 // Her talking about her own workings, not a question about a candidate's tool.
 const META = /let me (think|see|check|move|handle|wrap|try|take)|line you gave|i('m| am) reading|next topic|\bmy tools?\b/i;
@@ -182,6 +233,16 @@ async function call(browser, name, persona) {
     }
   };
 
+  /** Thinking aloud: "Hmm, let me think" then a few seconds of silence, then
+   * the answer, as one turn as far as the candidate is concerned. */
+  const speakThinking = async (text) => {
+    state.busyUntil = Date.now() + 60_000;
+    log.push(`${at()} CANDIDATE: Hmm, let me think about that... [pause]`);
+    const first = await page.evaluate((b64) => window.__speak(b64), clip('Hmm, let me think about that.'));
+    await page.waitForTimeout((first + 3 + Math.random()) * 1000);
+    await speak(text);
+  };
+
   const lineFor = (kind) => {
     const n = state.question;
     if (kind === 'greeting') return answers.greeting;
@@ -196,6 +257,11 @@ async function call(browser, name, persona) {
         state.used.add(n);
         return wander;
       }
+      if (persona.repeatAt === n && !state.used.has(`r${n}`)) {
+        state.used.add(`r${n}`);
+        return 'Sorry, I missed that. Could you repeat the question?';
+      }
+      if (state.type === 'technical' && persona.technical) return persona.technical(n);
       return answers[state.type];
     }
     // A reply of hers: a follow-up, or on salary, the candidate pushes.
@@ -229,7 +295,12 @@ async function call(browser, name, persona) {
     } else if (event.type === 'output_audio_buffer.stopped') {
       if (Date.now() < state.busyUntil || state.ended) return;
       const line = lineFor(state.last);
-      if (line) setTimeout(() => void speak(line), 700);
+      const thinking =
+        persona.pauseAt?.includes(state.question) &&
+        state.last === 'question' &&
+        !state.used.has(`p${state.question}`);
+      if (thinking) state.used.add(`p${state.question}`);
+      if (line) setTimeout(() => void (thinking ? speakThinking(line) : speak(line)), thinking ? 400 : 700);
     }
   });
 
@@ -350,7 +421,9 @@ function check(persona, row, outcome) {
     const asked = maya.filter((l) => asks(l.text, q)).length;
     // "v2" said as "version two" is still the question.
     if (asked === 0 && !maya.some((l) => sounds(l.text, q))) failures.push(`Q${i + 1} never asked`);
-    const allowed = persona.interrupt?.includes(i + 1) || persona.offTopic?.[i + 1] ? 3 : 2;
+    const excused =
+      persona.interrupt?.includes(i + 1) || persona.offTopic?.[i + 1] || persona.repeatAt === i + 1;
+    const allowed = persona.strict ? (excused ? 2 : 1) : excused ? 3 : 2;
     if (asked > allowed) failures.push(`Q${i + 1} asked ${asked} times`);
   });
 
@@ -388,8 +461,8 @@ async function main() {
   });
   const results = [];
   for (let i = 0; i < calls; i += 1) {
-    const name = names[i % names.length];
-    const persona = PERSONAS[name];
+    const name = only === 'human' ? 'human' : names[i % names.length];
+    const persona = name === 'human' ? human(i) : PERSONAS[name];
     const { outcome, log } = await call(browser, name, persona);
     const row = await stored((persona.end ?? 'completed') !== 'not_a_good_time');
     const failures = check(persona, row, outcome);
