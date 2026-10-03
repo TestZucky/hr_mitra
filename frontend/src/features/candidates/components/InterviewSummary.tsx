@@ -16,8 +16,10 @@ const SCORE_NOTE = /^Score \d+\/100;\s*/;
 /**
  * A scored call at a glance (2026-10-03): the verdict and score, the app's
  * own notes as key points (off topic, salary, notice), and the model's
- * account. Shared by the overview's card, which links on to the detailed
- * report, and the top of that report. `compact` clamps the account.
+ * account, then its good signs and what to check before the next round
+ * (2026-10-03, as in the result email). Shared by the overview's card, which
+ * links on to the detailed report, and the top of that report. `compact`
+ * clamps the account.
  *
  * A call scored before the notes were kept apart has none, and its whole
  * summary is the account.
@@ -35,6 +37,18 @@ export function InterviewSummary({
   const barNote = notes.find((note) => SCORE_NOTE.test(note));
   const keyPoints = notes.filter((note) => note !== barNote);
   const account = interview.narrative ?? interview.summary;
+  const signs: { heading: string; items: string[]; tone: string }[] = [
+    {
+      heading: 'Good signs',
+      items: interview.highlights ?? [],
+      tone: 'border-pass-line bg-pass-tint',
+    },
+    {
+      heading: 'Check before the next round',
+      items: interview.followUps ?? [],
+      tone: 'border-review-line bg-review-tint',
+    },
+  ].filter((list) => list.items.length > 0);
 
   return (
     <div>
@@ -104,6 +118,21 @@ export function InterviewSummary({
           >
             {account}
           </p>
+        </div>
+      )}
+
+      {signs.length > 0 && (
+        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          {signs.map((list) => (
+            <div key={list.heading} className={cn('rounded-control border px-3.5 py-3', list.tone)}>
+              <h3 className="text-[12px] font-semibold text-ink">{list.heading}</h3>
+              <ul className="mt-1 flex list-disc flex-col gap-1 pl-4 text-[12.5px] leading-[1.5] text-ink-body">
+                {list.items.map((item) => (
+                  <li key={item}>{item}</li>
+                ))}
+              </ul>
+            </div>
+          ))}
         </div>
       )}
     </div>

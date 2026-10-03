@@ -567,6 +567,10 @@ export interface Interview {
    * Null `notes` on calls scored before; their `narrative` is the summary. */
   notes: string[] | null;
   narrative: string | null;
+  /** The model's good signs and things to check before the next round
+   * (2026-10-03), each a short phrase. Null on calls scored before. */
+  highlights: string[] | null;
+  followUps: string[] | null;
   result: InterviewResult | null;
   /** The call's score out of 100, the one the result was decided on. Null
    * until scored, and on calls scored before it was saved. */

@@ -2132,7 +2132,11 @@ def test_a_call_is_marked_against_its_opening_bar_and_says_so() -> None:
             job.min_match_percent = 80
             await db.commit()
 
-            await _score(db, store, hr_user_id, interview_id, _marks(*(7,) * 6), Inbox())
+            marks = _marks(*(7,) * 6)
+            marks.highlights = ["Already in Pune", " "]
+            marks.follow_ups = ["Asked about the salary hike"]
+            inbox = Inbox()
+            await _score(db, store, hr_user_id, interview_id, marks, inbox)
 
             db.expire_all()
             interview = await db.get(Interview, interview_id)
@@ -2140,10 +2144,18 @@ def test_a_call_is_marked_against_its_opening_bar_and_says_so() -> None:
             assert interview.result == InterviewResult.UNSURE
             assert interview.summary is not None
             # Out of 100 by the link's weights (2026-10-02).
-            assert interview.summary.startswith("Score ")
+            assert interview.summary.startswith("Notice period was not given. Score ")
             assert "/100; this opening's 80% bar passes at 80 and rejects under 50." in (
                 interview.summary
             )
+            # The email's two boxes (2026-10-03): the app's flags lead what to
+            # check, and the bar is a plain fact.
+            assert interview.highlights == ["Already in Pune"]
+            summary, facts, good_signs, to_check = inbox.interview_result_bodies[0]
+            assert summary == "A summary."
+            assert facts[0].startswith("Score 70/100")
+            assert good_signs == ["Already in Pune"]
+            assert to_check == ["Notice period was not given.", "Asked about the salary hike"]
 
     asyncio.run(check())
 
@@ -2843,3 +2855,6 @@ def test_a_notice_period_past_the_opening_limit_is_a_flag() -> None:
     )
     Subject.max_notice_days = 90
     assert service._notice_flag(marked, Subject()) is None  # type: ignore[arg-type]
+    # Not given at all is a flag too (2026-10-03), whatever the limit.
+    unsaid = Assessment(answers=[], summary="")
+    assert service._notice_flag(unsaid, Subject()) == "Notice period was not given."  # type: ignore[arg-type]

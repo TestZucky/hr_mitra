@@ -65,6 +65,8 @@ function interview(overrides: Partial<Interview> = {}): Interview {
     summary: null,
     notes: null,
     narrative: null,
+    highlights: null,
+    followUps: null,
     result: null,
     score: null,
     ...overrides,

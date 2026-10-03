@@ -29,7 +29,10 @@ PROMPT_NAME = "assess_interview"
 # v6 (2026-10-02): no follow-ups on the call any more; the reason for switching
 # and the notice period are marked on a clear answer, as salary is, now that
 # they carry points.
-PROMPT_VERSION = "v6"
+# v7 (2026-10-03): the summary is two sentences on their work and why they are
+# looking, and the rest comes back as two short lists, good signs and things
+# to check, which the result email shows as two boxes.
+PROMPT_VERSION = "v7"
 
 # Marks out of ten. A PASS answers everything and averages the pass mark or
 # better; a FAIL averages under the fail mark or leaves half the questions
@@ -81,7 +84,15 @@ class Assessment(BaseModel):
     notice_period_days: int | None = Field(
         default=None, description="Their notice period in days, null if not said."
     )
-    summary: str = Field(description="Two or three sentences for the hiring team. No verdict.")
+    summary: str = Field(description="Two sentences for the hiring team. No verdict.")
+    highlights: list[str] = Field(
+        default_factory=list,
+        description="Up to three good signs from the call, each a short phrase.",
+    )
+    follow_ups: list[str] = Field(
+        default_factory=list,
+        description="Up to three things to check before the next round, each a short phrase.",
+    )
 
 
 @dataclass(frozen=True, slots=True)
