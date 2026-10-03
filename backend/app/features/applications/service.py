@@ -1818,6 +1818,14 @@ class InterviewSubject:
     job_location: str | None
     job_work_mode: str | None
     company: str | None
+    # What the interviewer answers questions about the role from (2026-10-03):
+    # the JD, and the form's experience and notice period.
+    job_description: str
+    job_experience: str | None
+    job_notice_period: str | None
+    # Where the HR hires, as an ISO 3166 code: the interviewer's voice and
+    # accent follow it.
+    country: str
     # The opening's salary range in lakhs a year, for the interview's scoring
     # to compare an expectation with (D21). Either may be unset. Never sent to
     # the candidate's page: the interviewer holds them to the hike cap instead.
@@ -1861,6 +1869,10 @@ async def interview_subject(
         job_location=job.location,
         job_work_mode=job.work_mode,
         company=profile.company_name if profile else None,
+        job_description=job.description,
+        job_experience=job.experience,
+        job_notice_period=job.notice_period,
+        country=profile.country if profile else "IN",
         salary_min_lpa=float(job.salary_min_lpa) if job.salary_min_lpa is not None else None,
         salary_max_lpa=float(job.salary_max_lpa) if job.salary_max_lpa is not None else None,
         max_hike_percent=job.max_hike_percent,

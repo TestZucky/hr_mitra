@@ -189,7 +189,7 @@ class StartRequest(BaseModel):
 
 class StartResponse(BaseModel):
     """What the page needs for one attempt: no script (2026-10-01), the
-    interviewer gets every line from the server. No key and no session: the
+    interviewer's brief stays on the server. No key and no session: the
     page connects through `POST /interviews/{token}/call`."""
 
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)

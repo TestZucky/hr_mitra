@@ -695,7 +695,7 @@ class PublicInterview:
 @dataclass(frozen=True, slots=True)
 class Started:
     """What the page needs for one attempt, and no more (2026-10-01): the
-    interviewer gets each line from the server, so the questions, the hike
+    interviewer's brief stays on the server, so the questions, the hike
     cap and the rest never reach the candidate's browser ahead of time."""
 
     # Which attempt this is, so a page that starts again is a new call.
@@ -868,15 +868,9 @@ class OpenedInterviewCall:
     interview_id: UUID
     hr_user_id: UUID
     max_seconds: int
-    # Her first line, word for word, so the conductor can check it was said.
-    greeting: str
-    # The agenda the server holds for the call (`agenda.py`): the lines the
-    # interviewer gets from `next_question`, in order.
-    opening: str
+    # Her questions, in order: the server files each answer under the one her
+    # words asked, and has her ask any she missed (`live_call.py`).
     questions: list[str]
-    closing: str
-    technical: list[int]
-    notes: dict[int, str]
 
 
 async def open_call(
@@ -913,52 +907,40 @@ async def open_call(
     subject = await applications.interview_subject(db, scope, interview.application_id)
     if subject is None:
         raise NotFoundError(_NO_LINK)
-    first_name = _first_name(subject.candidate_name)
     max_minutes = max(1, settings.interview_max_seconds // 60)
-    greeting = script.greeting(first_name=first_name, company=subject.company)
+    questions = list(interview.questions)
     opened = await voice.open_call(
         offer_sdp=offer_sdp,
         instructions=script.instructions(
-            first_name=first_name,
+            first_name=_first_name(subject.candidate_name),
             job_title=subject.job_title,
             company=subject.company,
             max_minutes=max_minutes,
-            greeting=greeting,
-            role_facts=script.role_facts(
+            questions=questions,
+            facts=script.role_facts(
                 job_title=subject.job_title,
                 work_mode=subject.job_work_mode,
                 job_location=subject.job_location,
+                experience=subject.job_experience,
+                notice_period=subject.job_notice_period,
             ),
+            description=script.without_pay(subject.job_description),
+            max_hike_percent=subject.max_hike_percent,
+            country=subject.country,
         ),
-        tools=script.tools(),
+        voice=script.voice_for(subject.country).voice,
     )
     interview.call_id = opened.call_id
     interview.heard_state = HeardState.LISTENING
     await db.flush()
-    questions = list(interview.questions)
     return OpenedInterviewCall(
         answer_sdp=opened.answer_sdp,
         call_id=opened.call_id,
         interview_id=interview.id,
         hr_user_id=interview.hr_user_id,
         max_seconds=settings.interview_max_seconds,
-        greeting=greeting,
-        opening=script.opening(job_title=subject.job_title, max_minutes=max_minutes),
         questions=questions,
-        closing=script.CLOSING,
-        technical=script.technical_positions(questions),
-        notes=_answer_notes(questions),
     )
-
-
-def _answer_notes(questions: list[str]) -> dict[int, str]:
-    """What to do with an answer, by question: the salary one is asked and
-    noted, never negotiated (`script.SALARY_NOTE`)."""
-    return {
-        index: script.SALARY_NOTE
-        for index, question in enumerate(questions)
-        if question == script.SALARY_QUESTION
-    }
 
 
 async def store_hearing(
@@ -1079,6 +1061,9 @@ async def add_photo(
     )
 
 
+_TALK_LATER = "You asked to talk later. Open the same link again when you are ready."
+
+
 async def finish(
     db: AsyncSession,
     store: ObjectStore,
@@ -1100,6 +1085,11 @@ async def finish(
     interview = await _usable(db, token, for_update=True)
     if interview.started_at is None:
         raise ConflictError(_NOT_STARTED, code="INTERVIEW_NOT_STARTED")
+    # The candidate asked to talk later (2026-10-03): the server heard her
+    # say goodbye before any question, so the link stays theirs. The page
+    # ends every call the same way; this is where it is told which kind.
+    if ended_because(interview.heard) == script.NOT_A_GOOD_TIME:
+        raise ConflictError(_TALK_LATER, code="CALL_PAUSED")
     marks = question_marks[: len(interview.questions)]
     if any(mark < 0 for mark in marks) or marks != sorted(marks):
         raise UnprocessableError("The question timings are not in order.")

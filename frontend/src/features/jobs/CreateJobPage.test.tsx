@@ -160,11 +160,11 @@ describe('CreateJobPage', () => {
       workMode: 'HYBRID',
       salaryMinLpa: '18',
       salaryMaxLpa: '24',
-      maxHikePercent: 30,
     });
     // Blank is not an answer, and the API rejects an unknown field, so an
     // untouched optional one is absent rather than an empty string.
     expect(sent).not.toHaveProperty('experience');
+    expect(sent).not.toHaveProperty('maxHikePercent');
     // No status: a new opening is a draft, and the API decides that.
     expect(sent).not.toHaveProperty('status');
     // AI phone screens on with no limit is the server's default.
@@ -248,18 +248,17 @@ describe('CreateJobPage', () => {
     expect(createJob).not.toHaveBeenCalled();
   });
 
-  it('offers a 30% hike by default, and sends none once the field is cleared', async () => {
+  it('leaves the hike empty unless the HR fills it in (2026-10-03)', async () => {
     createJob.mockResolvedValue(SAVED);
     renderForm();
 
     const hike = screen.getByLabelText(/max hike on current salary/i);
-    expect(hike).toHaveValue('30');
-    // Cleared: the interviewer only notes the expectation.
-    await userEvent.clear(hike);
+    expect(hike).toHaveValue('');
+    await userEvent.type(hike, '25');
     await fillAndSubmit();
 
     await waitFor(() => expect(createJob).toHaveBeenCalled());
-    expect(createJob.mock.calls[0][0]).not.toHaveProperty('maxHikePercent');
+    expect(createJob.mock.calls[0][0]).toMatchObject({ maxHikePercent: 25 });
   });
 
   it('asks how strict to be, and sends the bar it was left at or moved to', async () => {

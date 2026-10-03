@@ -1,11 +1,11 @@
 """The server's own line into each live interview call (D21, 2026-09-28).
 
 One task per call, in the API process that opened it: it hears the call
-through OpenAI's sideband, keeps what was said as OpenAI heard it, and
-**conducts it** (2026-10-01, `conductor.py`): answers the interviewer's tool
-calls with the next question, tells her when time is short, **hangs up at the
-time limit** (the page's timer is only the page's), and **hangs up at once if
-the page writes to her**. What it heard is what the interview is scored from.
+through OpenAI's sideband, keeps what was said as OpenAI heard it, and steps
+in where it must (`live_call.py`): the greeting, a question she missed, the
+time, and **the end of the session**, after her goodbye or at the time limit
+(the page's timer is only the page's). What it heard is what the interview
+is scored from.
 
 In the API rather than on the worker: a call is a few minutes of an idle
 connection, and the worker's few task slots are for CPU and model work that
@@ -24,8 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.core.ownership import Scope
 from app.core.voice import VoiceClient, VoiceError
 from app.features.interviews import service
-from app.features.interviews.agenda import Agenda
-from app.features.interviews.conductor import Conductor
+from app.features.interviews.live_call import LiveCall
 from app.features.interviews.model import HeardState
 
 logger = logging.getLogger(__name__)
@@ -69,23 +68,18 @@ class CallListeners:
         await asyncio.gather(*self._lines, return_exceptions=True)
 
     async def hear(self, call: service.OpenedInterviewCall) -> None:
-        """Hear and conduct `call` to its end, and store what was heard."""
-        conductor = Conductor(
-            agenda=Agenda(
-                opening=call.opening,
-                questions=call.questions,
-                closing=call.closing,
-                technical=call.technical,
-                notes=call.notes,
-            ),
-            max_seconds=call.max_seconds,
-            greeting=call.greeting,
-        )
+        """Hear `call` to its end, step in where it must, and store what was
+        heard. Stored as soon as the call is to end, too, so why it ended is
+        known before the page's upload arrives (a candidate who asked to talk
+        later keeps the link)."""
+        live = LiveCall(questions=call.questions, max_seconds=call.max_seconds)
         events: asyncio.Queue[Any] = asyncio.Queue()
         reader = asyncio.create_task(self._read(call.call_id, events))
         loop = asyncio.get_running_loop()
         began = loop.time()
         state = HeardState.HEARD
+        stored_ending = False
+        ticked = 0.0
         try:
             while True:
                 try:
@@ -104,7 +98,7 @@ class CallListeners:
                     break
                 if event is not None and event.get("type") == "error":
                     # Said only to this line: something the server sent was
-                    # refused. Logged, so a refused reply is seen.
+                    # refused. Logged, so a refused command is seen.
                     logger.warning(
                         "the call refused something the server sent",
                         extra={
@@ -114,40 +108,40 @@ class CallListeners:
                             "detail": (event.get("error") or {}).get("message"),
                         },
                     )
-                sends = conductor.tick(at) if event is None else conductor.take(event, at)
+                sends = [] if event is None else live.take(event, at)
+                # The clock, every second whatever arrives: a live call never
+                # goes a second without an event (2026-10-03, her goodbye was
+                # never seen to end, so the call was never ended).
+                if event is None or at - ticked >= TICK_SECONDS:
+                    ticked = at
+                    sends += live.tick(at)
                 for sent in sends:
                     await self._send(call.call_id, sent)
-                if conductor.tampered:
-                    state = HeardState.TAMPERED
-                    logger.warning(
-                        "the page wrote to the interviewer, so the call was ended",
-                        extra={
-                            "event": "interview.tampered",
-                            "interviewId": str(call.interview_id),
-                        },
-                    )
-                    await self._hang_up(call.call_id)
-                    break
-                due = conductor.hang_up_at
+                if live.ended is not None and not stored_ending:
+                    stored_ending = True
+                    await self._store(call, live, HeardState.HEARD)
+                due = live.hang_up_at
                 if (due is not None and at >= due) or at >= call.max_seconds + OVERRUN_SECONDS:
-                    # Over: cut, and what was said up to here stands.
+                    # Over: closed, and what was said up to here stands.
                     await self._hang_up(call.call_id)
-                    await self._drain(conductor, events)
+                    await self._drain(live, events)
                     break
         except asyncio.CancelledError:
             reader.cancel()
-            await asyncio.shield(self._store(call, conductor, HeardState.LOST))
+            await asyncio.shield(self._store(call, live, HeardState.LOST))
             raise
         reader.cancel()
-        await self._store(call, conductor, state)
+        live.hearing.finish()
+        await self._store(call, live, state)
 
     @staticmethod
-    async def _drain(conductor: Conductor, events: asyncio.Queue[Any]) -> None:
+    async def _drain(live: LiveCall, events: asyncio.Queue[Any]) -> None:
         """Hear what is still arriving after the hang-up, nothing sent back."""
+        loop = asyncio.get_running_loop()
         with contextlib.suppress(TimeoutError):
             async with asyncio.timeout(DRAIN_SECONDS):
                 while (event := await events.get()) not in (_CLOSED, _LOST):
-                    conductor.hearing.take(event)
+                    live.hearing.take(event, loop.time())
 
     async def _read(self, call_id: str, events: asyncio.Queue[Any]) -> None:
         try:
@@ -181,7 +175,7 @@ class CallListeners:
             await self._voice.hang_up(call_id)
 
     async def _store(
-        self, call: service.OpenedInterviewCall, conductor: Conductor, state: HeardState
+        self, call: service.OpenedInterviewCall, live: LiveCall, state: HeardState
     ) -> None:
         try:
             async with self._session_factory() as db:
@@ -190,7 +184,7 @@ class CallListeners:
                     Scope(db, call.hr_user_id),
                     call.interview_id,
                     call.call_id,
-                    heard=conductor.hearing.heard(),
+                    heard=live.hearing.heard(),
                     state=state,
                 )
                 await db.commit()

@@ -2,19 +2,20 @@
 
 Three things:
 
-- **A call the candidate's browser joins, opened here.** The browser talks to
-  the realtime model directly over WebRTC, so nothing of ours sits in the audio
-  path and no media server is needed, but **the call is opened by this
-  server**, from the browser's offer, with our key and our instructions (the
-  "unified interface"). The browser never holds a key, so it cannot open a
-  second session on our account.
-- **A line into that call** (the "sideband"): the server listens to the same
-  session the candidate is on and hears what they said as OpenAI heard it,
-  can see the page try to change the session, can hang up, and **talks to the
-  interviewer on it** (2026-10-01): it answers her tool calls with the next
-  question and tells her when time is short. **The interview is scored from
-  this, never from anything the browser sends**: a page can be made to upload
-  anything (measured 2026-09-28).
+- **A call the candidate's browser joins, opened here.** Since 2026-10-03 a
+  GPT-Live session (`gpt-live-1`): full duplex, so she listens while she
+  speaks and handles pauses, interruptions and "mm-hm"s herself. The browser
+  talks to it directly over WebRTC, so nothing of ours sits in the audio path,
+  but **the session is opened by this server**, from the browser's offer,
+  with our key, our instructions and the voice. The browser never holds a
+  key, so it cannot open a second session on our account.
+- **A line into that call** (the "sideband"): the server hears both sides'
+  words as OpenAI heard them, and steers the call on it: starts the greeting,
+  adds an instruction (time is short, a question was missed), and ends the
+  session. **The interview is scored from this, never from anything the
+  browser sends**: a page can be made to upload anything (measured
+  2026-09-28). Only this line can send commands; the browser's data channel
+  only receives.
 - **A transcript of an uploaded recording**, for a call the line could not
   hear, whose result then goes to the HR rather than moving anybody.
 
@@ -37,8 +38,12 @@ from app.core.config import ConfigurationError, Settings
 
 logger = logging.getLogger(__name__)
 
-CALLS_ENDPOINT = "https://api.openai.com/v1/realtime/calls"
-SIDEBAND_URL = "wss://api.openai.com/v1/realtime?call_id={call_id}"
+SESSIONS_ENDPOINT = "https://api.openai.com/v1/live/sessions"
+SIDEBAND_URL = "wss://api.openai.com/v1/live/sessions/{call_id}/attach"
+
+# What the line into a call is sent and never needs: the audio both ways,
+# about two hundred events a second, each a block of base64.
+_AUDIO_EVENTS = ('"session.input_audio.append"', '"session.output_audio.delta"')
 
 # Opening a call: quick, and a provider that has said nothing for this long
 # is not slow, it is gone.
@@ -55,8 +60,8 @@ class VoiceError(Exception):
 
 @dataclass(frozen=True, slots=True)
 class OpenedCall:
-    """A call OpenAI has opened: the answer the browser connects with, and the
-    id this server listens to and hangs up by."""
+    """A session OpenAI has opened: the answer the browser connects with, and
+    the session's id, which this server listens to and ends it by."""
 
     answer_sdp: str
     call_id: str
@@ -73,9 +78,7 @@ class Segment:
 
 
 class VoiceClient(Protocol):
-    async def open_call(
-        self, *, offer_sdp: str, instructions: str, tools: list[dict[str, Any]]
-    ) -> OpenedCall: ...
+    async def open_call(self, *, offer_sdp: str, instructions: str, voice: str) -> OpenedCall: ...
 
     def listen(self, call_id: str) -> AsyncIterator[dict[str, Any]]: ...
 
@@ -104,11 +107,9 @@ class FakeVoiceClient:
     sent: list[dict[str, Any]] = field(default_factory=list)
     hung_up: list[str] = field(default_factory=list)
 
-    async def open_call(
-        self, *, offer_sdp: str, instructions: str, tools: list[dict[str, Any]]
-    ) -> OpenedCall:
-        self.opened.append({"offer": offer_sdp, "instructions": instructions, "tools": tools})
-        return OpenedCall(answer_sdp="v=0 fake answer", call_id=f"rtc_fake_{len(self.opened)}")
+    async def open_call(self, *, offer_sdp: str, instructions: str, voice: str) -> OpenedCall:
+        self.opened.append({"offer": offer_sdp, "instructions": instructions, "voice": voice})
+        return OpenedCall(answer_sdp="v=0 fake answer", call_id=f"live_fake_{len(self.opened)}")
 
     async def listen(self, call_id: str) -> AsyncIterator[dict[str, Any]]:
         if self.line_fails:
@@ -143,98 +144,52 @@ class OpenAiVoiceClient:
         *,
         key: str,
         model: str,
-        voice: str,
         transcription_model: str,
-        call_transcription_model: str,
-        vad_eagerness: str = "high",
     ) -> None:
         self._http = http
         self._sdk = sdk
         self._key = key
         self._model = model
-        self._voice = voice
         self._transcription_model = transcription_model
-        self._call_transcription_model = call_transcription_model
-        self._vad_eagerness = vad_eagerness
         # Each call's open line, for `send`: the same socket `listen` reads.
         self._lines: dict[str, websockets.ClientConnection] = {}
 
-    async def open_call(
-        self, *, offer_sdp: str, instructions: str, tools: list[dict[str, Any]]
-    ) -> OpenedCall:
-        """Open the call from the browser's offer, configured **here**, not by
-        the page: the instructions, the tools and how a turn ends are ours, and
-        so is the key. Returns OpenAI's answer for the browser, and the call's
-        id from the `Location` header, which only this server ever learns."""
-        session: dict[str, Any] = {
-            "type": "realtime",
-            "model": self._model,
-            "instructions": instructions,
-            "tools": tools,
-            "tool_choice": "auto",
-            # Short replies are the brief as much as the instructions are:
-            # a cap on what one turn can cost and how long it can talk.
-            "max_output_tokens": 1024,
-            "audio": {
-                "input": {
-                    "noise_reduction": {"type": "near_field"},
-                    # What the line into the call reads the candidate's
-                    # words from, as OpenAI heard them.
-                    # English only: a short noise heard as another
-                    # language ("그게") was taken for an answer.
-                    "transcription": {
-                        "model": self._call_transcription_model,
-                        "language": "en",
-                    },
-                    # Understands a pause mid-thought as a pause, not the
-                    # end of the answer, and lets the candidate interrupt.
-                    # Eagerness "high" by default: on "medium" a short
-                    # answer ("Yes, now is fine") left it unsure and it
-                    # waited out ~4.7 s, measured; the reply itself takes
-                    # under a second. A setting since 2026-10-03
-                    # (OPENAI_REALTIME_VAD_EAGERNESS), to try calmer
-                    # commits without a deploy.
-                    # **She never replies by herself**: this server asks,
-                    # on its line, for a silent decision after each turn
-                    # and then for her reply in its words (2026-10-01,
-                    # `conductor.py`). Left to reply by herself she spoke
-                    # her thinking aloud; the page asking for every reply
-                    # before that repeated questions and could not end
-                    # the call.
-                    "turn_detection": {
-                        "type": "semantic_vad",
-                        "eagerness": self._vad_eagerness,
-                        "create_response": False,
-                        "interrupt_response": True,
-                    },
-                },
-                "output": {"voice": self._voice},
+    async def open_call(self, *, offer_sdp: str, instructions: str, voice: str) -> OpenedCall:
+        """Open the session from the browser's offer, configured **here**, not
+        by the page: the instructions, the voice and the key are ours. Returns
+        OpenAI's answer for the browser, and the session's id, which only this
+        server ever learns. Not stored by OpenAI: the call is ours to keep."""
+        body = {
+            "session": {
+                "model": self._model,
+                "instructions": instructions,
+                "audio": {"output": {"voice": voice}},
+                "store": False,
             },
+            "transport": {"type": "webrtc", "sdp": offer_sdp},
         }
         try:
-            response = await self._http.post(
-                CALLS_ENDPOINT,
-                files={"sdp": (None, offer_sdp), "session": (None, json.dumps(session))},
-            )
+            response = await self._http.post(SESSIONS_ENDPOINT, json=body)
             response.raise_for_status()
-            call_id = response.headers["location"].rstrip("/").rsplit("/", 1)[-1]
-            answer = response.text
+            opened = response.json()
+            call_id = str(opened["session"]["id"])
+            answer = str(opened["transport"]["sdp"])
         except httpx2.HTTPStatusError as exc:
             logger.warning(
-                "the realtime session was refused",
+                "the live session was refused",
                 extra={"event": "voice.session_refused", "status": exc.response.status_code},
             )
             raise VoiceError(
                 f"OpenAI refused the session with HTTP {exc.response.status_code}"
             ) from None
-        except (httpx2.HTTPError, KeyError, ValueError) as exc:
+        except (httpx2.HTTPError, KeyError, TypeError, ValueError) as exc:
             logger.warning(
-                "the realtime session could not be opened",
+                "the live session could not be opened",
                 extra={"event": "voice.session_failed", "cause": type(exc).__name__},
             )
             raise VoiceError("OpenAI could not be reached to open the session") from None
-        if not call_id.startswith("rtc_") or not answer:
-            raise VoiceError("OpenAI opened the call without an id or an answer")
+        if not call_id.startswith("live_") or not answer:
+            raise VoiceError("OpenAI opened the session without an id or an answer")
         return OpenedCall(answer_sdp=answer, call_id=call_id)
 
     async def listen(self, call_id: str) -> AsyncIterator[dict[str, Any]]:
@@ -250,6 +205,10 @@ class OpenAiVoiceClient:
                 self._lines[call_id] = line
                 try:
                     async for raw in line:
+                        # The audio itself, both ways, many times a second:
+                        # not read here, so not decoded (2026-10-03).
+                        if any(kind in raw[:120] for kind in _AUDIO_EVENTS):
+                            continue
                         yield json.loads(raw)
                 finally:
                     self._lines.pop(call_id, None)
@@ -263,8 +222,8 @@ class OpenAiVoiceClient:
             raise VoiceError("OpenAI could not be reached to listen to the call") from None
 
     async def send(self, call_id: str, event: dict[str, Any]) -> None:
-        """Say something to the session on the call's open line: a tool's
-        answer, a note to the interviewer, a request to reply."""
+        """A command on the call's open line: something for her to say, an
+        instruction, or the end of the session."""
         line = self._lines.get(call_id)
         if line is None:
             raise VoiceError("the call's line is not open")
@@ -274,17 +233,15 @@ class OpenAiVoiceClient:
             raise VoiceError("the call's line closed") from None
 
     async def hang_up(self, call_id: str) -> None:
-        """End the call for everybody on it. A call already over is not an error."""
+        """End the session for everybody on it, on its own line. A call whose
+        line is already closed is over, which is not an error."""
+        line = self._lines.get(call_id)
+        if line is None:
+            return
         try:
-            response = await self._http.post(f"{CALLS_ENDPOINT}/{call_id}/hangup")
-            if response.status_code not in (200, 404):
-                response.raise_for_status()
-        except httpx2.HTTPError as exc:
-            logger.warning(
-                "a call could not be hung up",
-                extra={"event": "voice.hang_up_failed", "cause": type(exc).__name__},
-            )
-            raise VoiceError("OpenAI could not be reached to end the call") from None
+            await line.send(json.dumps({"type": "session.close"}))
+        except websockets.ConnectionClosed:
+            return
 
     async def transcribe(self, *, audio: bytes, file_name: str) -> list[Segment]:
         """The candidate's side, with a start and end per stretch of speech."""
@@ -323,11 +280,8 @@ def create_voice_client(settings: Settings) -> VoiceClient:
         ),
         AsyncOpenAI(api_key=key, timeout=TRANSCRIPTION_TIMEOUT_SECONDS),
         key=key,
-        model=settings.openai_realtime_model,
-        voice=settings.openai_realtime_voice,
+        model=settings.openai_live_model,
         transcription_model=settings.openai_transcription_model,
-        call_transcription_model=settings.openai_call_transcription_model,
-        vad_eagerness=settings.openai_realtime_vad_eagerness,
     )
 
 

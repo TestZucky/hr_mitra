@@ -18,7 +18,7 @@ INTERVIEW_RESEND = Limit(
     window=timedelta(hours=1),
 )
 
-# A start mints a paid realtime session. A link allows a few; this bounds a
+# A start mints a paid live session. A link allows a few; this bounds a
 # day's across every link one HR has sent, so no number of links or addresses
 # turns into an unbounded bill. Per IP is left to the page's own limit.
 INTERVIEW_START = Limit(

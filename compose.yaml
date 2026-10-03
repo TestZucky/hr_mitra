@@ -97,13 +97,11 @@ services:
       # the dashboard's spend. Blank means unpriced: no cost, not a cost of 0.
       OPENAI_INPUT_PRICE_PER_MTOK: ${OPENAI_INPUT_PRICE_PER_MTOK:-}
       OPENAI_OUTPUT_PRICE_PER_MTOK: ${OPENAI_OUTPUT_PRICE_PER_MTOK:-}
-      # The candidate's interview (D21): what the browser talks to, what the
-      # recording is transcribed with, and how long a link and a call last.
-      OPENAI_REALTIME_MODEL: ${OPENAI_REALTIME_MODEL:-gpt-realtime-2.1-mini}
-      OPENAI_REALTIME_VOICE: ${OPENAI_REALTIME_VOICE:-marin}
-      OPENAI_REALTIME_VAD_EAGERNESS: ${OPENAI_REALTIME_VAD_EAGERNESS:-high}
+      # The candidate's interview (D21): the GPT-Live model the browser talks
+      # to, what a recording is transcribed with, and how long a link and a
+      # call last.
+      OPENAI_LIVE_MODEL: ${OPENAI_LIVE_MODEL:-gpt-live-1}
       OPENAI_TRANSCRIPTION_MODEL: ${OPENAI_TRANSCRIPTION_MODEL:-whisper-1}
-      OPENAI_CALL_TRANSCRIPTION_MODEL: ${OPENAI_CALL_TRANSCRIPTION_MODEL:-gpt-4o-mini-transcribe}
       INTERVIEW_LINK_DAYS: ${INTERVIEW_LINK_DAYS:-10}
       INTERVIEW_MAX_SECONDS: ${INTERVIEW_MAX_SECONDS:-600}
       # How many CVs an HR may upload before paying (D10). The same number dev
@@ -179,11 +177,10 @@ services:
       OPENAI_MODEL: ${OPENAI_MODEL:-gpt-5.4-mini}
       OPENAI_INPUT_PRICE_PER_MTOK: ${OPENAI_INPUT_PRICE_PER_MTOK:-}
       OPENAI_OUTPUT_PRICE_PER_MTOK: ${OPENAI_OUTPUT_PRICE_PER_MTOK:-}
-      # The candidate's interview (D21): what the browser talks to, what the
-      # recording is transcribed with, and how long a link and a call last.
-      OPENAI_REALTIME_MODEL: ${OPENAI_REALTIME_MODEL:-gpt-realtime-2.1-mini}
-      OPENAI_REALTIME_VOICE: ${OPENAI_REALTIME_VOICE:-marin}
-      OPENAI_REALTIME_VAD_EAGERNESS: ${OPENAI_REALTIME_VAD_EAGERNESS:-high}
+      # The candidate's interview (D21): the GPT-Live model the browser talks
+      # to, what a recording is transcribed with, and how long a link and a
+      # call last.
+      OPENAI_LIVE_MODEL: ${OPENAI_LIVE_MODEL:-gpt-live-1}
       OPENAI_TRANSCRIPTION_MODEL: ${OPENAI_TRANSCRIPTION_MODEL:-whisper-1}
       INTERVIEW_LINK_DAYS: ${INTERVIEW_LINK_DAYS:-10}
       INTERVIEW_MAX_SECONDS: ${INTERVIEW_MAX_SECONDS:-600}
