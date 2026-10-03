@@ -27,7 +27,6 @@ import { cn } from '@/lib/cn';
 import { paths } from '@/routes/paths';
 import type { CandidateSummary, FreePlan } from '@/types';
 import { activityOf } from './activity';
-import { HowItWorks } from './HowItWorks';
 import { ATTENTION_QUERIES, useOverview, type Overview } from './useOverview';
 
 /**
@@ -57,10 +56,6 @@ export function OverviewPage() {
       </header>
 
       <FreePlanNotice freePlan={freePlan} />
-
-      <div className="mb-6">
-        <HowItWorks />
-      </div>
 
       {status === 'loading' && (
         <Card className="p-14 text-center text-[14px] text-ink-muted">Loading your overview…</Card>

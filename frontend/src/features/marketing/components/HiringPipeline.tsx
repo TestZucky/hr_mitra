@@ -11,9 +11,9 @@ import {
 import { cn } from '@/lib/cn';
 
 /**
- * The hiring flow as a running pipeline, for the landing page: the same steps
- * and the same fork as `HiringFlow` on the overview, with CVs travelling the
- * rails and sorting themselves into Pass, Review and Reject. The drawing is
+ * The hiring flow as a running pipeline, for the landing page: upload, AI
+ * screening and the fork after it, with CVs travelling the rails and sorting
+ * themselves into Pass, Review and Reject. The drawing is
  * complete with the motion removed; the CVs are only a demonstration of it.
  *
  * Two layouts of one drawing: from `md` the trunk runs across and the fork
