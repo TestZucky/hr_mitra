@@ -1,0 +1,21 @@
+# The load-test VM: `compose.prod.yaml` exactly, same images, memory limits and
+# Caddy, with three changes and nothing else (tools/load_test/README.md):
+#
+# - APP_ENV=dev, which prod refuses, so emails can go to the log and
+#   `python -m app.load_seed` can create confirmed accounts. Business code
+#   never branches on APP_ENV (`AppEnv`), so this changes no request's path.
+# - Its settings come from `.env.loadtest.example`, copied to `.env.prod` on
+#   the load-test VM, which is in its own GCP project and is not prod.
+# - No backups.
+#
+# docker compose -f compose.prod.yaml -f compose.loadtest.yaml --env-file .env.prod ...
+x-loadtest-environment: &loadtest-environment
+  APP_ENV: dev
+
+services:
+  api:
+    environment: *loadtest-environment
+  worker:
+    environment: *loadtest-environment
+  scheduler:
+    environment: *loadtest-environment
