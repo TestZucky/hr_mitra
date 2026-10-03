@@ -82,7 +82,7 @@ def main() -> None:
     created = asyncio.run(run())
     logger.info(
         "load-test accounts seeded",
-        extra={"event": "load_seed.done", "created": created, "wanted": args.count},
+        extra={"event": "load_seed.done", "accounts": created, "wanted": args.count},
     )
 
 
