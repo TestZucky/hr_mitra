@@ -38,6 +38,12 @@ class InterviewAnswer(BaseModel):
     score: int
     reason: str
     quote: str | None
+    # Out of 100 (2026-10-02): the question's weight and what the answer
+    # earned of it, which the call's score adds up. Null on a call scored on
+    # the average. Missing until 2026-10-03, so the page fell back to marks
+    # out of 10 that did not add up to the score beside them.
+    weight: int | None = None
+    points: int | None = None
 
 
 class InterviewResponse(BaseModel):
@@ -109,6 +115,8 @@ def _answer(item: dict[str, Any]) -> InterviewAnswer:
         score=int(item.get("score") or 0),
         reason=str(item.get("reason", "")),
         quote=item.get("quote") if isinstance(item.get("quote"), str) else None,
+        weight=item.get("weight") if isinstance(item.get("weight"), int) else None,
+        points=item.get("points") if isinstance(item.get("points"), int) else None,
     )
 
 

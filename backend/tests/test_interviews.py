@@ -2134,6 +2134,13 @@ def test_the_hr_reads_the_interview_and_plays_the_recording() -> None:
             assert read["score"] == 80
             assert read["hasRecording"] is True
             assert read["answers"][1]["answer"] == "I like the fintech audience."
+            # Each question's points of its weight, which the score is out of:
+            # without them the page showed marks out of 10 beside it.
+            weighted = [a for a in read["answers"] if a["weight"] is not None]
+            assert weighted
+            earned = sum(a["points"] for a in weighted)
+            possible = sum(a["weight"] for a in weighted)
+            assert 100 * earned / possible == pytest.approx(read["score"], abs=1)
 
             played = await client.get(f"/applications/{application_id}/interview/recording")
             assert played.status_code == HTTPStatus.OK
