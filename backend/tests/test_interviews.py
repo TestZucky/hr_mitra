@@ -2114,7 +2114,10 @@ def test_the_score_moves_the_candidate_and_tells_the_hr(
             # The candidate-only track is gone once transcribed; the call stays.
             assert interview.microphone_uri is None
             assert interview.recording_uri in store.objects
-            assert inbox.interview_results == [(EMAIL, inbox.interview_results[0][1])]
+            # Emailed on a pass or a "needs your decision", never on a
+            # rejection (2026-10-03).
+            emailed = result != InterviewResult.FAIL
+            assert [to for to, _ in inbox.interview_results] == ([EMAIL] if emailed else [])
 
     asyncio.run(check())
 
