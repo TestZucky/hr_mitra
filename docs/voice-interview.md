@@ -61,7 +61,7 @@ flowchart LR
     Queue --> Worker
     Worker -->|mark answers| OpenAI
     Worker -->|result, move candidate| DB
-    Worker -->|invite link; PASS or UNSURE to the HR| Mail
+    Worker -->|"invite link, and PASS or UNSURE to the HR"| Mail
 ```
 
 ## One interview, start to finish
@@ -70,40 +70,61 @@ flowchart LR
 sequenceDiagram
     autonumber
     participant HR
-    participant API
-    participant W as Worker
+    participant M as Email
     participant C as Candidate page
+    participant API
     participant L as OpenAI GPT-Live
+    participant W as Worker
+    participant T as OpenAI text model
 
     Note over API: Candidate reaches TELEPHONIC_ROUND<br/>(PASS screening, or the HR moves a REVIEW)
-    API->>W: queue invite task
-    W->>W: 32 random bytes, store only the SHA-256
-    W-->>C: email: link, valid for 10 days
-    C->>API: GET /interview/:token (what the page shows)
-    C->>API: POST start (consent given), then the first camera photo
-    API-->>C: attempt, question count, length (no questions, no key)
-    C->>API: POST call with the page's WebRTC offer (once per start)
-    API->>L: open the session: the prompt, the voice, store off, our key
-    L-->>API: the answer and the session's id (never sent to the page)
-    API-->>C: the answer; audio flows between page and OpenAI
-    API->>L: the server's own line into the session
-    L-->>API: session started
-    API->>L: "greet the candidate now"
+    API->>W: queue the invite task
+    W->>W: new link token, only its SHA-256 stored
+    W->>M: send the link, valid for 10 days
+    M-->>C: email with the link
+    C->>API: GET /interviews/:token
+    API-->>C: what the page shows (no questions)
+    C->>API: POST start (consent given)
+    API-->>C: attempt, question count, length
+    C->>API: POST photo (the first camera photo)
+    C->>API: POST call with the page's WebRTC offer
+    API->>L: open the session with the prompt, the voice and our key
+    L-->>API: the WebRTC answer and the session id
+    API-->>C: the WebRTC answer only (no key, no prompt)
+    API->>L: attach the server's own line to the session
+    Note over C,L: live audio over WebRTC, both ways
+    L-->>API: session.started
+    API->>L: commentary "greet the candidate now"
     loop the conversation, 10 minutes at most
         L-->>C: her voice, and her words as captions
         C-->>L: the candidate's voice
         L-->>API: both sides' words as they are said
         API->>API: file each answer under the question her words asked
     end
-    Note over API: a question she missed is asked at the closing;<br/>"two minutes left" as an instruction; goodbye at the limit
-    API->>API: her goodbye heard: keep why it ended, then end the session
-    C->>API: upload call + microphone recordings
-    API->>API: COMPLETED (link used up), or 409 CALL_PAUSED if they asked to talk later
-    API->>W: queue score task
-    W->>L: (no call) what the server heard is what is scored
-    W->>W: one model call marks each answer 0 to 10, with quotes
-    W->>W: code decides PASS / UNSURE / FAIL, moves the candidate
-    W-->>HR: result email for PASS or UNSURE
+    opt she reaches the closing with a question never asked
+        API->>L: commentary "ask this question first"
+    end
+    opt 8 minutes in
+        API->>L: instruction "about two minutes are left"
+    end
+    L-->>API: her goodbye (or the 10 minutes are up)
+    API->>API: store what was heard and why it ended
+    API->>L: session.close
+    L-->>C: session.closed
+    C->>API: POST recording (whole call + microphone)
+    alt goodbye after the questions, or time up
+        API-->>C: 202 accepted, link used up (COMPLETED)
+        API->>W: queue the score task
+        W->>T: mark each answer 0 to 10 with a quote
+        T-->>W: marks, summary, good signs, things to check
+        W->>W: code decides PASS, UNSURE or FAIL and moves the candidate
+        opt PASS or UNSURE
+            W->>M: result email
+            M-->>HR: result, good signs, things to check
+        end
+    else goodbye before any question (not a good time)
+        API-->>C: 409 CALL_PAUSED, the link still works
+    end
 ```
 
 ### The conversation
@@ -166,7 +187,7 @@ flowchart TD
     E1 --> K["keep what was heard, then end the session"]
     E2 --> K
     T["8 minutes in"] --> N["quiet instruction: two minutes left"]
-    U["10 minutes"] --> Y["tell her to say goodbye now; end the session"]
+    U["10 minutes"] --> Y["tell her to say goodbye now, then end the session"]
 ```
 
 - **What was heard** is stored as it always was: the candidate's lines, each
