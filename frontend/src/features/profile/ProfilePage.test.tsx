@@ -19,13 +19,35 @@ import { ProfilePage } from './ProfilePage';
  * The rule from before still holds too: nothing on this page is invented.
  */
 
-const { updateProfile } = vi.hoisted(() => ({ updateProfile: vi.fn() }));
+const { updateProfile, fetchTotals } = vi.hoisted(() => ({
+  updateProfile: vi.fn(),
+  fetchTotals: vi.fn(() =>
+    Promise.resolve({
+      openings: 3,
+      openOpenings: 2,
+      cvs: 120,
+      passed: 30,
+      phoneScreens: 12,
+      shortlisted: 4,
+    }),
+  ),
+}));
 // The dashboard's address is compiled in per environment; the test's own build has none.
 vi.mock('@/lib/env', async (importOriginal) => ({
   ...(await importOriginal<typeof Env>()),
   healthDashboardUrl: 'http://localhost:13001/d/hr-mitra',
 }));
-vi.mock('./api', () => ({ updateProfile }));
+vi.mock('./api', () => ({ updateProfile, fetchTotals }));
+vi.mock('@/features/plan/useFreePlan', () => ({
+  useFreePlan: () => ({
+    freePlan: {
+      cvs: { used: 120, allowance: 500 },
+      jobs: { used: 3, allowance: 10 },
+      aiPhoneScreens: { used: 12, allowance: 50 },
+    },
+    refresh: vi.fn(),
+  }),
+}));
 
 const A_USER: User = {
   name: 'Asha Menon',
@@ -68,13 +90,24 @@ describe('ProfilePage', () => {
 
     expect(screen.getByLabelText(/your name/i)).toHaveValue('Asha Menon');
     expect(screen.getByLabelText(/company/i)).toHaveValue('Northwind Analytics');
+    // In the header beside the company, and on the sign-in row of the form.
+    expect(screen.getByText('Northwind Analytics · asha@northwind.test')).toBeInTheDocument();
     expect(screen.getByText('asha@northwind.test')).toBeInTheDocument();
+  });
+
+  it('shows what the HR has done here and how much of the free plan is used', async () => {
+    renderFor(A_USER);
+
+    expect(await screen.findByText('120')).toBeVisible();
+    expect(screen.getByText('30 passed (25%)')).toBeVisible();
+    expect(screen.getByText('2 open now')).toBeVisible();
+    expect(screen.getByRole('meter', { name: 'CVs used' })).toHaveAttribute('aria-valuenow', '120');
   });
 
   it('is where the archive is reached from, below the save button', () => {
     renderFor(A_USER);
 
-    const link = screen.getByRole('link', { name: /see your archived openings/i });
+    const link = screen.getByRole('link', { name: /archived openings/i });
     expect(link).toHaveAttribute('href', '/jobs/archived');
     const save = screen.getByRole('button', { name: /save changes/i });
     expect(save.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

@@ -1,5 +1,5 @@
 import { request } from '@/lib/api';
-import type { User } from '@/types';
+import type { Totals, User } from '@/types';
 
 /** What an HR may change about themselves. A field left out is left alone;
  * `companyName: null` clears it, which is how somebody says they no longer have
@@ -37,4 +37,9 @@ export async function changePassword(currentPassword: string, newPassword: strin
     method: 'POST',
     body: { currentPassword, newPassword },
   });
+}
+
+/** Everything the signed-in HR has done here, for the profile's numbers. */
+export function fetchTotals(signal?: AbortSignal): Promise<Totals> {
+  return request<Totals>('/applications/totals', { signal });
 }
