@@ -343,12 +343,39 @@ def test_how_far_the_call_got_is_the_further_of_the_marks_and_the_speech() -> No
     assert assessment.questions_reached(None, None) == 0
 
 
-def test_an_answer_counts_only_if_the_mark_quotes_the_candidate() -> None:
-    """A candidate who tells the marker to give full marks gets them only on
-    the model's word; the rule wants their own words behind every answer."""
-    assert assessment.result_of(_marks(10, 10, 10, quote=None), _heard(3)) == (InterviewResult.FAIL)
-    assert assessment.result_of(_marks(10, 10, 10, quote="ten years of Go"), _heard(3)) == (
-        InterviewResult.FAIL
+def test_an_answer_counts_only_if_it_rests_on_what_the_candidate_said() -> None:
+    """The model's word alone is not enough: over silence, or with a quote of
+    words never said and no answer of their own, a mark counts for nothing."""
+    silent = [assessment.Heard(f"Q{number}?", "", 0, 1000) for number in range(3)]
+    assert assessment.result_of(_marks(10, 10, 10, quote=None), silent) == InterviewResult.FAIL
+    assert (
+        assessment.result_of(_marks(10, 10, 10, quote="ten years of Go"), silent)
+        == InterviewResult.FAIL
+    )
+
+
+def test_a_real_answer_counts_without_a_quote() -> None:
+    """A pre-screen, not an exam (2026-10-03): a short factual answer is often
+    not quoted, and the candidate did answer."""
+    assert assessment.result_of(_marks(10, 10, 10, quote=None), _heard(3)) == InterviewResult.PASS
+
+
+def test_a_quote_counts_through_a_transcription_slip() -> None:
+    """The case that failed a real candidate: the call heard "a minority
+    period", the model quoted "notice period". Case, punctuation and most of
+    the words are enough."""
+    heard = [
+        assessment.Heard("Notice period?", "So, a minority period is around thirty days.", 0, 1)
+    ]
+    mark = MarkedAnswer(
+        number=1, answered=True, score=10, reason="Clear.", quote="Notice period is around 30 days"
+    )
+    tidy = mark.model_copy(update={"quote": "notice period is around thirty days"})
+
+    assert assessment.stored(Assessment(answers=[tidy], summary="."), heard)[0]["quote"]
+    assert assessment._quoted(tidy, heard[0].answer)
+    assert not assessment._quoted(
+        mark.model_copy(update={"quote": "I led a team of forty"}), heard[0].answer
     )
 
 

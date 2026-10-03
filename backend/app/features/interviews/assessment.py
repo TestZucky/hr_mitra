@@ -119,10 +119,11 @@ def result_of(
     """PASS, UNSURE or FAIL from the marks. A question the model did not mark,
     or marked as unanswered, scores nothing.
 
-    **A question counts as answered only if its mark quotes the candidate**,
-    words that really are in what was transcribed. The model saying so is not
-    enough: that is the lever a candidate who talks to the marker, rather than
-    answering, would pull.
+    **A question counts as answered only if its mark rests on the candidate's
+    words** (`_supported`): a quote that is mostly theirs, or an answer they
+    really gave under it. The model saying so over silence is not enough: that
+    is the lever a candidate who talks to the marker, rather than answering,
+    would pull.
 
     `reached` is how many of the questions were put before the call ended,
     all of them when `None`. **A question the call never reached is not the
@@ -190,8 +191,8 @@ def _weight(weights: list[int], index: int) -> int:
 
 
 def average_of(assessment: Assessment, heard: list[Heard], reached: int | None = None) -> float:
-    """The average mark over the questions reached, an unanswered or unquoted
-    one counting as nothing: what `result_of` holds against the cutoffs."""
+    """The average mark over the questions reached, an unanswered or
+    unsupported one counting as nothing: what `result_of` holds against the cutoffs."""
     reached = len(heard) if reached is None else max(0, min(reached, len(heard)))
     answered = _answered(assessment, heard, reached)
     return sum(max(0, min(10, item.score)) for item in answered) / reached if reached else 0.0
@@ -203,7 +204,9 @@ def _answered(assessment: Assessment, heard: list[Heard], reached: int) -> list[
     return [
         marks[number]
         for number in range(1, reached + 1)
-        if number in marks and marks[number].answered and _quoted(marks[number], everything)
+        if number in marks
+        and marks[number].answered
+        and _supported(marks[number], heard[number - 1], everything)
     ]
 
 
@@ -230,6 +233,7 @@ def stored(
     for number, item in enumerate(heard, start=1):
         mark = marks.get(number)
         quote = mark.quote if mark and _quoted(mark, everything) else None
+        counts = bool(mark and mark.answered and _supported(mark, item, everything))
         rows.append(
             {
                 "question": item.question,
@@ -246,7 +250,7 @@ def stored(
                 "points": (
                     round(
                         _weight(weights, number - 1)
-                        * (max(0, min(10, mark.score)) if mark and mark.answered and quote else 0)
+                        * (max(0, min(10, mark.score)) if mark and counts else 0)
                         / 10
                     )
                     if weights is not None
@@ -261,8 +265,40 @@ def _said(heard: list[Heard]) -> str:
     return " ".join(item.answer for item in heard)
 
 
+# How much of a quote must be the candidate's own words (2026-10-03). Exact
+# matching failed real answers on transcription slips ("a minority period" for
+# "notice period") and on the model tidying a quote, and this is a pre-screen,
+# not an exam: most of the quote's words being theirs is evidence enough.
+QUOTE_WORDS_NEEDED = 0.7
+# With no usable quote, an answer still counts if the candidate actually said
+# something of this length under that question: a short factual answer ("about
+# thirty days") is often not quoted at all.
+MIN_ANSWER_WORDS = 4
+
+
+def _words(text: str) -> list[str]:
+    return re.findall(r"[a-z0-9]+", text.lower())
+
+
 def _quoted(mark: MarkedAnswer, everything: str) -> bool:
-    return bool(mark.quote and mark.quote.strip() and mark.quote.strip() in everything)
+    """Whether the mark's quote is the candidate's words: the same words in the
+    same order once case, punctuation and spacing are ignored, or most of its
+    words said somewhere in the interview."""
+    quote = _words(mark.quote or "")
+    if not quote:
+        return False
+    said = _words(everything)
+    if " ".join(quote) in " ".join(said):
+        return True
+    vocabulary = set(said)
+    return sum(word in vocabulary for word in quote) >= QUOTE_WORDS_NEEDED * len(quote)
+
+
+def _supported(mark: MarkedAnswer, item: Heard, everything: str) -> bool:
+    """Whether a mark rests on something the candidate really said: a quote
+    that is theirs, or, with none, an answer of their own under that question.
+    The model saying "answered" over silence still counts for nothing."""
+    return _quoted(mark, everything) or len(_words(item.answer)) >= MIN_ANSWER_WORDS
 
 
 def from_the_call(heard: list[dict[str, Any]], asked: list[str]) -> list[Heard]:
