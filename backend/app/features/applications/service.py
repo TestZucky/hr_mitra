@@ -1338,6 +1338,7 @@ def _no_cvs_to_retry(allowance: int) -> str:
 
 _ALREADY_SCREENING = "This CV is already being screened."
 _STILL_SCREENING = "This CV is still being screened. Decide once it has finished."
+_STILL_SCREENING_DELETE = "This CV is still being screened. Delete it once it has finished."
 _ALREADY_DECIDED = (
     "You have already decided about this candidate. Screening it again would undo that."
 )
@@ -2089,7 +2090,51 @@ async def erase_candidate(
         raise UnprocessableError("Give an email address or a phone number.")
 
     doomed = await repository.for_candidate(scope, email=email, phone=phone)
+    return await _remove(db, scope, store, ip, doomed, also_forget)
 
+
+async def delete_application(
+    db: AsyncSession,
+    scope: Scope,
+    store: ObjectStore,
+    ip: str,
+    application_id: UUID,
+    *,
+    also_forget: Callable[[list[UUID]], Awaitable[int]] | None = None,
+) -> Erased:
+    """Delete one candidate from one opening, from the button on their page.
+
+    The same removal as `erase_candidate`, files then rows, one audit entry,
+    but for this application only: the HR is looking at one candidate, and a
+    delete that also took the same person from other openings would surprise
+    them. Erasing somebody everywhere is still `erase_candidate`.
+
+    **Free plan and paid credits are not given back.** They are counters that
+    only go up (`FreePlanUsage`, `plan_grants`), never counted from these rows,
+    because the screening and the call were already done and paid for.
+
+    Raises `NotFoundError` for an application that is not the caller's, and
+    `ConflictError` while its CV is still being screened: the worker holding it
+    would come back to a row that is gone.
+    """
+    application = await repository.get_by_id(scope, application_id)
+    if application is None:
+        raise NotFoundError("No such application.")
+    if application.status in (ApplicationStatus.UPLOADED, ApplicationStatus.PROCESSING):
+        raise ConflictError(_STILL_SCREENING_DELETE, code="STILL_SCREENING")
+    return await _remove(db, scope, store, ip, [application], also_forget)
+
+
+async def _remove(
+    db: AsyncSession,
+    scope: Scope,
+    store: ObjectStore,
+    ip: str,
+    doomed: Sequence[Application],
+    also_forget: Callable[[list[UUID]], Awaitable[int]] | None,
+) -> Erased:
+    """Delete these applications, their files first, leaving one nameless
+    audit entry each. Shared by erasure and the delete button."""
     # What other features keep about these candidates in the bucket, deleted
     # before the rows that point at it go, the interviews' recordings (D21).
     # Handed in rather than imported, because those features import this one.

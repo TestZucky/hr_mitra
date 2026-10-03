@@ -24,7 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.documents import PDF_TYPE
 from app.core.storage import InMemoryObjectStore, StoredObject
-from app.features.applications.model import Application
+from app.features.applications.model import Application, ApplicationStatus
 from app.features.applications.service import CANDIDATE_ERASED
 from app.features.audit_logs.model import AuditLog
 from app.features.cv_screenings.model import CvScreening, ScreeningDecision
@@ -236,6 +236,88 @@ def test_the_trail_records_the_deletion_and_not_the_person() -> None:
                 assert "Priya" not in written
 
     asyncio.run(check())
+
+
+def test_the_delete_button_takes_one_application_and_leaves_their_others() -> None:
+    """The HR deletes the candidate they are looking at. The same person in
+    another opening stays: erasing them everywhere is `/candidates/erasure`."""
+
+    async def check() -> None:
+        store = InMemoryObjectStore()
+        async with committing_api(object_store=store) as (client, db):
+            hr_user_id = await _verified(db, OWNER)
+            await _sign_in(client, OWNER)
+            first = await _an_application(
+                client, db, hr_user_id, cv=b"%PDF-1.7 one\n%%EOF", store=store
+            )
+            second = await _an_application(
+                client, db, hr_user_id, cv=b"%PDF-1.7 two\n%%EOF", store=store
+            )
+            await _screened(db, first)
+
+            response = await client.delete(f"/applications/{first}")
+
+            assert response.status_code == HTTPStatus.NO_CONTENT
+            db.expire_all()
+            assert await db.get(Application, first) is None
+            assert await db.get(Application, second) is not None
+            assert len(store.objects) == 1
+            entries = (
+                await db.scalars(select(AuditLog).where(AuditLog.action == CANDIDATE_ERASED))
+            ).all()
+            assert [entry.entity_id for entry in entries] == [first]
+
+    asyncio.run(check())
+
+
+def test_a_cv_still_being_screened_cannot_be_deleted() -> None:
+    """The worker holding it would come back to a row that is gone."""
+
+    async def check() -> None:
+        store = InMemoryObjectStore()
+        async with committing_api(object_store=store) as (client, db):
+            hr_user_id = await _verified(db, OWNER)
+            await _sign_in(client, OWNER)
+            application_id = await _an_application(
+                client, db, hr_user_id, cv=b"%PDF-1.7 one\n%%EOF", store=store
+            )
+
+            response = await client.delete(f"/applications/{application_id}")
+
+            assert response.status_code == HTTPStatus.CONFLICT
+            db.expire_all()
+            assert await db.get(Application, application_id) is not None
+
+    asyncio.run(check())
+
+
+def test_one_hr_cannot_delete_another_hrs_application() -> None:
+    async def check() -> None:
+        store = InMemoryObjectStore()
+        async with committing_api(object_store=store) as (client, db):
+            owner_id = await _verified(db, OWNER)
+            await _verified(db, OTHER_HR)
+            await _sign_in(client, OWNER)
+            theirs = await _an_application(
+                client, db, owner_id, cv=b"%PDF-1.7 one\n%%EOF", store=store
+            )
+            await _screened(db, theirs)
+
+            await _sign_in(client, OTHER_HR)
+            response = await client.delete(f"/applications/{theirs}")
+
+            assert response.status_code == HTTPStatus.NOT_FOUND
+            db.expire_all()
+            assert await db.get(Application, theirs) is not None
+
+    asyncio.run(check())
+
+
+async def _screened(db: AsyncSession, application_id: UUID) -> None:
+    application = await db.get(Application, application_id)
+    assert application is not None
+    application.status = ApplicationStatus.SCREENED
+    await db.commit()
 
 
 async def _count(db: AsyncSession, model: type[CvScreening]) -> int:
