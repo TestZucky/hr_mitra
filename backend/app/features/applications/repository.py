@@ -5,7 +5,7 @@ applied by it, so a worker cannot be handed a task that reaches into another
 HR's candidates.
 """
 
-from collections.abc import Collection, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Any, cast
@@ -287,6 +287,16 @@ async def count_matching(scope: Scope, *criteria: ColumnExpressionArgument[bool]
     shows above the list, which until now were counted in the browser from one
     page of a hundred (T14.4)."""
     return await scope.count(Application, *criteria)
+
+
+async def count_each(
+    scope: Scope,
+    groups: Mapping[str, Sequence[ColumnExpressionArgument[bool]]],
+    *criteria: ColumnExpressionArgument[bool],
+) -> dict[str, int]:
+    """Several counts of the caller's matching applications in one query, for
+    an opening's stats."""
+    return await scope.count_each(Application, groups, *criteria)
 
 
 async def insert(
