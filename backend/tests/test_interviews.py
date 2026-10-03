@@ -2168,6 +2168,10 @@ def test_the_hr_reads_the_interview_and_plays_the_recording() -> None:
             earned = sum(a["points"] for a in weighted)
             possible = sum(a["weight"] for a in weighted)
             assert 100 * earned / possible == pytest.approx(read["score"], abs=1)
+            # The summary in its two parts: the app's notes, then the model's.
+            assert read["notes"]
+            assert read["notes"][-1].startswith("Score ")
+            assert read["narrative"] == "A summary."
 
             played = await client.get(f"/applications/{application_id}/interview/recording")
             assert played.status_code == HTTPStatus.OK
@@ -2207,6 +2211,7 @@ def test_the_retention_purge_forgets_what_the_server_heard() -> None:
             interview = await db.get(Interview, interview_id)
             assert interview is not None
             interview.heard = [{"question": 0, "text": "I write guides.", "startMs": 0}]
+            interview.notes = ["Salary: 20 LPA now, expects 25 LPA."]
             await db.commit()
 
             await service.forget_for(db, store, [application_id])
@@ -2216,6 +2221,8 @@ def test_the_retention_purge_forgets_what_the_server_heard() -> None:
             interview = await db.get(Interview, interview_id)
             assert interview is not None
             assert interview.heard is None
+            # Salary and notice are theirs too (2026-10-03).
+            assert interview.notes is None
 
     asyncio.run(check())
 

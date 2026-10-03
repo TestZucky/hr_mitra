@@ -4,9 +4,9 @@ import type { Interview } from '@/types';
 import { InterviewDigestCard } from './InterviewDigestCard';
 
 /**
- * The telephonic round on the overview (2026-10-02): the call's score out of
- * 100, the one its result was decided on, and each answer's points of its
- * question's weight, never marks out of 10.
+ * The telephonic round on the overview (2026-10-03): a short summary, the
+ * verdict, the score out of 100, the app's notes and the model's account,
+ * then the way to the detailed report. Each question is on the report.
  */
 
 const SCORED = {
@@ -14,7 +14,13 @@ const SCORED = {
   status: 'COMPLETED',
   result: 'UNSURE',
   score: 74,
-  summary: null,
+  summary:
+    'Score 74/100; this opening’s 60% bar passes at 70 and rejects under 40. Clear on payouts.',
+  notes: [
+    'Notice period 30 days.',
+    'Score 74/100; this opening’s 60% bar passes at 70 and rejects under 40.',
+  ],
+  narrative: 'Clear on payouts.',
   answers: [
     {
       question: 'What do you do?',
@@ -32,7 +38,8 @@ const SCORED = {
 } as unknown as Interview;
 
 describe('InterviewDigestCard', () => {
-  it('shows the score out of 100 and each answer’s points', () => {
+  it('shows a short summary and leads to the detailed report', () => {
+    const onOpen = vi.fn();
     render(
       <InterviewDigestCard
         state={{
@@ -42,12 +49,21 @@ describe('InterviewDigestCard', () => {
           refresh: vi.fn(),
           apply: vi.fn(),
         }}
-        onOpen={vi.fn()}
+        onOpen={onOpen}
       />,
     );
 
-    expect(screen.getByText('Score: 74/100')).toBeVisible();
-    expect(screen.getByText('12/15')).toBeVisible();
-    expect(screen.queryByText('8/10')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Score 74 out of 100')).toBeVisible();
+    expect(screen.getByText('Needs your decision')).toBeVisible();
+    // The bar note under the score, without repeating the score.
+    expect(
+      screen.getByText('This opening’s 60% bar passes at 70 and rejects under 40.'),
+    ).toBeVisible();
+    expect(screen.getByText('Notice period 30 days.')).toBeVisible();
+    expect(screen.getByText('Clear on payouts.')).toBeVisible();
+    // Each question is on the report, not here.
+    expect(screen.queryByText('12/15')).not.toBeInTheDocument();
+    screen.getByRole('button', { name: 'See detailed report →' }).click();
+    expect(onOpen).toHaveBeenCalled();
   });
 });

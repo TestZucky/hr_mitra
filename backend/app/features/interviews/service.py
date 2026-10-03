@@ -1357,7 +1357,9 @@ async def score(
             else _against_the_bar(assessment.average_of(marked, heard, reached), bar, subject)
         ),
     ]
-    interview.summary = " ".join([*filter(None, notes), marked.summary.strip()])
+    said = [note for note in notes if note]
+    interview.notes = said
+    interview.summary = " ".join([*said, marked.summary.strip()])
     interview.result = result
     interview.scored_at = _now()
     # The candidate-only track has done its job; the call's recording stays.
@@ -1416,6 +1418,7 @@ async def _leave_to_the_hr(
     interview.result = InterviewResult.UNSURE
     interview.score = None
     interview.summary = UNSCORED_SUMMARY
+    interview.notes = None
     await db.flush()
     subject = await applications.interview_subject(db, scope, interview.application_id)
     await _tell_the_hr(db, scope, mailer, settings, interview, subject, InterviewResult.UNSURE)
@@ -1576,6 +1579,7 @@ async def forget_for(db: AsyncSession, store: ObjectStore, application_ids: Sequ
         interview.photos = None
         interview.answers = None
         interview.summary = None
+        interview.notes = None
         # What the server heard on the call is their words too.
         interview.heard = None
     await db.flush()
