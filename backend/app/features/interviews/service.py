@@ -1227,10 +1227,12 @@ NO_RECORDING_NOTE = (
     "This is marked from what our server heard on the call."
 )
 
+# The results the HR is emailed about, by name (2026-10-03): the ones that
+# ask something of them. A rejection is on the candidate page and needs
+# nothing, and a result added later sends nothing until it is listed here.
 _RESULT_WORDS = {
     InterviewResult.PASS: "Passed, shortlisted",
     InterviewResult.UNSURE: "Needs your decision",
-    InterviewResult.FAIL: "Did not pass, rejected",
 }
 
 
@@ -1576,10 +1578,14 @@ async def _tell_the_hr(
     facts: list[str],
     to_check: list[str],
 ) -> None:
-    """The result, emailed every time: the model's account, the plain facts,
+    """The result, emailed: the model's account, the plain facts,
     and two boxes, its good signs and what to check before the next round
     (the app's own flags first). A send that fails is logged and left: the
-    result is on the candidate page either way."""
+    result is on the candidate page either way. Only for the results in
+    `_RESULT_WORDS`: a pass or one that needs their decision."""
+    words = _RESULT_WORDS.get(result)
+    if words is None:
+        return
     addresses = await hr_users.emails_of(db, [scope.hr_user_id])
     email = addresses.get(scope.hr_user_id)
     if email is None:
@@ -1589,7 +1595,7 @@ async def _tell_the_hr(
             email=email,
             candidate_name=(subject.candidate_name if subject else None) or "A candidate",
             job_title=subject.job_title if subject else "your opening",
-            result=_RESULT_WORDS[result],
+            result=words,
             summary=summary,
             facts=facts,
             good_signs=interview.highlights or [],
