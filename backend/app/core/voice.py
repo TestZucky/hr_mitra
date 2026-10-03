@@ -74,7 +74,12 @@ class Segment:
 
 class VoiceClient(Protocol):
     async def open_call(
-        self, *, offer_sdp: str, instructions: str, tools: list[dict[str, Any]]
+        self,
+        *,
+        offer_sdp: str,
+        instructions: str,
+        tools: list[dict[str, Any]],
+        replies_by_itself: bool = False,
     ) -> OpenedCall: ...
 
     def listen(self, call_id: str) -> AsyncIterator[dict[str, Any]]: ...
@@ -105,9 +110,21 @@ class FakeVoiceClient:
     hung_up: list[str] = field(default_factory=list)
 
     async def open_call(
-        self, *, offer_sdp: str, instructions: str, tools: list[dict[str, Any]]
+        self,
+        *,
+        offer_sdp: str,
+        instructions: str,
+        tools: list[dict[str, Any]],
+        replies_by_itself: bool = False,
     ) -> OpenedCall:
-        self.opened.append({"offer": offer_sdp, "instructions": instructions, "tools": tools})
+        self.opened.append(
+            {
+                "offer": offer_sdp,
+                "instructions": instructions,
+                "tools": tools,
+                "replies_by_itself": replies_by_itself,
+            }
+        )
         return OpenedCall(answer_sdp="v=0 fake answer", call_id=f"rtc_fake_{len(self.opened)}")
 
     async def listen(self, call_id: str) -> AsyncIterator[dict[str, Any]]:
@@ -160,7 +177,12 @@ class OpenAiVoiceClient:
         self._lines: dict[str, websockets.ClientConnection] = {}
 
     async def open_call(
-        self, *, offer_sdp: str, instructions: str, tools: list[dict[str, Any]]
+        self,
+        *,
+        offer_sdp: str,
+        instructions: str,
+        tools: list[dict[str, Any]],
+        replies_by_itself: bool = False,
     ) -> OpenedCall:
         """Open the call from the browser's offer, configured **here**, not by
         the page: the instructions, the tools and how a turn ends are ours, and
@@ -194,17 +216,16 @@ class OpenAiVoiceClient:
                     # under a second. A setting since 2026-10-03
                     # (OPENAI_REALTIME_VAD_EAGERNESS), to try calmer
                     # commits without a deploy.
-                    # **She never replies by herself**: this server asks,
-                    # on its line, for a silent decision after each turn
-                    # and then for her reply in its words (2026-10-01,
-                    # `conductor.py`). Left to reply by herself she spoke
-                    # her thinking aloud; the page asking for every reply
-                    # before that repeated questions and could not end
-                    # the call.
+                    # Guided calls: **she never replies by herself**: this
+                    # server asks, on its line, for a silent decision after
+                    # each turn and then for her reply in its words
+                    # (2026-10-01, `conductor.py`). Simple calls
+                    # (2026-10-03, `simple_call.py`): she replies by herself
+                    # from one prompt, about a second sooner each turn.
                     "turn_detection": {
                         "type": "semantic_vad",
                         "eagerness": self._vad_eagerness,
-                        "create_response": False,
+                        "create_response": replies_by_itself,
                         "interrupt_response": True,
                     },
                 },

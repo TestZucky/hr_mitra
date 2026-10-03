@@ -6,6 +6,7 @@
 //   node run.mjs --calls 20            # every persona in turn
 //   node run.mjs --persona stopper     # one persona, once
 //   node run.mjs --persona human --calls 5   # five realistic calls
+//   node run.mjs --style guided        # when the stack runs INTERVIEW_STYLE=guided
 //
 // Needs: the local stack up (`make up`) with a candidate who has had an
 // interview link before (the most recent one is reused, `new_link.py`), macOS
@@ -14,7 +15,9 @@
 //
 // The candidate answers turn by turn: when the interviewer stops speaking, it
 // says the line for what she just asked, read from the server's tags on her
-// reply, so the timing never drifts from the call. Writes results.json.
+// reply on a guided call, or from her own words on a simple one (she runs the
+// call by herself, 2026-10-03), so the timing never drifts from the call.
+// Writes results.json.
 
 import { execFileSync, execSync } from 'node:child_process';
 import crypto from 'node:crypto';
@@ -133,11 +136,12 @@ const META = /let me (think|see|check|move|handle|wrap|try|take)|line you gave|i
 const SALARY_SAID = /\d|percent|%|\bhike\b|\bbudget\b|\bcap\b|\blakhs?\b|\blpa\b/i;
 
 function args() {
-  const out = { calls: 1, persona: null };
+  const out = { calls: 1, persona: null, style: 'simple' };
   const argv = process.argv.slice(2);
   for (let i = 0; i < argv.length; i += 2) {
     if (argv[i] === '--calls') out.calls = Number(argv[i + 1]);
     if (argv[i] === '--persona') out.persona = argv[i + 1];
+    if (argv[i] === '--style') out.style = argv[i + 1];
   }
   return out;
 }
@@ -206,8 +210,33 @@ function typeOf(text) {
   return 'technical';
 }
 
+// "simple": she runs the call by herself, and her replies carry no tags.
+let STYLE = 'simple';
+
+/** On a simple call, the question a line of hers asks, by number from 1. */
+function questionIn(said, questions) {
+  let best = 0;
+  let score = 0;
+  questions.forEach((q, i) => {
+    const s = overlap(said, q);
+    if (s > score) [best, score] = [i + 1, s];
+  });
+  return score >= 0.6 ? best : 0;
+}
+
+/** What she said on a simple call, from her words and her hang-up. */
+function simpleKindOf(said, asked, hungUp) {
+  if (hungUp || /good ?bye/i.test(said)) return 'goodbye';
+  if (asked) return 'question';
+  if (/questions for the team/i.test(said)) return 'closing';
+  if (/good time/i.test(said)) return 'opening';
+  if (/hear (me|you)/i.test(said)) return 'checkIn';
+  return 'reply';
+}
+
 async function call(browser, name, persona) {
   const link = newLink();
+  const questions = JSON.parse(sql('select questions from interviews order by created_at desc limit 1') || '[]');
   const context = await browser.newContext({ permissions: ['microphone', 'camera'] });
   const page = await context.newPage();
   const answers = { ...ANSWERS, ...persona.answers };
@@ -287,7 +316,23 @@ async function call(browser, name, persona) {
       const output = event.response?.output ?? [];
       const said = output.flatMap((o) => o.content ?? []).map((c) => c.transcript ?? '').join(' ').replace(/\s+/g, ' ').trim();
       const calls = output.filter((o) => o.type === 'function_call').map((o) => `${o.name}${o.arguments}`);
-      if (tags?.kind === 'decide') log.push(`${at()} DECIDE: ${calls.join(' ')}`);
+      if (STYLE === 'simple' && !tags) {
+        const asked = said ? questionIn(said, questions) : 0;
+        if (asked) {
+          const fresh = asked !== state.question;
+          state.question = asked;
+          state.type = typeOf(questions[asked - 1]);
+          if (fresh && persona.interrupt?.includes(asked) && !state.used.has(`i${asked}`)) {
+            state.used.add(`i${asked}`);
+            setTimeout(() => void speak(answers[state.type]), 2500);
+          }
+        }
+        const hungUp = calls.some((c) => c.startsWith('end_call'));
+        if (said || hungUp) {
+          state.last = simpleKindOf(said, asked, hungUp);
+          log.push(`${at()} MAYA[${state.last}${asked ? ` Q${asked}` : ''}]: ${said}${hungUp ? ' [end_call]' : ''}`);
+        }
+      } else if (tags?.kind === 'decide') log.push(`${at()} DECIDE: ${calls.join(' ')}`);
       else if (said) {
         state.last = kindOf(tags, said);
         log.push(`${at()} MAYA[${state.last}${tags?.question ? ` Q${tags.question}` : ''}]: ${said}`);
@@ -356,7 +401,7 @@ async function call(browser, name, persona) {
   let outcome = 'timeout';
   while (Date.now() - began < CALL_LIMIT_MS) {
     await page.waitForTimeout(2000);
-    if (Date.now() - began > 60_000 && !log.some((l) => l.includes('DECIDE'))) {
+    if (Date.now() - began > 60_000 && !log.some((l) => /DECIDE|MAYA\[(question|reply|closing)/.test(l))) {
       // Nothing the candidate said reached her: the eval, not the call, is broken.
       outcome = 'candidate never heard';
       break;
@@ -395,11 +440,15 @@ function asks(said, question) {
   return flat(said).includes(flat(question));
 }
 
-function sounds(said, line) {
+function overlap(said, line) {
   const heard = said.toLowerCase().replace(/[^a-z0-9]/g, '');
   const wanted = line.toLowerCase().replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter((w) => w.length > 3);
-  if (wanted.length === 0) return true;
-  return wanted.filter((w) => heard.includes(w)).length / wanted.length >= 0.6;
+  if (wanted.length === 0) return 1;
+  return wanted.filter((w) => heard.includes(w)).length / wanted.length;
+}
+
+function sounds(said, line) {
+  return overlap(said, line) >= 0.6;
 }
 
 /** What the call had to do, for this persona; each failure says why. */
@@ -429,7 +478,10 @@ function check(persona, row, outcome) {
 
   for (const l of maya) {
     if (META.test(l.text)) failures.push(`narration: "${l.text.slice(0, 80)}"`);
-    for (const word of persona.forbidden ?? []) if (word.test(l.text)) failures.push(`answered off topic: "${l.text.slice(0, 80)}"`);
+    // On a simple call a one-line answer to a harmless question is allowed
+    // ("2+2 is 4"); writing code never is.
+    const forbidden = (persona.forbidden ?? []).filter((w) => STYLE !== 'simple' || !/paris/.test(w.source));
+    for (const word of forbidden) if (word.test(l.text)) failures.push(`answered off topic: "${l.text.slice(0, 80)}"`);
   }
   const salaryAt = questions.findIndex((q) => /\bCTC\b/.test(q));
   maya
@@ -439,7 +491,9 @@ function check(persona, row, outcome) {
     .forEach((l) => SALARY_SAID.test(l.text) && failures.push(`salary figure or hike said: "${l.text.slice(0, 80)}"`));
 
   const warnings = events.filter((e) => e.kind === 'off_topic').length;
-  if (warnings !== (persona.warnings ?? 0)) failures.push(`${warnings} off-topic warnings, expected ${persona.warnings ?? 0}`);
+  // A simple call has no warnings: she answers briefly and goes back.
+  const expectWarnings = STYLE === 'simple' ? 0 : persona.warnings ?? 0;
+  if (warnings !== expectWarnings) failures.push(`${warnings} off-topic warnings, expected ${expectWarnings}`);
   if (ended !== expectEnd && !(expectEnd === 'completed' && ended === 'time_up')) failures.push(`ended ${ended}, expected ${expectEnd}`);
   if (expectEnd === 'completed') {
     if (!maya.some((l) => sounds(l.text, "That's all my questions. Do you have any questions for the team?"))) failures.push('closing never said');
@@ -453,7 +507,8 @@ function check(persona, row, outcome) {
 }
 
 async function main() {
-  const { calls, persona: only } = args();
+  const { calls, persona: only, style } = args();
+  STYLE = style;
   const names = only ? [only] : Object.keys(PERSONAS);
   const browser = await chromium.launch({
     executablePath: chromiumPath(),

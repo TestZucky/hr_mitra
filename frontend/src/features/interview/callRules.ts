@@ -28,6 +28,13 @@ export function recordingType(isSupported: (type: string) => boolean): string | 
 export type Ending = 'completed' | 'paused';
 
 /** The server's tags on a reply it asked her for (`conductor.py`). */
+/** An item of a reply, as the call reports it when the reply ends. */
+export interface ReplyOutput {
+  type: string;
+  name?: string;
+  arguments?: string;
+}
+
 export interface ReplyTags {
   question?: string;
   text?: string;
@@ -73,6 +80,23 @@ export class CallTracker {
     if (!this.markDue) return;
     this.markDue = false;
     this.marks.push(Math.max(0, Math.round(atMs)));
+  }
+
+  /** A reply of hers ended. On a simple call she hangs up herself, with
+   * `end_call` (2026-10-03): the call ends the way she says, once her
+   * goodbye has been heard. */
+  replied(output: ReplyOutput[] | undefined): void {
+    const hangUp = (output ?? []).find(
+      (item) => item.type === 'function_call' && item.name === 'end_call',
+    );
+    if (!hangUp || this.ending) return;
+    let reason: unknown;
+    try {
+      reason = (JSON.parse(hangUp.arguments ?? '{}') as { reason?: unknown }).reason;
+    } catch {
+      reason = undefined;
+    }
+    this.ending = reason === 'not_a_good_time' ? 'paused' : 'completed';
   }
 
   /** How many questions were put to the candidate. */

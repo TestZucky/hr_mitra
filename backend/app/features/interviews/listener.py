@@ -27,6 +27,7 @@ from app.features.interviews import service
 from app.features.interviews.agenda import Agenda
 from app.features.interviews.conductor import Conductor
 from app.features.interviews.model import HeardState
+from app.features.interviews.simple_call import SimpleCall
 
 logger = logging.getLogger(__name__)
 
@@ -69,17 +70,23 @@ class CallListeners:
         await asyncio.gather(*self._lines, return_exceptions=True)
 
     async def hear(self, call: service.OpenedInterviewCall) -> None:
-        """Hear and conduct `call` to its end, and store what was heard."""
-        conductor = Conductor(
-            agenda=Agenda(
-                opening=call.opening,
-                questions=call.questions,
-                closing=call.closing,
-                technical=call.technical,
-                notes=call.notes,
-            ),
-            max_seconds=call.max_seconds,
-            greeting=call.greeting,
+        """Hear and conduct `call` to its end, and store what was heard: by
+        herself on a simple call, the server deciding every turn on a guided
+        one (`INTERVIEW_STYLE`)."""
+        conductor: Conductor | SimpleCall = (
+            SimpleCall(questions=call.questions, max_seconds=call.max_seconds)
+            if call.simple
+            else Conductor(
+                agenda=Agenda(
+                    opening=call.opening,
+                    questions=call.questions,
+                    closing=call.closing,
+                    technical=call.technical,
+                    notes=call.notes,
+                ),
+                max_seconds=call.max_seconds,
+                greeting=call.greeting,
+            )
         )
         events: asyncio.Queue[Any] = asyncio.Queue()
         reader = asyncio.create_task(self._read(call.call_id, events))
@@ -142,7 +149,7 @@ class CallListeners:
         await self._store(call, conductor, state)
 
     @staticmethod
-    async def _drain(conductor: Conductor, events: asyncio.Queue[Any]) -> None:
+    async def _drain(conductor: Conductor | SimpleCall, events: asyncio.Queue[Any]) -> None:
         """Hear what is still arriving after the hang-up, nothing sent back."""
         with contextlib.suppress(TimeoutError):
             async with asyncio.timeout(DRAIN_SECONDS):
@@ -181,7 +188,10 @@ class CallListeners:
             await self._voice.hang_up(call_id)
 
     async def _store(
-        self, call: service.OpenedInterviewCall, conductor: Conductor, state: HeardState
+        self,
+        call: service.OpenedInterviewCall,
+        conductor: Conductor | SimpleCall,
+        state: HeardState,
     ) -> None:
         try:
             async with self._session_factory() as db:

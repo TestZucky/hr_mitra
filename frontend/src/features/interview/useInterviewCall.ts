@@ -5,6 +5,7 @@ import {
   RECORDING_BITS_PER_SECOND,
   recordingType,
   type Ending,
+  type ReplyOutput,
   type ReplyTags,
 } from './callRules';
 
@@ -81,7 +82,7 @@ const RECONNECT_GRACE_MS = 5_000;
 
 interface RealtimeEvent {
   type: string;
-  response?: { metadata?: ReplyTags | null };
+  response?: { metadata?: ReplyTags | null; output?: ReplyOutput[] };
 }
 
 export function useInterviewCall(
@@ -172,8 +173,9 @@ export function useInterviewCall(
       update({ phase: 'closing', speaking: null });
       const recorded = await stopRecording();
       release();
-      // A call that never reached a question has nothing to score.
-      if (outcome === 'paused' || !recorded || held.tracker.asked === 0) {
+      // A call that never reached a question has nothing to score. A simple
+      // call's questions carry no tags, so the server's hearing decides.
+      if (outcome === 'paused' || !recorded || (!started.simple && held.tracker.asked === 0)) {
         update({ phase: 'paused' });
         return;
       }
@@ -184,7 +186,7 @@ export function useInterviewCall(
       };
       await upload(held.finished);
     },
-    [release, stopRecording, update, upload],
+    [release, started.simple, stopRecording, update, upload],
   );
 
   /** The line closed under the page: the server hung up, or it dropped. */
@@ -333,6 +335,16 @@ export function useInterviewCall(
           case 'input_audio_buffer.speech_stopped':
             update({ speaking: null });
             break;
+          case 'response.done': {
+            // On a simple call she hangs up herself (2026-10-03).
+            const wasEnding = held.tracker.ending;
+            held.tracker.replied(event.response?.output);
+            if (held.tracker.ending && !wasEnding) {
+              const ending = held.tracker.ending;
+              held.goodbye = window.setTimeout(() => void end(ending), GOODBYE_FALLBACK_MS);
+            }
+            break;
+          }
           case 'response.created': {
             // The server's tags on the reply: the question it asks, and
             // whether the call ends after it.

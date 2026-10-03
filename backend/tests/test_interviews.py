@@ -52,6 +52,7 @@ from app.features.interviews.hearing import candidate_lines, ended_because, off_
 from app.features.interviews.listener import CallListeners
 from app.features.interviews.model import HeardState, Interview, InterviewResult, InterviewStatus
 from app.features.interviews.names import INTERVIEW_LABEL, SCORE_TASK
+from app.features.interviews.simple_call import SimpleCall
 from app.features.jobs.model import Job
 from tests.database import (
     PHRASE,
@@ -635,7 +636,12 @@ def test_a_model_that_does_not_answer_falls_back_to_the_technical_ones_only() ->
     asyncio.run(check())
 
 
-def test_the_link_opens_the_page_and_starts_a_session_we_configured() -> None:
+def test_the_link_opens_the_page_and_starts_a_session_we_configured(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A guided call (`INTERVIEW_STYLE=guided`): the server decides each turn."""
+    monkeypatch.setenv("INTERVIEW_STYLE", "guided")
+
     async def check() -> None:
         voice = FakeVoiceClient()
         async with committing_api(voice=voice) as (client, db):
@@ -661,7 +667,8 @@ def test_the_link_opens_the_page_and_starts_a_session_we_configured() -> None:
             body = started.json()
             # No key and no script (2026-10-01): the questions, the hike cap
             # and the pay band never reach the candidate's browser.
-            assert set(body) == {"attempt", "questionCount", "maxSeconds"}
+            assert set(body) == {"attempt", "questionCount", "maxSeconds", "simple"}
+            assert body["simple"] is False
             assert (body["attempt"], body["maxSeconds"]) == (1, 600)
             assert voice.opened == []
 
@@ -767,10 +774,13 @@ async def _connected(
 OPENED = script.opening(job_title="Content Writer", max_minutes=10)
 
 
-def test_the_server_hears_the_call_under_each_question_it_gave() -> None:
+def test_the_server_hears_the_call_under_each_question_it_gave(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """What the candidate said, as OpenAI heard it on the server's own line,
     each stretch under the question `next_question` last gave. The opening
     comes first, before any question; what she said is kept too."""
+    monkeypatch.setenv("INTERVIEW_STYLE", "guided")
 
     async def check() -> None:
         voice = FakeVoiceClient(
@@ -809,6 +819,136 @@ def test_the_server_hears_the_call_under_each_question_it_gave() -> None:
             assert f'say exactly: "{answers[1]["text"]}"' in replies[1]
 
     asyncio.run(check())
+
+
+def test_a_simple_call_runs_from_one_prompt_and_is_heard_under_her_questions() -> None:
+    """Agreed 2026-10-03 after a notebook trial: she runs the call by herself
+    from one prompt (every question, the role, the rules) and replies on her
+    own, a second sooner a turn. The server still hears it, and files each
+    answer under the question her own words asked."""
+
+    async def check() -> None:
+        voice = FakeVoiceClient(
+            events=[
+                _replied(said="Hi Priya, this is Maya. Is now a good time?", reply="r0"),
+                *_speech("i1", "Yes, now is fine.", 900, 1800),
+                _replied(said=f"Okay. {script.ROLE_QUESTION}", reply="r1"),
+                *_speech("i2", "I write buyer guides.", 4000, 9000),
+                _replied(said=f"Thanks, noted. {script.NOTICE_QUESTION}", reply="r2"),
+                *_speech("i3", "Thirty days.", 12000, 13000),
+            ]
+        )
+        async with committing_api(voice=voice) as (client, db):
+            _, interview_id = await _connected(client, db, voice)
+
+            opened = voice.opened[0]
+            assert opened["replies_by_itself"] is True
+            assert [tool["name"] for tool in opened["tools"]] == [script.END_CALL]
+            interview = await db.get(Interview, interview_id)
+            assert interview is not None
+            # Every question is in her brief, in order, and no pay.
+            brief = opened["instructions"]
+            assert "Hi Priya, this is Maya" in brief
+            positions = [brief.index(question) for question in interview.questions]
+            assert positions == sorted(positions)
+            assert not re.search(r"\b(6|10)(\.0+)? LPA", brief)
+
+            notice = interview.questions.index(script.NOTICE_QUESTION)
+            assert candidate_lines(interview.heard) == [
+                {"question": None, "text": "Yes, now is fine.", "startMs": 900, "endMs": 1800},
+                {"question": 0, "text": "I write buyer guides.", "startMs": 4000, "endMs": 9000},
+                {"question": notice, "text": "Thirty days.", "startMs": 12000, "endMs": 13000},
+            ]
+            # Nothing sent on an ordinary turn: she replies by herself.
+            assert voice.sent == []
+
+    asyncio.run(check())
+
+
+def _simple(questions: int = 2) -> SimpleCall:
+    return SimpleCall(
+        questions=[f"Tell me about topic number {n} please?" for n in range(questions)],
+        max_seconds=600,
+    )
+
+
+def _hung_up(reason: str, said: str = "Thank you, goodbye.", reply: str = "e") -> dict[str, Any]:
+    event = _replied(said=said, reply=reply)
+    event["response"]["output"].append(
+        {
+            "type": "function_call",
+            "name": script.END_CALL,
+            "call_id": "c1",
+            "arguments": json.dumps({"reason": reason}),
+        }
+    )
+    return event
+
+
+def test_a_simple_call_asks_a_question_she_missed_before_the_closing() -> None:
+    call = _simple()
+    call.take(_replied(said="Okay. Tell me about topic number 0 please?", reply="q0"), 10)
+    assert call.asked == {0} and call.hearing.question == 0
+
+    sends = call.take(_replied(said=script.CLOSING, reply="c"), 20)
+
+    assert "Tell me about topic number 1 please?" in _replies(sends)[0]
+    # Once only: asked and still skipped, the closing then stands.
+    assert call.take(_replied(said=script.CLOSING, reply="c2"), 30) == []
+
+
+def test_a_simple_call_hangs_up_after_her_goodbye() -> None:
+    call = _simple(questions=1)
+    call.take(_replied(said="Okay. Tell me about topic number 0 please?", reply="q0"), 10)
+
+    assert call.take(_hung_up(script.COMPLETED), 40) == []
+
+    assert call.ended == script.COMPLETED
+    assert call.hang_up_at == 40 + GOODBYE_SECONDS
+
+
+def test_wanting_to_stop_after_every_question_is_a_completed_simple_call() -> None:
+    call = _simple(questions=1)
+    call.take(_replied(said="Okay. Tell me about topic number 0 please?", reply="q0"), 10)
+
+    call.take(_hung_up(script.NOT_A_GOOD_TIME), 40)
+
+    assert call.ended == script.COMPLETED
+
+
+def test_a_simple_call_paused_early_keeps_the_link_for_later() -> None:
+    call = _simple()
+
+    call.take(_hung_up(script.NOT_A_GOOD_TIME), 5)
+
+    assert call.ended == script.NOT_A_GOOD_TIME
+
+
+def test_a_simple_call_ends_at_the_time_limit_and_when_the_page_writes_to_her() -> None:
+    call = _simple()
+    warned = call.tick(600 - 120)
+    assert warned[0]["item"]["role"] == "system"
+    goodbye = call.tick(600)
+    assert call.ended == TIME_UP and goodbye[-1]["response"]["metadata"]["ending"] == "completed"
+
+    tampered = _simple()
+    tampered.take(
+        {
+            "type": "conversation.item.created",
+            "item": {"id": "page1", "type": "message", "role": "system", "content": []},
+        },
+        3,
+    )
+    assert tampered.tampered
+
+
+def test_pay_is_left_out_of_the_job_description_she_reads() -> None:
+    description = (
+        "Python Developer\nCompensation: ₹25-30 LPA\nBuild REST APIs.\n"
+        "Salary depends on experience.\nHybrid, in Pune."
+    )
+
+    assert script.without_pay(description) == "Python Developer\nBuild REST APIs.\nHybrid, in Pune."
 
 
 GREETING_SAID = "Hi Priya, this is Maya from Tijori Cloud. How are you doing today?"

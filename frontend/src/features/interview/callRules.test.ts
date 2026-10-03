@@ -37,6 +37,23 @@ describe('CallTracker', () => {
     expect(tracker.marks).toEqual([4200, 9000]);
   });
 
+  it('ends the way she says on a simple call, when she hangs up', () => {
+    const done = new CallTracker(2);
+    done.replied([{ type: 'message' }]);
+    expect(done.ending).toBeNull();
+    done.replied([
+      { type: 'message' },
+      { type: 'function_call', name: 'end_call', arguments: '{"reason":"completed"}' },
+    ]);
+    expect(done.ending).toBe('completed');
+
+    const later = new CallTracker(2);
+    later.replied([
+      { type: 'function_call', name: 'end_call', arguments: '{"reason":"not_a_good_time"}' },
+    ]);
+    expect(later.ending).toBe('paused');
+  });
+
   it('ends the way the server tags the goodbye', () => {
     const later = new CallTracker(2);
     later.replying({ ending: 'paused' });

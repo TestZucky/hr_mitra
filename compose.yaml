@@ -103,9 +103,12 @@ services:
       OPENAI_REALTIME_VOICE: ${OPENAI_REALTIME_VOICE:-marin}
       OPENAI_REALTIME_VAD_EAGERNESS: ${OPENAI_REALTIME_VAD_EAGERNESS:-high}
       OPENAI_TRANSCRIPTION_MODEL: ${OPENAI_TRANSCRIPTION_MODEL:-whisper-1}
-      OPENAI_CALL_TRANSCRIPTION_MODEL: ${OPENAI_CALL_TRANSCRIPTION_MODEL:-gpt-4o-mini-transcribe}
+      OPENAI_CALL_TRANSCRIPTION_MODEL: ${OPENAI_CALL_TRANSCRIPTION_MODEL:-gpt-4o-transcribe}
       INTERVIEW_LINK_DAYS: ${INTERVIEW_LINK_DAYS:-10}
       INTERVIEW_MAX_SECONDS: ${INTERVIEW_MAX_SECONDS:-600}
+      # "simple" (she runs the call from one prompt) or "guided" (the server
+      # decides every turn): the second is the way back, without a deploy.
+      INTERVIEW_STYLE: ${INTERVIEW_STYLE:-simple}
       # How many CVs an HR may upload before paying (D10). The same number dev
       # and prod use, it is the product's offer, not a local convenience, and
       # here so a pilot can be given a different one without a release.

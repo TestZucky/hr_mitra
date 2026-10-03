@@ -267,11 +267,16 @@ def sounds(said: str, line: str) -> bool:
     """Whether a reply said a line: most of its longer words, in any order,
     run together so "Mitra Labs" heard as "MitraLabs" still counts. Only to
     check she said what she was told to, word for word."""
+    return overlap(said, line) >= 0.6
+
+
+def overlap(said: str, line: str) -> float:
+    """How much of a line's longer words a reply said, 0 to 1 (`sounds`)."""
     heard = re.sub(r"[^a-z0-9]", "", said.lower())
     wanted = [word for word in re.sub(r"[^a-z0-9 ]", " ", line.lower()).split() if len(word) > 3]
     if not wanted:
-        return True
-    return sum(word in heard for word in wanted) / len(wanted) >= 0.6
+        return 1.0
+    return sum(word in heard for word in wanted) / len(wanted)
 
 
 # Words that make a turn a question or a request, not an answer: a reply to it

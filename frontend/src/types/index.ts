@@ -598,4 +598,7 @@ export interface StartedInterview {
   attempt: number;
   questionCount: number;
   maxSeconds: number;
+  /** She runs the call by herself (2026-10-03): her replies carry no server
+   * tags, and she hangs up with `end_call`. */
+  simple: boolean;
 }

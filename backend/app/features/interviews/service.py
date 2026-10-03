@@ -702,6 +702,9 @@ class Started:
     attempt: int
     question_count: int
     max_seconds: int
+    # She runs the call by herself (`INTERVIEW_STYLE=simple`): her replies
+    # carry no server tags, and she hangs up with `end_call`.
+    simple: bool = False
 
 
 async def _limit(client: Redis, key: str, quota: int) -> None:
@@ -831,6 +834,7 @@ async def start(
         attempt=interview.attempts,
         question_count=len(interview.questions),
         max_seconds=settings.interview_max_seconds,
+        simple=settings.interview_style == "simple",
     )
 
 
@@ -877,6 +881,9 @@ class OpenedInterviewCall:
     closing: str
     technical: list[int]
     notes: dict[int, str]
+    # Whether she runs this call by herself (`simple_call.py`) or the server
+    # decides every turn (`conductor.py`), by `INTERVIEW_STYLE`.
+    simple: bool = False
 
 
 async def open_call(
@@ -916,26 +923,49 @@ async def open_call(
     first_name = _first_name(subject.candidate_name)
     max_minutes = max(1, settings.interview_max_seconds // 60)
     greeting = script.greeting(first_name=first_name, company=subject.company)
-    opened = await voice.open_call(
-        offer_sdp=offer_sdp,
-        instructions=script.instructions(
-            first_name=first_name,
-            job_title=subject.job_title,
-            company=subject.company,
-            max_minutes=max_minutes,
-            greeting=greeting,
-            role_facts=script.role_facts(
+    questions = list(interview.questions)
+    simple = settings.interview_style == "simple"
+    if simple:
+        opened = await voice.open_call(
+            offer_sdp=offer_sdp,
+            instructions=script.simple_instructions(
+                first_name=first_name,
                 job_title=subject.job_title,
-                work_mode=subject.job_work_mode,
-                job_location=subject.job_location,
+                company=subject.company,
+                max_minutes=max_minutes,
+                questions=questions,
+                facts=script.simple_facts(
+                    job_title=subject.job_title,
+                    work_mode=subject.job_work_mode,
+                    job_location=subject.job_location,
+                    experience=subject.job_experience,
+                    notice_period=subject.job_notice_period,
+                ),
+                description=script.without_pay(subject.job_description),
             ),
-        ),
-        tools=script.tools(),
-    )
+            tools=script.simple_tools(),
+            replies_by_itself=True,
+        )
+    else:
+        opened = await voice.open_call(
+            offer_sdp=offer_sdp,
+            instructions=script.instructions(
+                first_name=first_name,
+                job_title=subject.job_title,
+                company=subject.company,
+                max_minutes=max_minutes,
+                greeting=greeting,
+                role_facts=script.role_facts(
+                    job_title=subject.job_title,
+                    work_mode=subject.job_work_mode,
+                    job_location=subject.job_location,
+                ),
+            ),
+            tools=script.tools(),
+        )
     interview.call_id = opened.call_id
     interview.heard_state = HeardState.LISTENING
     await db.flush()
-    questions = list(interview.questions)
     return OpenedInterviewCall(
         answer_sdp=opened.answer_sdp,
         call_id=opened.call_id,
@@ -948,6 +978,7 @@ async def open_call(
         closing=script.CLOSING,
         technical=script.technical_positions(questions),
         notes=_answer_notes(questions),
+        simple=simple,
     )
 
 

@@ -197,6 +197,9 @@ class StartResponse(BaseModel):
     attempt: int
     question_count: int
     max_seconds: int
+    # She runs the call by herself (2026-10-03): the page reads her
+    # `end_call` rather than the server's tags.
+    simple: bool
 
     @classmethod
     def of(cls, started: Started) -> "StartResponse":
@@ -204,6 +207,7 @@ class StartResponse(BaseModel):
             attempt=started.attempt,
             question_count=started.question_count,
             max_seconds=started.max_seconds,
+            simple=started.simple,
         )
 
 

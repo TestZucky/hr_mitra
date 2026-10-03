@@ -235,7 +235,15 @@ class Settings(BaseSettings):
     # What the line into a live call transcribes the candidate with (D21), as
     # OpenAI hears them; the interview is scored from this. A realtime
     # transcription model, which `whisper-1` for recordings is not always.
-    openai_call_transcription_model: str = "gpt-4o-mini-transcribe"
+    # `gpt-4o-transcribe` since 2026-10-03: the mini heard "It's 30 days. 30."
+    # as "The study is 13", and the call is scored from this.
+    openai_call_transcription_model: str = "gpt-4o-transcribe"
+    # How the interviewer runs a call (2026-10-03). "simple": by herself, from
+    # one prompt with the JD and the candidate's questions, replying in about
+    # a second (`simple_call.py`). "guided": the server decides every turn and
+    # gives her the words (`conductor.py`), two to five seconds a reply. Kept
+    # for one release, so prod can go back without a deploy.
+    interview_style: Literal["simple", "guided"] = "simple"
 
     # How long an interview link lasts if nobody completes it, and how long one
     # attempt may run (D21): the link is used up only by a completed interview.
