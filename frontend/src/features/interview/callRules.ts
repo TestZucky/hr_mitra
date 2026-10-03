@@ -55,10 +55,14 @@ export class CallTracker {
   replying(tags: ReplyTags | undefined): void {
     const number = Number(tags?.question);
     // Asked again when it went unsaid: still the one question.
-    if (Number.isInteger(number) && number > 0 && number !== this.last) {
-      this.last = number;
+    if (Number.isInteger(number) && number > 0 && number !== this.current?.number) {
       this.current = { number, of: this.questionCount, text: tags?.text ?? '' };
-      this.markDue = true;
+      // An unanswered question gone back to before the closing (2026-10-03)
+      // was put already: one mark per question, when it was first put.
+      if (number > this.last) {
+        this.last = number;
+        this.markDue = true;
+      }
     }
     if (tags?.ending === 'completed' || tags?.ending === 'paused') this.ending = tags.ending;
   }

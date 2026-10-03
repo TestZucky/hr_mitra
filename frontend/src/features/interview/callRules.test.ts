@@ -28,6 +28,13 @@ describe('CallTracker', () => {
     tracker.speaking(9000);
     expect(tracker.marks).toEqual([4200, 9000]);
     expect(tracker.asked).toBe(2);
+
+    // Gone back to before the closing, unanswered (2026-10-03): shown again,
+    // never marked again.
+    tracker.replying({ question: '1', text: 'What do you do?' });
+    tracker.speaking(12000);
+    expect(tracker.current?.number).toBe(1);
+    expect(tracker.marks).toEqual([4200, 9000]);
   });
 
   it('ends the way the server tags the goodbye', () => {

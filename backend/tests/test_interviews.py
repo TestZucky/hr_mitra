@@ -37,7 +37,7 @@ from app.features.applications.questions import InterviewQuestions
 from app.features.audit_logs.model import AuditLog
 from app.features.hr_users.model import HrUser
 from app.features.interviews import assessment, listener, script, service, tasks
-from app.features.interviews.agenda import Agenda, declined, greets_back
+from app.features.interviews.agenda import Agenda, answered, declined, greets_back
 from app.features.interviews.assessment import Assessment, MarkedAnswer
 from app.features.interviews.conductor import (
     GOODBYE_SECONDS,
@@ -980,6 +980,98 @@ def test_the_agenda_only_moves_forward_so_nothing_is_asked_twice() -> None:
     assert all("Say nothing else." in step.say for step in steps[:4])
 
 
+def test_sorry_asks_the_question_again_instead_of_moving_on() -> None:
+    """Measured live 2026-10-03: "sorry" on question 9 was taken as its answer,
+    and the question was never heard again. A turn that only asks to hear it
+    again gets the question again, whatever she decided."""
+    conductor = _conducted()
+    _opened(conductor)
+    conductor.take(_replied(script.NEXT_QUESTION, reply="q1"), 3)
+    conductor.take(_replied(said="Okay. Question 0?", reply="q1s"), 4)
+    for event in _speech("c1", "Sorry?", 5000, 5400):
+        conductor.take(event, 5)
+
+    again = conductor.take(_replied(script.NEXT_QUESTION, reply="q2"), 6)
+
+    assert conductor.agenda.question == 0
+    assert '"Question 0?"' in _replies(again)[0]
+    conductor.take(_replied(said="Sure. Question 0?", reply="q2s"), 7)
+    for event in _speech("c2", "I build payment APIs in Python.", 8000, 9000):
+        conductor.take(event, 8)
+    moved = conductor.take(_replied(script.NEXT_QUESTION, reply="q3"), 9)
+    assert _answers(moved)[0]["question"] == 2
+
+
+def test_an_unanswered_question_is_asked_again_before_the_closing() -> None:
+    """Whatever moved the call on past a question, the closing first goes
+    back to it, once, so every question is covered by the end."""
+    conductor = _conducted()
+    _opened(conductor)
+    conductor.take(_replied(script.NEXT_QUESTION, reply="q1"), 3)
+    conductor.take(_replied(said="Okay. Question 0?", reply="q1s"), 4)
+    # Moved on with nothing said: the stall timer, or her own call.
+    conductor.take(_replied(script.NEXT_QUESTION, reply="q2"), 5)
+    conductor.take(_replied(said="Okay. Question 1?", reply="q2s"), 6)
+    for event in _speech("c1", "Immediate.", 7000, 7400):
+        conductor.take(event, 7)
+    assert conductor.unanswered() == [0]
+
+    back = conductor.take(_replied(script.NEXT_QUESTION, reply="q3"), 8)
+
+    assert _answers(back)[0]["question"] == 1
+    assert "come back to one question" in _replies(back)[0]
+    assert conductor.agenda.question == 0 and not conductor.agenda.closed
+    conductor.take(_replied(said="Before we finish. Question 0?", reply="q3s"), 9)
+    for event in _speech("c2", "I run the payouts team.", 10000, 11000):
+        conductor.take(event, 10)
+    # Filed under the question it answers.
+    assert conductor.unanswered() == []
+    closing = conductor.take(_replied(script.NEXT_QUESTION, reply="q4"), 11)
+    assert conductor.agenda.closed
+    assert script.CLOSING in _replies(closing)[0]
+
+
+def test_an_unanswered_question_is_gone_back_to_only_once() -> None:
+    conductor = _conducted(questions=1)
+    _opened(conductor)
+    conductor.take(_replied(script.NEXT_QUESTION, reply="q1"), 3)
+    conductor.take(_replied(said="Okay. Question 0?", reply="q1s"), 4)
+    conductor.take(_replied(script.NEXT_QUESTION, reply="q2"), 5)
+    conductor.take(_replied(said="Before we finish. Question 0?", reply="q2s"), 6)
+
+    closing = conductor.take(_replied(script.NEXT_QUESTION, reply="q3"), 7)
+
+    assert conductor.agenda.closed
+    assert script.CLOSING in _replies(closing)[0]
+
+
+def test_no_question_is_gone_back_to_when_time_is_short() -> None:
+    conductor = _conducted(questions=1)
+    _opened(conductor)
+    conductor.take(_replied(script.NEXT_QUESTION, reply="q1"), 3)
+    conductor.take(_replied(said="Okay. Question 0?", reply="q1s"), 4)
+
+    conductor.take(_replied(script.NEXT_QUESTION, reply="q2"), 560)
+
+    assert conductor.agenda.closed
+
+
+@pytest.mark.parametrize(
+    ("lines", "covered"),
+    [
+        (["Sorry?"], False),
+        (["Pardon, can you repeat that?"], False),
+        ([], False),
+        (["Sorry?", "Thirty days."], True),
+        (["Immediate."], True),
+        (["I don't know."], True),
+        (["Sorry, I have not worked with Kafka."], True),
+    ],
+)
+def test_what_counts_as_an_answer_to_a_question(lines: list[str], covered: bool) -> None:
+    assert answered(lines) is covered
+
+
 def test_no_question_comes_before_the_disclosure_is_heard() -> None:
     """Measured live 2026-10-01: once she improvised instead of the opening,
     and never said she is an AI or that the call is recorded. Moving on is
@@ -1152,6 +1244,8 @@ def test_no_questions_for_the_team_ends_the_call_rather_than_a_reply() -> None:
     _opened(conductor)
     conductor.take(_replied(script.NEXT_QUESTION, reply="q1"), 3)
     conductor.take(_replied(said="Okay. Question 0?", reply="q1s"), 4)
+    for event in _speech("c1", "I build payment APIs.", 4200, 4800):
+        conductor.take(event, 4.5)
     conductor.take(_replied(script.NEXT_QUESTION, reply="c1"), 5)
     conductor.take(_replied(said=script.CLOSING, reply="c1s"), 6)
     for event in _speech("c2", "No questions, thank you.", 7000, 8000):
@@ -1291,6 +1385,8 @@ def test_the_must_have_questions_are_never_skipped() -> None:
     conductor = _conducted()
     _opened(conductor)
     conductor.take(_replied(script.NEXT_QUESTION, reply="r1"), 3)
+    for event in _speech("a0", "I build payment APIs.", 3200, 3800):
+        conductor.take(event, 3.5)
 
     early = conductor.take(_replied(script.END_INTERVIEW, reply="r2", reason="completed"), 4)
     assert conductor.ended is None
@@ -1299,6 +1395,8 @@ def test_the_must_have_questions_are_never_skipped() -> None:
     again = conductor.take(_replied(said="Thank you, noted.", reply="r3"), 5)
     assert "Question 1?" in _replies(again)[0]
     conductor.take(_replied(said="Okay. Question 1?", reply="r4"), 6)
+    for event in _speech("a1", "Mostly Python.", 6200, 6800):
+        conductor.take(event, 6.5)
 
     for n, text in enumerate(("Which part was yours?", "Could you say that again?")):
         conductor.take(_replied(script.REPLY, reply=f"f{n}", text=text), 7 + n)
@@ -1315,6 +1413,8 @@ def test_wanting_to_go_after_the_last_question_completes_the_interview() -> None
     _opened(conductor)
     for n in range(2):
         conductor.take(_replied(script.NEXT_QUESTION, reply=f"q{n}"), 3 + n)
+        for event in _speech(f"a{n}", "Thirty days.", 3200 + n * 1000, 3600 + n * 1000):
+            conductor.take(event, 3.5 + n)
 
     later = conductor.take(_replied(script.END_INTERVIEW, reply="r1", reason="not_a_good_time"), 6)
 
