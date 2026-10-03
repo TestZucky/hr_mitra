@@ -1345,21 +1345,27 @@ async def score(
         assessment.weighted_total(marked, heard, reached, weights) if weights is not None else None
     )
     interview.score = score
-    notes = [
+    # What the HR should check before the next round, and the plain facts:
+    # apart because the email puts the first in its "Check" box (2026-10-03).
+    flags = [
         doubt or (None if interview.recording_uri else NO_RECORDING_NOTE),
         *slips,
         _off_topic_note(interview.heard),
-        assessment.salary_line(marked, subject.max_hike_percent if subject else None),
         _notice_flag(marked, subject),
+    ]
+    facts = [
+        assessment.salary_line(marked, subject.max_hike_percent if subject else None),
         (
             _score_against_the_bar(score, bar, subject)
             if score is not None
             else _against_the_bar(assessment.average_of(marked, heard, reached), bar, subject)
         ),
     ]
-    said = [note for note in notes if note]
+    said = [note for note in [*flags, *facts] if note]
     interview.notes = said
     interview.summary = " ".join([*said, marked.summary.strip()])
+    interview.highlights = _phrases(marked.highlights)
+    interview.follow_ups = _phrases(marked.follow_ups)
     interview.result = result
     interview.scored_at = _now()
     # The candidate-only track has done its job; the call's recording stays.
@@ -1382,7 +1388,18 @@ async def score(
             "model": completion.model_name,
         },
     )
-    await _tell_the_hr(db, scope, mailer, settings, interview, subject, result)
+    await _tell_the_hr(
+        db,
+        scope,
+        mailer,
+        settings,
+        interview,
+        subject,
+        result,
+        summary=marked.summary.strip(),
+        facts=[note for note in facts if note],
+        to_check=[note for note in flags if note] + interview.follow_ups,
+    )
     return finished_with
 
 
@@ -1419,9 +1436,22 @@ async def _leave_to_the_hr(
     interview.score = None
     interview.summary = UNSCORED_SUMMARY
     interview.notes = None
+    interview.highlights = None
+    interview.follow_ups = None
     await db.flush()
     subject = await applications.interview_subject(db, scope, interview.application_id)
-    await _tell_the_hr(db, scope, mailer, settings, interview, subject, InterviewResult.UNSURE)
+    await _tell_the_hr(
+        db,
+        scope,
+        mailer,
+        settings,
+        interview,
+        subject,
+        InterviewResult.UNSURE,
+        summary=UNSCORED_SUMMARY,
+        facts=[],
+        to_check=[],
+    )
 
 
 async def _transcribed(
@@ -1487,10 +1517,12 @@ def _off_topic_note(heard: list[dict[str, Any]] | None) -> str | None:
 def _notice_flag(
     marked: assessment.Assessment, subject: applications.InterviewSubject | None
 ) -> str | None:
-    """A notice period past the longest the role accepts, for the HR: a flag,
-    never a mark (2026-10-02)."""
+    """A notice period past the longest the role accepts, or none given
+    (2026-10-03), for the HR: a flag, never a mark (2026-10-02)."""
     days, limit = marked.notice_period_days, subject.max_notice_days if subject else None
-    if days is None or limit is None or days <= limit:
+    if days is None:
+        return "Notice period was not given."
+    if limit is None or days <= limit:
         return None
     return f"Notice: {days} days, and this opening accepts up to {limit}."
 
@@ -1518,6 +1550,11 @@ def _against_the_bar(
     )
 
 
+def _phrases(items: list[str]) -> list[str]:
+    """The model's short list, blanks dropped, three at most as it was asked."""
+    return [item.strip() for item in items if item.strip()][:3]
+
+
 def _range_words(subject: applications.InterviewSubject | None) -> str:
     """The opening's salary range as the marking prompt reads it."""
     if subject is None or subject.salary_max_lpa is None:
@@ -1534,9 +1571,15 @@ async def _tell_the_hr(
     interview: Interview,
     subject: applications.InterviewSubject | None,
     result: InterviewResult,
+    *,
+    summary: str,
+    facts: list[str],
+    to_check: list[str],
 ) -> None:
-    """The result, emailed every time. A send that fails is logged and left:
-    the result is on the candidate page either way."""
+    """The result, emailed every time: the model's account, the plain facts,
+    and two boxes, its good signs and what to check before the next round
+    (the app's own flags first). A send that fails is logged and left: the
+    result is on the candidate page either way."""
     addresses = await hr_users.emails_of(db, [scope.hr_user_id])
     email = addresses.get(scope.hr_user_id)
     if email is None:
@@ -1547,7 +1590,10 @@ async def _tell_the_hr(
             candidate_name=(subject.candidate_name if subject else None) or "A candidate",
             job_title=subject.job_title if subject else "your opening",
             result=_RESULT_WORDS[result],
-            summary=interview.summary or "",
+            summary=summary,
+            facts=facts,
+            good_signs=interview.highlights or [],
+            to_check=to_check,
             link=settings.public_base_url.rstrip("/")
             + CANDIDATE_PAGE_PATH.format(application_id=interview.application_id),
         )
@@ -1580,6 +1626,8 @@ async def forget_for(db: AsyncSession, store: ObjectStore, application_ids: Sequ
         interview.answers = None
         interview.summary = None
         interview.notes = None
+        interview.highlights = None
+        interview.follow_ups = None
         # What the server heard on the call is their words too.
         interview.heard = None
     await db.flush()

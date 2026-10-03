@@ -21,6 +21,8 @@ const SCORED = {
     'Score 74/100; this opening’s 60% bar passes at 70 and rejects under 40.',
   ],
   narrative: 'Clear on payouts.',
+  highlights: ['Already in Pune'],
+  followUps: [],
   answers: [
     {
       question: 'What do you do?',
@@ -61,6 +63,9 @@ describe('InterviewDigestCard', () => {
     ).toBeVisible();
     expect(screen.getByText('Notice period 30 days.')).toBeVisible();
     expect(screen.getByText('Clear on payouts.')).toBeVisible();
+    // Good signs as in the result email; a list with nothing in it is left out.
+    expect(screen.getByText('Already in Pune')).toBeVisible();
+    expect(screen.queryByText('Check before the next round')).not.toBeInTheDocument();
     // Each question is on the report, not here.
     expect(screen.queryByText('12/15')).not.toBeInTheDocument();
     screen.getByRole('button', { name: 'See detailed report →' }).click();

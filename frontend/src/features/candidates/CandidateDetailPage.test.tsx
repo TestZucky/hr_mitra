@@ -360,6 +360,8 @@ describe('CandidateDetailPage', () => {
       summary: null,
       notes: null,
       narrative: null,
+      highlights: null,
+      followUps: null,
       result: 'PASS',
     });
 

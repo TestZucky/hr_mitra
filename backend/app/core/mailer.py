@@ -175,17 +175,35 @@ and we will look into it.
 
 
 RESULT_SUBJECT = "Interview result: {candidate_name} for {job_title}"
+
+# The result's body (2026-10-03): the plain facts, the model's two sentences,
+# then two lists, good signs and what to check before the next round, so the
+# HR sees the next step before opening the page. A list with nothing in it is
+# left out.
+GOOD_SIGNS = "Good signs"
+TO_CHECK = "Check before the next round"
 RESULT_TEXT_BODY = """{candidate_name} has finished the AI interview for {job_title}.
 
 Result: {result}
-
-{summary}
-
+{details}
 The recording, every answer and the reasons are on the candidate's page:
 {link}
 
 Something not working, or an idea for us? Report a problem: {report_link}
 """
+
+
+def _result_details(
+    facts: list[str], summary: str, lists: list[tuple[str, list[str], bool]]
+) -> str:
+    """The plain-text middle of the result email: each part after a blank line."""
+    parts = ["\n".join(facts), summary]
+    parts += [
+        f"{heading}:\n" + "\n".join(f"- {item}" for item in items)
+        for heading, items, _ in lists
+        if items
+    ]
+    return "".join(f"\n{part}\n" for part in parts if part)
 
 
 class MailerError(Exception):
@@ -242,6 +260,9 @@ class Mailer(Protocol):
         job_title: str,
         result: str,
         summary: str,
+        facts: list[str],
+        good_signs: list[str],
+        to_check: list[str],
         link: str,
     ) -> None: ...
 
@@ -317,6 +338,9 @@ class LoggingMailer:
         job_title: str,
         result: str,
         summary: str,
+        facts: list[str],
+        good_signs: list[str],
+        to_check: list[str],
         link: str,
     ) -> None:
         logger.info(
@@ -453,22 +477,31 @@ class ResendMailer:
         job_title: str,
         result: str,
         summary: str,
+        facts: list[str],
+        good_signs: list[str],
+        to_check: list[str],
         link: str,
     ) -> None:
         values = {
             "candidate_name": candidate_name,
             "job_title": job_title,
             "result": result,
-            "summary": summary,
             "link": link,
             "report_link": link + REPORT_QUERY,
         }
+        lists = [(GOOD_SIGNS, good_signs, False), (TO_CHECK, to_check, True)]
         await self._send(
             "interview_result",
             email,
             RESULT_SUBJECT.format(candidate_name=candidate_name, job_title=job_title),
-            RESULT_TEXT_BODY.format(**values),
-            render_email("interview_result", **values),
+            RESULT_TEXT_BODY.format(**values, details=_result_details(facts, summary, lists)),
+            render_email(
+                "interview_result",
+                **values,
+                facts=facts,
+                summary=summary,
+                lists=[item for item in lists if item[1]],
+            ),
         )
 
     async def send_feedback(

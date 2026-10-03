@@ -162,5 +162,9 @@ class Interview(Owned, TimestampMixin, Base):
     # The app's own notes on the scored call (2026-10-03), each a sentence,
     # which the summary also begins with: listed apart on the page.
     notes: Mapped[list[str] | None] = mapped_column(JSONB)
+    # The model's good signs and things to check before the next round
+    # (2026-10-03), each a short phrase. Null on calls scored before.
+    highlights: Mapped[list[str] | None] = mapped_column(JSONB)
+    follow_ups: Mapped[list[str] | None] = mapped_column(JSONB)
     result: Mapped[str | None]
     scored_at: Mapped[datetime | None]

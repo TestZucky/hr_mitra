@@ -274,6 +274,61 @@ def test_an_invite_without_a_company_names_none() -> None:
     assert "None" not in body["html"]
 
 
+def test_the_result_email_shows_good_signs_and_what_to_check() -> None:
+    """Agreed 2026-10-03: the facts, the model's two sentences, then two
+    boxes, in both bodies; what the model wrote stays text."""
+    mailer, seen = _mailer(httpx2.Response(200, json={"id": "msg_7"}))
+
+    asyncio.run(
+        mailer.send_interview_result(
+            email=EMAIL,
+            candidate_name="Arjun",
+            job_title="Backend Engineer",
+            result="Passed, shortlisted",
+            summary="Builds Python services.",
+            facts=["Salary: 20 LPA now, expects 23 LPA, a 15% hike."],
+            good_signs=["Already in Pune", "<b>Led</b> feature planning"],
+            to_check=["Notice period was not given.", "Asked about the salary hike"],
+            link="https://app.test/candidates/1",
+        )
+    )
+
+    body = json.loads(seen[0].content)
+    assert "Good signs:\n- Already in Pune\n- <b>Led</b> feature planning" in body["text"]
+    assert (
+        "Check before the next round:\n- Notice period was not given.\n"
+        "- Asked about the salary hike" in body["text"]
+    )
+    for part in (body["text"], body["html"]):
+        assert "a 15% hike" in part
+        assert "Builds Python services." in part
+        assert "Good signs" in part and "Check before the next round" in part
+    assert "&lt;b&gt;Led&lt;/b&gt;" in body["html"]
+
+
+def test_a_result_with_nothing_to_check_leaves_that_box_out() -> None:
+    mailer, seen = _mailer(httpx2.Response(200, json={"id": "msg_8"}))
+
+    asyncio.run(
+        mailer.send_interview_result(
+            email=EMAIL,
+            candidate_name="Arjun",
+            job_title="Backend Engineer",
+            result="Needs your decision",
+            summary="We could not mark this call.",
+            facts=[],
+            good_signs=[],
+            to_check=[],
+            link="https://app.test/candidates/1",
+        )
+    )
+
+    body = json.loads(seen[0].content)
+    for part in (body["text"], body["html"]):
+        assert "We could not mark this call." in part
+        assert "Good signs" not in part and "Check before" not in part
+
+
 def test_the_welcome_email_links_the_app_and_keeps_a_typed_name_as_text() -> None:
     """The name is whatever the signup form was given, so markup in it must
     reach the reader as text, and the free plan's numbers are the ones passed."""

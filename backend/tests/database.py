@@ -216,6 +216,8 @@ class Inbox:
         # results sent to HRs, as (to, result).
         self.interview_links: list[str] = []
         self.interview_results: list[tuple[str, str]] = []
+        # And what each said, as (summary, facts, good signs, to check).
+        self.interview_result_bodies: list[tuple[str, list[str], list[str], list[str]]] = []
         # What reached the feedback inbox, as (to, subject, text, reply_to).
         self.feedback: list[tuple[str, str, str, str | None]] = []
 
@@ -264,9 +266,13 @@ class Inbox:
         job_title: str,
         result: str,
         summary: str,
+        facts: list[str],
+        good_signs: list[str],
+        to_check: list[str],
         link: str,
     ) -> None:
         self.interview_results.append((email, result))
+        self.interview_result_bodies.append((summary, facts, good_signs, to_check))
 
     async def send_feedback(
         self, *, inbox: str, subject: str, text: str, reply_to: str | None

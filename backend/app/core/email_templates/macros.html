@@ -110,3 +110,17 @@
   {%- endfor %}
 </table>
 {%- endmacro %}
+
+{#- A short list in a box with a heading: good signs, or, `warn`, what to check. -#}
+{% macro points(heading, items, warn=False) -%}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin: 0 0 16px; background: {{ '#fbf3e4' if warn else '#f3f8f5' }}; border: 1px solid {{ '#efdcb8' if warn else '#d2e8dd' }}; border-radius: 10px;">
+  <tr>
+    <td style="padding: 14px 20px;">
+      <p style="margin: 0 0 8px; font-size: 11px; line-height: 16px; font-weight: 700; letter-spacing: 1.2px; text-transform: uppercase; color: {{ '#8a5a12' if warn else '#5b6761' }};">{{ heading }}</p>
+      {%- for item in items %}
+      <p style="margin: 0 0 {{ 0 if loop.last else 6 }}px; font-size: 14px; line-height: 21px; color: #1f2a24;">&bull;&nbsp;&nbsp;{{ item }}</p>
+      {%- endfor %}
+    </td>
+  </tr>
+</table>
+{%- endmacro %}

@@ -6,9 +6,15 @@
 {% call ui.title() %}Interview result{% endcall %}
 {% call ui.text(space=24) %}<strong style="color: #1f2a24;">{{ candidate_name }}</strong> has finished the AI interview for {{ job_title }}.{% endcall %}
 {% call ui.strip("Result") %}{{ result }}{% endcall %}
+{%- for fact in facts %}
+{% call ui.text(space=6 if not loop.last else 20) %}{{ fact }}{% endcall %}
+{%- endfor %}
 {%- if summary %}
 {% call ui.text(space=24) %}{{ summary }}{% endcall %}
 {%- endif %}
+{%- for heading, items, warn in lists %}
+{{ ui.points(heading, items, warn=warn) }}
+{%- endfor %}
 {{ ui.button(link, "See the recording and answers") }}
 {% endblock %}
 {% block footer %}Something not working, or an idea for us? {{ ui.footer_link(report_link, "Report a problem") }}. Every report is read.{% endblock %}

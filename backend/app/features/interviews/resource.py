@@ -79,6 +79,10 @@ class InterviewResponse(BaseModel):
     # before, whose `narrative` is then the whole summary.
     notes: list[str] | None
     narrative: str | None
+    # The model's good signs and things to check before the next round
+    # (2026-10-03), each a short phrase. Null on calls scored before.
+    highlights: list[str] | None
+    follow_ups: list[str] | None
     result: str | None
     # The call's score out of 100, the one the result was decided on. Null
     # until scored, and on a call scored on the older average out of 10.
@@ -106,15 +110,22 @@ class InterviewResponse(BaseModel):
             summary=interview.summary,
             notes=_notes(interview),
             narrative=_narrative(interview),
+            highlights=_phrases(interview.highlights),
+            follow_ups=_phrases(interview.follow_ups),
             result=interview.result,
             score=interview.score,
         )
 
 
 def _notes(interview: Interview) -> list[str] | None:
-    if not isinstance(interview.notes, list):
+    return _phrases(interview.notes)
+
+
+def _phrases(column: list[str] | None) -> list[str] | None:
+    """A JSONB list of strings, read defensively."""
+    if not isinstance(column, list):
         return None
-    return [note for note in interview.notes if isinstance(note, str) and note]
+    return [item for item in column if isinstance(item, str) and item]
 
 
 def _narrative(interview: Interview) -> str | None:
