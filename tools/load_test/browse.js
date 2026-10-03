@@ -6,7 +6,7 @@
 //   k6 run -e BASE_URL=https://<ip>.sslip.io -e ACCOUNTS=50 tools/load_test/browse.js
 import http from 'k6/http';
 import { check, sleep } from 'k6';
-import { BASE, checkTarget, get, login } from './lib.js';
+import { BASE, checkTarget, keepSession, login } from './lib.js';
 
 const ACCOUNTS = Number(__ENV.ACCOUNTS || 50);
 // Seconds a person spends on a page before the next one.
@@ -31,11 +31,15 @@ export const options = {
   },
 };
 
+// Each account signs in once, here, and its VUs share that session: many VUs
+// per account is how this reaches hundreds of HRs, and forty logins to one
+// account in a minute is what the login limit exists to refuse (429).
 export function setup() {
   checkTarget();
+  const sessions = [];
+  for (let number = 1; number <= ACCOUNTS; number += 1) sessions.push(login(number));
+  return { sessions };
 }
-
-let signedIn = false;
 
 function think() {
   sleep(THINK_MIN + Math.random() * (THINK_MAX - THINK_MIN));
@@ -44,14 +48,13 @@ function think() {
 function api(path, name) {
   const response = http.get(`${BASE}/api${path}`, { tags: { name, kind: 'api' } });
   check(response, { [`${name} 200`]: (r) => r.status === 200 });
+  if (response.status === 401) console.error(`${name}: 401, the session was not sent`);
   return response;
 }
 
-export default function () {
-  if (!signedIn) {
-    login(((__VU - 1) % ACCOUNTS) + 1);
-    signedIn = true;
-  }
+export default function (data) {
+  // Put back every iteration: k6 clears a VU's cookies between them.
+  keepSession(data.sessions[(__VU - 1) % ACCOUNTS]);
 
   // The app shell, as a browser loads it on a fresh visit.
   const page = http.get(`${BASE}/`, { tags: { name: 'GET / (page)', kind: 'page' } });

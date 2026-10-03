@@ -21,7 +21,11 @@ export function emailOf(number) {
 
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
 
-/** Signs in; the session cookie lands in this VU's jar and is sent from then on. */
+/**
+ * Signs in; the session cookie lands in this VU's jar. Returns its value: k6
+ * empties a VU's jar at the start of every iteration, so a script that loops
+ * puts it back with `keepSession`.
+ */
 export function login(number) {
   const response = http.post(
     `${API}/auth/login`,
@@ -31,6 +35,12 @@ export function login(number) {
   if (!check(response, { 'signed in': (r) => r.status === 204 })) {
     fail(`login ${emailOf(number)} answered ${response.status}: ${response.body}`);
   }
+  return response.cookies.session[0].value;
+}
+
+/** Puts the session back into this iteration's jar. */
+export function keepSession(value) {
+  http.cookieJar().set(BASE, 'session', value, { path: '/', secure: true, http_only: true });
 }
 
 export function postJson(path, body, name) {

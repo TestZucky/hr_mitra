@@ -14,6 +14,6 @@ find ../../testdata -path '*resumes*' -name '*.pdf' | sort > "$results/cvs.txt"
 
 env_args=()
 for pair in "$@"; do env_args+=(-e "$pair"); done
-k6 run -e BASE_URL="$base" -e CV_LIST="$PWD/$results/cvs.txt" -e OUT="$results/summary" \
+k6 run --out csv="$results/metrics.csv.gz" -e BASE_URL="$base" -e CV_LIST="$PWD/$results/cvs.txt" -e OUT="$results/summary" \
     "${env_args[@]}" "$test_name.js" 2>&1 | tee "$results/k6.log"
 echo "Results in tools/load_test/$results"
