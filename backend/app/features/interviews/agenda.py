@@ -110,11 +110,16 @@ class Agenda:
     # k - 1, len(questions) + 1 the closing, and past that, done.
     served: int = -1
     off_topic: int = 0
+    # A question gone back to before the closing because it was never
+    # answered (2026-10-03), by position; None when not going back.
+    revisiting: int | None = None
 
     @property
     def question(self) -> int | None:
         """The question being asked, by position, or None before the first
         and after the last."""
+        if self.revisiting is not None:
+            return self.revisiting
         index = self.served - 1
         return index if 0 <= index < len(self.questions) else None
 
@@ -141,6 +146,7 @@ class Agenda:
     def next(self, *, greeted_back: bool = False) -> Step:
         """The next step. `greeted_back`: the candidate asked how she is,
         which only the step serving the opening answers."""
+        self.revisiting = None
         if self.served > len(self.questions):
             return Step(
                 answer={"done": True},
@@ -168,6 +174,32 @@ class Agenda:
             answer={"question": index + 1, "of": len(self.questions), "text": question},
             say=_exactly(question, acknowledge=True),
             note=f'You are on question {index + 1} of {len(self.questions)}: "{question}". {then}',
+            line=question,
+        )
+
+    def revisit(self, index: int) -> Step:
+        """A question asked before and never answered, asked again before the
+        closing (2026-10-03: a candidate's "sorry?" was taken as the answer
+        and the question was never heard again). Only once every question has
+        been given: `next` then serves the closing."""
+        self.revisiting = index
+        question = self.questions[index]
+        return Step(
+            answer={"question": index + 1, "of": len(self.questions), "text": question},
+            say=f"{VOICE} First say briefly that before you finish you would like to come "
+            f'back to one question. Then say exactly: "{question}" Say nothing else.',
+            note=f"You are back on question {index + 1} of {len(self.questions)}: "
+            f'"{question}". {_PLAIN_THEN}',
+            line=question,
+        )
+
+    def ask_again(self) -> Step:
+        """The question being asked, again, word for word: they asked to hear
+        it again rather than answering it."""
+        question = self.questions[self.question] if self.question is not None else ""
+        return Step(
+            answer={"ok": True},
+            say=f'{VOICE} Say "Sure." and then say exactly: "{question}" Say nothing else.',
             line=question,
         )
 
@@ -258,6 +290,30 @@ _NO_ANSWER = re.compile(
     r"|\b(rather|prefer) not\b|\bskip\b|\bpass\b|\bnext question\b",
     re.IGNORECASE,
 )
+
+
+# A turn that asks to hear the question again, and nothing more: "Sorry?",
+# "Pardon?", "Can you repeat that?" (2026-10-03, a "sorry" moved the call on).
+_REPEAT = re.compile(
+    r"^\W*(sorry|pardon|excuse me|come again|what|huh|hmm)\W*(\b(sorry|pardon|what)\W*)*$"
+    r"|\b(repeat|say (that|it) again|once more|didn'?t (get|catch|hear)|did not (get|catch|hear)|"
+    r"not clear|what do you mean|rephrase|couldn'?t hear|can'?t hear)\b",
+    re.IGNORECASE,
+)
+
+
+def wants_repeat(said: str) -> bool:
+    """Whether the candidate's turn asks for the question again instead of
+    answering it."""
+    return bool(_REPEAT.search(said))
+
+
+def answered(lines: list[str]) -> bool:
+    """Whether what the candidate said under a question holds an answer: any
+    turn with words in it that is not a request to hear it again. "I don't
+    know" is an answer; "Sorry?" is not. Short is fine: "Immediate" answers
+    the notice question."""
+    return any(line.strip() and not wants_repeat(line) for line in lines)
 
 
 def asks(said: str) -> bool:

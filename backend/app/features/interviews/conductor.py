@@ -17,6 +17,9 @@ Code also holds what she must not get wrong:
 - **The agenda** (`agenda.py`) only moves forward, so a question is never
   asked twice and none is skipped; "end, completed" before the closing moves
   on instead; a question she was told to ask and did not is asked again.
+- **Every question covered** (2026-10-03). "Sorry?" gets the question again
+  rather than the next one, and before the closing, a question with no answer
+  is gone back to, once, while there is time.
 - **The disclosure first.** No question is given until she has been heard
   saying she is an AI and that the call is recorded.
 - **No loops.** Two replies of her own on a question at most, then it moves on.
@@ -41,14 +44,22 @@ from app.features.interviews.agenda import (
     VOICE,
     Agenda,
     Step,
+    answered,
     answerish,
     asks,
     declined,
     discloses,
     greets_back,
     sounds,
+    wants_repeat,
 )
-from app.features.interviews.hearing import ENDED, OFF_TOPIC, TRANSCRIBED, Hearing
+from app.features.interviews.hearing import (
+    ENDED,
+    OFF_TOPIC,
+    TRANSCRIBED,
+    Hearing,
+    candidate_lines,
+)
 
 # The goodbye is said before the call is hung up; the page usually closes it
 # first, the moment her voice stops. This is for a page that does not.
@@ -64,6 +75,9 @@ SILENCE_SECONDS = 20.0
 MAX_CHECK_INS = 2
 # Replies of her own on one question, a follow-up and a repeat, before it moves on.
 MAX_REPLIES = 2
+# Unanswered questions are gone back to before the closing only with at least
+# this long left: a question and its answer.
+REVISIT_SECONDS = 60
 # How long a decision waits for the turn's transcript. Decided deaf, the
 # greeting back was missed and empty turns were answered (2026-10-02); past
 # this, the transcript is taken as lost and she decides with what there is.
@@ -148,6 +162,8 @@ class Conductor:
     # the next move on says it again instead (2026-10-01, a question cut off
     # by a candidate still talking was skipped).
     _unheard: Step | None = None
+    # Questions gone back to before the closing, by position: once each.
+    _revisited: set[int] = field(default_factory=set)
 
     def take(self, event: dict[str, Any], at: float) -> list[dict[str, Any]]:
         """One event from the call, `at` seconds in. Returns what to send."""
@@ -393,11 +409,44 @@ class Conductor:
                 step = Step(
                     answer={"ok": True}, say=f'{VOICE} Say exactly: "{text}" Say nothing else.'
                 )
+        elif self._asked_to_hear_it_again():
+            # Moving on over "Sorry?" skipped the question for good (measured
+            # live 2026-10-03): it is asked again, word for word, instead.
+            self._replies_here += 1
+            step = self.agenda.ask_again()
         else:
             # next_question, "end, completed" before the closing, or anything
             # else: the agenda moves on, and decides when the call is over.
             step = self._advance(at)
         return [self._answer(str(call.get("call_id") or ""), step.answer), self._say(step)]
+
+    def _asked_to_hear_it_again(self) -> bool:
+        """Whether the candidate's last turn asked for the question again and
+        the question has no answer yet, so moving on would skip it. Twice at
+        most, as her own replies are; past that, the closing goes back to it."""
+        index = self.agenda.question
+        said = self.hearing.candidate_since_interviewer()
+        return (
+            index is not None
+            and said is not None
+            and wants_repeat(said)
+            and self._replies_here < MAX_REPLIES
+            and not answered(self._said_under(index))
+        )
+
+    def _said_under(self, index: int) -> list[str]:
+        """Each of the candidate's turns heard under the question at `index`."""
+        return [
+            str(item.get("text") or "")
+            for item in candidate_lines(self.hearing.heard())
+            if item.get("question") == index
+        ]
+
+    def unanswered(self) -> list[int]:
+        """The questions given so far that the candidate has not answered, by
+        position: how the call makes sure every question was covered."""
+        given = min(max(self.agenda.served, 0), len(self.agenda.questions))
+        return [index for index in range(given) if not answered(self._said_under(index))]
 
     def _they_answered(self) -> bool:
         """Whether the candidate's last turn definitely finished the question,
@@ -427,7 +476,7 @@ class Conductor:
         if self._unheard is not None:
             step, self._unheard = self._unheard, None
             return step
-        step = self.agenda.next(greeted_back=greeted_back)
+        step = self._revisit(at) or self.agenda.next(greeted_back=greeted_back)
         self.hearing.question = self.agenda.question
         self._replies_here, self._last_reply = 0, ""
         if self.agenda.question is not None:
@@ -438,6 +487,20 @@ class Conductor:
             self._end(script.COMPLETED)
             self._bye_after_reply = True
         return step
+
+    def _revisit(self, at: float) -> Step | None:
+        """Before the closing, a question with no answer, asked again, once
+        each, while there is time (2026-10-03): every question is covered by
+        the end, whatever moved the call on past it."""
+        if self.agenda.served != len(self.agenda.questions):
+            return None
+        if at > self.max_seconds - REVISIT_SECONDS:
+            return None
+        left = [index for index in self.unanswered() if index not in self._revisited]
+        if not left:
+            return None
+        self._revisited.add(left[0])
+        return self.agenda.revisit(left[0])
 
     def _say(self, step: Step) -> dict[str, Any]:
         """Her spoken reply for `step`, in our words."""
