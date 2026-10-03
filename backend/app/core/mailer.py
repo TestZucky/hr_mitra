@@ -102,6 +102,23 @@ password, ignore this email: your password has not changed.
 """
 
 
+CHANGED_SUBJECT = "Your HR Mitra password was changed"
+
+# After a change or a reset (2026-10-03): the HR is told, so a password changed
+# by somebody else on an open session does not go unnoticed. The link is the
+# "Forgot password" page, which is how they take the account back.
+CHANGED_TEXT_BODY = """Hi {name},
+
+The password for your HR Mitra account was just changed{how}. Every other
+device was signed out.
+
+If this was you, there is nothing to do.
+
+If it was not you, reset your password now, which signs out everyone using
+your account: {link}
+"""
+
+
 WELCOME_SUBJECT = "Welcome to HR Mitra"
 
 # Sent once, when an address is confirmed and the account is made. What the
@@ -190,6 +207,10 @@ class Mailer(Protocol):
 
     async def send_password_reset_code(self, *, email: str, code: str, minutes: int) -> None: ...
 
+    async def send_password_changed(
+        self, *, email: str, name: str, link: str, reset: bool
+    ) -> None: ...
+
     async def send_welcome(
         self,
         *,
@@ -256,6 +277,9 @@ class LoggingMailer:
             "password reset code not sent",
             extra={"event": "auth.password_reset_code", "code": code},
         )
+
+    async def send_password_changed(self, *, email: str, name: str, link: str, reset: bool) -> None:
+        logger.info("password changed email not sent", extra={"event": "auth.password_changed"})
 
     async def send_welcome(
         self,
@@ -345,6 +369,17 @@ class ResendMailer:
             RESET_SUBJECT,
             RESET_TEXT_BODY.format(code=code, minutes=minutes),
             render_email("password_reset", code=code, minutes=minutes),
+        )
+
+    async def send_password_changed(self, *, email: str, name: str, link: str, reset: bool) -> None:
+        await self._send(
+            "password_changed",
+            email,
+            CHANGED_SUBJECT,
+            CHANGED_TEXT_BODY.format(
+                name=name, link=link, how=" with a reset code" if reset else ""
+            ),
+            render_email("password_changed", name=name, link=link, reset=reset),
         )
 
     async def send_welcome(

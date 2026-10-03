@@ -69,6 +69,8 @@ def test_a_reset_code_sets_a_new_password_and_the_old_one_stops_working() -> Non
             [code] = inbox.reset_codes
 
             assert await _confirm(client, code) == HTTPStatus.NO_CONTENT
+            # Told it changed, by a reset (2026-10-03).
+            assert inbox.password_changes == [(EMAIL, True)]
             assert await _sign_in(client, NEW_PHRASE) == HTTPStatus.NO_CONTENT
             assert await _sign_in(client, PHRASE) == HTTPStatus.UNAUTHORIZED
 

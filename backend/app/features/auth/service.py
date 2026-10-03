@@ -22,6 +22,7 @@ from app.core.errors import (
     ForbiddenError,
     NotFoundError,
     ServiceUnavailableError,
+    TooManyRequestsError,
     UnauthenticatedError,
     UnprocessableError,
 )
@@ -85,6 +86,9 @@ PASSWORD_RESET_REQUESTED = "auth.password_reset_requested"  # noqa: S105 - an ev
 PASSWORD_RESET = "auth.password_reset"  # noqa: S105 - an event name, not a credential
 # A signed-in HR changed their own password; their other sessions were ended.
 PASSWORD_CHANGED = "auth.password_changed"  # noqa: S105 - an event name, not a credential
+# A wrong current password on the change form (2026-10-03), recorded like a
+# failed sign-in, since it is the same guess.
+PASSWORD_CHANGE_FAILED = "auth.password_change_failed"  # noqa: S105 - an event name
 # An owner's password was right and their code has gone out (T41a, D22).
 SIGN_IN_CODE_SENT = "auth.sign_in_code_sent"
 # A code that was wrong, expired, used, or for a challenge that never existed.
@@ -605,6 +609,8 @@ async def verify(
     )
 
 
+_CHANGE_LOCKED = "Too many wrong passwords. Try again in 15 minutes."
+_SAME_PASSWORD = "Choose a password different from your current one."  # noqa: S105
 _WRONG_PASSWORD = "That is not your current password."  # noqa: S105 - a message, not a credential
 
 
@@ -659,7 +665,15 @@ async def request_password_reset(
 
 
 async def reset_password(
-    db: AsyncSession, client: Redis, ip: str, email: str, code: str, password: str
+    db: AsyncSession,
+    client: Redis,
+    mailer: Mailer,
+    later: BackgroundTasks,
+    settings: Settings,
+    ip: str,
+    email: str,
+    code: str,
+    password: str,
 ) -> None:
     """Set a new password from the emailed reset code, and **end every session
     of the account**, wherever it is open: whoever knew the old password may
@@ -684,11 +698,16 @@ async def reset_password(
     await sessions.revoke_all(db, hr_user_id)
     await audit_logs.record(db, action=PASSWORD_RESET, hr_user_id=hr_user_id, ip_address=ip)
     logger.info("password reset", extra={"event": PASSWORD_RESET, "hrUserId": str(hr_user_id)})
+    await _tell_password_changed(db, mailer, later, settings, hr_user_id, reset=True)
 
 
 async def change_password(
     db: AsyncSession,
     client: Redis,
+    session_factory: async_sessionmaker[AsyncSession],
+    mailer: Mailer,
+    later: BackgroundTasks,
+    settings: Settings,
     ip: str,
     hr_user_id: UUID,
     token: str | None,
@@ -698,12 +717,21 @@ async def change_password(
     """Change a signed-in HR's password, after checking the current one.
 
     The current password is asked for so that a session left open on somebody
-    else's screen is not enough to take the account. A wrong one counts
-    against the caller like a wrong sign-in, since it is the same guess.
+    else's screen is not enough to take the account. A wrong one counts as a
+    guess **against the caller's address and against this account from it**
+    (2026-10-03): five lock that address out of changing it for fifteen
+    minutes, as at sign-in, so a stolen session cannot work through a list.
+    Each wrong one is in the trail.
+
     **Every other session is ended**; this one stays, so the person is not
-    signed out of the page they are on.
+    signed out of the page they are on. The HR is emailed that it changed, so
+    a change they did not make does not go unnoticed.
     """
     async with rate_limit.guess(client, ip) as guess:
+        if await lockout.is_locked(client, hr_user_id, ip):
+            raise TooManyRequestsError(
+                _CHANGE_LOCKED, retry_after=int(lockout.LOCKED_FOR.total_seconds())
+            )
         profile = await hr_users.profile_for(db, hr_user_id)
         if profile is None:
             raise UnauthenticatedError(_SIGN_IN)
@@ -711,12 +739,47 @@ async def change_password(
         stored = credentials.password_hash if credentials else None
         if not verify_password(stored or _NO_SUCH_PASSWORD, current_password):
             guess.wrong()
+            await lockout.record_failure(client, session_factory, hr_user_id, ip)
+            await audit_logs.record_regardless(
+                session_factory, action=PASSWORD_CHANGE_FAILED, hr_user_id=hr_user_id, ip_address=ip
+            )
             raise UnprocessableError(
                 _WRONG_PASSWORD,
                 errors=[{"field": "currentPassword", "message": _WRONG_PASSWORD}],
             )
 
+    if verify_password(stored or _NO_SUCH_PASSWORD, new_password):
+        raise UnprocessableError(
+            _SAME_PASSWORD, errors=[{"field": "newPassword", "message": _SAME_PASSWORD}]
+        )
+
+    await lockout.clear(client, hr_user_id, ip)
     await hr_users.set_password(db, hr_user_id, hash_password(new_password))
     await sessions.revoke_all(db, hr_user_id, except_token=token)
     await audit_logs.record(db, action=PASSWORD_CHANGED, hr_user_id=hr_user_id, ip_address=ip)
     logger.info("password changed", extra={"event": PASSWORD_CHANGED, "hrUserId": str(hr_user_id)})
+    await _tell_password_changed(db, mailer, later, settings, hr_user_id, reset=False)
+
+
+async def _tell_password_changed(
+    db: AsyncSession,
+    mailer: Mailer,
+    later: BackgroundTasks,
+    settings: Settings,
+    hr_user_id: UUID,
+    *,
+    reset: bool,
+) -> None:
+    """Email the HR that their password changed, after the response, with the
+    way to take the account back if it was not them."""
+    profile = await hr_users.profile_for(db, hr_user_id)
+    if profile is None:
+        return
+    link = settings.public_base_url.rstrip("/") + "/forgot-password"
+    later.add_task(
+        _deliver,
+        lambda: mailer.send_password_changed(
+            email=profile.email, name=profile.name, link=link, reset=reset
+        ),
+        "auth.password_changed_email_failed",
+    )

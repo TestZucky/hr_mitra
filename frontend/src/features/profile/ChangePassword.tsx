@@ -98,7 +98,7 @@ export function ChangePassword() {
         {saved && (
           <span role="status" className="flex items-center gap-1.5 text-[13px] text-primary">
             <Check size={14} strokeWidth={2} aria-hidden /> Password changed. Other devices were
-            signed out.
+            signed out, and we emailed you to confirm.
           </span>
         )}
       </div>

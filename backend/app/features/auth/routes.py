@@ -393,7 +393,12 @@ async def request_password_reset(
     responses=problems(422, 429, 503),
 )
 async def confirm_password_reset(
-    db: Session, client: RedisClient, request: Request, body: PasswordResetConfirmation
+    db: Session,
+    client: RedisClient,
+    settings: AppSettings,
+    mailer: Annotated[Mailer, Depends(mailer_of)],
+    request: Request,
+    body: PasswordResetConfirmation,
 ) -> None:
     """Set a new password with the emailed reset code, and **sign the account
     out everywhere**. No session is opened: the page signs in with the new
@@ -402,7 +407,15 @@ async def confirm_password_reset(
     wrong password.
     """
     await service.reset_password(
-        db, client, client_ip(request), body.email, body.code, body.password
+        db,
+        client,
+        mailer,
+        after_commit(request),
+        settings,
+        client_ip(request),
+        body.email,
+        body.code,
+        body.password,
     )
 
 
@@ -410,17 +423,27 @@ async def confirm_password_reset(
 async def change_password(
     db: Session,
     client: RedisClient,
+    session_factory: SessionFactory,
+    settings: AppSettings,
+    mailer: Annotated[Mailer, Depends(mailer_of)],
     hr_user_id: CallerId,
     request: Request,
     body: PasswordChange,
 ) -> None:
     """Change the signed-in HR's password. The current one is required, and
-    **every other session is ended**; this one stays. 422 with a
-    `currentPassword` field error when the current password is wrong.
+    **every other session is ended**; this one stays, and the HR is emailed
+    that it changed. 422 with a `currentPassword` field error when the current
+    password is wrong, or a `newPassword` one when it is the same as before;
+    **429** once five wrong ones from this address have locked it out of the
+    account for fifteen minutes.
     """
     await service.change_password(
         db,
         client,
+        session_factory,
+        mailer,
+        after_commit(request),
+        settings,
         client_ip(request),
         hr_user_id,
         session_token(request),
