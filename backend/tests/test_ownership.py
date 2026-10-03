@@ -1,4 +1,5 @@
 import asyncio
+from collections import defaultdict
 from typing import Any, cast
 from uuid import UUID
 
@@ -24,6 +25,20 @@ class NoRows:
         return None
 
 
+class CountsRow:
+    """A row of counts in which every count came back NULL."""
+
+    def __init__(self) -> None:
+        self._mapping: defaultdict[str, int | None] = defaultdict(lambda: None)
+
+
+class OneRow:
+    """What `execute()` returns for a row of counts."""
+
+    def one(self) -> CountsRow:
+        return CountsRow()
+
+
 class RecordingSession:
     """Stands in for `AsyncSession`, keeping what the scope asked it to do.
 
@@ -39,6 +54,10 @@ class RecordingSession:
     async def scalars(self, statement: Select[Any]) -> NoRows:
         self.statement = statement
         return NoRows()
+
+    async def execute(self, statement: Select[Any]) -> "OneRow":
+        self.statement = statement
+        return OneRow()
 
     def add(self, row: object) -> None:
         self.added.append(row)
@@ -64,6 +83,26 @@ def test_a_read_through_the_scope_carries_the_owner_filter() -> None:
     assert "jobs.hr_user_id = " in str(compiled)
     # The caller's own id, not merely some id: a filter on the wrong value
     # would leak exactly as badly as no filter at all.
+    assert owner in compiled.params.values()
+
+
+def test_several_counts_in_one_query_carry_the_owner_filter_too() -> None:
+    """`count_each` builds one statement of many counts; the owner filter is
+    on it like every other read, and a missing count reads as zero."""
+    owner = uuid7()
+    session = RecordingSession()
+
+    counts = asyncio.run(
+        scope_for(owner, session).count_each(
+            Job, {"all": [], "open": [Job.status == JobStatus.OPEN]}
+        )
+    )
+
+    assert counts == {"all": 0, "open": 0}
+    assert session.statement is not None
+    compiled = session.statement.compile()
+    assert "jobs.hr_user_id = " in str(compiled)
+    assert "FILTER (WHERE" in str(compiled)
     assert owner in compiled.params.values()
 
 

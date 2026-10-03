@@ -8,12 +8,12 @@ applies; it is something `Scope` applies for it, and a repository is given a
 `Scope` instead of a session so that there is nothing else to run a query with.
 """
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import Annotated, Any, TypeVar
 from uuid import UUID
 
 from fastapi import Depends, Request
-from sqlalchemy import ColumnExpressionArgument, Select, func, select
+from sqlalchemy import ColumnExpressionArgument, Select, and_, func, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import InstrumentedAttribute
 
@@ -131,6 +131,32 @@ class Scope:
         # `count()` over a subquery always returns a row; the fallback is for
         # the type, not for a case that happens.
         return total or 0
+
+    async def count_each(
+        self,
+        model: type[OwnedT],
+        groups: Mapping[str, Sequence[ColumnExpressionArgument[bool]]],
+        *criteria: ColumnExpressionArgument[bool],
+    ) -> dict[str, int]:
+        """Several counts of the caller's matching rows in **one statement**,
+        one `count(*) FILTER (WHERE ...)` per group, keyed like `groups`. An
+        empty group counts every matching row.
+
+        For a screen that shows a dozen numbers about one set of rows: a dozen
+        `count` calls cost a dozen round trips and a dozen statements built in
+        Python on every request, which the 2026-10-03 load test measured at
+        134 ms of CPU for one opening's stats.
+        """
+        columns = [
+            func.count().filter(and_(true(), *where)).label(name) for name, where in groups.items()
+        ]
+        statement = (
+            select(*columns)
+            .select_from(model)
+            .where(model.hr_user_id == self.hr_user_id, *criteria)
+        )
+        row = (await self._session.execute(statement)).one()
+        return {name: row._mapping[name] or 0 for name in groups}
 
     async def insert(self, row: OwnedT) -> OwnedT:
         """Write a new row, owned by the caller.
