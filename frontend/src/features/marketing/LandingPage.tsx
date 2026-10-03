@@ -1,4 +1,5 @@
 import { Difference } from './components/Difference';
+import { Faq } from './components/Faq';
 import { FinalCta } from './components/FinalCta';
 import { Hero } from './components/Hero';
 import { HowItWorks } from './components/HowItWorks';
@@ -21,6 +22,7 @@ export function LandingPage() {
         <Difference />
         <HowItWorks />
         <Pricing />
+        <Faq />
         <FinalCta />
       </main>
       <LandingFooter />
