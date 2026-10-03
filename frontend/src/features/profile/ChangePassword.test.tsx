@@ -51,4 +51,41 @@ describe('ChangePassword', () => {
     expect(await screen.findByText('That is not your current password.')).toBeInTheDocument();
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
+
+  it('shows a refused new password on its own field', async () => {
+    changePassword.mockRejectedValue(
+      new ApiError({
+        status: 422,
+        code: 'VALIDATION_ERROR',
+        message: 'Choose a password different from your current one.',
+        fieldErrors: [
+          { field: 'newPassword', message: 'Choose a password different from your current one.' },
+        ],
+      }),
+    );
+    render(<ChangePassword />);
+
+    await fillAndSave();
+
+    expect(
+      await screen.findByText('Choose a password different from your current one.'),
+    ).toBeInTheDocument();
+  });
+
+  it('says so when too many wrong passwords have locked the form', async () => {
+    changePassword.mockRejectedValue(
+      new ApiError({
+        status: 429,
+        code: 'TOO_MANY_REQUESTS',
+        message: 'Too many wrong passwords. Try again in 15 minutes.',
+      }),
+    );
+    render(<ChangePassword />);
+
+    await fillAndSave();
+
+    expect(
+      await screen.findByText('Too many wrong passwords. Try again in 15 minutes.'),
+    ).toBeInTheDocument();
+  });
 });

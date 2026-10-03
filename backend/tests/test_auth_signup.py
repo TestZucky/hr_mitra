@@ -58,6 +58,9 @@ class BrokenMailer:
     async def send_password_reset_code(self, *, email: str, code: str, minutes: int) -> None:
         raise MailerError("the provider refused the send with HTTP 500")
 
+    async def send_password_changed(self, **_: str | bool) -> None:
+        raise MailerError("the provider refused the send with HTTP 500")
+
     async def send_welcome(self, **_: str | int) -> None:
         raise MailerError("the provider refused the send with HTTP 500")
 

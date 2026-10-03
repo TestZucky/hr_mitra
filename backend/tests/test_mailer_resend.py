@@ -199,6 +199,23 @@ def test_no_code_email_carries_a_link(send: str) -> None:
     assert "<img" not in body["html"]
 
 
+def test_the_password_changed_email_offers_the_way_back() -> None:
+    """Sent after a change or a reset (2026-10-03): the one link is the reset
+    page, for an HR who did not make the change, and the name stays text."""
+    mailer, seen = _mailer(httpx2.Response(200, json={"id": "msg_6"}))
+    link = "https://app.test/forgot-password"
+
+    asyncio.run(
+        mailer.send_password_changed(email=EMAIL, name="<b>Asha</b>", link=link, reset=True)
+    )
+
+    body = json.loads(seen[0].content)
+    assert body["to"] == [EMAIL]
+    assert link in body["text"] and link in body["html"]
+    assert "with a reset code" in body["text"]
+    assert "<b>Asha</b>" not in body["html"]
+
+
 def test_the_invite_leads_with_the_company_and_keeps_typed_text_as_text() -> None:
     """The company and the title are what an HR typed, and the candidate's
     name what a CV said."""

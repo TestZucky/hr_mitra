@@ -3,7 +3,9 @@
 What is worth protecting: the current password is required, so a session left
 open on somebody else's screen is not enough to take the account; the new one
 works and the old one stops; every other session is ended while this one stays;
-and the new password has to meet the same rules as at signup.
+and the new password has to meet the same rules as at signup. Since
+2026-10-03 also: the HR is emailed, the same password is refused, and wrong
+current passwords lock the account from that address, as at sign-in.
 """
 
 import asyncio
@@ -11,8 +13,12 @@ from http import HTTPStatus
 
 import pytest
 from httpx import AsyncClient
+from sqlalchemy import select
 
-from tests.database import PHRASE, committing_api, prepare_test_database, register_hr
+from app.features.audit_logs.model import AuditLog
+from app.features.auth import lockout
+from app.features.auth.service import PASSWORD_CHANGE_FAILED
+from tests.database import PHRASE, Inbox, committing_api, prepare_test_database, register_hr
 
 EMAIL = "asha@northwind.test"
 NEW_PHRASE = PHRASE[::-1] + "Z"
@@ -117,5 +123,77 @@ def test_signed_out_nobody_can_change_a_password() -> None:
             )
 
             assert response.status_code == HTTPStatus.UNAUTHORIZED
+
+    asyncio.run(check())
+
+
+def test_the_hr_is_emailed_that_it_changed() -> None:
+    """A change somebody else made on an open session does not go unnoticed."""
+
+    async def check() -> None:
+        inbox = Inbox()
+        async with committing_api(mailer=inbox) as (client, db):
+            await register_hr(db, EMAIL, PHRASE)
+            await db.commit()
+            await _sign_in(client)
+
+            await client.post(CHANGE, json={"currentPassword": PHRASE, "newPassword": NEW_PHRASE})
+
+            assert inbox.password_changes == [(EMAIL, False)]
+
+    asyncio.run(check())
+
+
+def test_the_same_password_again_is_refused() -> None:
+    async def check() -> None:
+        inbox = Inbox()
+        async with committing_api(mailer=inbox) as (client, db):
+            await register_hr(db, EMAIL, PHRASE)
+            await db.commit()
+            await _sign_in(client)
+
+            same = await client.post(
+                CHANGE, json={"currentPassword": PHRASE, "newPassword": PHRASE}
+            )
+
+            assert same.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
+            assert same.json()["errors"][0]["field"] == "newPassword"
+            assert inbox.password_changes == []
+
+    asyncio.run(check())
+
+
+def test_five_wrong_current_passwords_lock_the_account_from_that_address() -> None:
+    """A stolen session cannot work through a list: the account locks for the
+    address, as at sign-in, and each wrong one is in the trail."""
+
+    async def check() -> None:
+        async with committing_api() as (client, db):
+            hr_user_id = await register_hr(db, EMAIL, PHRASE)
+            await db.commit()
+            await _sign_in(client)
+
+            for _ in range(lockout.MAX_FAILURES):
+                wrong = await client.post(
+                    CHANGE, json={"currentPassword": NEW_PHRASE, "newPassword": NEW_PHRASE}
+                )
+                assert wrong.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
+
+            locked = await client.post(
+                CHANGE, json={"currentPassword": PHRASE, "newPassword": NEW_PHRASE}
+            )
+
+            assert locked.status_code == HTTPStatus.TOO_MANY_REQUESTS
+            assert locked.headers["Retry-After"]
+            db.expire_all()
+            failed = (
+                await db.scalars(
+                    select(AuditLog).where(
+                        AuditLog.action == PASSWORD_CHANGE_FAILED,
+                        AuditLog.hr_user_id == hr_user_id,
+                    )
+                )
+            ).all()
+            assert len(failed) == lockout.MAX_FAILURES
 
     asyncio.run(check())

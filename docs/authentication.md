@@ -109,18 +109,19 @@ sequenceDiagram
     API->>R: rate limit for this caller
     API->>DB: does the address have an account?
     API->>R: if so, store a reset code, hashed, 15 minutes
-    API-->>HR: 202, whatever the answer
-    API->>M: send the code, if there was one (after the response)
+    API-->>HR: 202, or 404 NO_ACCOUNT for an address nobody has
+    API->>M: send the code (after the response)
     HR->>API: POST /auth/password-reset/confirm (email, code, new password)
     API->>R: rate limit, then check and delete the code
     API->>R: lift this address's lock on the account
     API->>DB: new password, address confirmed, every session ended
     API-->>HR: 204
+    API->>M: "your password was changed" (after the response)
     HR->>API: POST /auth/login with the new password
 ```
 
-- **202 for every address**, and the code goes after the response, so "Forgot
-  password?" cannot be used to ask who has an account.
+- **An address with no account is told so** (404 `NO_ACCOUNT`, decided
+  2026-09-28), as signing in does. The code goes after the response.
 - **A reset ends every session** the account had: whoever knew the old
   password may have one open. It also lifts the account's lock for the
   address it came from, so an HR who locked themselves out by mistyping can
@@ -133,8 +134,14 @@ sequenceDiagram
   password, or the other way round.
 - **Changing a password** (`POST /auth/password`, signed in) needs the current
   one, so a session left open on somebody else's screen is not enough. A wrong
-  one counts like a wrong sign-in. Every other session is ended; this one
-  stays.
+  one counts like a wrong sign-in (2026-10-03): against the address, **and
+  against the account from it**, so five lock that address out of changing it
+  for fifteen minutes (429), and each is in the audit trail as
+  `auth.password_change_failed`. The same password as before is refused. Every
+  other session is ended; this one stays.
+- **The HR is emailed after every change and every reset** (2026-10-03), with
+  the "Forgot password" page as the way back, so a password changed by
+  somebody else on an open session does not go unnoticed.
 
 ## Signing in as an owner
 

@@ -208,6 +208,8 @@ class Inbox:
         self.verification_codes: list[str] = []
         self.sign_in_codes: list[str] = []
         self.reset_codes: list[str] = []
+        # Who was told their password changed, as (to, by a reset code).
+        self.password_changes: list[tuple[str, bool]] = []
         # Who was welcomed after confirming, as (to, name, link).
         self.welcomes: list[tuple[str, str, str]] = []
         # The interview's two (D21): the links sent to candidates, and the
@@ -225,6 +227,9 @@ class Inbox:
 
     async def send_password_reset_code(self, *, email: str, code: str, minutes: int) -> None:
         self.reset_codes.append(code)
+
+    async def send_password_changed(self, *, email: str, name: str, link: str, reset: bool) -> None:
+        self.password_changes.append((email, reset))
 
     async def send_welcome(
         self,
