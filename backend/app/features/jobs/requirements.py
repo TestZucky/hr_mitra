@@ -33,7 +33,10 @@ PROMPT_NAME = "extract_requirements"
 # v4 (2026-10-02): also the role's profile (responsibilities, education,
 # domain, seniority and the rest), which the CV score and the AI phone screen
 # read; a degree moves from the requirements to the profile's education.
-PROMPT_VERSION = "v4"
+# v5 (2026-10-03): also what the HR entered on the form (location, work mode,
+# experience, notice period), which wins over the description: a JD often
+# says no notice period while the form does.
+PROMPT_VERSION = "v5"
 
 # None: this is copying a list out of a document, not working anything out, and
 # at the provider's default the thinking took 34 s of a 37 s call. Measured on
@@ -43,6 +46,11 @@ REASONING_EFFORT: ReasoningEffort = "none"
 # What the rendered prompt puts the job in place of.
 TITLE_PLACEHOLDER = "{{title}}"
 DESCRIPTION_PLACEHOLDER = "{{description}}"
+FORM_PLACEHOLDER = "{{form}}"
+
+# The opening's fields that are read with the description, and changing one
+# reads it again.
+FORM_FIELDS = ("location", "work_mode", "experience", "notice_period")
 
 # More than a real opening has, and few enough that a model answering with a
 # list rather than a set of requirements does not fill the column. A JD with
@@ -163,16 +171,40 @@ class ExtractedRequirements(BaseModel):
     profile: RoleProfile = Field(default_factory=RoleProfile)
 
 
-def render(prompt_text: str, *, title: str, description: str) -> str:
-    """Put this job into the prompt.
+def render(prompt_text: str, *, title: str, description: str, form: str = "") -> str:
+    """Put this job into the prompt: its title, description and `form`
+    (`form_details`).
 
     `str.replace` rather than `str.format`: the prompt is a markdown file full
     of braces in its examples, and a JD the HR pasted can contain them too, so
     formatting it would fail on the content rather than on a mistake anybody
     made.
     """
-    return prompt_text.replace(TITLE_PLACEHOLDER, title).replace(
-        DESCRIPTION_PLACEHOLDER, description
+    return (
+        prompt_text.replace(TITLE_PLACEHOLDER, title)
+        .replace(FORM_PLACEHOLDER, form)
+        .replace(DESCRIPTION_PLACEHOLDER, description)
+    )
+
+
+def form_details(
+    *,
+    location: str | None,
+    work_mode: str | None,
+    experience: str | None,
+    notice_period: str | None,
+) -> str:
+    """What the HR entered on the opening's form, one line each, as the
+    prompt reads it. A field left empty is said to be, so it reads as saying
+    nothing rather than as missing."""
+    fields = {
+        "Location": location,
+        "Work mode": work_mode.replace("_", " ").title() if work_mode else None,
+        "Experience": experience,
+        "Notice period": notice_period,
+    }
+    return "\n".join(
+        f"{label}: {(value or '').strip() or 'not given'}" for label, value in fields.items()
     )
 
 
