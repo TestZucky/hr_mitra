@@ -174,3 +174,14 @@ async def counts_per_owner(db: AsyncSession, hr_user_ids: Collection[UUID]) -> d
         .group_by(Job.hr_user_id)
     )
     return {hr_user_id: int(count) for hr_user_id, count in rows.all()}
+
+
+async def own_counts(scope: Scope) -> dict[str, int]:
+    """The caller's openings: every one, and the ones open and not archived."""
+    return await scope.count_each(
+        Job,
+        {
+            "total": [],
+            "open": [Job.status == JobStatus.OPEN, Job.archived_at.is_(None)],
+        },
+    )

@@ -2226,6 +2226,42 @@ class Attention:
     unreadable: int
 
 
+@dataclass(frozen=True)
+class Totals:
+    """Everything the HR has done here, for their profile."""
+
+    openings: int
+    open_openings: int
+    cvs: int
+    passed: int
+    phone_screens: int
+    shortlisted: int
+
+
+async def totals(scope: Scope, *, attended: Select[tuple[UUID]]) -> Totals:
+    """Lifetime counts, two queries: the openings, and every CV in one
+    `count_each`. `attended` is the interview subquery of candidates who took
+    their call, which `interviews` builds."""
+    openings, open_openings = await jobs.own_counts(scope)
+    counts = await repository.count_each(
+        scope,
+        {
+            "cvs": [],
+            "passed": Filters(decision=Narrowing.PASS).criteria(scope),
+            "phone_screens": [repository.named_by(attended)],
+            "shortlisted": [repository.with_status(ApplicationStatus.SHORTLISTED)],
+        },
+    )
+    return Totals(
+        openings=openings,
+        open_openings=open_openings,
+        cvs=counts["cvs"],
+        passed=counts["passed"],
+        phone_screens=counts["phone_screens"],
+        shortlisted=counts["shortlisted"],
+    )
+
+
 async def attention(
     scope: Scope,
     *,

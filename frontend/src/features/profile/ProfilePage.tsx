@@ -1,8 +1,8 @@
-import { Archive, Check, Mail } from 'lucide-react';
+import { Archive, BadgeCheck, Check, ChevronRight, CircleAlert, Mail } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
+import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
-import { buttonStyles } from '@/components/ui/buttonStyles';
 import { Card, CardHeader } from '@/components/ui/Card';
 import { FormField, Input } from '@/components/ui/FormControls';
 import { PageHeader } from '@/components/ui/PageHeader';
@@ -12,6 +12,7 @@ import { paths } from '@/routes/paths';
 import { updateProfile } from './api';
 import { ChangePassword } from './ChangePassword';
 import { OwnerTools } from './OwnerTools';
+import { ProfileStats } from './ProfileStats';
 
 /**
  * Your profile: who the account says you are, and the two things you can
@@ -113,8 +114,32 @@ export function ProfilePage() {
   };
 
   return (
-    <div className="mx-auto max-w-[680px] p-4 sm:p-6 lg:p-10">
+    <div className="mx-auto max-w-[760px] p-4 sm:p-6 lg:p-10">
       <PageHeader title="Profile" />
+
+      {/* Who the account is, at a glance, before anything to edit. */}
+      <Card className="mb-5 flex items-center gap-4 p-5">
+        <Avatar name={user.name} size="lg" />
+        <div className="min-w-0 flex-1">
+          <h2 className="truncate text-[18px] font-semibold tracking-[-0.3px] text-ink">
+            {user.name}
+          </h2>
+          <p className="truncate text-[13px] text-ink-muted">
+            {user.companyName ? `${user.companyName} · ${user.email}` : user.email}
+          </p>
+        </div>
+        {user.emailVerified ? (
+          <span className="flex shrink-0 items-center gap-1 rounded-full border border-pass-line bg-pass-tint px-2.5 py-0.5 text-[12px] font-medium text-pass">
+            <BadgeCheck size={13} strokeWidth={2} aria-hidden /> Verified
+          </span>
+        ) : (
+          <span className="flex shrink-0 items-center gap-1 rounded-full border border-review-line bg-review-tint px-2.5 py-0.5 text-[12px] font-medium text-review">
+            <CircleAlert size={13} strokeWidth={2} aria-hidden /> Email not confirmed
+          </span>
+        )}
+      </Card>
+
+      <ProfileStats />
 
       <form onSubmit={save} noValidate>
         <Card className="mb-5">
@@ -189,9 +214,16 @@ export function ProfilePage() {
           they work in every day. */}
       <Link
         to={paths.archivedJobs}
-        className={buttonStyles({ variant: 'quiet', className: 'mt-6 -ml-2.5' })}
+        className="mt-5 flex items-center gap-3 rounded-md border border-line bg-surface px-5 py-4 text-[13.5px] text-ink transition-colors hover:bg-surface-hover"
       >
-        <Archive size={15} strokeWidth={1.75} aria-hidden /> See your archived openings
+        <Archive size={16} strokeWidth={1.75} aria-hidden className="text-ink-subtle" />
+        <span className="flex-1">
+          Archived openings
+          <span className="block text-[12px] text-ink-muted">
+            See and restore openings you archived
+          </span>
+        </span>
+        <ChevronRight size={16} strokeWidth={1.75} aria-hidden className="text-ink-subtle" />
       </Link>
 
       {user.isOwner && <OwnerTools />}

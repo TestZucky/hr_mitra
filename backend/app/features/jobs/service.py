@@ -768,6 +768,12 @@ class Openings:
     archived: int
 
 
+async def own_counts(scope: Scope) -> tuple[int, int]:
+    """How many openings the caller has, and how many are open now."""
+    counts = await repository.own_counts(scope)
+    return counts["total"], counts["open"]
+
+
 async def openings(db: AsyncSession) -> Openings:
     """Counted across every HR, the owner's question, never an HR's."""
     found = {

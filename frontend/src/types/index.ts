@@ -171,6 +171,17 @@ export type InterviewNarrowing = 'UNSURE' | 'EXPIRED' | 'NO_LINK';
  * What is waiting on the HR across every opening, for the overview. Exact,
  * and each the size of the candidates list under the same filter.
  */
+/** `GET /applications/totals`: everything an HR has done here, for their
+ * profile (2026-10-03). `passed` counts a candidate who has moved on since. */
+export interface Totals {
+  openings: number;
+  openOpenings: number;
+  cvs: number;
+  passed: number;
+  phoneScreens: number;
+  shortlisted: number;
+}
+
 export interface AttentionCounts {
   toReview: number;
   interviewsToDecide: number;

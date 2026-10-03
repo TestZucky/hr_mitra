@@ -33,6 +33,7 @@ from app.features.applications.resource import (
     ErasureResult,
     HrDecision,
     SortOrder,
+    TotalsResponse,
     UploadResult,
 )
 from app.features.applications.service import Filters, HrVerdict, Narrowing
@@ -285,6 +286,15 @@ async def list_candidates(
         oldest_first=sort is SortOrder.OLDEST,
     )
     return CandidatePageResponse.of(page)
+
+
+@application_router.get("/totals", responses=problems(401))
+async def totals(scope: CallerScope) -> TotalsResponse:
+    """Everything the HR has done here, for their profile: openings, CVs,
+    passes, phone screens taken and shortlisted. Not audited, like the lists."""
+    return TotalsResponse.of(
+        await service.totals(scope, attended=interviews.calls_of(scope).attended)
+    )
 
 
 @application_router.get("/attention", responses=problems(401))

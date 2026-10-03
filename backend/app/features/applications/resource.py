@@ -19,6 +19,7 @@ from app.features.applications.service import (
     HrVerdict,
     Rejected,
     Stats,
+    Totals,
 )
 from app.features.auth.resource import MAX_EMAIL_LENGTH
 from app.features.cv_screenings.service import Standing
@@ -200,6 +201,32 @@ class ApplicationPage(BaseModel):
 
     items: list[ApplicationSummary]
     next_cursor: UUID | None
+
+
+class TotalsResponse(BaseModel):
+    """Everything the HR has done here, for their profile (2026-10-03)."""
+
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+
+    openings: int
+    open_openings: int
+    cvs: int
+    # Screened as a PASS against their opening's bar, or moved on since.
+    passed: int
+    # Candidates who took their AI phone screen.
+    phone_screens: int
+    shortlisted: int
+
+    @classmethod
+    def of(cls, totals: Totals) -> "TotalsResponse":
+        return cls(
+            openings=totals.openings,
+            open_openings=totals.open_openings,
+            cvs=totals.cvs,
+            passed=totals.passed,
+            phone_screens=totals.phone_screens,
+            shortlisted=totals.shortlisted,
+        )
 
 
 class AttentionCounts(BaseModel):
