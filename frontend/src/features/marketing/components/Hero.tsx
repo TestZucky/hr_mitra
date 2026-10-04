@@ -13,34 +13,16 @@ const CHORES = [
   'Pre-screen every candidate before the interview',
 ];
 
-/*
- * The hero's timeline, in milliseconds. Only the question is on screen at
- * first. Then one chore at a time: it drops in, holds long enough to be read,
- * and the next one arrives as it is struck out. The pitch comes in once the
- * last chore is gone, about 5 s in (2026-10-03: the old 10.5 s, each chore
- * waiting for the last strike, kept visitors waiting for the point).
- * `DROP_MS` and `STRIKE_MS` are the `drop-in` and `strike` keyframe lengths.
- */
-const FIRST_CHORE_AT = 400;
-const DROP_MS = 550;
-const READ_MS = 550;
-const STRIKE_MS = 500;
-const CHORE_STEP = DROP_MS + READ_MS;
-const PITCH_AT = FIRST_CHORE_AT + CHORES.length * CHORE_STEP + STRIKE_MS;
-/* The pitch's four parts slide in from the left one after another. */
-const PITCH_STEP = 140;
-
-const DROP_IN = 'animate-drop-in motion-reduce:animate-none';
-const ENTER_LEFT = 'animate-enter-left motion-reduce:animate-none';
-
-function pitchPart(order: number) {
-  return { animationDelay: `${PITCH_AT + order * PITCH_STEP}ms` };
-}
-
 /**
  * The first screen: what an HR team spends its days on, crossed out on the
  * left, and the sentence that replaces it on the right. Below `lg` the pitch
  * stacks under the chores.
+ *
+ * Drawn finished, with no entrance (2026-10-04): the chores used to drop in
+ * and be struck out one by one, and the pitch came in after them, about 5 s
+ * in. Search engines time a page by when its largest text appears, and that
+ * was the pitch, so the page measured 6.4 s on a phone where 2.5 s is good.
+ * The call to action keeps its light sweep.
  *
  * `-mt-15` and the matching `pt-15` pull the hero up behind the sticky header
  * and push its content back down. The header is transparent until the page
@@ -57,33 +39,18 @@ export function Hero() {
 
       <div className="mx-auto grid w-full max-w-[1180px] items-center gap-12 lg:grid-cols-[1.05fr_1fr] lg:gap-14">
         <div>
-          <p
-            className={cn(
-              DROP_IN,
-              'text-[14px] font-semibold tracking-[1.5px] text-primary uppercase md:text-[15px]',
-            )}
-          >
+          <p className="text-[14px] font-semibold tracking-[1.5px] text-primary uppercase md:text-[15px]">
             What&rsquo;s the job of HR?
           </p>
 
           <ul className="mt-6 space-y-4">
-            {CHORES.map((chore, i) => {
-              const arrivesAt = FIRST_CHORE_AT + i * CHORE_STEP;
-              return (
-                <li
-                  key={chore}
-                  className={cn(DROP_IN, 'text-balance')}
-                  style={{ animationDelay: `${arrivesAt}ms` }}
-                >
-                  <s
-                    className="animate-strike bg-linear-to-r from-ink-subtle to-ink-subtle [box-decoration-break:clone] bg-[length:100%_2px] bg-[position:0_60%] bg-no-repeat text-[26px] leading-[1.2] font-semibold tracking-[-0.6px] text-ink-subtle no-underline motion-reduce:animate-none sm:text-[30px] lg:text-[32px] xl:text-[36px]"
-                    style={{ animationDelay: `${arrivesAt + DROP_MS + READ_MS}ms` }}
-                  >
-                    {chore}
-                  </s>
-                </li>
-              );
-            })}
+            {CHORES.map((chore) => (
+              <li key={chore} className="text-balance">
+                <s className="bg-linear-to-r from-ink-subtle to-ink-subtle [box-decoration-break:clone] bg-[length:100%_2px] bg-[position:0_60%] bg-no-repeat text-[26px] leading-[1.2] font-semibold tracking-[-0.6px] text-ink-subtle no-underline sm:text-[30px] lg:text-[32px] xl:text-[36px]">
+                  {chore}
+                </s>
+              </li>
+            ))}
           </ul>
         </div>
 
@@ -92,7 +59,7 @@ export function Hero() {
               words people search for; search engines weigh the h1 above
               everything else on the page. The big sentence under it is the
               pitch, and reads the same as a paragraph. */}
-          <div style={pitchPart(0)} className={ENTER_LEFT}>
+          <div>
             <h1 className="mb-4 text-[14px] font-semibold text-balance text-primary md:text-[15px]">
               AI resume screening and AI phone screening for HR teams
             </h1>
@@ -102,13 +69,7 @@ export function Hero() {
             </p>
           </div>
 
-          <p
-            style={pitchPart(1)}
-            className={cn(
-              ENTER_LEFT,
-              'mx-auto mt-6 max-w-[52ch] text-[16px] leading-[1.7] text-pretty text-ink-muted lg:mx-0 lg:text-[17px]',
-            )}
-          >
+          <p className="mx-auto mt-6 max-w-[52ch] text-[16px] leading-[1.7] text-pretty text-ink-muted lg:mx-0 lg:text-[17px]">
             HR Mitra reads every resume against your job description, shortlists the best fits with
             the evidence, and runs an AI phone screen with each one.
             <br />
@@ -117,13 +78,7 @@ export function Hero() {
             </span>
           </p>
 
-          <div
-            style={pitchPart(2)}
-            className={cn(
-              ENTER_LEFT,
-              'mt-8 flex flex-wrap items-center justify-center gap-3 lg:justify-start',
-            )}
-          >
+          <div className="mt-8 flex flex-wrap items-center justify-center gap-3 lg:justify-start">
             <CtaButton />
             <a
               href="#how-it-works"
@@ -136,13 +91,7 @@ export function Hero() {
             </a>
           </div>
 
-          <ul
-            style={pitchPart(3)}
-            className={cn(
-              ENTER_LEFT,
-              'mt-7 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 lg:justify-start',
-            )}
-          >
+          <ul className="mt-7 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 lg:justify-start">
             {REASSURANCES.map((reassurance) => (
               <li
                 key={reassurance}
