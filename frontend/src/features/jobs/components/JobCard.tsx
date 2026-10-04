@@ -102,9 +102,16 @@ export function JobCard({
           <p className="mt-0.5 truncate text-[12px] text-ink-muted">
             {meta || job.department || '-'}
           </p>
+          {/* Under the title on a phone: beside it, "Actively recruiting"
+              left the title three lines and the location cut short. */}
+          <div className="mt-2 sm:hidden">
+            <Badge status={job.status} />
+          </div>
         </div>
         {layout === 'row' && <div className="max-sm:hidden">{counts}</div>}
-        <Badge status={job.status} />
+        <div className="max-sm:hidden">
+          <Badge status={job.status} />
+        </div>
       </div>
 
       {layout === 'tile' && <div className="mt-4">{counts}</div>}

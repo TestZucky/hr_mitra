@@ -204,7 +204,7 @@ export function ForgotPasswordPage() {
                   autoComplete="new-password"
                   value={password}
                   onChange={(event) => setPassword(event.target.value)}
-                  placeholder="Something only you would type"
+                  placeholder="Choose a new password"
                   error={passwordError}
                   required
                 >
