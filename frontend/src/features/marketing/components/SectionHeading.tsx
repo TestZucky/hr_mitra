@@ -27,7 +27,7 @@ export function SectionHeading({ label, title, lead, center, className }: Sectio
           {label}
         </div>
       )}
-      <h2 className="text-[28px] leading-[1.18] font-bold tracking-[-1.2px] text-ink-strong md:text-[36px]">
+      <h2 className="text-[28px] leading-[1.18] font-bold tracking-[-1.2px] text-balance text-ink-strong md:text-[36px]">
         {title}
       </h2>
       {lead && (
