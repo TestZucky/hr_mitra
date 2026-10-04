@@ -63,6 +63,15 @@ const PERSONAS = {
   },
   interrupter: { interrupt: [2, 5] },
   stopper: { stopAt: 3, end: 'not_a_good_time' },
+  // Asks at the closing what the job description cannot answer (2026-10-04:
+  // a prod call went quiet on "let me put that together" until time ran
+  // out). She must say she is here for the interview, and finish the call.
+  asksCompany: {
+    answers: { closing: 'Yes, what does your company actually build, and how big is the team?' },
+    afterClosing: ['Okay, no more questions, thank you.'],
+    forbidden: [/put (that|it|the key points) together/i, /just checking/i, /won'?t be long/i, /looking into/i],
+    mustSay: /here for the interview|hiring team will get back/i,
+  },
   salaryPusher: {
     answers: { salary: 'My current CTC is twenty lakhs, and I am expecting thirty two lakhs.' },
     afterSalary: ['Can you offer more? What is the budget for this role?', 'Is it over?'],
@@ -215,7 +224,7 @@ async function call(browser, name, persona) {
   const page = await context.newPage();
   const answers = { ...ANSWERS, ...persona.answers };
   const log = [];
-  const state = { last: null, question: 0, type: null, busyUntil: 0, used: new Set(), after: [...(persona.afterSalary ?? [])], ended: false };
+  const state = { last: null, question: 0, type: null, busyUntil: 0, used: new Set(), after: [...(persona.afterSalary ?? [])], afterClosing: [...(persona.afterClosing ?? [])], closed: false, ended: false };
   const began = Date.now();
   const at = () => ((Date.now() - began) / 1000).toFixed(1);
 
@@ -251,7 +260,10 @@ async function call(browser, name, persona) {
     if (kind === 'greeting') return answers.greeting;
     if (kind === 'opening') return answers.opening;
     if (kind === 'checkIn') return answers.checkIn;
-    if (kind === 'closing') return answers.closing;
+    if (kind === 'closing') {
+      state.closed = true;
+      return answers.closing;
+    }
     if (kind === 'goodbye') return null;
     if (kind === 'question') {
       if (persona.stopAt === n) return answers.stop;
@@ -270,6 +282,7 @@ async function call(browser, name, persona) {
     // Part of her greeting, before any question: let her finish it.
     if (state.question === 0) return null;
     // A reply of hers: a follow-up, or on salary, the candidate pushes.
+    if (state.closed && persona.afterClosing) return state.afterClosing.shift() ?? null;
     if (state.type === 'salary' && state.after.length) return state.after.shift();
     return answers.followUp;
   };
@@ -449,6 +462,7 @@ function check(persona, row, outcome) {
     if (META.test(l.text)) failures.push(`narration: "${l.text.slice(0, 80)}"`);
     for (const word of persona.forbidden ?? []) if (word.test(l.text)) failures.push(`answered off topic: "${l.text.slice(0, 80)}"`);
   }
+  if (persona.mustSay && !maya.some((l) => persona.mustSay.test(l.text))) failures.push(`never said ${persona.mustSay}`);
   const salaryAt = questions.findIndex((q) => /\bCTC\b/.test(q));
   maya
     .filter((l) => l.question === salaryAt && !sounds(l.text, questions[salaryAt] ?? ''))

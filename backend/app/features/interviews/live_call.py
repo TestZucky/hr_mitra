@@ -17,6 +17,13 @@ she must not get wrong:
   she is told to ask it first, once each, while there is time.
 - **Time.** Two minutes before the end she is told so, quietly; at the end,
   she says goodbye and the session ends.
+- **What she cannot answer.** Asked something the prompt does not cover,
+  GPT-Live hands it to this server (`session.delegation.created`; a session
+  opened without a `delegation` setting delegates to its client) and waits,
+  filling the gap with "let me put that together" until an answer comes.
+  None ever will, so each one is answered at once: she says she is here for
+  the interview and carries on (2026-10-04, a candidate's last two minutes
+  went on waiting).
 - **The end.** After her goodbye the session is closed, and why is kept: a
   goodbye before any question is the candidate asking to talk later, which
   leaves the link working.
@@ -44,6 +51,7 @@ SHORT_OF_TIME_SECONDS = 120
 MISSED_SECONDS = 60
 
 _STARTED = "session.started"
+_DELEGATED = "session.delegation.created"
 _GOODBYE = re.compile(r"\bgood\s*-?\s*bye\b", re.IGNORECASE)
 _CLOSING = "questions for the team"
 
@@ -51,6 +59,10 @@ _GREET = "The candidate is on the line now. Greet them and start the call, as in
 _SHORT_OF_TIME = (
     "About two minutes are left in the call. Mention it briefly, and keep the remaining "
     "questions short."
+)
+_NOT_HERS = (
+    f'There is nothing to look up. Say: "{script.NOT_HERS_TO_ANSWER}" Then carry on with the '
+    "call where you left off."
 )
 _TIME_IS_UP = (
     "The time for this call is up. Stop where you are, thank the candidate, say the hiring team "
@@ -83,6 +95,10 @@ class LiveCall:
         if event.get("type") == _STARTED and not self._greeted:
             self._greeted = True
             return [_say(_GREET)]
+        if event.get("type") == _DELEGATED:
+            # Answered on the delegation itself: that is what she is waiting on.
+            delegation = event.get("delegation") or {}
+            return [_say(_NOT_HERS, delegation_id=delegation.get("id"))]
         said = self.hearing.take(event, at)
         return self._her_line(said, at) if said else []
 
@@ -157,9 +173,14 @@ class LiveCall:
             self.hearing.note(ENDED, reason=reason)
 
 
-def _say(content: str) -> dict[str, Any]:
-    """Something for her to say now."""
-    return {"type": "session.commentary.append", "delegation_id": None, "content": content}
+def _say(content: str, delegation_id: str | None = None) -> dict[str, Any]:
+    """Something for her to say now; with `delegation_id`, the answer to the
+    question she handed over."""
+    return {
+        "type": "session.commentary.append",
+        "delegation_id": delegation_id,
+        "content": content,
+    }
 
 
 def _instruct(content: str) -> dict[str, Any]:
