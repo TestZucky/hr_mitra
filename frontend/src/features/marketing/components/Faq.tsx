@@ -51,7 +51,13 @@ function FaqItem({ question, answer }: { question: string; answer: string }) {
   );
 }
 
-export function Faq() {
+interface FaqProps {
+  /** The front page's questions unless a page brings its own. */
+  items?: { question: string; answer: string }[];
+  title?: string;
+}
+
+export function Faq({ items = FAQS, title = 'Questions HR teams ask us' }: FaqProps) {
   return (
     <section
       id="faq"
@@ -61,7 +67,7 @@ export function Faq() {
         <Reveal>
           <SectionHeading
             label="FAQ"
-            title="Questions HR teams ask us"
+            title={title}
             lead="The short answers. Anything else, write to us from the contact page."
             center
             className="mb-10 md:mb-12"
@@ -69,7 +75,7 @@ export function Faq() {
         </Reveal>
         <Reveal delay={80}>
           <div className="rounded-2xl border border-line bg-surface shadow-[0_1px_12px_rgba(0,0,0,0.04)]">
-            {FAQS.map((faq) => (
+            {items.map((faq) => (
               <FaqItem key={faq.question} {...faq} />
             ))}
           </div>

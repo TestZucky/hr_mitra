@@ -12,6 +12,11 @@ export const paths = {
    * back here when the payment gateway is added. */
   refunds: '/refunds',
   contact: '/contact',
+  /** One page per thing the product does, written for search
+   * (`features/marketing/useCases.ts`). Public. */
+  aiResumeScreening: '/ai-resume-screening',
+  aiPhoneScreening: '/ai-phone-screening',
+  bulkResumeScreening: '/bulk-resume-screening',
   /** Home once signed in: what needs the HR, and how each opening is doing. */
   overview: '/overview',
   jobs: '/jobs',

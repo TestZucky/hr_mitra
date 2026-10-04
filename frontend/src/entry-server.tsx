@@ -6,11 +6,11 @@ import { AppErrorBoundary } from '@/components/AppErrorBoundary';
 import { AuthProvider } from '@/features/auth/AuthProvider';
 import { AppRoutes } from '@/routes/AppRoutes';
 import {
-  landingStructuredData,
   NOT_FOUND_PAGE,
   publicPage,
   SHARE_IMAGE,
   SITE_URL,
+  structuredData,
   type PageSeo,
 } from '@/routes/seo';
 import { paths } from '@/routes/paths';
@@ -67,11 +67,9 @@ function headTags(page: PageSeo): string {
   // Data, not a script: a browser never runs `application/ld+json`, so the
   // `script-src 'self'` policy in nginx.conf neither blocks nor needs it.
   // `<` is escaped so no string in it can close the tag early.
-  if (page.path === paths.landing) {
-    for (const data of landingStructuredData()) {
-      const json = JSON.stringify(data).replace(/</g, '\\u003c');
-      tags.push(`<script type="application/ld+json">${json}</script>`);
-    }
+  for (const data of structuredData(page.path)) {
+    const json = JSON.stringify(data).replace(/</g, '\\u003c');
+    tags.push(`<script type="application/ld+json">${json}</script>`);
   }
   return tags.join('\n    ');
 }

@@ -1,6 +1,14 @@
 import { Link } from 'react-router';
 import { paths } from '@/routes/paths';
 
+/** On every public page, so a crawler that lands anywhere finds the pages
+ * written for search (`useCases.ts`). */
+const PRODUCT_LINKS = [
+  { label: 'AI resume screening', to: paths.aiResumeScreening },
+  { label: 'AI phone screening', to: paths.aiPhoneScreening },
+  { label: 'Bulk resume screening', to: paths.bulkResumeScreening },
+];
+
 const LINKS = [
   { label: 'Privacy', to: paths.privacy },
   { label: 'Terms', to: paths.terms },
@@ -20,7 +28,19 @@ export function LandingFooter() {
         <span className="text-[12px] text-ink-muted">· AI resume screening for HR teams</span>
       </div>
 
-      <nav className="flex gap-6">
+      <nav aria-label="Product" className="flex flex-wrap gap-x-6 gap-y-2">
+        {PRODUCT_LINKS.map(({ label, to }) => (
+          <Link
+            key={label}
+            to={to}
+            className="text-[12px] text-ink-muted transition-colors hover:text-white"
+          >
+            {label}
+          </Link>
+        ))}
+      </nav>
+
+      <nav aria-label="Policies" className="flex flex-wrap gap-x-6 gap-y-2">
         {LINKS.map(({ label, to }) => (
           /* Colours are a step brighter than the design, which is unreadable
              on this background. */
