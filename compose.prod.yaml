@@ -113,6 +113,10 @@ services:
         # Turnstile's site key, public; its secret is TURNSTILE_SECRET_KEY in
         # `.env.prod`, which the API refuses to boot without.
         VITE_TURNSTILE_SITE_KEY: ${VITE_TURNSTILE_SITE_KEY:?set VITE_TURNSTILE_SITE_KEY in .env.prod}
+        # Cloudflare Web Analytics for the public pages only, public by design
+        # (it is in the page), like the Turnstile site key. Empty turns the
+        # visit counts off.
+        CF_ANALYTICS_TOKEN: ${CF_ANALYTICS_TOKEN:-}
     environment:
       API_UPSTREAM: api:8000
       # Caddy, and nothing else, may say who the caller is.
