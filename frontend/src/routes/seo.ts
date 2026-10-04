@@ -1,3 +1,4 @@
+import { GUIDES, findGuide, type Guide } from '@/features/guides/guides';
 import { FAQS } from '@/features/marketing/faqs';
 import { findUseCase } from '@/features/marketing/useCases';
 import { FREE_PLAN } from '@/features/plan/payAsYouScan';
@@ -55,6 +56,13 @@ export const PUBLIC_PAGES: PageSeo[] = [
       'Screen resumes in bulk. Upload 100 CVs at once from Naukri, LinkedIn or email, and get every one read, scored and ranked against your opening in minutes.',
   },
   {
+    path: paths.guides,
+    title: 'Hiring Guides for HR Teams · HR Mitra',
+    description:
+      'Practical, step-by-step guides for HR teams: shortlisting resumes fast, phone screening questions, and a resume screening checklist.',
+  },
+  ...GUIDES.map(({ path, seoTitle, description }) => ({ path, title: seoTitle, description })),
+  {
     path: paths.privacy,
     title: 'Privacy Policy · HR Mitra',
     description:
@@ -98,25 +106,54 @@ export function publicPage(path: string): PageSeo | undefined {
  */
 export function structuredData(path: string): object[] {
   if (path === paths.landing) return landingStructuredData();
+  if (path === paths.guides) return [breadcrumbs([['Guides', paths.guides]])];
+  const guide = findGuide(path);
+  if (guide) {
+    return [
+      breadcrumbs([
+        ['Guides', paths.guides],
+        [guide.title, guide.path],
+      ]),
+      article(guide),
+    ];
+  }
   const page = findUseCase(path);
-  return page ? [breadcrumbs(page.path, page.topic), faqPage(page.faqs)] : [];
+  if (!page) return [];
+  const name = page.topic.charAt(0).toUpperCase() + page.topic.slice(1);
+  return [breadcrumbs([[name, page.path]]), faqPage(page.faqs)];
 }
 
-/** "hrmitra.online > AI resume screening" in a search result, instead of the
- * bare address. */
-function breadcrumbs(path: string, topic: string): object {
+/** A guide, as Google reads an article: who wrote it, when, and its picture. */
+function article(guide: Guide): object {
+  const organization = { '@type': 'Organization', name: 'HR Mitra', url: SITE_URL };
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'Article',
+    headline: guide.title,
+    description: guide.description,
+    datePublished: guide.published,
+    dateModified: guide.published,
+    author: organization,
+    publisher: { ...organization, logo: `${SITE_URL}/icon-512.png` },
+    image: SHARE_IMAGE,
+    mainEntityOfPage: `${SITE_URL}${guide.path}`,
+  };
+}
+
+/** "HR Mitra > Guides > ..." in a search result, instead of the bare
+ * address: every crumb after the home page, as [name, path]. */
+function breadcrumbs(trail: [string, string][]): object {
   return {
     '@context': 'https://schema.org',
     '@type': 'BreadcrumbList',
-    itemListElement: [
-      { '@type': 'ListItem', position: 1, name: 'HR Mitra', item: `${SITE_URL}/` },
-      {
+    itemListElement: [['HR Mitra', paths.landing] as [string, string], ...trail].map(
+      ([name, path], index) => ({
         '@type': 'ListItem',
-        position: 2,
-        name: topic.charAt(0).toUpperCase() + topic.slice(1),
-        item: `${SITE_URL}${path}`,
-      },
-    ],
+        position: index + 1,
+        name,
+        item: `${SITE_URL}${path === paths.landing ? '/' : path}`,
+      }),
+    ),
   };
 }
 

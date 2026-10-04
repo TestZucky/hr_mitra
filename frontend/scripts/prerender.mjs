@@ -7,13 +7,15 @@
 //
 //   dist/index.html            the front page
 //   dist/<page>.html           each other public page, e.g. privacy.html
+//   dist/guides/<slug>.html    each guide, beside dist/guides.html
 //   dist/404.html              what nginx answers an unknown address with
 //   dist/app.html              the empty shell every app route is served
 //
 // nginx.conf decides which of these a request gets. A missing marker in the
 // template fails the build: a page that quietly shipped without its content
 // or its tags is exactly what this script exists to prevent.
-import { readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const dist = fileURLToPath(new URL('../dist/', import.meta.url));
@@ -45,6 +47,8 @@ await writeFile(`${dist}app.html`, template);
 
 for (const { path } of PUBLIC_PAGES) {
   const file = path === '/' ? 'index.html' : `${path.slice(1)}.html`;
+  // A guide is /guides/<slug>, so guides/<slug>.html beside guides.html.
+  await mkdir(dirname(`${dist}${file}`), { recursive: true });
   await writeFile(`${dist}${file}`, page(path));
   console.log(`prerendered ${path} -> dist/${file}`);
 }

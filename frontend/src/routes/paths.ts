@@ -17,6 +17,9 @@ export const paths = {
   aiResumeScreening: '/ai-resume-screening',
   aiPhoneScreening: '/ai-phone-screening',
   bulkResumeScreening: '/bulk-resume-screening',
+  /** The guides' index; each guide is `/guides/<slug>`
+   * (`features/guides/guides.ts`). Public. */
+  guides: '/guides',
   /** Home once signed in: what needs the HR, and how each opening is doing. */
   overview: '/overview',
   jobs: '/jobs',

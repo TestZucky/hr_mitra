@@ -13,6 +13,9 @@ import { LandingPage } from '@/features/marketing/LandingPage';
 import { UseCasePage } from '@/features/marketing/UseCasePage';
 import { USE_CASES } from '@/features/marketing/useCases';
 import { AuthPending } from '@/features/auth/AuthPending';
+import { GuidePage } from '@/features/guides/GuidePage';
+import { GuidesIndexPage } from '@/features/guides/GuidesIndexPage';
+import { GUIDES } from '@/features/guides/guides';
 import { paths } from './paths';
 
 /*
@@ -75,6 +78,10 @@ export function AppRoutes() {
             path={useCase.path}
             element={<UseCasePage useCase={useCase} />}
           />
+        ))}
+        <Route path={paths.guides} element={<GuidesIndexPage />} />
+        {GUIDES.map((guide) => (
+          <Route key={guide.path} path={guide.path} element={<GuidePage guide={guide} />} />
         ))}
         {/* Public: the link's token is the candidate's only credential (D21). */}
         <Route path={paths.interview(':token')} element={<InterviewPage />} />
