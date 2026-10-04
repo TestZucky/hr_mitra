@@ -164,6 +164,9 @@ def test_the_brief_is_the_whole_call_in_an_indian_hr_recruiters_voice() -> None:
     assert "Ask every question below, in order" in brief
     assert "never negotiate" in brief and "%" not in brief
     assert script.CLOSING in brief
+    # What the job description does not answer, she says so: she cannot look
+    # anything up (2026-10-04).
+    assert script.NOT_HERS_TO_ANSWER in brief and "never\n  say you are checking" in brief
 
 
 def test_the_hike_is_said_only_when_the_hr_put_one_on_the_opening() -> None:
@@ -2284,6 +2287,36 @@ def test_the_server_hears_a_live_call_under_the_questions_her_words_asked() -> N
                 "question": 0,
                 "text": f"Okay. {script.ROLE_QUESTION}",
             } in (interview.heard or [])
+
+    asyncio.run(check())
+
+
+def test_a_question_she_hands_over_is_answered_at_once_on_the_line() -> None:
+    """GPT-Live hands a question it cannot answer to the server and waits,
+    saying "let me put that together" until an answer comes (2026-10-04: a
+    candidate's last two minutes went on it). The server answers on that
+    delegation straight away: she is here for the interview."""
+
+    async def check() -> None:
+        voice = FakeVoiceClient(
+            events=[
+                {"type": "session.started"},
+                _her(f"Okay. {script.ROLE_QUESTION}", 200),
+                _them(" What does your company build?", 4000),
+                {
+                    "type": "session.delegation.created",
+                    "offset_ms": 5000,
+                    "delegation": {"id": "item_d1", "type": "delegation", "target": "client"},
+                },
+            ]
+        )
+        async with committing_api(voice=voice) as (client, db):
+            await _connected(client, db, voice)
+
+            answers = [sent for sent in voice.sent if sent.get("delegation_id") == "item_d1"]
+            assert len(answers) == 1
+            assert answers[0]["type"] == "session.commentary.append"
+            assert script.NOT_HERS_TO_ANSWER in answers[0]["content"]
 
     asyncio.run(check())
 

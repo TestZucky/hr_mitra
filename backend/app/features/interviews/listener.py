@@ -108,6 +108,18 @@ class CallListeners:
                             "detail": (event.get("error") or {}).get("message"),
                         },
                     )
+                if event is not None and event.get("type") == "session.delegation.created":
+                    # She tried to look something up; `live_call` answers it.
+                    # Logged, so how often candidates ask what she cannot
+                    # answer is seen.
+                    logger.info(
+                        "the interviewer handed a question to the server",
+                        extra={
+                            "event": "interview.delegated",
+                            "interviewId": str(call.interview_id),
+                            "atSeconds": round(at, 1),
+                        },
+                    )
                 sends = [] if event is None else live.take(event, at)
                 # The clock, every second whatever arrives: a live call never
                 # goes a second without an event (2026-10-03, her goodbye was
