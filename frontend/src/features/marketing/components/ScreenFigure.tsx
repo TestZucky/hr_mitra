@@ -20,8 +20,11 @@ export function ScreenFigure({ screen, className }: { screen: Screen; className?
           <span className="size-2.5 rounded-full bg-line-strong" />
         </div>
         {/* A link to the full-size image: shrunk to a phone's width, the
-            screen's own text is too small to read. */}
-        <a href={screen.src} target="_blank" rel="noreferrer" className="block">
+            screen's own text is too small to read. Relative, so its hidden
+            label stays inside it: in the tour's swiping row, which is not
+            positioned, it otherwise escaped the row's clipping and made the
+            page 1074px wide on a phone. */}
+        <a href={screen.src} target="_blank" rel="noreferrer" className="relative block">
           <span className="sr-only">Open the full-size screen</span>
           <img
             src={screen.src}

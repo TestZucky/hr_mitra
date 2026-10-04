@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
+import { ScreenFigure } from '@/features/marketing/components/ScreenFigure';
+import { SCREENS } from '@/features/marketing/screens';
 import { paths } from '@/routes/paths';
 
 /**
@@ -157,6 +159,7 @@ export function PhoneScreeningQuestions() {
         everyone. The call is recorded and transcribed, and you get a score with the reasons behind
         it.
       </p>
+      <ScreenFigure screen={SCREENS.phoneScreen} className="mt-6" />
       <p>
         See how <Link to={paths.aiPhoneScreening}>AI phone screening</Link> works, or read our{' '}
         <Link to={`${paths.guides}/resume-screening-checklist`}>resume screening checklist</Link>{' '}

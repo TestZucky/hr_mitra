@@ -1,4 +1,6 @@
 import { Link } from 'react-router';
+import { ScreenFigure } from '@/features/marketing/components/ScreenFigure';
+import { SCREENS } from '@/features/marketing/screens';
 import { paths } from '@/routes/paths';
 
 /**
@@ -130,6 +132,7 @@ export function ResumeScreeningChecklist() {
         just under it come to you to review, and you can override any result. Candidate data is
         deleted automatically 180 days after upload.
       </p>
+      <ScreenFigure screen={SCREENS.cvScreening} className="mt-6" />
       <p>
         See how <Link to={paths.aiResumeScreening}>AI resume screening</Link> works, or how to{' '}
         <Link to={`${paths.guides}/how-to-shortlist-resumes-fast`}>

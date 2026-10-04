@@ -2,6 +2,7 @@ import { CV_PRICE_RUPEES, FREE_PLAN } from '@/features/plan/payAsYouScan';
 import { paths } from '@/routes/paths';
 import { SCREENS, type Screen } from './screens';
 import { funnel, totalMinutes } from './timeModel';
+import { VIDEOS, type Video } from './videos';
 
 /**
  * The pages for one thing HR Mitra does, each written for what people search
@@ -27,6 +28,8 @@ export interface UseCase {
   lead: string;
   /** The part of the product this page is about, under the heading. */
   screen: Screen;
+  /** A video for this page, shown once it is published (`videos.ts`). */
+  video?: Video;
   steps: { title: string; body: string }[];
   /** What it does for the HR, in short cards. */
   benefits: { title: string; body: string }[];
@@ -114,6 +117,7 @@ export const USE_CASES: UseCase[] = [
     heading: 'AI phone screening for every shortlisted candidate',
     lead: 'No scheduling and no dialling. Candidates who clear your bar get a link, talk to our AI interviewer when it suits them, and you get a score with the reasons.',
     screen: SCREENS.phoneScreen,
+    video: VIDEOS.interview,
     steps: [
       {
         title: 'The link goes out',

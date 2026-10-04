@@ -9,7 +9,8 @@ import { HowItWorks } from './components/HowItWorks';
 import { LandingFooter } from './components/LandingFooter';
 import { LandingHeader } from './components/LandingHeader';
 import { Pricing } from './components/Pricing';
-import { ProductScreens } from './components/ProductScreens';
+import { ProductTour } from './components/ProductTour';
+import { VideoSection } from './components/VideoSection';
 
 /**
  * The public front page, the one screen that is not behind `RequireAuth`.
@@ -31,7 +32,8 @@ export function LandingPage() {
         <Hero />
         <Difference />
         <HowItWorks />
-        <ProductScreens />
+        <ProductTour />
+        <VideoSection />
         <Pricing />
         <Faq />
         <FinalCta />
