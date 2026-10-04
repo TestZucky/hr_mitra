@@ -1,3 +1,4 @@
+import { Suspense } from 'react';
 import { Outlet } from 'react-router';
 import { RatingPrompt } from '@/features/feedback/RatingPrompt';
 import { Tutorial } from '@/features/tutorial/Tutorial';
@@ -23,7 +24,11 @@ export function AppLayout() {
       <div className="flex min-w-0 flex-1 flex-col">
         <TopBar />
         <main className="flex-1">
-          <Outlet />
+          {/* Each screen is downloaded when first opened (`AppRoutes`): the
+              sidebar and top bar stay while it arrives. */}
+          <Suspense fallback={null}>
+            <Outlet />
+          </Suspense>
         </main>
       </div>
       <RatingPrompt />
