@@ -99,7 +99,25 @@ export function publicPage(path: string): PageSeo | undefined {
 export function structuredData(path: string): object[] {
   if (path === paths.landing) return landingStructuredData();
   const page = findUseCase(path);
-  return page ? [faqPage(page.faqs)] : [];
+  return page ? [breadcrumbs(page.path, page.topic), faqPage(page.faqs)] : [];
+}
+
+/** "hrmitra.online > AI resume screening" in a search result, instead of the
+ * bare address. */
+function breadcrumbs(path: string, topic: string): object {
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'HR Mitra', item: `${SITE_URL}/` },
+      {
+        '@type': 'ListItem',
+        position: 2,
+        name: topic.charAt(0).toUpperCase() + topic.slice(1),
+        item: `${SITE_URL}${path}`,
+      },
+    ],
+  };
 }
 
 /**
@@ -116,7 +134,9 @@ function landingStructuredData(): object[] {
       '@type': 'Organization',
       name: 'HR Mitra',
       url: SITE_URL,
-      logo: `${SITE_URL}/favicon.svg`,
+      // A square PNG: Google shows the logo in results only from a raster
+      // image of at least 112px.
+      logo: `${SITE_URL}/icon-512.png`,
     },
     {
       '@context': 'https://schema.org',

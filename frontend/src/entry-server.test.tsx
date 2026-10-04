@@ -23,7 +23,10 @@ describe('render', () => {
       'SoftwareApplication',
       'FAQPage',
     ]);
-    expect(structured('/ai-phone-screening').map((data) => data['@type'])).toEqual(['FAQPage']);
+    expect(structured('/ai-phone-screening').map((data) => data['@type'])).toEqual([
+      'BreadcrumbList',
+      'FAQPage',
+    ]);
     expect(structured('/terms')).toEqual([]);
   });
 
