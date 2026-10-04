@@ -1,0 +1,123 @@
+import { FAQS } from '@/features/marketing/faqs';
+import { FREE_PLAN } from '@/features/plan/payAsYouScan';
+import { paths } from './paths';
+
+/**
+ * Where the product lives, written out because canonical URLs, the sitemap and
+ * social cards must be absolute. Every build says prod: a local build is never
+ * crawled, and a canonical pointing anywhere else would tell a search engine
+ * the real pages are copies.
+ */
+export const SITE_URL = 'https://hrmitra.online';
+
+/** The card a shared link shows, `public/og-image.png`, 1200 by 630. */
+export const SHARE_IMAGE = `${SITE_URL}/og-image.png`;
+
+export interface PageSeo {
+  path: string;
+  /** The `<title>`, which is also the headline of the search result. */
+  title: string;
+  /** The snippet under it. Kept under about 160 characters, past which
+   * Google cuts it off. */
+  description: string;
+}
+
+/**
+ * The pages a search engine may index, and the only ones the build renders to
+ * HTML (`scripts/prerender.mjs`). Everything else is the signed-in app or a
+ * candidate's private link, and is kept out of search (`nginx.conf`,
+ * `public/robots.txt`). A page added here belongs in `public/sitemap.xml` too.
+ */
+export const PUBLIC_PAGES: PageSeo[] = [
+  {
+    path: paths.landing,
+    title: 'HR Mitra · AI resume screening and AI phone interviews',
+    description:
+      'Upload 100 CVs at a time. HR Mitra reads every one against your job description, ranks who fits with reasons, and pre-screens them on an AI phone interview.',
+  },
+  {
+    path: paths.privacy,
+    title: 'Privacy Policy · HR Mitra',
+    description:
+      'What HR Mitra collects about HR users and candidates, why, who else handles it, and when CVs and interview recordings are deleted.',
+  },
+  {
+    path: paths.terms,
+    title: 'Terms of Service · HR Mitra',
+    description:
+      'The agreement for using HR Mitra: your account, the candidate data you upload, fair use, plans and payment.',
+  },
+  {
+    path: paths.refunds,
+    title: 'Refunds · HR Mitra',
+    description:
+      'HR Mitra refund policy: Pay As You Scan credits never expire and are not refunded; unreadable CVs and unused phone screens are credited back.',
+  },
+  {
+    path: paths.contact,
+    title: 'Contact us · HR Mitra',
+    description:
+      'Questions, complaints, or something not working in HR Mitra? Write to us, and a person reads every message.',
+  },
+];
+
+/** The page served, with a 404, for any address that is not a page. */
+export const NOT_FOUND_PAGE: PageSeo = {
+  path: '/404',
+  title: 'Page not found · HR Mitra',
+  description: 'There is no page at this address.',
+};
+
+export function publicPage(path: string): PageSeo | undefined {
+  return PUBLIC_PAGES.find((page) => page.path === path);
+}
+
+/**
+ * What the front page tells search engines in their own vocabulary
+ * (schema.org): who makes it, what the product is and what it costs to start,
+ * and the FAQ, word for word as the page shows it. Only the free offer is
+ * listed: Pay As You Scan cannot be bought yet, and structured data that
+ * disagrees with the page counts against it.
+ */
+export function landingStructuredData(): object[] {
+  return [
+    {
+      '@context': 'https://schema.org',
+      '@type': 'Organization',
+      name: 'HR Mitra',
+      url: SITE_URL,
+      logo: `${SITE_URL}/favicon.svg`,
+    },
+    {
+      '@context': 'https://schema.org',
+      '@type': 'WebSite',
+      name: 'HR Mitra',
+      url: SITE_URL,
+    },
+    {
+      '@context': 'https://schema.org',
+      '@type': 'SoftwareApplication',
+      name: 'HR Mitra',
+      url: SITE_URL,
+      applicationCategory: 'BusinessApplication',
+      operatingSystem: 'Web',
+      description: publicPage(paths.landing)!.description,
+      offers: {
+        '@type': 'Offer',
+        name: 'Free',
+        price: '0',
+        priceCurrency: 'INR',
+        description: `${FREE_PLAN.cvs} CVs screened, ${FREE_PLAN.openings} job openings and ${FREE_PLAN.calls} AI phone screens. No card required.`,
+      },
+    },
+    {
+      '@context': 'https://schema.org',
+      '@type': 'FAQPage',
+      mainEntity: FAQS.map(({ question, answer }) => ({
+        '@type': 'Question',
+        name: question,
+        acceptedAnswer: { '@type': 'Answer', text: answer },
+      })),
+    },
+  ];
+}

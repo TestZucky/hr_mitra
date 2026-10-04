@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The pages in PUBLIC_PAGES (src/routes/seo.ts), the ones search may index. -->
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://hrmitra.online/</loc></url>
+  <url><loc>https://hrmitra.online/privacy</loc></url>
+  <url><loc>https://hrmitra.online/terms</loc></url>
+  <url><loc>https://hrmitra.online/refunds</loc></url>
+  <url><loc>https://hrmitra.online/contact</loc></url>
+</urlset>

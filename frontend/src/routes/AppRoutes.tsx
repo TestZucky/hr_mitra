@@ -1,4 +1,4 @@
-import { Navigate, Route, Routes } from 'react-router';
+import { Route, Routes } from 'react-router';
 import { AdminPage } from '@/features/admin/AdminPage';
 import { ForgotPasswordPage } from '@/features/auth/ForgotPasswordPage';
 import { LoginPage } from '@/features/auth/LoginPage';
@@ -12,6 +12,7 @@ import { CreateJobPage } from '@/features/jobs/CreateJobPage';
 import { JobDetailPage } from '@/features/jobs/JobDetailPage';
 import { JobsPage } from '@/features/jobs/JobsPage';
 import { ContactPage } from '@/features/legal/ContactPage';
+import { NotFoundPage } from '@/features/legal/NotFoundPage';
 import { PrivacyPage } from '@/features/legal/PrivacyPage';
 import { RefundsPage } from '@/features/legal/RefundsPage';
 import { TermsPage } from '@/features/legal/TermsPage';
@@ -51,7 +52,7 @@ export function AppRoutes() {
         </Route>
       </Route>
 
-      <Route path="*" element={<Navigate to={paths.overview} replace />} />
+      <Route path="*" element={<NotFoundPage />} />
     </Routes>
   );
 }
