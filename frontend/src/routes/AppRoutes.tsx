@@ -17,6 +17,8 @@ import { PrivacyPage } from '@/features/legal/PrivacyPage';
 import { RefundsPage } from '@/features/legal/RefundsPage';
 import { TermsPage } from '@/features/legal/TermsPage';
 import { LandingPage } from '@/features/marketing/LandingPage';
+import { UseCasePage } from '@/features/marketing/UseCasePage';
+import { USE_CASES } from '@/features/marketing/useCases';
 import { OverviewPage } from '@/features/overview/OverviewPage';
 import { ProfilePage } from '@/features/profile/ProfilePage';
 import { AppLayout } from '@/layouts/AppLayout';
@@ -33,6 +35,9 @@ export function AppRoutes() {
       <Route path={paths.terms} element={<TermsPage />} />
       <Route path={paths.refunds} element={<RefundsPage />} />
       <Route path={paths.contact} element={<ContactPage />} />
+      {USE_CASES.map((useCase) => (
+        <Route key={useCase.path} path={useCase.path} element={<UseCasePage useCase={useCase} />} />
+      ))}
       {/* Public: the link's token is the candidate's only credential (D21). */}
       <Route path={paths.interview(':token')} element={<InterviewPage />} />
 

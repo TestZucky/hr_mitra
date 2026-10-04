@@ -11,7 +11,7 @@ describe('render', () => {
     expect(html).toContain('Privacy Policy');
   });
 
-  it('describes the product to search engines on the front page only', () => {
+  it('describes the product on the front page and each FAQ where it is shown', () => {
     const structured = (url: string) =>
       [...render(url).head.matchAll(/application\/ld\+json">(.*?)<\/script>/g)].map(
         (match) => JSON.parse(match[1]) as { '@type': string },
@@ -23,6 +23,7 @@ describe('render', () => {
       'SoftwareApplication',
       'FAQPage',
     ]);
+    expect(structured('/ai-phone-screening').map((data) => data['@type'])).toEqual(['FAQPage']);
     expect(structured('/terms')).toEqual([]);
   });
 

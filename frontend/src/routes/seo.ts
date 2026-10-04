@@ -1,4 +1,5 @@
 import { FAQS } from '@/features/marketing/faqs';
+import { findUseCase } from '@/features/marketing/useCases';
 import { FREE_PLAN } from '@/features/plan/payAsYouScan';
 import { paths } from './paths';
 
@@ -34,6 +35,24 @@ export const PUBLIC_PAGES: PageSeo[] = [
     title: 'AI Resume Screening and Phone Screening Software · HR Mitra',
     description:
       'AI resume screening for HR teams in India. Upload 100 CVs at a time, get a ranked shortlist with reasons, and AI phone screens for the best fits. Free to start.',
+  },
+  {
+    path: paths.aiResumeScreening,
+    title: 'AI Resume Screening Software for HR Teams · HR Mitra',
+    description:
+      'HR Mitra reads every resume against your job description, scores each candidate with quotes from the CV, and sorts them into pass, review and reject.',
+  },
+  {
+    path: paths.aiPhoneScreening,
+    title: 'AI Phone Screening Interviews for Candidates · HR Mitra',
+    description:
+      'Shortlisted candidates take a 10-minute AI phone screen in their browser: technical questions from your JD and their CV, recorded, transcribed and scored.',
+  },
+  {
+    path: paths.bulkResumeScreening,
+    title: 'Bulk Resume Screening, 100 CVs at a Time · HR Mitra',
+    description:
+      'Screen resumes in bulk. Upload 100 CVs at once from Naukri, LinkedIn or email, and get every one read, scored and ranked against your opening in minutes.',
   },
   {
     path: paths.privacy,
@@ -73,13 +92,24 @@ export function publicPage(path: string): PageSeo | undefined {
 }
 
 /**
+ * The structured data for a page's `<head>` (`entry-server.tsx`): the
+ * product's on the front page, the page's own FAQ on a use-case page, and
+ * none on the policies.
+ */
+export function structuredData(path: string): object[] {
+  if (path === paths.landing) return landingStructuredData();
+  const page = findUseCase(path);
+  return page ? [faqPage(page.faqs)] : [];
+}
+
+/**
  * What the front page tells search engines in their own vocabulary
  * (schema.org): who makes it, what the product is and what it costs to start,
  * and the FAQ, word for word as the page shows it. Only the free offer is
  * listed: Pay As You Scan cannot be bought yet, and structured data that
  * disagrees with the page counts against it.
  */
-export function landingStructuredData(): object[] {
+function landingStructuredData(): object[] {
   return [
     {
       '@context': 'https://schema.org',
@@ -110,14 +140,19 @@ export function landingStructuredData(): object[] {
         description: `${FREE_PLAN.cvs} CVs screened, ${FREE_PLAN.openings} job openings and ${FREE_PLAN.calls} AI phone screens. No card required.`,
       },
     },
-    {
-      '@context': 'https://schema.org',
-      '@type': 'FAQPage',
-      mainEntity: FAQS.map(({ question, answer }) => ({
-        '@type': 'Question',
-        name: question,
-        acceptedAnswer: { '@type': 'Answer', text: answer },
-      })),
-    },
+    faqPage(FAQS),
   ];
+}
+
+/** A page's FAQ, word for word as the page shows it. */
+function faqPage(faqs: { question: string; answer: string }[]): object {
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    mainEntity: faqs.map(({ question, answer }) => ({
+      '@type': 'Question',
+      name: question,
+      acceptedAnswer: { '@type': 'Answer', text: answer },
+    })),
+  };
 }
