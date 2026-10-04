@@ -238,11 +238,13 @@ function Welcome({
         </li>
         <li>• Find a quiet place. Headphones help.</li>
         <li>
-          • You can stop and come back to this link later; it starts again from the beginning.
+          • You can start the call up to 3 times. If you stop, open this link again later; each time
+          starts again from the beginning.
         </li>
         <li>
-          • Keep to the interview: the assistant only talks about this role. Off-topic requests get
-          a warning, and after three the call ends.
+          • Keep to the interview: the assistant asks about this role and your experience, and
+          cannot answer anything else. Questions about the company or next steps are for the hiring
+          team.
         </li>
         <li>
           • <strong className="font-medium">Your camera is needed.</strong> It takes 3 photos during
