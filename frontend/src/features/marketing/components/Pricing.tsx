@@ -189,8 +189,8 @@ export function Pricing() {
           <SectionHeading
             title={
               <>
-                Simple pricing. Because screening <br className="hidden md:inline" />
-                shouldn't be expensive.
+                Simple resume screening pricing. <br className="hidden md:inline" />
+                Because screening shouldn't be expensive.
               </>
             }
             lead={`Start free with ${FREE_PLAN.cvs} CVs, ${FREE_PLAN.openings} openings and ${FREE_PLAN.calls} AI phone screens. Then pay only for what you screen: Pay As You Scan is coming soon.`}

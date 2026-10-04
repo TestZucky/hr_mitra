@@ -31,9 +31,9 @@ export interface PageSeo {
 export const PUBLIC_PAGES: PageSeo[] = [
   {
     path: paths.landing,
-    title: 'HR Mitra · AI resume screening and AI phone interviews',
+    title: 'AI Resume Screening and Phone Screening Software · HR Mitra',
     description:
-      'Upload 100 CVs at a time. HR Mitra reads every one against your job description, ranks who fits with reasons, and pre-screens them on an AI phone interview.',
+      'AI resume screening for HR teams in India. Upload 100 CVs at a time, get a ranked shortlist with reasons, and AI phone screens for the best fits. Free to start.',
   },
   {
     path: paths.privacy,

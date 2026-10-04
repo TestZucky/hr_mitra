@@ -88,16 +88,19 @@ export function Hero() {
         </div>
 
         <div className="text-center lg:text-left">
-          <h1
-            style={pitchPart(0)}
-            className={cn(
-              ENTER_LEFT,
-              'text-[34px] leading-[1.08] font-bold tracking-[-1.4px] text-balance text-ink-strong sm:text-[44px] md:text-[50px] md:tracking-[-2.4px]',
-            )}
-          >
-            Your HR team has better things to do than{' '}
-            <span className="text-primary">read 200 resumes.</span>
-          </h1>
+          {/* The heading is the line that says what the product is, in the
+              words people search for; search engines weigh the h1 above
+              everything else on the page. The big sentence under it is the
+              pitch, and reads the same as a paragraph. */}
+          <div style={pitchPart(0)} className={ENTER_LEFT}>
+            <h1 className="mb-4 text-[14px] font-semibold text-balance text-primary md:text-[15px]">
+              AI resume screening and AI phone screening for HR teams
+            </h1>
+            <p className="text-[34px] leading-[1.08] font-bold tracking-[-1.4px] text-balance text-ink-strong sm:text-[44px] md:text-[50px] md:tracking-[-2.4px]">
+              Your HR team has better things to do than{' '}
+              <span className="text-primary">read 200 resumes.</span>
+            </p>
+          </div>
 
           <p
             style={pitchPart(1)}
@@ -106,8 +109,8 @@ export function Hero() {
               'mx-auto mt-6 max-w-[52ch] text-[16px] leading-[1.7] text-pretty text-ink-muted lg:mx-0 lg:text-[17px]',
             )}
           >
-            HR Mitra screens every CV against your job requirements, shows the evidence, and AI
-            pre-screens every shortlisted candidate.
+            HR Mitra reads every resume against your job description, shortlists the best fits with
+            the evidence, and runs an AI phone screen with each one.
             <br />
             <span className="font-medium text-ink-strong">
               Let us do the screening. You focus on hiring.
