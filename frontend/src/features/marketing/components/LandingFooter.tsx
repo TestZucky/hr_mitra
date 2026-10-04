@@ -16,6 +16,8 @@ export function LandingFooter() {
           H
         </div>
         <span className="text-[13px] font-medium text-ink-muted">HR Mitra</span>
+        {/* On every public page, so each one says what the site is about. */}
+        <span className="text-[12px] text-ink-muted">· AI resume screening for HR teams</span>
       </div>
 
       <nav className="flex gap-6">

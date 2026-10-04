@@ -16,8 +16,8 @@ export function HowItWorks() {
       <div className="mx-auto max-w-[1100px]">
         <Reveal>
           <SectionHeading
-            title="How it works"
-            lead="You add the opening and the CVs. The AI does the rest."
+            title="How AI resume screening works"
+            lead="You add the opening and the CVs. The AI screens, shortlists and phone screens. You decide."
             center
             className="mb-12"
           />

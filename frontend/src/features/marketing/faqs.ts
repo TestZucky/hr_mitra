@@ -12,6 +12,16 @@ import { CV_PRICE_RUPEES, FREE_PLAN } from '@/features/plan/payAsYouScan';
  */
 export const FAQS = [
   {
+    question: 'What is AI resume screening?',
+    answer:
+      'Software reads each resume against the job description and ranks candidates by how well they fit, so HR does not have to read every CV by hand. HR Mitra reads every CV in full rather than matching keywords, and shows the lines from the CV behind each score.',
+  },
+  {
+    question: 'Can I screen resumes in bulk?',
+    answer:
+      'Yes. Upload up to 100 CVs at a time as PDF or Word (.docx) files, whether they came from Naukri, LinkedIn, email or your careers page. Every one is screened against your opening and the ranked shortlist is ready in minutes.',
+  },
+  {
     question: 'How does the AI phone screen work?',
     answer:
       'When a candidate clears your bar, we email them a link. They open it in a browser on their phone or laptop and talk to our AI interviewer for up to 10 minutes. It asks four technical questions written from your job description and their CV, follows up on their answers, and checks practical details like work mode. The call is recorded and transcribed, and you get a score with the reasons behind it.',
@@ -34,6 +44,11 @@ export const FAQS = [
   {
     question: 'What does it cost?',
     answer: `Starting is free: ${FREE_PLAN.cvs} CVs, ${FREE_PLAN.openings} openings and ${FREE_PLAN.calls} AI phone screens, no credit card. After that, Pay As You Scan (coming soon) charges ₹${CV_PRICE_RUPEES} a CV, and credits you buy never expire.`,
+  },
+  {
+    question: 'Is HR Mitra built for HR teams in India?',
+    answer:
+      'Yes. It is made for HR teams and recruiters hiring in India, with prices in rupees, and the AI phone screen works in any browser, on a phone or a laptop.',
   },
   {
     question: 'Is candidate data safe?',

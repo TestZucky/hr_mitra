@@ -52,7 +52,7 @@ export function Difference() {
       <div className="mx-auto max-w-[1040px]">
         <Reveal>
           <SectionHeading
-            title={<span className="text-white">What makes us different?</span>}
+            title={<span className="text-white">What makes our resume screening different?</span>}
             lead="The numbers for one role and a hundred CVs. No story needed."
             center
             className="mb-12 md:mb-14 [&>p]:max-w-[640px] [&>p]:text-white/70"
