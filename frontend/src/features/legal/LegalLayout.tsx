@@ -1,6 +1,8 @@
 import { useEffect, type ReactNode } from 'react';
+import { useLocation } from 'react-router';
 import { LandingFooter } from '@/features/marketing/components/LandingFooter';
 import { LandingHeader } from '@/features/marketing/components/LandingHeader';
+import { publicPage } from '@/routes/seo';
 
 interface LegalLayoutProps {
   title: string;
@@ -15,10 +17,15 @@ interface LegalLayoutProps {
  * not feel like leaving the site.
  */
 export function LegalLayout({ title, intro, children }: LegalLayoutProps) {
+  // The same title the build put in this page's HTML (`routes/seo.ts`), so it
+  // does not change under a reader arriving from a search result.
+  const { pathname } = useLocation();
+  const documentTitle = publicPage(pathname)?.title ?? `${title} · HR Mitra`;
+
   useEffect(() => {
-    document.title = `${title} · HR Mitra`;
+    document.title = documentTitle;
     window.scrollTo(0, 0);
-  }, [title]);
+  }, [documentTitle]);
 
   return (
     <div className="flex min-h-dvh flex-col overflow-x-hidden bg-surface text-ink-strong">

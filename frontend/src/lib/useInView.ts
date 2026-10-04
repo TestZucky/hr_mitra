@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 
 /**
  * True once the element has scrolled into view, and true from then on.
@@ -15,9 +15,19 @@ import { useEffect, useRef, useState } from 'react';
  */
 export function useInView<T extends Element>(rootMargin = '0px 0px -12% 0px') {
   const ref = useRef<T>(null);
+  const [seen, setSeen] = useState(false);
   // No IntersectionObserver (jsdom, an old browser) means no trigger will ever
-  // arrive, so start visible. The content is the point; the entrance is not.
-  const [inView, setInView] = useState(() => typeof IntersectionObserver === 'undefined');
+  // arrive, so show it. The content is the point; the entrance is not. Read
+  // through `useSyncExternalStore` because the front page is rendered at build
+  // time and then hydrated: while hydrating this gives the build's answer
+  // (hidden, as in any browser that has the observer), so the two renders
+  // match, then the browser's own (`scripts/prerender.mjs`).
+  const noObserver = useSyncExternalStore(
+    subscribeToNothing,
+    () => typeof IntersectionObserver === 'undefined',
+    () => false,
+  );
+  const inView = seen || noObserver;
 
   useEffect(() => {
     const element = ref.current;
@@ -26,7 +36,7 @@ export function useInView<T extends Element>(rootMargin = '0px 0px -12% 0px') {
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries.some((entry) => entry.isIntersecting)) {
-          setInView(true);
+          setSeen(true);
           observer.disconnect();
         }
       },
@@ -37,4 +47,9 @@ export function useInView<T extends Element>(rootMargin = '0px 0px -12% 0px') {
   }, [inView, rootMargin]);
 
   return { ref, inView };
+}
+
+/** Whether the browser has an observer never changes while the page is open. */
+function subscribeToNothing() {
+  return () => {};
 }

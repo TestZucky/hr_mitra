@@ -45,6 +45,7 @@ venv/
 
 # Build output
 dist/
+dist-ssr/
 build/
 out/
 .next/

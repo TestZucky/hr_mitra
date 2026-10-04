@@ -1,5 +1,5 @@
 import { StrictMode } from 'react';
-import { createRoot } from 'react-dom/client';
+import { createRoot, hydrateRoot } from 'react-dom/client';
 import { startErrorReporting } from '@/lib/errorReporting';
 import App from './App';
 import './index.css';
@@ -11,8 +11,18 @@ import './index.css';
 // drawn yet. Nothing is downloaded at all without a DSN (T28.2).
 void startErrorReporting();
 
-createRoot(document.getElementById('root')!).render(
+const root = document.getElementById('root')!;
+const app = (
   <StrictMode>
     <App />
-  </StrictMode>,
+  </StrictMode>
 );
+
+// The public pages arrive already rendered (`scripts/prerender.mjs`), so React
+// takes over the HTML that is there instead of drawing it again. Every other
+// address gets the empty shell, `app.html`, and is drawn from nothing.
+if (root.hasChildNodes()) {
+  hydrateRoot(root, app);
+} else {
+  createRoot(root).render(app);
+}

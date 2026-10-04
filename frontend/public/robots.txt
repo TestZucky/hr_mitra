@@ -1,0 +1,14 @@
+# The public pages are open to every crawler. The signed-in app and the
+# candidates' interview links are not pages anyone searches for: they are
+# kept out here and sent with `X-Robots-Tag: noindex` too (nginx.conf).
+User-agent: *
+Disallow: /overview
+Disallow: /jobs
+Disallow: /candidates
+Disallow: /applications
+Disallow: /profile
+Disallow: /admin
+Disallow: /interview/
+Disallow: /api/
+
+Sitemap: https://hrmitra.online/sitemap.xml
