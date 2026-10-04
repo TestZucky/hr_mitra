@@ -7,6 +7,7 @@ const PRODUCT_LINKS = [
   { label: 'AI resume screening', to: paths.aiResumeScreening },
   { label: 'AI phone screening', to: paths.aiPhoneScreening },
   { label: 'Bulk resume screening', to: paths.bulkResumeScreening },
+  { label: 'Guides', to: paths.guides },
 ];
 
 const LINKS = [
