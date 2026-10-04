@@ -32,9 +32,16 @@ const CHORES = [
  * `100dvh` rather than `vh` so a mobile browser's collapsing address bar
  * cannot push the call to action under the fold.
  */
-export function Hero() {
+export function Hero({ roomForVideo = false }: { roomForVideo?: boolean }) {
   return (
-    <section className="relative isolate -mt-15 flex min-h-dvh items-center overflow-hidden px-5 pt-22 pb-16 md:px-8">
+    <section
+      className={cn(
+        'relative isolate -mt-15 flex min-h-dvh items-center overflow-hidden px-5 pt-22 md:px-8',
+        // The video below overlaps this section by half its height
+        // (`HeroVideo`), so that much more room at the bottom.
+        roomForVideo ? 'pb-[calc(var(--video-half)+3rem)]' : 'pb-16',
+      )}
+    >
       <HeroBackdrop />
 
       <div className="mx-auto grid w-full max-w-[1180px] items-center gap-12 lg:grid-cols-[1.05fr_1fr] lg:gap-14">
@@ -105,17 +112,19 @@ export function Hero() {
         </div>
       </div>
 
-      <a
-        href="#difference"
-        aria-label="See what makes us different"
-        className="absolute bottom-7 left-1/2 hidden -translate-x-1/2 text-ink-subtle transition-colors hover:text-primary lg:block"
-      >
-        <ChevronDown
-          size={22}
-          strokeWidth={1.75}
-          className="animate-cue motion-reduce:animate-none"
-        />
-      </a>
+      {!roomForVideo && (
+        <a
+          href="#difference"
+          aria-label="See what makes us different"
+          className="absolute bottom-7 left-1/2 hidden -translate-x-1/2 text-ink-subtle transition-colors hover:text-primary lg:block"
+        >
+          <ChevronDown
+            size={22}
+            strokeWidth={1.75}
+            className="animate-cue motion-reduce:animate-none"
+          />
+        </a>
+      )}
     </section>
   );
 }

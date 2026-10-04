@@ -7,7 +7,16 @@ import type { Screen } from '../screens';
  * held before the image arrives (no layout shift), and it loads only as the
  * reader scrolls to it.
  */
-export function ScreenFigure({ screen, className }: { screen: Screen; className?: string }) {
+export function ScreenFigure({
+  screen,
+  caption = true,
+  className,
+}: {
+  screen: Screen;
+  /** Off where the page around it says what the screen shows. */
+  caption?: boolean;
+  className?: string;
+}) {
   return (
     <figure className={cn('flex flex-col', className)}>
       <div className="overflow-hidden rounded-xl border border-line bg-surface shadow-[0_12px_40px_-12px_rgba(0,0,0,0.18)]">
@@ -35,11 +44,19 @@ export function ScreenFigure({ screen, className }: { screen: Screen; className?
             decoding="async"
             className="block h-auto w-full"
           />
+          {/* Each screen is cut to the same height: the cut fades out rather
+              than slicing a row in half. */}
+          <span
+            aria-hidden
+            className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-surface to-transparent"
+          />
         </a>
       </div>
-      <figcaption className="mt-3 text-[14px] leading-[1.6] text-ink-muted">
-        {screen.caption}
-      </figcaption>
+      {caption && (
+        <figcaption className="mt-3 text-[14px] leading-[1.6] text-ink-muted">
+          {screen.caption}
+        </figcaption>
+      )}
     </figure>
   );
 }

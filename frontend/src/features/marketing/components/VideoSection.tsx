@@ -5,12 +5,12 @@ import { SectionHeading } from './SectionHeading';
 import { YouTubeVideo } from './YouTubeVideo';
 
 /**
- * The videos on the front page: a real AI phone screen, so a buyer can see
- * what their candidates will go through, and a two-minute how-to. Whichever
- * are published (`videos.ts`); nothing at all while neither is.
+ * A real AI phone screen on the front page, so a buyer can see exactly what
+ * their candidates will go through. Nothing until it is published
+ * (`videos.ts`). The how-to video is at the top of the page (`HeroVideo`).
  */
 export function VideoSection() {
-  const videos = [VIDEOS.interview, VIDEOS.howTo].filter(isPublished);
+  const videos = [VIDEOS.interview].filter(isPublished);
   if (videos.length === 0) return null;
 
   return (
@@ -21,8 +21,8 @@ export function VideoSection() {
       <div className="mx-auto max-w-[1100px]">
         <Reveal>
           <SectionHeading
-            title="Watch it work"
-            lead="See exactly what your candidates go through, and how HR Mitra fits into your day."
+            title="Watch a real AI phone screen"
+            lead="See exactly what your candidates go through, and what you get back."
             center
             className="mb-10 md:mb-12"
           />

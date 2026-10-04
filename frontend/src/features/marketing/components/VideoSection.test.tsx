@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
 import { structuredData } from '@/routes/seo';
 import { VIDEOS } from '../videos';
+import { HeroVideo } from './HeroVideo';
 import { VideoSection } from './VideoSection';
 
 const types = (path: string) =>
@@ -10,12 +11,19 @@ const types = (path: string) =>
 
 describe('product videos', () => {
   afterEach(() => {
-    VIDEOS.interview.youtubeId = '';
-    VIDEOS.interview.uploadDate = '';
+    for (const video of [VIDEOS.interview, VIDEOS.howTo]) {
+      video.youtubeId = '';
+      video.uploadDate = '';
+    }
   });
 
   it('show nothing, and tell search engines nothing, until a video is published', () => {
-    const { container } = render(<VideoSection />);
+    const { container } = render(
+      <>
+        <VideoSection />
+        <HeroVideo />
+      </>,
+    );
 
     expect(container).toBeEmptyDOMElement();
     expect(types('/')).not.toContain('VideoObject');
@@ -35,5 +43,14 @@ describe('product videos', () => {
     );
     expect(types('/')).toContain('VideoObject');
     expect(types('/ai-phone-screening')).toContain('VideoObject');
+  });
+
+  it('put the how-to on the front page, between the hero and the next section', () => {
+    VIDEOS.howTo.youtubeId = 'xyz789';
+    VIDEOS.howTo.uploadDate = '2026-10-10';
+    render(<HeroVideo />);
+
+    expect(screen.getByRole('button', { name: /play: how to use hr mitra/i })).toBeVisible();
+    expect(types('/')).toContain('VideoObject');
   });
 });

@@ -1,203 +1,195 @@
-import { useRef, useState, type KeyboardEvent } from 'react';
+import { ChevronLeft, ChevronRight, Pause, Play } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import { cn } from '@/lib/cn';
 import { SCREENS, type Screen } from '../screens';
 import { Reveal } from './Reveal';
 import { ScreenFigure } from './ScreenFigure';
 import { SectionHeading } from './SectionHeading';
 
-interface Stop {
+interface Slide {
   key: string;
   label: string;
   title: string;
-  body: string;
   screen: Screen;
 }
 
-const STOPS: Stop[] = [
+const SLIDES: Slide[] = [
   {
     key: 'screen',
     label: 'Screen every CV',
     title: 'Every requirement checked against the CV',
-    body: 'Each CV is read in full against what the role needs. You see which requirements are met and which are not, with the evidence from the CV.',
     screen: SCREENS.cvScreening,
   },
   {
     key: 'rank',
     label: 'Rank candidates',
-    title: 'Everyone ranked against your bar',
-    body: 'Pass, review or reject, each with the reason in one line. Change the bar and the list re-sorts itself.',
+    title: 'Everyone ranked against your bar, with the reason',
     screen: SCREENS.candidates,
   },
   {
     key: 'call',
     label: 'AI phone screen',
     title: 'A first call with everyone who passes',
-    body: 'A score, a summary, what looked good, what to check next, and every answer with what it showed. You decide what happens next.',
     screen: SCREENS.phoneScreen,
   },
   {
     key: 'day',
     label: 'Your day at a glance',
-    title: 'What needs you, and nothing else',
-    body: 'The decisions waiting for you and how every opening is doing, the moment you sign in.',
+    title: 'What needs you, and how every opening is doing',
     screen: SCREENS.overview,
   },
 ];
 
+/** Long enough to take a screen in. */
+const SLIDE_MS = 5000;
+
 /**
- * The product, one screen at a time (2026-10-04, in place of a grid of four
- * small screens). On a wide screen, tabs on the left and one large screen on
- * the right; on a phone, cards to swipe, each screen at the full width. Only
- * the screen in view is downloaded: the others are `loading="lazy"` and
- * hidden, so they load when chosen.
+ * The product, one large screen at a time, moving on by itself
+ * (2026-10-04, the user's design). It stops while the pointer is on it,
+ * while it has focus, after a swipe or a tap on its controls, while it is off
+ * screen, and always for a reader who asked for less motion; the pause button
+ * stops it for good, as moving content must be able to be stopped.
+ *
+ * A row that scrolls sideways, so a phone swipes it natively; the timer only
+ * scrolls it to the next slide. Every screen is the same size (`screens.ts`).
  */
 export function ProductTour() {
-  const [active, setActive] = useState(0);
-  const tabs = useRef<(HTMLButtonElement | null)[]>([]);
+  const track = useRef<HTMLDivElement>(null);
+  const [current, setCurrent] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const [held, setHeld] = useState(false);
+  const [inView, setInView] = useState(false);
 
-  const onKey = (event: KeyboardEvent) => {
-    const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[event.key];
-    if (!step) return;
-    event.preventDefault();
-    const next = (active + step + STOPS.length) % STOPS.length;
-    setActive(next);
-    tabs.current[next]?.focus();
-  };
+  const goTo = (index: number) => scrollToSlide(track.current, index);
+
+  useEffect(() => {
+    const row = track.current;
+    if (!row || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(([entry]) => setInView(entry.isIntersecting), {
+      threshold: 0.4,
+    });
+    observer.observe(row);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    const still =
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (paused || held || !inView || still) return;
+    const timer = setTimeout(() => scrollToSlide(track.current, current + 1), SLIDE_MS);
+    return () => clearTimeout(timer);
+  }, [current, paused, held, inView]);
+
+  // A pointer or a finger on it holds it; after a swipe it waits a few
+  // seconds before it goes on, so it does not snatch the screen away.
+  const hold = () => setHeld(true);
+  const release = () => setHeld(false);
 
   return (
     <section id="screens" className="scroll-mt-15 px-5 py-14 md:px-8 md:py-22">
-      <div className="mx-auto max-w-[1180px]">
+      <div className="mx-auto max-w-[1040px]">
         <Reveal>
-          <SectionHeading
-            title="See HR Mitra in action"
-            lead="Real screens from the product, shown with a demo account and made-up candidates."
-            center
-            className="mb-10 md:mb-14"
-          />
+          <SectionHeading title="See HR Mitra in action" center className="mb-10 md:mb-12" />
         </Reveal>
 
-        {/* Wide screens: tabs and one large screen. */}
-        <div className="hidden gap-10 lg:grid lg:grid-cols-[320px_1fr] lg:items-start">
+        <div
+          role="region"
+          aria-roledescription="carousel"
+          aria-label="HR Mitra's screens"
+          className="relative"
+          onMouseEnter={hold}
+          onMouseLeave={release}
+          onFocus={hold}
+          onBlur={release}
+          onTouchStart={hold}
+          onTouchEnd={() => setTimeout(release, 4000)}
+        >
           <div
-            role="tablist"
-            aria-label="Parts of HR Mitra"
-            aria-orientation="vertical"
-            onKeyDown={onKey}
+            ref={track}
+            onScroll={(event) => {
+              const row = event.currentTarget;
+              setCurrent(Math.round(row.scrollLeft / row.clientWidth));
+            }}
+            className="-my-6 flex snap-x snap-mandatory [scrollbar-width:none] overflow-x-auto py-6 [&::-webkit-scrollbar]:hidden"
           >
-            {STOPS.map((stop, index) => {
-              const selected = index === active;
-              return (
-                <button
-                  key={stop.key}
-                  ref={(button) => {
-                    tabs.current[index] = button;
-                  }}
-                  type="button"
-                  role="tab"
-                  id={`tour-tab-${stop.key}`}
-                  aria-selected={selected}
-                  aria-controls={`tour-panel-${stop.key}`}
-                  tabIndex={selected ? 0 : -1}
-                  onClick={() => setActive(index)}
-                  className={cn(
-                    'mb-2 block w-full cursor-pointer rounded-xl border p-5 text-left transition-colors',
-                    selected
-                      ? 'border-primary-line bg-primary-tint'
-                      : 'border-transparent hover:bg-surface-muted',
-                  )}
-                >
-                  <span
-                    className={cn(
-                      'text-[12px] font-semibold tracking-[1px] uppercase',
-                      selected ? 'text-primary' : 'text-ink-muted',
-                    )}
-                  >
-                    {stop.label}
-                  </span>
-                  <span className="mt-1.5 block text-[16px] font-semibold text-ink-strong">
-                    {stop.title}
-                  </span>
-                  {selected && (
-                    <span className="mt-2 block text-[14px] leading-[1.6] text-ink-body">
-                      {stop.body}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
+            {SLIDES.map((slide, index) => (
+              <div
+                key={slide.key}
+                role="group"
+                aria-roledescription="slide"
+                aria-label={`${index + 1} of ${SLIDES.length}: ${slide.label}`}
+                className="w-full shrink-0 snap-center px-1"
+              >
+                <ScreenFigure screen={slide.screen} caption={false} />
+                <div className="mt-5 text-center">
+                  <p className="text-[12px] font-semibold tracking-[1px] text-primary uppercase">
+                    {slide.label}
+                  </p>
+                  <p className="mt-1.5 text-[17px] font-semibold text-ink-strong md:text-[19px]">
+                    {slide.title}
+                  </p>
+                </div>
+              </div>
+            ))}
           </div>
-          {STOPS.map((stop, index) => (
-            <div
-              key={stop.key}
-              role="tabpanel"
-              id={`tour-panel-${stop.key}`}
-              aria-labelledby={`tour-tab-${stop.key}`}
-              hidden={index !== active}
-            >
-              <ScreenFigure screen={stop.screen} />
-            </div>
-          ))}
-        </div>
 
-        {/* Phones and tablets: cards to swipe, one screen at the full width. */}
-        <PhoneTour />
+          {/* Beside the screen on a wide window; under it, with the dots, on
+              a phone, where there is no room beside it. */}
+          <button
+            type="button"
+            aria-label="Previous screen"
+            onClick={() => goTo(current - 1)}
+            className="absolute top-[38%] -left-5 hidden size-11 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border border-line bg-surface text-ink shadow-md transition-colors hover:text-primary lg:-left-16 lg:flex"
+          >
+            <ChevronLeft size={20} aria-hidden />
+          </button>
+          <button
+            type="button"
+            aria-label="Next screen"
+            onClick={() => goTo(current + 1)}
+            className="absolute top-[38%] -right-5 hidden size-11 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border border-line bg-surface text-ink shadow-md transition-colors hover:text-primary lg:-right-16 lg:flex"
+          >
+            <ChevronRight size={20} aria-hidden />
+          </button>
+
+          <div className="mt-5 flex items-center justify-center gap-1">
+            {SLIDES.map((slide, index) => (
+              // The dot is small; the button around it is a finger's width.
+              <button
+                key={slide.key}
+                type="button"
+                aria-label={`Show ${slide.label}`}
+                aria-current={index === current}
+                onClick={() => goTo(index)}
+                className="cursor-pointer p-2"
+              >
+                <span
+                  className={cn(
+                    'block h-2 rounded-full transition-[width,background-color]',
+                    index === current ? 'w-6 bg-primary' : 'w-2 bg-line-strong',
+                  )}
+                />
+              </button>
+            ))}
+            <button
+              type="button"
+              aria-label={paused ? 'Play the slideshow' : 'Pause the slideshow'}
+              onClick={() => setPaused((was) => !was)}
+              className="ml-2 flex size-9 cursor-pointer items-center justify-center rounded-full text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink"
+            >
+              {paused ? <Play size={15} aria-hidden /> : <Pause size={15} aria-hidden />}
+            </button>
+          </div>
+        </div>
       </div>
     </section>
   );
 }
 
-function PhoneTour() {
-  const [shown, setShown] = useState(0);
-  const track = useRef<HTMLDivElement>(null);
-
-  const goTo = (index: number) => {
-    const card = track.current?.children[index] as HTMLElement | undefined;
-    track.current?.scrollTo({ left: card?.offsetLeft ?? 0, behavior: 'smooth' });
-  };
-
-  return (
-    <div className="lg:hidden">
-      <div
-        ref={track}
-        onScroll={(event) => {
-          const row = event.currentTarget;
-          setShown(Math.round(row.scrollLeft / row.clientWidth));
-        }}
-        className="-mx-5 flex snap-x snap-mandatory [scrollbar-width:none] gap-4 overflow-x-auto scroll-smooth px-5 pb-2 md:-mx-8 md:px-8 [&::-webkit-scrollbar]:hidden"
-        aria-label="Parts of HR Mitra, swipe for more"
-        role="region"
-      >
-        {STOPS.map((stop) => (
-          <div key={stop.key} className="w-full shrink-0 snap-center">
-            <p className="text-[12px] font-semibold tracking-[1px] text-primary uppercase">
-              {stop.label}
-            </p>
-            <h3 className="mt-1.5 text-[18px] font-semibold text-ink-strong">{stop.title}</h3>
-            <p className="mt-2 mb-5 text-[15px] leading-[1.6] text-ink-body">{stop.body}</p>
-            <ScreenFigure screen={stop.screen} />
-          </div>
-        ))}
-      </div>
-      <div className="mt-3 flex justify-center">
-        {STOPS.map((stop, index) => (
-          // The dot is small; the button around it is a finger's width.
-          <button
-            key={stop.key}
-            type="button"
-            aria-label={`Show ${stop.label}`}
-            aria-current={index === shown}
-            onClick={() => goTo(index)}
-            className="cursor-pointer p-2"
-          >
-            <span
-              className={cn(
-                'block h-2 rounded-full transition-[width,background-color]',
-                index === shown ? 'w-6 bg-primary' : 'w-2 bg-line-strong',
-              )}
-            />
-          </button>
-        ))}
-      </div>
-    </div>
-  );
+/** Slides `row` to slide `index`, wrapping round at either end. */
+function scrollToSlide(row: HTMLDivElement | null, index: number) {
+  if (!row) return;
+  const next = (index + SLIDES.length) % SLIDES.length;
+  row.scrollTo({ left: next * row.clientWidth, behavior: 'smooth' });
 }
