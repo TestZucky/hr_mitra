@@ -36,8 +36,9 @@ export async function startErrorReporting(): Promise<boolean> {
   if (!sentryDsn) return false;
 
   // Imported here rather than at the top of the file: a static import puts the
-  // whole SDK in the main bundle whether or not it will ever be used.
-  const Sentry = await import('@sentry/react');
+  // SDK in the main bundle whether or not it will ever be used. Through
+  // `./sentry`, which names the two parts used, so the chunk is only those.
+  const Sentry = await import('./sentry');
 
   Sentry.init({
     dsn: sentryDsn,
@@ -93,7 +94,7 @@ export async function reportError(
 ): Promise<void> {
   if (!started) return;
   try {
-    const Sentry = await import('@sentry/react');
+    const Sentry = await import('./sentry');
     Sentry.captureException(error, context ? { extra: context } : undefined);
   } catch {
     // Nothing to do. The screen has already told the person something went
