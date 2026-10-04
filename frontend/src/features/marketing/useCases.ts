@@ -13,7 +13,8 @@ import { funnel, totalMinutes } from './timeModel';
  * 100 CVs an upload, the opening's bar with its 5-point review band (D23),
  * the 10-minute call with 3 attempts and a link alive 10 days
  * (`interview_max_seconds`, `MAX_ATTEMPTS`, `interview_link_days`), the
- * notice period, salary and work mode the call checks (`script.py`), and
+ * questions the call asks, in order, with no follow-ups of its own
+ * (`script.questions_for`, `script.instructions`), and
  * the time and price numbers from `timeModel.ts` and the price list.
  */
 export interface UseCase {
@@ -119,7 +120,7 @@ export const USE_CASES: UseCase[] = [
       },
       {
         title: 'The AI interviews',
-        body: 'For up to 10 minutes it asks four technical questions written from your job description and their CV, follows up on the answers, and checks notice period, salary expectations and work mode.',
+        body: 'For up to 10 minutes it asks about their current role and most recent project, four technical questions written from your job description and their CV, why they want a change, their notice period and their current and expected CTC.',
       },
       {
         title: 'You get the result',
@@ -153,7 +154,7 @@ export const USE_CASES: UseCase[] = [
       {
         question: 'What does the AI ask?',
         answer:
-          "Four technical questions written from your job description and the candidate's CV, with follow-ups on their answers, plus practical details: notice period, salary expectations and whether the work mode suits them.",
+          "About their current role and their most recent project, then four technical questions written from your job description and the candidate's CV: three on the skills the role needs and one scenario from the job. Then why they want a change, their notice period, and their current and expected CTC. Every candidate is asked every question, in the same order.",
       },
       {
         question: 'Can a candidate retake the call?',

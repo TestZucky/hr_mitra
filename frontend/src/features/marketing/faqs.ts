@@ -24,7 +24,7 @@ export const FAQS = [
   {
     question: 'How does the AI phone screen work?',
     answer:
-      'When a candidate clears your bar, we email them a link. They open it in a browser on their phone or laptop and talk to our AI interviewer for up to 10 minutes. It asks four technical questions written from your job description and their CV, follows up on their answers, and checks practical details like work mode. The call is recorded and transcribed, and you get a score with the reasons behind it.',
+      'When a candidate clears your bar, we email them a link. They open it in a browser on their phone or laptop and talk to our AI interviewer for up to 10 minutes. It asks about their current role and most recent project, four technical questions written from your job description and their CV, why they want a change, their notice period and their current and expected CTC. The call is recorded and transcribed, and you get a score with the reasons behind it.',
   },
   {
     question: 'How does HR Mitra decide who fits?',
