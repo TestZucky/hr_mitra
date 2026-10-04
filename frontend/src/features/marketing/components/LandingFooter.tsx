@@ -1,61 +1,114 @@
+import { ArrowRight } from 'lucide-react';
 import { Link } from 'react-router';
+import { GUIDES } from '@/features/guides/guides';
 import { paths } from '@/routes/paths';
 
-/** On every public page, so a crawler that lands anywhere finds the pages
- * written for search (`useCases.ts`). */
-const PRODUCT_LINKS = [
-  { label: 'AI resume screening', to: paths.aiResumeScreening },
-  { label: 'AI phone screening', to: paths.aiPhoneScreening },
-  { label: 'Bulk resume screening', to: paths.bulkResumeScreening },
-  { label: 'Guides', to: paths.guides },
+interface FooterLink {
+  label: string;
+  /** A route, or an anchor on the front page. */
+  to?: string;
+  href?: string;
+}
+
+/**
+ * On every public page, so a crawler that lands anywhere finds every page
+ * written for search, and a reader finds the rest without going back to the
+ * top. Columns on a wide screen, two to a row on a phone, the brand above.
+ */
+const COLUMNS: { title: string; links: FooterLink[] }[] = [
+  {
+    title: 'Product',
+    links: [
+      { label: 'AI resume screening', to: paths.aiResumeScreening },
+      { label: 'AI phone screening', to: paths.aiPhoneScreening },
+      { label: 'Bulk resume screening', to: paths.bulkResumeScreening },
+      { label: 'Pricing', href: '/#pricing' },
+    ],
+  },
+  {
+    title: 'Guides',
+    links: [
+      { label: 'All guides', to: paths.guides },
+      ...GUIDES.map((guide) => ({ label: guide.title, to: guide.path })),
+    ],
+  },
+  {
+    title: 'Company',
+    links: [
+      { label: 'About', to: paths.about },
+      { label: 'Contact', to: paths.contact },
+    ],
+  },
+  {
+    title: 'Legal',
+    links: [
+      { label: 'Privacy', to: paths.privacy },
+      { label: 'Terms', to: paths.terms },
+      { label: 'Refunds', to: paths.refunds },
+    ],
+  },
 ];
 
-const LINKS = [
-  { label: 'Privacy', to: paths.privacy },
-  { label: 'Terms', to: paths.terms },
-  { label: 'Refunds', to: paths.refunds },
-  { label: 'Contact', to: paths.contact },
-];
+// White at an opacity on the near-black: the palette's greys land too dark
+// on it to read comfortably.
+const LINK = 'text-[14px] leading-[1.5] text-white/60 transition-colors hover:text-white';
 
 export function LandingFooter() {
   return (
-    <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-line-dark bg-surface-dark px-5 py-6 md:px-8">
-      <div className="flex items-center gap-2">
-        <div className="flex size-6 items-center justify-center rounded-[5px] bg-primary text-[11px] font-bold text-white">
-          H
+    <footer className="bg-surface-dark px-5 pt-14 pb-8 text-white md:px-8 md:pt-18">
+      <div className="mx-auto max-w-[1180px]">
+        <div className="grid gap-x-8 gap-y-10 md:grid-cols-[1.4fr_repeat(4,1fr)]">
+          <div className="max-w-[320px]">
+            <Link to={paths.landing} className="inline-flex items-center gap-2.5">
+              <span className="flex size-8 items-center justify-center rounded-[7px] bg-primary text-[15px] font-bold text-white">
+                H
+              </span>
+              <span className="text-[17px] font-semibold">HR Mitra</span>
+            </Link>
+            <p className="mt-4 text-[14px] leading-[1.65] text-white/60">
+              AI resume screening and AI phone screening for HR teams in India. Every CV read, every
+              decision yours.
+            </p>
+            <Link
+              to={paths.signup}
+              className="mt-5 inline-flex items-center gap-1.5 text-[14px] font-semibold text-primary-soft transition-colors hover:text-white"
+            >
+              Start free
+              <ArrowRight size={15} aria-hidden />
+            </Link>
+          </div>
+
+          <div className="grid grid-cols-2 gap-x-8 gap-y-10 md:contents">
+            {COLUMNS.map((column) => (
+              <nav key={column.title} aria-label={column.title}>
+                <p className="text-[12px] font-semibold tracking-[1px] text-white/90 uppercase">
+                  {column.title}
+                </p>
+                <ul className="mt-4 space-y-3">
+                  {column.links.map((link) => (
+                    <li key={link.label}>
+                      {link.to ? (
+                        <Link to={link.to} className={LINK}>
+                          {link.label}
+                        </Link>
+                      ) : (
+                        <a href={link.href} className={LINK}>
+                          {link.label}
+                        </a>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </nav>
+            ))}
+          </div>
         </div>
-        <span className="text-[13px] font-medium text-ink-muted">HR Mitra</span>
-        {/* On every public page, so each one says what the site is about. */}
-        <span className="text-[12px] text-ink-muted">· AI resume screening for HR teams</span>
+
+        <div className="mt-12 flex flex-col gap-2 border-t border-white/10 pt-6 text-[13px] text-white/50 sm:flex-row sm:items-center sm:justify-between">
+          <p>&copy; 2026 HR Mitra</p>
+          <p>Built for HR teams in India</p>
+        </div>
       </div>
-
-      <nav aria-label="Product" className="flex flex-wrap gap-x-6 gap-y-2">
-        {PRODUCT_LINKS.map(({ label, to }) => (
-          <Link
-            key={label}
-            to={to}
-            className="text-[12px] text-ink-muted transition-colors hover:text-white"
-          >
-            {label}
-          </Link>
-        ))}
-      </nav>
-
-      <nav aria-label="Policies" className="flex flex-wrap gap-x-6 gap-y-2">
-        {LINKS.map(({ label, to }) => (
-          /* Colours are a step brighter than the design, which is unreadable
-             on this background. */
-          <Link
-            key={label}
-            to={to}
-            className="text-[12px] text-ink-muted transition-colors hover:text-white"
-          >
-            {label}
-          </Link>
-        ))}
-      </nav>
-
-      <p className="text-[12px] text-ink-muted">© 2026 HR Mitra</p>
     </footer>
   );
 }

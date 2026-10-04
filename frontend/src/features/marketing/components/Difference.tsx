@@ -39,7 +39,7 @@ const STEPS = [
   { name: 'Ranked', detail: 'ready for you to meet' },
 ];
 
-export function Difference() {
+export function Difference({ roomForVideo = false }: { roomForVideo?: boolean }) {
   const stages = funnel(RESUMES);
   const manual = formatDuration(totalMinutes(stages, 'manual'));
   const mitra = formatDuration(totalMinutes(stages, 'mitra'));
@@ -47,7 +47,11 @@ export function Difference() {
   return (
     <section
       id="difference"
-      className="scroll-mt-15 overflow-hidden bg-surface-dark px-5 py-16 md:px-8 md:py-24"
+      className={cn(
+        'scroll-mt-15 overflow-hidden bg-surface-dark px-5 pb-16 md:px-8 md:pb-24',
+        // The video above overlaps this section's top by half its height.
+        roomForVideo ? 'pt-[calc(var(--video-half)+4rem)]' : 'pt-16 md:pt-24',
+      )}
     >
       <div className="mx-auto max-w-[1040px]">
         <Reveal>

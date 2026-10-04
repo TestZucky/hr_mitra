@@ -1,4 +1,6 @@
 import { Link } from 'react-router';
+import { ScreenFigure } from '@/features/marketing/components/ScreenFigure';
+import { SCREENS } from '@/features/marketing/screens';
 import { paths } from '@/routes/paths';
 
 /**
@@ -140,6 +142,7 @@ export function ShortlistResumesFast() {
         above your bar pass, those just below it come to you to review, and the rest are rejected,
         and you can override any result. You upload up to 100 CVs at a time, as PDF or Word files.
       </p>
+      <ScreenFigure screen={SCREENS.candidates} className="mt-6" />
       <p>
         See how <Link to={paths.aiResumeScreening}>AI resume screening</Link> and{' '}
         <Link to={paths.bulkResumeScreening}>bulk resume screening</Link> work.

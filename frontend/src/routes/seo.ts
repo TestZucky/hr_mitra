@@ -1,6 +1,13 @@
 import { GUIDES, findGuide, type Guide } from '@/features/guides/guides';
 import { FAQS } from '@/features/marketing/faqs';
 import { findUseCase } from '@/features/marketing/useCases';
+import {
+  isPublished,
+  playerOf,
+  thumbnailOf,
+  VIDEOS,
+  type Video,
+} from '@/features/marketing/videos';
 import { FREE_PLAN } from '@/features/plan/payAsYouScan';
 import { paths } from './paths';
 
@@ -63,6 +70,12 @@ export const PUBLIC_PAGES: PageSeo[] = [
   },
   ...GUIDES.map(({ path, seoTitle, description }) => ({ path, title: seoTitle, description })),
   {
+    path: paths.about,
+    title: 'About HR Mitra · AI Hiring Assistant for HR Teams',
+    description:
+      'Why we built HR Mitra: every CV read in full against the same requirements, every shortlisted candidate phone screened the same way, and every decision left with HR.',
+  },
+  {
     path: paths.privacy,
     title: 'Privacy Policy · HR Mitra',
     description:
@@ -107,6 +120,7 @@ export function publicPage(path: string): PageSeo | undefined {
 export function structuredData(path: string): object[] {
   if (path === paths.landing) return landingStructuredData();
   if (path === paths.guides) return [breadcrumbs([['Guides', paths.guides]])];
+  if (path === paths.about) return [breadcrumbs([['About', paths.about]])];
   const guide = findGuide(path);
   if (guide) {
     return [
@@ -120,7 +134,27 @@ export function structuredData(path: string): object[] {
   const page = findUseCase(path);
   if (!page) return [];
   const name = page.topic.charAt(0).toUpperCase() + page.topic.slice(1);
-  return [breadcrumbs([[name, page.path]]), faqPage(page.faqs)];
+  return [
+    breadcrumbs([[name, page.path]]),
+    faqPage(page.faqs),
+    ...[page.video]
+      .filter((video) => video && isPublished(video))
+      .map((video) => videoObject(video!)),
+  ];
+}
+
+/** A video on the page, so it can show in Google's video results. Only for a
+ * published one (`videos.ts`): an empty id is no video at all. */
+function videoObject(video: Video): object {
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'VideoObject',
+    name: video.title,
+    description: video.description,
+    thumbnailUrl: thumbnailOf(video),
+    uploadDate: video.uploadDate,
+    embedUrl: playerOf(video),
+  };
 }
 
 /** A guide, as Google reads an article: who wrote it, when, and its picture. */
@@ -198,6 +232,7 @@ function landingStructuredData(): object[] {
       },
     },
     faqPage(FAQS),
+    ...[VIDEOS.interview, VIDEOS.howTo].filter(isPublished).map(videoObject),
   ];
 }
 
