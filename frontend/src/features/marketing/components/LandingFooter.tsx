@@ -11,6 +11,7 @@ const PRODUCT_LINKS = [
 ];
 
 const LINKS = [
+  { label: 'About', to: paths.about },
   { label: 'Privacy', to: paths.privacy },
   { label: 'Terms', to: paths.terms },
   { label: 'Refunds', to: paths.refunds },

@@ -1,0 +1,42 @@
+import { cn } from '@/lib/cn';
+import type { Screen } from '../screens';
+
+/**
+ * One product screen, framed like a window so it reads as the app rather than
+ * as part of the page around it. Width and height are given so the space is
+ * held before the image arrives (no layout shift), and it loads only as the
+ * reader scrolls to it.
+ */
+export function ScreenFigure({ screen, className }: { screen: Screen; className?: string }) {
+  return (
+    <figure className={cn('flex flex-col', className)}>
+      <div className="overflow-hidden rounded-xl border border-line bg-surface shadow-[0_12px_40px_-12px_rgba(0,0,0,0.18)]">
+        <div
+          aria-hidden
+          className="flex gap-1.5 border-b border-line-soft bg-surface-muted px-3 py-2"
+        >
+          <span className="size-2.5 rounded-full bg-line-strong" />
+          <span className="size-2.5 rounded-full bg-line-strong" />
+          <span className="size-2.5 rounded-full bg-line-strong" />
+        </div>
+        {/* A link to the full-size image: shrunk to a phone's width, the
+            screen's own text is too small to read. */}
+        <a href={screen.src} target="_blank" rel="noreferrer" className="block">
+          <span className="sr-only">Open the full-size screen</span>
+          <img
+            src={screen.src}
+            width={screen.width}
+            height={screen.height}
+            alt={screen.alt}
+            loading="lazy"
+            decoding="async"
+            className="block h-auto w-full"
+          />
+        </a>
+      </div>
+      <figcaption className="mt-3 text-[14px] leading-[1.6] text-ink-muted">
+        {screen.caption}
+      </figcaption>
+    </figure>
+  );
+}

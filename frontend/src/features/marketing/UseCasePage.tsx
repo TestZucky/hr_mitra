@@ -11,6 +11,7 @@ import { FinalCta } from './components/FinalCta';
 import { LandingFooter } from './components/LandingFooter';
 import { LandingHeader } from './components/LandingHeader';
 import { Reveal } from './components/Reveal';
+import { ScreenFigure } from './components/ScreenFigure';
 import { SectionHeading } from './components/SectionHeading';
 import { USE_CASES, type UseCase } from './useCases';
 
@@ -22,7 +23,7 @@ import { USE_CASES, type UseCase } from './useCases';
  * crawler rarely finds.
  */
 export function UseCasePage({ useCase }: { useCase: UseCase }) {
-  const { path, topic, heading, lead, steps, benefits, faqs } = useCase;
+  const { path, topic, heading, lead, screen, steps, benefits, faqs } = useCase;
   const others = USE_CASES.filter((other) => other.path !== path);
 
   useEffect(() => {
@@ -57,6 +58,12 @@ export function UseCasePage({ useCase }: { useCase: UseCase }) {
                 See pricing
               </a>
             </div>
+          </div>
+        </section>
+
+        <section className="px-5 pt-12 md:px-8 md:pt-16">
+          <div className="mx-auto max-w-[900px]">
+            <ScreenFigure screen={screen} />
           </div>
         </section>
 

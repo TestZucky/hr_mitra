@@ -12,6 +12,8 @@ export const paths = {
    * back here when the payment gateway is added. */
   refunds: '/refunds',
   contact: '/contact',
+  /** What HR Mitra is and why it exists. Public. */
+  about: '/about',
   /** One page per thing the product does, written for search
    * (`features/marketing/useCases.ts`). Public. */
   aiResumeScreening: '/ai-resume-screening',

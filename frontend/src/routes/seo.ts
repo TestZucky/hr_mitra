@@ -63,6 +63,12 @@ export const PUBLIC_PAGES: PageSeo[] = [
   },
   ...GUIDES.map(({ path, seoTitle, description }) => ({ path, title: seoTitle, description })),
   {
+    path: paths.about,
+    title: 'About HR Mitra · AI Hiring Assistant for HR Teams',
+    description:
+      'Why we built HR Mitra: every CV read in full against the same requirements, every shortlisted candidate phone screened the same way, and every decision left with HR.',
+  },
+  {
     path: paths.privacy,
     title: 'Privacy Policy · HR Mitra',
     description:
@@ -107,6 +113,7 @@ export function publicPage(path: string): PageSeo | undefined {
 export function structuredData(path: string): object[] {
   if (path === paths.landing) return landingStructuredData();
   if (path === paths.guides) return [breadcrumbs([['Guides', paths.guides]])];
+  if (path === paths.about) return [breadcrumbs([['About', paths.about]])];
   const guide = findGuide(path);
   if (guide) {
     return [

@@ -4,6 +4,7 @@ import { ForgotPasswordPage } from '@/features/auth/ForgotPasswordPage';
 import { LoginPage } from '@/features/auth/LoginPage';
 import { RequireAuth } from '@/features/auth/RequireAuth';
 import { SignupPage } from '@/features/auth/SignupPage';
+import { AboutPage } from '@/features/legal/AboutPage';
 import { ContactPage } from '@/features/legal/ContactPage';
 import { NotFoundPage } from '@/features/legal/NotFoundPage';
 import { PrivacyPage } from '@/features/legal/PrivacyPage';
@@ -72,6 +73,7 @@ export function AppRoutes() {
         <Route path={paths.terms} element={<TermsPage />} />
         <Route path={paths.refunds} element={<RefundsPage />} />
         <Route path={paths.contact} element={<ContactPage />} />
+        <Route path={paths.about} element={<AboutPage />} />
         {USE_CASES.map((useCase) => (
           <Route
             key={useCase.path}

@@ -1,5 +1,6 @@
 import { CV_PRICE_RUPEES, FREE_PLAN } from '@/features/plan/payAsYouScan';
 import { paths } from '@/routes/paths';
+import { SCREENS, type Screen } from './screens';
 import { funnel, totalMinutes } from './timeModel';
 
 /**
@@ -24,6 +25,8 @@ export interface UseCase {
   topic: string;
   heading: string;
   lead: string;
+  /** The part of the product this page is about, under the heading. */
+  screen: Screen;
   steps: { title: string; body: string }[];
   /** What it does for the HR, in short cards. */
   benefits: { title: string; body: string }[];
@@ -46,6 +49,7 @@ export const USE_CASES: UseCase[] = [
     topic: 'AI resume screening',
     heading: 'AI resume screening that reads every CV, not just the keywords',
     lead: 'Upload your job description and your CVs. HR Mitra reads each resume in full, scores it against what the role needs, and shows you why, line by line.',
+    screen: SCREENS.cvScreening,
     steps: [
       {
         title: 'Add the opening',
@@ -109,6 +113,7 @@ export const USE_CASES: UseCase[] = [
     topic: 'AI phone screening',
     heading: 'AI phone screening for every shortlisted candidate',
     lead: 'No scheduling and no dialling. Candidates who clear your bar get a link, talk to our AI interviewer when it suits them, and you get a score with the reasons.',
+    screen: SCREENS.phoneScreen,
     steps: [
       {
         title: 'The link goes out',
@@ -173,6 +178,7 @@ export const USE_CASES: UseCase[] = [
     topic: 'bulk resume screening',
     heading: 'Bulk resume screening for high-volume hiring',
     lead: `When an opening brings in hundreds of CVs, upload them 100 at a time. HR Mitra reads every one and ranks them against the role. ${SAMPLE} CVs take about ${BY_HAND} to read and phone screen by hand, and about ${WITH_MITRA} of your time here.`,
+    screen: SCREENS.candidates,
     steps: [
       {
         title: 'Create the opening',
