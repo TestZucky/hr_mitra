@@ -48,6 +48,11 @@ ARG VITE_HEALTH_DASHBOARD_URL=""
 ARG VITE_TURNSTILE_SITE_KEY=""
 ENV VITE_API_BASE_URL=${VITE_API_BASE_URL} \
     VITE_APP_ENV=${VITE_APP_ENV}
+# Cloudflare Web Analytics' site token, public by design: it sits in the
+# page. Read by `scripts/prerender.mjs`, which puts the beacon on the public
+# pages only. Empty, the default and the local stack, adds nothing.
+ARG CF_ANALYTICS_TOKEN=""
+ENV CF_ANALYTICS_TOKEN=${CF_ANALYTICS_TOKEN}
 
 # `npm run build` is `tsc -b && vite build`, so a type error fails the image
 # build instead of shipping.

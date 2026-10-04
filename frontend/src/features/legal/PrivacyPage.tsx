@@ -9,7 +9,7 @@ import { LegalLayout, LegalSection } from './LegalLayout';
  */
 export function PrivacyPage() {
   return (
-    <LegalLayout title="Privacy Policy" intro="Last updated 27 September 2026.">
+    <LegalLayout title="Privacy Policy" intro="Last updated 4 October 2026.">
       <LegalSection title="Who we are">
         <p>
           HR Mitra is a hiring assistant for HR professionals and recruiters. It reads job
@@ -101,6 +101,12 @@ export function PrivacyPage() {
           <li>
             <strong>Sentry</strong>, to report application errors. Error reports are scrubbed of
             personal data before they leave our servers.
+          </li>
+          <li>
+            <strong>Cloudflare</strong>, for the bot check on sign-up and password reset, and to
+            count visits to our public pages (Cloudflare Web Analytics). Visits are counted without
+            cookies and without identifying you, and never on the signed-in app or a
+            candidate&rsquo;s interview page.
           </li>
         </ul>
         <p>

@@ -23,6 +23,17 @@ const { render, PUBLIC_PAGES } = await import(`${ssrDir}entry-server.js`);
 const template = await readFile(`${dist}index.html`, 'utf8');
 
 const ROOT = '<div id="root"></div>';
+
+// Cloudflare Web Analytics, on these pages only and only when the build is
+// given a token (prod, compose.prod.yaml): visits to the public pages are
+// counted, and nothing else. Never in app.html, which also serves a
+// candidate's /interview/<token> link, whose token is a credential, and
+// `spa: false` so moving into the app from here reports nothing either.
+// Cookieless, so no consent banner (privacy policy, "Who else handles it").
+const analyticsToken = process.env.CF_ANALYTICS_TOKEN ?? '';
+const ANALYTICS = analyticsToken
+  ? `<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='${JSON.stringify({ token: analyticsToken, spa: false })}'></script>`
+  : '';
 // The shell's own title and description, replaced by each page's.
 const SHELL_HEAD = [/<title>[^<]*<\/title>/, /<meta\s+name="description"\s+content="[^"]*"\s*\/>/];
 
@@ -37,7 +48,8 @@ function page(url) {
   if (!html) throw new Error(`${url} rendered nothing`);
   return out
     .replace('</head>', () => `  ${head}\n  </head>`)
-    .replace(ROOT, () => `<div id="root">${html}</div>`);
+    .replace(ROOT, () => `<div id="root">${html}</div>`)
+    .replace('</body>', () => `  ${ANALYTICS}\n  </body>`);
 }
 
 // Before index.html is overwritten by the front page below.
