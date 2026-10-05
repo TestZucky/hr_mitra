@@ -6,6 +6,7 @@ import type {
   ApplicationStatus,
   ApplicationSummary,
   AttentionCounts,
+  AttentionPile,
   CandidateSummary,
   HrVerdict,
   Interview,
@@ -169,6 +170,8 @@ export interface CandidateQuery {
   /** Only openings open or on hold and not archived, and CVs in none: what
    * the overview counts. */
   active?: boolean;
+  /** Leave out the candidates marked done in this overview pile. */
+  undone?: AttentionPile;
   /** Name, email, file name or skill, the same box an opening's list has. */
   search?: string;
   sort?: ApplicationSort;
@@ -207,4 +210,20 @@ export function fetchCandidates(
  * overview. */
 export function fetchAttention(signal?: AbortSignal): Promise<AttentionCounts> {
   return request<AttentionCounts>('/applications/attention', { signal });
+}
+
+/** Every overview pile, for reading one out of an address. */
+export const ATTENTION_PILES: readonly AttentionPile[] = [
+  'TO_REVIEW',
+  'INTERVIEW_TO_DECIDE',
+  'EXPIRED_INTERVIEW',
+  'NO_AI_CALL',
+  'SHORTLISTED',
+  'UNREADABLE',
+];
+
+/** Everyone in this overview pile now stops counting there, until they move
+ * into another. The candidates themselves are not moved. */
+export function markAttentionDone(pile: AttentionPile): Promise<void> {
+  return request<void>(`/applications/attention/${pile}/done`, { method: 'POST' });
 }

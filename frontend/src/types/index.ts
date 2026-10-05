@@ -182,6 +182,15 @@ export interface Totals {
   shortlisted: number;
 }
 
+/** One of the overview's piles, as the API names it, for marking it done. */
+export type AttentionPile =
+  | 'TO_REVIEW'
+  | 'INTERVIEW_TO_DECIDE'
+  | 'EXPIRED_INTERVIEW'
+  | 'NO_AI_CALL'
+  | 'SHORTLISTED'
+  | 'UNREADABLE';
+
 export interface AttentionCounts {
   toReview: number;
   interviewsToDecide: number;

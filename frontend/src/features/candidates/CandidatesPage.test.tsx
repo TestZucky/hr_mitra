@@ -20,7 +20,11 @@ const { fetchCandidates, fetchJobs } = vi.hoisted(() => ({
   fetchCandidates: vi.fn(),
   fetchJobs: vi.fn(),
 }));
-vi.mock('./api', () => ({ fetchCandidates, NO_OPENING: 'none' }));
+vi.mock('./api', () => ({
+  fetchCandidates,
+  NO_OPENING: 'none',
+  ATTENTION_PILES: ['SHORTLISTED'],
+}));
 vi.mock('@/features/jobs/api', () => ({ fetchJobs }));
 
 function candidate(overrides: Partial<CandidateSummary> = {}): CandidateSummary {

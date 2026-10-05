@@ -12,12 +12,12 @@ from app.core.db import db_session, session_factory
 from app.core.http import client_ip
 from app.core.llm import Llm
 from app.core.openapi import problems
-from app.core.ownership import CallerScope
+from app.core.ownership import CallerScope, Scope
 from app.core.queue import Queue
 from app.core.redis import redis_client
 from app.core.storage import Store
 from app.features.applications import service
-from app.features.applications.model import ApplicationStatus
+from app.features.applications.model import ApplicationStatus, AttentionPile
 from app.features.applications.resource import (
     DEFAULT_PAGE_SIZE,
     MAX_PAGE_SIZE,
@@ -36,7 +36,7 @@ from app.features.applications.resource import (
     TotalsResponse,
     UploadResult,
 )
-from app.features.applications.service import Filters, HrVerdict, Narrowing
+from app.features.applications.service import Filters, HrVerdict, InterviewSets, Narrowing
 from app.features.interviews import service as interviews
 from app.features.interviews.names import queue_interview_invite
 from app.features.interviews.service import Narrowing as InterviewNarrowing
@@ -256,6 +256,10 @@ async def list_candidates(
         bool,
         Query(description="Only openings open or on hold and not archived, and CVs in none"),
     ] = False,
+    undone: Annotated[
+        AttentionPile | None,
+        Query(description="Leave out the candidates marked done in this overview pile"),
+    ] = None,
     sort: SortOrder = SortOrder.NEWEST,
 ) -> CandidatePageResponse:
     """Every candidate of the caller's, across every opening, newest first (T37).
@@ -266,7 +270,8 @@ async def list_candidates(
     and `sort` are an opening's own list's, and combine with it and each other
     by AND. `interview` narrows to the telephonic round's UNSURE calls, its
     expired links, or its candidates never sent a link (NO_LINK). `active`
-    leaves out closed and archived openings, as the overview's counts do.
+    leaves out closed and archived openings, and `undone` the candidates
+    marked done in one pile, as the overview's counts do.
 
     Not audited, like every list: an HR looking at their own dashboard.
     """
@@ -288,6 +293,7 @@ async def list_candidates(
                 interviews.ever_invited(scope) if interview is InterviewNarrowing.NO_LINK else None
             ),
             active=active,
+            undone=undone,
         ),
         oldest_first=sort is SortOrder.OLDEST,
     )
@@ -309,16 +315,30 @@ async def attention(scope: CallerScope) -> AttentionCounts:
     overview: open or on hold and not archived.
 
     **Exact, and each the size of a list**: every count is what
-    `GET /applications?active=true` answers under the same filter, so a card and the list
-    it links to agree. Not audited, like the lists.
+    `GET /applications?active=true&undone=<pile>` answers under the same
+    filter, so a card and the list it links to agree. Leaves out the
+    candidates the HR marked done in each pile. Not audited, like the lists.
     """
-    return AttentionCounts.of(
-        await service.attention(
-            scope,
-            unsure=interviews.narrowed_to(scope, InterviewNarrowing.UNSURE),
-            expired=interviews.narrowed_to(scope, InterviewNarrowing.EXPIRED),
-            invited=interviews.ever_invited(scope),
-        )
+    return AttentionCounts.of(await service.attention(scope, _interview_sets(scope)))
+
+
+@application_router.post(
+    "/attention/{pile}/done",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=problems(401, 422),
+)
+async def mark_attention_done(scope: CallerScope, pile: AttentionPile) -> None:
+    """The HR has dealt with one of the overview's piles: everyone in it now
+    stops counting there, until they move into another pile. The candidates
+    themselves are not moved. Not audited, like the lists it narrows."""
+    await service.mark_done(scope, pile, _interview_sets(scope))
+
+
+def _interview_sets(scope: Scope) -> InterviewSets:
+    return InterviewSets(
+        unsure=interviews.narrowed_to(scope, InterviewNarrowing.UNSURE),
+        expired=interviews.narrowed_to(scope, InterviewNarrowing.EXPIRED),
+        invited=interviews.ever_invited(scope),
     )
 
 

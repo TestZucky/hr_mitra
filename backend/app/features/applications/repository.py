@@ -29,7 +29,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.ownership import Scope
-from app.features.applications.model import Application, ApplicationStatus
+from app.features.applications.model import Application, ApplicationStatus, AttentionPile
 
 # The statuses a queued task may pick up. UPLOADED is the ordinary case;
 # PROCESSING is a task that was already claimed and whose worker then died,
@@ -216,6 +216,18 @@ def in_active(openings: Select[tuple[UUID]]) -> ColumnExpressionArgument[bool]:
     """Applications in one of these openings, from `jobs`, or in none: a CV
     that matched no opening has no opening to close."""
     return or_(Application.job_id.is_(None), Application.job_id.in_(openings))
+
+
+def not_done_in(pile: AttentionPile) -> ColumnExpressionArgument[bool]:
+    """Applications the HR has not marked done in this overview pile."""
+    return Application.attention_done.is_distinct_from(pile)
+
+
+async def mark_done(
+    scope: Scope, pile: AttentionPile, *criteria: ColumnExpressionArgument[bool]
+) -> int:
+    """Mark every matching application done in this pile, and say how many."""
+    return await scope.update(Application, {"attention_done": pile}, *criteria)
 
 
 def bar_of_each(scope: Scope | None, bars: Select[tuple[UUID, int]]) -> Select[tuple[UUID, int]]:

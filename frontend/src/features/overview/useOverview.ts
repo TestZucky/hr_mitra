@@ -3,7 +3,7 @@ import { asApiError } from '@/features/admin/useAdminOverview';
 import { fetchAttention, fetchCandidates, type CandidateQuery } from '@/features/candidates/api';
 import { fetchJobs } from '@/features/jobs/api';
 import type { ApiError } from '@/lib/api';
-import type { AttentionCounts, CandidateSummary, Job } from '@/types';
+import type { AttentionCounts, AttentionPile, CandidateSummary, Job } from '@/types';
 
 /** Everything on the overview, in one round of requests. */
 export interface Overview {
@@ -25,16 +25,26 @@ export interface OverviewState {
 const JOB_CARDS = 3;
 const RECENT_ROWS = 5;
 
+/** Each card's pile, as the API names it, for marking it done. */
+export const ATTENTION_PILE = {
+  toReview: 'TO_REVIEW',
+  interviewsToDecide: 'INTERVIEW_TO_DECIDE',
+  expiredInterviews: 'EXPIRED_INTERVIEW',
+  noAiCall: 'NO_AI_CALL',
+  shortlisted: 'SHORTLISTED',
+  unreadable: 'UNREADABLE',
+} as const satisfies Record<keyof AttentionCounts, AttentionPile>;
+
 /** The candidates list each count is the size of, which is where its card
  * links: the API counts with the same filters, closed and archived openings
- * left out. */
+ * and the ones marked done left out. */
 export const ATTENTION_QUERIES = {
-  toReview: { status: 'SCREENED', decision: 'REVIEW', active: true },
-  interviewsToDecide: { interview: 'UNSURE', active: true },
-  expiredInterviews: { interview: 'EXPIRED', active: true },
-  noAiCall: { interview: 'NO_LINK', active: true },
-  shortlisted: { status: 'SHORTLISTED', active: true },
-  unreadable: { status: 'FAILED', active: true },
+  toReview: { status: 'SCREENED', decision: 'REVIEW', active: true, undone: 'TO_REVIEW' },
+  interviewsToDecide: { interview: 'UNSURE', active: true, undone: 'INTERVIEW_TO_DECIDE' },
+  expiredInterviews: { interview: 'EXPIRED', active: true, undone: 'EXPIRED_INTERVIEW' },
+  noAiCall: { interview: 'NO_LINK', active: true, undone: 'NO_AI_CALL' },
+  shortlisted: { status: 'SHORTLISTED', active: true, undone: 'SHORTLISTED' },
+  unreadable: { status: 'FAILED', active: true, undone: 'UNREADABLE' },
 } as const satisfies Record<keyof AttentionCounts, CandidateQuery>;
 
 export function useOverview(): OverviewState {

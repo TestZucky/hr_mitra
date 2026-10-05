@@ -229,3 +229,56 @@ def test_closed_and_archived_openings_wait_on_nobody(monkeypatch: pytest.MonkeyP
             assert len(await _files(client, "?status=SHORTLISTED")) == 4
 
     asyncio.run(check())
+
+
+def test_a_pile_marked_done_stops_counting_until_someone_new_arrives(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("FREE_CV_ALLOWANCE", "10")
+
+    async def check() -> None:
+        async with committing_api() as (client, db):
+            await _sign_in(client, db, OTHER_EMAIL)
+            theirs = await _candidates(client, ["theirs.pdf"])
+            await client.post("/auth/logout")
+            await _sign_in(client, db)
+            ids = await _candidates(client, ["first.pdf", "second.pdf", "later.pdf"])
+            db.expire_all()
+
+            async def move(name: str, status: ApplicationStatus) -> None:
+                application = await db.get(Application, {**ids, **theirs}[name])
+                assert application is not None
+                application.status = status
+                await db.commit()
+
+            for name in ("first.pdf", "second.pdf", "theirs.pdf"):
+                await move(name, ApplicationStatus.SHORTLISTED)
+
+            done = await client.post("/applications/attention/SHORTLISTED/done")
+            assert done.status_code == HTTPStatus.NO_CONTENT, done.text
+            response = await client.get("/applications/attention")
+            assert response.json()["shortlisted"] == 0
+            # The candidates are not moved, only left out of the card.
+            assert len(await _files(client, "?status=SHORTLISTED")) == 2
+
+            # Someone shortlisted since is new to the HR.
+            await move("later.pdf", ApplicationStatus.SHORTLISTED)
+            response = await client.get("/applications/attention")
+            assert response.json()["shortlisted"] == 1
+            assert await _files(client, "?status=SHORTLISTED&active=true&undone=SHORTLISTED") == [
+                "later.pdf"
+            ]
+
+            # Done in one pile is not done in the next one they land in.
+            await move("first.pdf", ApplicationStatus.FAILED)
+            assert (await client.get("/applications/attention")).json()["unreadable"] == 1
+
+            # Another HR's pile is theirs to mark.
+            await client.post("/auth/logout")
+            await client.post("/auth/login", json={"email": OTHER_EMAIL, "password": PHRASE})
+            assert (await client.get("/applications/attention")).json()["shortlisted"] == 1
+
+            unknown = await client.post("/applications/attention/EVERYONE/done")
+            assert unknown.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
+
+    asyncio.run(check())

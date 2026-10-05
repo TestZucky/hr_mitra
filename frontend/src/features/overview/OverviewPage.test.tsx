@@ -1,4 +1,5 @@
 import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthContext, type AuthContextValue } from '@/features/auth/authContext';
@@ -11,15 +12,26 @@ import { OverviewPage } from './OverviewPage';
  * of none is left out.
  */
 
-const { fetchAttention, fetchCandidates, fetchFreePlan, fetchJobs, fetchApplicationStats } =
-  vi.hoisted(() => ({
-    fetchAttention: vi.fn(),
-    fetchFreePlan: vi.fn(),
-    fetchCandidates: vi.fn(),
-    fetchJobs: vi.fn(),
-    fetchApplicationStats: vi.fn(),
-  }));
-vi.mock('@/features/candidates/api', () => ({ fetchAttention, fetchCandidates }));
+const {
+  fetchAttention,
+  fetchCandidates,
+  fetchFreePlan,
+  fetchJobs,
+  fetchApplicationStats,
+  markAttentionDone,
+} = vi.hoisted(() => ({
+  markAttentionDone: vi.fn(),
+  fetchAttention: vi.fn(),
+  fetchFreePlan: vi.fn(),
+  fetchCandidates: vi.fn(),
+  fetchJobs: vi.fn(),
+  fetchApplicationStats: vi.fn(),
+}));
+vi.mock('@/features/candidates/api', () => ({
+  fetchAttention,
+  fetchCandidates,
+  markAttentionDone,
+}));
 vi.mock('@/features/jobs/api', () => ({ fetchJobs, fetchApplicationStats }));
 vi.mock('@/features/plan/api', () => ({ fetchFreePlan }));
 
@@ -89,11 +101,11 @@ describe('OverviewPage', () => {
     // Each card opens the candidates list narrowed the way it was counted.
     expect(within(band).getByRole('link', { name: /decide/i })).toHaveAttribute(
       'href',
-      '/candidates?interview=UNSURE&active=true',
+      '/candidates?interview=UNSURE&active=true&undone=INTERVIEW_TO_DECIDE',
     );
     expect(within(band).getByRole('link', { name: /review candidates/i })).toHaveAttribute(
       'href',
-      '/candidates?status=SCREENED&decision=REVIEW&active=true',
+      '/candidates?status=SCREENED&decision=REVIEW&active=true&undone=TO_REVIEW',
     );
   });
 
@@ -112,8 +124,48 @@ describe('OverviewPage', () => {
     expect(within(band).getByText('3 candidates got no AI call')).toBeVisible();
     expect(within(band).getByRole('link', { name: /see candidates/i })).toHaveAttribute(
       'href',
-      '/candidates?interview=NO_LINK&active=true',
+      '/candidates?interview=NO_LINK&active=true&undone=NO_AI_CALL',
     );
+  });
+
+  it('marks a pile done and leaves it out', async () => {
+    fetchAttention.mockResolvedValue({
+      toReview: 0,
+      interviewsToDecide: 0,
+      expiredInterviews: 0,
+      noAiCall: 0,
+      shortlisted: 2,
+      unreadable: 0,
+    });
+    markAttentionDone.mockResolvedValue(undefined);
+    renderPage();
+
+    const band = await screen.findByRole('region', { name: /1 thing needs your attention/ });
+    await userEvent.click(within(band).getByRole('button', { name: /mark as done/i }));
+
+    expect(markAttentionDone).toHaveBeenCalledWith('SHORTLISTED');
+    expect(await screen.findByText(/nothing needs you right now/i)).toBeVisible();
+  });
+
+  it('keeps the pile and says so when marking it done fails', async () => {
+    fetchAttention.mockResolvedValue({
+      toReview: 0,
+      interviewsToDecide: 0,
+      expiredInterviews: 0,
+      noAiCall: 0,
+      shortlisted: 2,
+      unreadable: 0,
+    });
+    markAttentionDone.mockRejectedValue(new Error('offline'));
+    renderPage();
+
+    const band = await screen.findByRole('region', { name: /1 thing needs your attention/ });
+    await userEvent.click(within(band).getByRole('button', { name: /mark as done/i }));
+
+    expect(await within(band).findByRole('alert')).toHaveTextContent(
+      /could not mark this as done/i,
+    );
+    expect(within(band).getByText('2 shortlisted')).toBeVisible();
   });
 
   it('says what last happened to each recent candidate, and where', async () => {
