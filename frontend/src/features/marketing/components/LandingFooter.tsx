@@ -22,6 +22,8 @@ const COLUMNS: { title: string; links: FooterLink[] }[] = [
       { label: 'AI resume screening', to: paths.aiResumeScreening },
       { label: 'AI phone screening', to: paths.aiPhoneScreening },
       { label: 'Bulk resume screening', to: paths.bulkResumeScreening },
+      { label: 'For IT hiring', to: paths.itHiring },
+      { label: 'For recruitment agencies', to: paths.recruitmentAgencies },
       { label: 'Pricing', href: '/#pricing' },
     ],
   },

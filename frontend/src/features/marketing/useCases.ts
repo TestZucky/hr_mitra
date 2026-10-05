@@ -11,12 +11,16 @@ import { VIDEOS, type Video } from './videos';
  * engine one page per need, and the reader the detail the front page leaves
  * out.
  *
+ * The last two are the same product for one kind of hiring: IT and software
+ * roles, and recruitment agencies screening for their clients.
+ *
  * Every claim is the product's own, as built: PDF and .docx (`documents.py`),
  * 100 CVs an upload, the opening's bar with its 5-point review band (D23),
  * the 10-minute call with 3 attempts and a link alive 10 days
  * (`interview_max_seconds`, `MAX_ATTEMPTS`, `interview_link_days`), the
  * questions the call asks, in order, with no follow-ups of its own
- * (`script.questions_for`, `script.instructions`), and
+ * (`script.questions_for`, `script.instructions`), projects counted as
+ * evidence and experience counted from the CV's dates (`read_cv.v1.md`), and
  * the time and price numbers from `timeModel.ts` and the price list.
  */
 export interface UseCase {
@@ -232,6 +236,133 @@ export const USE_CASES: UseCase[] = [
       {
         question: 'What does it cost?',
         answer: `Starting is free: ${FREE_PLAN.cvs} CVs, ${FREE_PLAN.openings} openings and ${FREE_PLAN.calls} AI phone screens, no credit card. After that, Pay As You Scan (coming soon) charges ₹${CV_PRICE_RUPEES} a CV, and credits never expire.`,
+      },
+      {
+        question: 'Is candidate data used to train the AI?',
+        answer: NO_TRAINING,
+      },
+    ],
+  },
+  {
+    path: paths.itHiring,
+    topic: 'AI screening for IT hiring',
+    heading: 'AI resume and phone screening for IT and software hiring',
+    lead: 'Tech openings bring in hundreds of CVs that all list the same languages and frameworks. HR Mitra checks each one for the skills your role needs, with the lines from the CV that show them, then asks shortlisted developers technical questions written from your JD and their CV.',
+    screen: SCREENS.cvScreening,
+    steps: [
+      {
+        title: 'Add the tech opening',
+        body: 'Upload the job description. HR Mitra reads out the skills, the years of experience, the location and any certifications, each marked required or preferred, for you to check.',
+      },
+      {
+        title: 'Upload the developer CVs',
+        body: 'Up to 100 PDF or .docx files at a time, from Naukri, LinkedIn, referrals or your inbox.',
+      },
+      {
+        title: 'Skills checked against the work',
+        body: 'Every requirement is matched with a quote from the CV. Projects count as evidence, and years of experience are added up from the dates of the roles that used the skill.',
+      },
+      {
+        title: 'A technical phone screen',
+        body: 'Developers who pass get a 10-minute AI phone screen in their browser: three questions on the skills the role needs and one scenario from the job, written for them.',
+      },
+    ],
+    benefits: [
+      {
+        title: 'Past the keyword list',
+        body: 'A CV that lists Kubernetes is not a CV that shows Kubernetes. Each match quotes the line that proves it, so you see which is which.',
+      },
+      {
+        title: 'Years that add up',
+        body: '"4 years of Java" is counted from the dated roles where Java was used, not from the total length of the career.',
+      },
+      {
+        title: 'Certifications held, not implied',
+        body: 'A required certification matches only where the CV claims it. Years of cloud work are not the certificate.',
+      },
+      {
+        title: 'Technical questions without an engineer',
+        body: 'You do not need a developer on every first call. The AI asks the questions, and you get the recording, the transcript and a score with its reasons.',
+      },
+    ],
+    faqs: [
+      {
+        question: 'Can HR Mitra screen developer resumes without a technical recruiter?',
+        answer:
+          'Yes, that is what it is for. It checks each CV against the skills and experience in your job description and quotes the lines behind every match, so a non-technical recruiter can see why a candidate passed or not.',
+      },
+      {
+        question: 'What technical questions does the AI ask?',
+        answer:
+          "Four, written from your job description and the candidate's CV: three on the skills the role needs and one scenario from the job. It also asks about their current role and most recent project, why they want a change, their notice period and their current and expected CTC.",
+      },
+      {
+        question: 'Does it count side projects and open-source work?',
+        answer:
+          'Yes. Side projects, open-source work and study projects count as evidence of a skill, the same as a job does. Years of experience are counted only from dated roles.',
+      },
+      {
+        question: 'Is candidate data used to train the AI?',
+        answer: NO_TRAINING,
+      },
+    ],
+  },
+  {
+    path: paths.recruitmentAgencies,
+    topic: 'AI screening for recruitment agencies',
+    heading: 'AI candidate screening for recruitment agencies and consultants',
+    lead: 'Send clients a screened shortlist faster. Open each client role in HR Mitra, upload the CVs from your database and job boards, and get every one read, scored and phone screened before you pick up the phone.',
+    screen: SCREENS.candidates,
+    steps: [
+      {
+        title: 'One opening per client role',
+        body: "Upload the client's job description. Each opening has its own requirements and its own bar, so one client's must-haves never leak into another's.",
+      },
+      {
+        title: 'Upload from every source',
+        body: 'CVs from your own database, Naukri, LinkedIn or referrals, up to 100 PDF or .docx files at a time.',
+      },
+      {
+        title: 'Screened and phone screened',
+        body: 'Every CV is scored against the role and sorted into pass, review and reject. Candidates who pass get an AI phone screen link by themselves.',
+      },
+      {
+        title: 'Send the shortlist',
+        body: 'For each candidate you have the match reasons and the phone screen recording, transcript and score, ready for your submission to the client.',
+      },
+    ],
+    benefits: [
+      {
+        title: 'More roles per recruiter',
+        body: 'The reading and the first calls happen without you, so each recruiter can work more client roles at once.',
+      },
+      {
+        title: 'Reasons you can forward',
+        body: 'Every verdict comes with what matched and what is missing, quoted from the CV, which makes it easy to explain a shortlist to a client.',
+      },
+      {
+        title: 'Notice period and CTC up front',
+        body: 'The AI phone screen asks every candidate their notice period and their current and expected CTC, the first things a client asks.',
+      },
+      {
+        title: 'Paid per CV, no seat licence',
+        body: `Start free with ${FREE_PLAN.cvs} CVs and ${FREE_PLAN.openings} openings. After that, Pay As You Scan (coming soon) is ₹${CV_PRICE_RUPEES} a CV, with credits that never expire.`,
+      },
+    ],
+    faqs: [
+      {
+        question: 'Can I screen candidates for several clients?',
+        answer: `Yes. Each client role is its own opening, with its own job description, requirements and bar. The free plan includes ${FREE_PLAN.openings} openings.`,
+      },
+      {
+        question: 'Does the AI phone screen ask about notice period and CTC?',
+        answer:
+          'Yes. After the questions on their current role, their most recent project and four technical questions from the job description and their CV, it asks why they want a change, their notice period, and their current and expected CTC.',
+      },
+      {
+        question: 'Can I override the AI before submitting to a client?',
+        answer:
+          'Always. The AI recommends and you decide: candidates just under the bar come to you to review, and you can override any result, including an AI reject.',
       },
       {
         question: 'Is candidate data used to train the AI?',

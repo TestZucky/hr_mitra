@@ -75,6 +75,20 @@ export const PUBLIC_PAGES: PageSeo[] = [
     lastmod: '2026-10-04',
   },
   {
+    path: paths.itHiring,
+    title: 'AI Screening for IT and Software Hiring · HR Mitra',
+    description:
+      'Screen developer resumes against the skills your role needs, with quotes from each CV, then AI phone screen the best with technical questions from your JD.',
+    lastmod: '2026-10-05',
+  },
+  {
+    path: paths.recruitmentAgencies,
+    title: 'AI Candidate Screening for Recruitment Agencies · HR Mitra',
+    description:
+      'For recruitment agencies and consultants: screen CVs for every client role, AI phone screen the best fits for notice period and CTC, and send shortlists faster.',
+    lastmod: '2026-10-05',
+  },
+  {
     path: paths.guides,
     title: 'Hiring Guides for HR Teams · HR Mitra',
     description:
