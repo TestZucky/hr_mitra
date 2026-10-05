@@ -52,10 +52,7 @@ export function UseCasePage({ useCase }: { useCase: UseCase }) {
               <CtaButton />
               <a
                 href="/#pricing"
-                className={cn(
-                  buttonStyles({ variant: 'ghost' }),
-                  'px-5 py-3 text-[14px] font-medium text-ink-strong',
-                )}
+                className={cn(buttonStyles({ variant: 'ghost', size: 'xl' }), 'text-ink-strong')}
               >
                 See pricing
               </a>

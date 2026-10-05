@@ -81,7 +81,7 @@ export function ReportButton({ topic, subjectId, label = 'Report', className }: 
         variant="quiet"
         size="sm"
         onClick={() => setOpen(true)}
-        className={cn('gap-1', className)}
+        className={className}
         aria-label={TOPICS[topic].title}
       >
         <Flag size={12} strokeWidth={2} aria-hidden />

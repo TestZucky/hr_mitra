@@ -1,7 +1,7 @@
 import { cn } from '@/lib/cn';
 
 export type ButtonVariant = 'primary' | 'ghost' | 'quiet' | 'success' | 'danger';
-export type ButtonSize = 'sm' | 'md' | 'lg' | 'icon';
+export type ButtonSize = 'sm' | 'md' | 'lg' | 'xl' | 'icon';
 
 /**
  * Every button in the product, as class names.
@@ -37,6 +37,9 @@ const SIZES: Record<ButtonSize, string> = {
   sm: 'px-2.5 py-1 text-[12px]',
   md: '',
   lg: 'h-11 w-full py-0 text-[14px]',
+  // The site's calls to action, and the button beside one: a fixed height so
+  // a bordered ghost and a filled primary stand exactly level.
+  xl: 'h-12 px-6 py-0 text-[15px] font-semibold tracking-[-0.2px]',
   icon: 'px-2 py-2 touch:min-w-11',
 };
 

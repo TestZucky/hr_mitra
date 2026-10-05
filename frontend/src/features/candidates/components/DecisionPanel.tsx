@@ -1,6 +1,6 @@
 import { ArrowRight, ClipboardCheck, Link2Off, Loader, MailX, Phone, PhoneOff } from 'lucide-react';
 import { useState } from 'react';
-import { buttonStyles } from '@/components/ui/buttonStyles';
+import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { cn } from '@/lib/cn';
@@ -116,10 +116,9 @@ export function DecisionPanel({
         {choices.map((choice) => {
           const Icon = choice.icon;
           return (
-            <button
+            <Button
               key={choice.verdict}
-              type="button"
-              className={cn(buttonStyles({ variant: choice.variant }), 'font-medium')}
+              variant={choice.variant}
               onClick={() => {
                 if (choice.overrides) setOverriding(choice);
                 else if (choice.verdict === 'TELEPHONIC_ROUND' && callsUsedUp)
@@ -137,7 +136,7 @@ export function DecisionPanel({
                 <Icon size={14} strokeWidth={2} />
               )}
               {choice.label}
-            </button>
+            </Button>
           );
         })}
       </div>

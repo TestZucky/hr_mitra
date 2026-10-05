@@ -396,15 +396,16 @@ function FileRow({ cv, onRemove, busy }: { cv: PickedCv; onRemove: () => void; b
       {/* Removing an added row would only hide it, the CV is already being
           screened, and the list below is where it lives now. */}
       {cv.state !== 'added' && (
-        <button
-          type="button"
+        <Button
+          variant="quiet"
+          size="icon"
           onClick={onRemove}
           disabled={busy}
           aria-label={`Remove ${cv.name}`}
-          className="mt-0.5 cursor-pointer rounded-sm p-1 text-ink-faint transition-colors hover:bg-surface-hover hover:text-ink disabled:pointer-events-none disabled:opacity-40"
+          className="-my-1"
         >
           <X size={14} strokeWidth={2} />
-        </button>
+        </Button>
       )}
     </li>
   );

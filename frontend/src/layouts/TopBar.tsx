@@ -14,6 +14,7 @@ import {
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { BrandMark } from '@/components/ui/BrandMark';
+import { Button } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { Dialog } from '@/components/ui/Dialog';
 import { MENU_ITEM, Menu, MenuSeparator } from '@/components/ui/Menu';
@@ -80,15 +81,16 @@ export function TopBar() {
   return (
     <header className="sticky top-0 z-20 border-b border-line/70 bg-surface-sunken lg:border-transparent lg:bg-canvas/90 lg:backdrop-blur">
       <div className="flex h-14 items-center gap-2 px-4 sm:px-6 lg:h-16 lg:px-10">
-        <button
-          type="button"
+        <Button
+          variant="quiet"
+          size="icon"
           aria-label="Open menu"
           aria-expanded={menuOpen}
           onClick={() => setMenuOpen(true)}
-          className="-ml-1.5 flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-control text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink lg:hidden touch:size-11"
+          className="-ml-1.5 shrink-0 lg:hidden"
         >
           <MenuIcon size={20} strokeWidth={1.75} aria-hidden />
-        </button>
+        </Button>
 
         {/* Not a link to the landing page: inside the product, home is the
             overview, and a brand mark that signs you out of context is a trap
@@ -233,14 +235,15 @@ export function TopBar() {
           >
             <BrandMark />
           </Link>
-          <button
-            type="button"
+          <Button
+            variant="quiet"
+            size="icon"
             aria-label="Close menu"
             onClick={() => setMenuOpen(false)}
-            className="-mr-1.5 flex size-9 cursor-pointer items-center justify-center rounded-control text-ink-muted hover:bg-surface-hover hover:text-ink touch:size-11"
+            className="-mr-1.5"
           >
             <X size={18} strokeWidth={1.75} aria-hidden />
-          </button>
+          </Button>
         </div>
         <MainNav onNavigate={() => setMenuOpen(false)} />
       </Dialog>

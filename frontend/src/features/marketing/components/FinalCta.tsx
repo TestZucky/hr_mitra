@@ -7,7 +7,7 @@ export function FinalCta() {
         <h2 className="mb-9 text-[32px] leading-[1.12] font-bold tracking-[-1.8px] text-white md:text-[46px]">
           Your next shortlist shouldn't take all day.
         </h2>
-        <CtaButton className="px-7 py-3.5 text-[16px]" />
+        <CtaButton />
       </div>
     </section>
   );

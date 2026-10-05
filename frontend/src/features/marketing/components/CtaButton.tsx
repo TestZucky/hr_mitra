@@ -22,8 +22,8 @@ export function CtaButton({ label = 'Screen smarter. Hire faster.', className }:
     <Link
       to={paths.signup}
       className={cn(
-        buttonStyles(),
-        'relative isolate overflow-hidden px-6 py-3 text-[15px] font-semibold tracking-[-0.2px]',
+        buttonStyles({ size: 'xl' }),
+        'relative isolate overflow-hidden',
         'shadow-[0_14px_34px_-14px_rgba(26,107,74,0.65)] transition-[box-shadow,translate] duration-300 ease-out',
         'hover:-translate-y-px hover:shadow-[0_18px_40px_-14px_rgba(26,107,74,0.75)]',
         'motion-reduce:transition-none motion-reduce:hover:translate-y-0',
