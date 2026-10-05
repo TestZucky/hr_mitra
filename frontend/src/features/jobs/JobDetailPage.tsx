@@ -22,7 +22,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
-import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
+import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import { BackButton } from '@/components/ui/BackButton';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -185,6 +185,12 @@ export function JobDetailPage() {
         )}
       </DetailShell>
     );
+  }
+
+  // A draft made from a JD alone has its form still to check (JD-first,
+  // 2026-10-05): that is the page for it, not this one.
+  if (job.status === 'DRAFT' && job.reviewedAt === null && !archived) {
+    return <Navigate to={paths.jobSetup(job.id)} replace />;
   }
 
   return (

@@ -38,6 +38,7 @@ const JOB: Job = {
   jdFileName: null,
   status: 'CLOSED',
   requirementsStatus: 'READY',
+  reviewedAt: '2026-09-20T10:00:00Z',
   archivedAt: '2026-09-20T09:00:00Z',
 };
 

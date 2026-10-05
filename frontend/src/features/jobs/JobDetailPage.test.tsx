@@ -66,6 +66,7 @@ const JOB: Job = {
   jdFileName: null,
   status: 'OPEN',
   requirementsStatus: 'READY',
+  reviewedAt: '2026-09-20T10:00:00Z',
   archivedAt: null,
 };
 
@@ -151,6 +152,20 @@ beforeEach(() => {
 });
 
 describe('JobDetailPage', () => {
+  it('sends a draft whose form is still to check to its setup page (JD-first)', async () => {
+    fetchJob.mockResolvedValue({ ...JOB, status: 'DRAFT', reviewedAt: null });
+    render(
+      <MemoryRouter initialEntries={[paths.jobDetail('job-1')]}>
+        <Routes>
+          <Route path={paths.jobDetail(':jobId')} element={<JobDetailPage />} />
+          <Route path={paths.jobSetup(':jobId')} element={<p>Setup</p>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText('Setup')).toBeVisible();
+  });
+
   it('shows counts for the whole opening, not for the page below them', async () => {
     fetchApplications.mockResolvedValue({ items: [application()], nextCursor: 'cursor-1' });
     fetchApplicationStats.mockResolvedValue({

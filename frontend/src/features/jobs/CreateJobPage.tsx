@@ -5,6 +5,7 @@ import { cn } from '@/lib/cn';
 import { paths } from '@/routes/paths';
 import type { Allowance } from '@/types';
 import { useSearchParams } from 'react-router';
+import { JdStart } from './components/JdStart';
 import { OpeningForm } from './components/OpeningForm';
 import { useJob } from './useJob';
 
@@ -31,7 +32,7 @@ export function CreateJobPage() {
         subtitle={
           copying
             ? `Filled in from “${source.job?.title}”. Change what is different, then save.`
-            : 'Two minutes now, and every CV that arrives is screened against it.'
+            : 'Start with the job description. We fill in the rest for you to check.'
         }
         backTo={copying ? paths.jobDetail(from) : paths.jobs}
         className="mb-7"
@@ -39,14 +40,17 @@ export function CreateJobPage() {
       {freePlan !== null && <FreeOpeningsLeft jobs={freePlan.jobs} />}
       {from !== '' && source.status === 'loading' ? (
         <p className="py-12 text-center text-[14px] text-ink-muted">Loading the opening…</p>
-      ) : (
+      ) : copying ? (
         // Keyed, so the copy fills the form once it has loaded.
         <OpeningForm
-          key={copying ? from : 'new'}
+          key={from}
           submitLabel="Save as draft"
-          cancelTo={copying ? paths.jobDetail(from) : paths.jobs}
-          copyOf={copying ? (source.job ?? undefined) : undefined}
+          cancelTo={paths.jobDetail(from)}
+          copyOf={source.job ?? undefined}
         />
+      ) : (
+        // JD-first (2026-10-05): the description, then its form filled in.
+        <JdStart />
       )}
     </div>
   );

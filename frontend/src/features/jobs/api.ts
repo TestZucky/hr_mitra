@@ -66,12 +66,12 @@ export function fetchJob(jobId: string, signal?: AbortSignal): Promise<Job> {
   return request<Job>(`/jobs/${encodeURIComponent(jobId)}`, { signal });
 }
 
-/** What `POST /jobs` accepts. Optional fields are left out entirely rather than
- * sent empty: the API rejects an unknown field and treats a blank string as a
+/** The opening's form: what `POST /jobs/{id}/review` takes, and `POST /jobs`
+ * with a description. Optional fields are left out entirely rather than sent
+ * empty: the API rejects an unknown field and treats a blank string as a
  * value somebody meant. */
-export interface NewJob {
+export interface OpeningDetails {
   title: string;
-  description: string;
   department: string;
   location: string;
   workMode: WorkMode;
@@ -89,6 +89,38 @@ export interface NewJob {
   aiCallsEnabled?: boolean;
   /** 1 to 1000; left out, no limit beyond the plan's. */
   aiCallLimit?: number;
+}
+
+/** What `POST /jobs` accepts: the form and the pasted description. */
+export interface NewJob extends OpeningDetails {
+  description: string;
+}
+
+/**
+ * Open a draft from a job description alone (JD-first, 2026-10-05): the file
+ * or a few typed lines. The one read of it fills in the form, which comes back
+ * on the job once `requirementsStatus` leaves PENDING, for `reviewJob`.
+ *
+ * Rejects with `ApiError`: 422 for a file that is not a PDF or .docx, 429 past
+ * the JD meter, 403 `EMAIL_NOT_VERIFIED`.
+ */
+export function createDraft(jd: { file: File } | { description: string }): Promise<Job> {
+  const formData = new FormData();
+  if ('file' in jd) formData.append('file', jd.file);
+  else formData.append('description', jd.description);
+  return request<Job>('/jobs/drafts', { method: 'POST', formData });
+}
+
+/**
+ * Save the form of a draft made from a JD, as the HR checked it. This is when
+ * it counts against the free plan (403 `FREE_JOB_LIMIT_REACHED` past it), and
+ * after it the draft can be published. 409 when it was already saved.
+ */
+export function reviewJob(jobId: string, details: OpeningDetails): Promise<Job> {
+  return request<Job>(`/jobs/${encodeURIComponent(jobId)}/review`, {
+    method: 'POST',
+    body: details,
+  });
 }
 
 /**

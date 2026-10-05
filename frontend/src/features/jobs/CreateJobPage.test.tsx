@@ -7,20 +7,24 @@ import { ApiError } from '@/lib/api';
 import { paths } from '@/routes/paths';
 import type { Job } from '@/types';
 import { CreateJobPage } from './CreateJobPage';
+import { OpeningForm } from './components/OpeningForm';
 
 /**
- * The create form, for what it decides: what it sends, where a refusal is
- * shown, and, the one worth arguing about, what happens when the opening
- * saves and the file does not.
+ * The opening's whole form, for what it decides: what it sends, where a
+ * refusal is shown, and, the one worth arguing about, what happens when the
+ * opening saves and the file does not. Since JD-first (2026-10-05) a new
+ * opening starts from its JD on `/jobs/new`, and this form is Duplicate's
+ * and a draft's review (`JobSetupPage.test.tsx`); it is tested on its own.
  */
 
-const { createJob, uploadJd, fetchFreePlan, fetchJob } = vi.hoisted(() => ({
+const { createJob, createDraft, uploadJd, fetchFreePlan, fetchJob } = vi.hoisted(() => ({
   createJob: vi.fn(),
+  createDraft: vi.fn(),
   uploadJd: vi.fn(),
   fetchFreePlan: vi.fn(),
   fetchJob: vi.fn(),
 }));
-vi.mock('./api', () => ({ createJob, uploadJd, fetchJob }));
+vi.mock('./api', () => ({ createJob, createDraft, uploadJd, fetchJob }));
 vi.mock('@/features/plan/api', () => ({ fetchFreePlan }));
 
 function freePlan(jobsUsed: number) {
@@ -56,6 +60,7 @@ const SAVED: Job = {
   jdFileName: null,
   status: 'DRAFT',
   requirementsStatus: 'PENDING',
+  reviewedAt: '2026-09-20T10:00:00Z',
   archivedAt: null,
 };
 
@@ -66,9 +71,18 @@ afterEach(() => {
   uploadJd.mockReset();
   navigate.mockReset();
   fetchJob.mockReset();
+  createDraft.mockReset();
 });
 
 function renderForm() {
+  render(
+    <MemoryRouter initialEntries={[paths.createJob]}>
+      <OpeningForm submitLabel="Save as draft" cancelTo={paths.jobs} />
+    </MemoryRouter>,
+  );
+}
+
+function renderPage() {
   render(
     <MemoryRouter initialEntries={[paths.createJob]}>
       <CreateJobPage />
@@ -116,6 +130,27 @@ async function fillAndSubmit({
 const A_PDF = () => new File(['%PDF-1.7'], 'jd.pdf', { type: 'application/pdf' });
 
 describe('CreateJobPage', () => {
+  it('starts a new opening from its job description (JD-first)', async () => {
+    createDraft.mockResolvedValue({ ...SAVED, reviewedAt: null });
+    render(
+      <MemoryRouter initialEntries={[paths.createJob]}>
+        <CreateJobPage />
+      </MemoryRouter>,
+    );
+    const user = userEvent.setup();
+
+    // No form yet: the JD fills it in.
+    expect(screen.queryByLabelText(/job title/i)).toBeNull();
+    await user.type(screen.getByLabelText(/^job description$/i), 'Home cook in Baner, Pune.');
+    await user.click(screen.getByRole('button', { name: /continue/i }));
+
+    await waitFor(() =>
+      expect(createDraft).toHaveBeenCalledWith({ description: 'Home cook in Baner, Pune.' }),
+    );
+    expect(navigate).toHaveBeenCalledWith(paths.jobSetup(SAVED.id));
+    expect(createJob).not.toHaveBeenCalled();
+  });
+
   it('fills the form from the opening being duplicated', async () => {
     fetchJob.mockResolvedValue({
       ...SAVED,
@@ -348,14 +383,14 @@ describe('CreateJobPage', () => {
 
   it('says how many free openings are left before the form is filled in', async () => {
     fetchFreePlan.mockResolvedValue(freePlan(3));
-    renderForm();
+    renderPage();
 
     expect(await screen.findByText('2 of 5 free job openings left')).toBeInTheDocument();
   });
 
   it('says up front when every free opening is used, and where to get more', async () => {
     fetchFreePlan.mockResolvedValue(freePlan(5));
-    renderForm();
+    renderPage();
 
     expect(
       await screen.findByText(/created all 5 job openings the free plan includes/),
