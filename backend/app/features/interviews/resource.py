@@ -41,9 +41,10 @@ class InterviewAnswer(BaseModel):
     # Out of 100 (2026-10-02): the question's weight and what the answer
     # earned of it, which the call's score adds up. Null on a call scored on
     # the average. Missing until 2026-10-03, so the page fell back to marks
-    # out of 10 that did not add up to the score beside them.
+    # out of 10 that did not add up to the score beside them. Points are to a
+    # tenth, 4.5 of 15, since 2026-10-05; whole numbers before that.
     weight: int | None = None
-    points: int | None = None
+    points: float | None = None
 
 
 class InterviewResponse(BaseModel):
@@ -151,8 +152,15 @@ def _answer(item: dict[str, Any]) -> InterviewAnswer:
         reason=str(item.get("reason", "")),
         quote=item.get("quote") if isinstance(item.get("quote"), str) else None,
         weight=item.get("weight") if isinstance(item.get("weight"), int) else None,
-        points=item.get("points") if isinstance(item.get("points"), int) else None,
+        points=_points(item.get("points")),
     )
+
+
+def _points(value: object) -> float | None:
+    """A number, whole on a call scored before 2026-10-05, or nothing."""
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return None
+    return value
 
 
 class PublicInterviewResponse(BaseModel):
