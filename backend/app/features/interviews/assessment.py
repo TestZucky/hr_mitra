@@ -31,7 +31,9 @@ PROMPT_NAME = "assess_interview"
 # v7 (2026-10-03): the summary is two sentences on their work and why they are
 # looking, and the rest comes back as two short lists, good signs and things
 # to check, which the result email shows as two boxes.
-PROMPT_VERSION = "v7"
+# v8 (2026-10-05): the work questions in any line of work, and a monthly wage
+# ("twenty-five thousand a month") turned into lakhs per annum.
+PROMPT_VERSION = "v8"
 
 # Marks out of ten. A PASS answers everything and averages the pass mark or
 # better; a FAIL averages under the fail mark or leaves half the questions
