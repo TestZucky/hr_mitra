@@ -142,8 +142,10 @@ def test_an_injected_instruction_has_nowhere_to_land() -> None:
     could not report a pass: the schema it is constrained to has no decision in
     it, so the worst an injection achieves is wrong fields or wrong
     per-requirement answers, which the HR can see, with the evidence behind
-    them, and which the rules and the policy still weigh in code."""
-    assert set(CvReading.model_fields) == {"candidate", "matches"}
+    them, and which the rules and the policy still weigh in code. A CV that
+    claimed every opening's line of work would only be placed in one and
+    screened there like any other."""
+    assert set(CvReading.model_fields) == {"candidate", "matches", "roles"}
     assert not {"decision", "pass", "score", "recommendation", "verdict"} & set(
         ParsedCandidate.model_fields
     )

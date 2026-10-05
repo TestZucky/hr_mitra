@@ -106,7 +106,10 @@ UNREADABLE_CV_REASON = (
 # What the HR reads about a CV uploaded from the jobs list that fits none of
 # their openings (T35.1). A REJECT, as agreed: it is kept, and listed, but
 # it is not a candidate for anything they are hiring for today.
-NO_MATCH_REASON = "This CV did not match any of your openings, so it was not screened against one."
+NO_MATCH_REASON = (
+    "None of your open openings is this candidate's line of work, so the CV "
+    "was not screened against one."
+)
 
 # The same CV, when nothing could be read out of it to match with. **A REVIEW,
 # not a REJECT**, a model that failed to read the candidate is thin evidence,
@@ -1057,12 +1060,15 @@ async def screen_cv(db: AsyncSession, scope: Scope, llm: LlmClient, application_
     1. The candidate's facts go on the row, `cv_parsed_data` and the three
        `candidate_*` columns the candidate table shows (T14.4).
     2. **A CV sent without an opening is placed in one** (T35.1). The call was
-       asked about every recruiting opening at once, so each is scored from
-       the same answer (`cv_screenings.fit`) and the highest wins; ties go to
-       the newest, the order they arrive in. Three ways that ends without an
-       opening, each finished here: nothing could be read (REVIEW, a model
-       that failed to read a candidate is not evidence against them), it
-       scores 0 everywhere or nothing is recruiting (REJECT with
+       asked about every recruiting opening at once. **Only an opening that is
+       the candidate's line of work may take it** (2026-10-05): a degree or a
+       city every CV has is not a reason to place a cook in a developer
+       opening. Of those, each is scored from the same answer
+       (`cv_screenings.fit`) and the highest wins; ties go to the newest, the
+       order they arrive in. Three ways that ends without an opening, each
+       finished here: nothing could be read (REVIEW, a model that failed to
+       read a candidate is not evidence against them), no opening is its line
+       of work or nothing is recruiting (REJECT with
        `NO_MATCH_REASON`, kept and listed), or the winner already has this file
        (FAILED, naming the opening, as an upload there would have).
     3. The rules, the model's answers where the rules could not tell, and the
@@ -1107,7 +1113,7 @@ async def screen_cv(db: AsyncSession, scope: Scope, llm: LlmClient, application_
         if application.job_id is not None
         else (await jobs.open_for_matching(scope))[:MAX_OPENINGS_PER_READ]
     )
-    read = await _read(scope, llm, application, openings)
+    read = await _read(scope, llm, application, openings, placing=application.job_id is None)
     parsed = read.parsed if read else None
     if read:
         application.cv_parsed_data = read.parsed
@@ -1151,7 +1157,12 @@ async def screen_cv(db: AsyncSession, scope: Scope, llm: LlmClient, application_
 
 
 async def _read(
-    scope: Scope, llm: LlmClient, application: Application, openings: Sequence[Job]
+    scope: Scope,
+    llm: LlmClient,
+    application: Application,
+    openings: Sequence[Job],
+    *,
+    placing: bool,
 ) -> candidates.ReadCandidate | None:
     """The one model call, or `None` when it could not be had."""
     try:
@@ -1170,6 +1181,7 @@ async def _read(
                 )
                 for job in openings
             ],
+            placing=placing,
         )
     except ModelUnavailableError:
         # Not now rather than never: the queue retries the task (`screen_cv`).
@@ -1222,8 +1234,12 @@ async def _place(
         return None
 
     best: tuple[Job, list[matching.Resolved]] | None = None
-    best_score = 0
-    for job, answered in zip(openings, read.answered, strict=True):
+    best_score = -1
+    for job, answered, fits in zip(openings, read.answered, read.role_fits, strict=True):
+        # The role decides where a CV may go, the requirements only which of
+        # those it goes to: "graduate" or a city matches half of all CVs.
+        if not fits:
+            continue
         score = cv_screenings.fit(job.requirements or [], read.parsed, answered)
         # Strictly greater, so the first of equals, the newest, keeps it.
         if score > best_score:

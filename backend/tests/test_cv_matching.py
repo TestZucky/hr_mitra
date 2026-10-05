@@ -2,8 +2,10 @@
 
 What is worth protecting is **which opening a CV ends up in, and what happens
 when it fits none**, those decide what the HR sees and are the whole of the
-feature. The steps run as the task runs them, with the fake model answering
-the one call a CV gets, about the candidate and about every recruiting
+feature. **The role decides where a CV may go** (2026-10-05): only an opening
+the model says is the candidate's line of work can take it, and the
+requirements only pick between those. The steps run as the task runs them,
+with the fake model answering the one call a CV gets, about the candidate and about every recruiting
 opening's requirements at once, so the match is made from what a real run
 would have.
 
@@ -12,6 +14,7 @@ weights are the rule a surprising match would be traced back to.
 """
 
 import asyncio
+from collections.abc import Sequence
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -30,7 +33,15 @@ from app.features.applications.service import (
     screen_cv,
 )
 from app.features.cv_screenings import service as cv_screenings
-from app.features.cv_screenings.matching import Match, MatchVerdict, Resolved
+from app.features.cv_screenings.matching import (
+    NO_OPENINGS,
+    Match,
+    MatchVerdict,
+    Opening,
+    Resolved,
+    RoleFit,
+    role_fits,
+)
 from app.features.cv_screenings.model import CvScreening, ScreeningDecision
 from app.features.jobs import repository as jobs
 from app.features.jobs.model import Job, JobStatus
@@ -81,11 +92,21 @@ async def run_the_steps(db: Any, scope: Scope, store: Any, llm: Any, app_id: UUI
     await screen_cv(db, scope, llm, app_id)
 
 
-def a_reader(*matches: Match) -> FakeLlmClient:
+# Every opening a test makes, as far as the role goes: what the tests about
+# the requirements read the CV as, so it is the requirements that decide.
+EVERY_OPENING = range(10)
+
+
+def a_reader(*matches: Match, fits: Sequence[int] = EVERY_OPENING) -> FakeLlmClient:
     """The fake model, reading Priya: Python, FastAPI and PostgreSQL, Pune,
-    and, about the requirements, whatever `matches` says."""
+    and, about the requirements, whatever `matches` says, and that the
+    openings numbered in `fits`, newest first, are her line of work."""
+    answer = reading(None, *matches)
+    answer.roles = [
+        RoleFit(opening=number, fits=True, evidence="Backend Engineer") for number in fits
+    ]
     llm = FakeLlmClient()
-    llm.script(reading(None, *matches))
+    llm.script(answer)
     return llm
 
 
@@ -181,15 +202,17 @@ def test_another_hrs_opening_is_never_a_match() -> None:
     asyncio.run(check())
 
 
-def test_a_cv_that_fits_nothing_is_kept_and_rejected_with_the_reason() -> None:
+def test_a_cv_whose_line_of_work_no_opening_is_is_kept_and_rejected_with_the_reason() -> None:
+    """What every CV has does not place one: Priya meets this opening's
+    Python, but it is not her line of work, so it does not get her."""
     store = InMemoryObjectStore()
 
     async def check() -> None:
         async with worker_session() as (db, mine, _):
-            await an_opening(mine, [requirement("Kubernetes"), requirement("Go")])
+            await an_opening(mine, [requirement("Python")], title="Customer Support Executive")
             application = await a_cv_without_an_opening(mine, store)
 
-            await run_the_steps(db, mine, store, a_reader(), application.id)
+            await run_the_steps(db, mine, store, a_reader(fits=[]), application.id)
 
             assert application.job_id is None
             assert application.status == ApplicationStatus.SCREENED
@@ -198,6 +221,74 @@ def test_a_cv_that_fits_nothing_is_kept_and_rejected_with_the_reason() -> None:
             assert screening.reason == NO_MATCH_REASON
 
     asyncio.run(check())
+
+
+def test_the_role_decides_before_the_requirements() -> None:
+    """The kitchen helper in a Python Developer opening (2026-10-05). The
+    newer opening's requirements are all on the CV and the older one's are
+    not, but only the older one is the candidate's line of work."""
+    store = InMemoryObjectStore()
+
+    async def check() -> None:
+        async with worker_session() as (db, mine, _):
+            cook = await an_opening(mine, [requirement("Kubernetes")], title="Home Cook")
+            await asyncio.sleep(0.002)
+            await an_opening(mine, [requirement("Python")], title="Python Developer")
+            application = await a_cv_without_an_opening(mine, store)
+
+            # Newest first: the Python opening is 0, the cook's 1.
+            await run_the_steps(db, mine, store, a_reader(fits=[1]), application.id)
+
+            assert application.job_id == cook.id
+            # Placed by its role, and screened there like any other CV.
+            assert application.status == ApplicationStatus.SCREENED
+
+    asyncio.run(check())
+
+
+def test_the_openings_are_numbered_for_the_role_question_only_when_placing() -> None:
+    store = InMemoryObjectStore()
+
+    async def check() -> None:
+        async with worker_session() as (db, mine, _):
+            chosen = await an_opening(mine, [requirement("Python")], title="Data Engineer")
+            await asyncio.sleep(0.002)
+            await an_opening(mine, [requirement("Python")], title="Home Cook")
+            placed = a_reader()
+            await run_the_steps(
+                db, mine, store, placed, (await a_cv_without_an_opening(mine, store)).id
+            )
+            name = await store.put(folder=CV_FOLDER, data=a_cv(), content_type="application/pdf")
+            sent = await applications.insert(
+                mine,
+                job_id=chosen.id,
+                cv_file_name="priya.pdf",
+                cv_storage_uri=name,
+                cv_content_hash=uuid4().hex,
+            )
+            judged = a_reader()
+            await run_the_steps(db, mine, store, judged, sent.id)
+
+            assert "0. Home Cook\n1. Data Engineer" in placed.asked[0].prompt
+            assert NO_OPENINGS in judged.asked[0].prompt
+
+    asyncio.run(check())
+
+
+def test_an_opening_is_only_the_line_of_work_with_a_quote() -> None:
+    openings = [Opening("Python Developer", []), Opening("Home Cook", [])]
+
+    assert role_fits(
+        openings,
+        [
+            RoleFit(opening=0, fits=True, evidence=" "),
+            RoleFit(opening=1, fits=True, evidence="Kitchen Helper, Taj Hotel"),
+            # A number past the list is the model's mistake, not an opening.
+            RoleFit(opening=7, fits=True, evidence="Cook"),
+        ],
+    ) == [False, True]
+    # An opening the model said nothing about is not a fit.
+    assert role_fits(openings, []) == [False, False]
 
 
 def test_a_cv_nothing_could_be_read_from_is_reviewed_not_rejected() -> None:
