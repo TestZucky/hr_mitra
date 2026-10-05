@@ -1,6 +1,7 @@
 import { Activity, ExternalLink, TriangleAlert } from 'lucide-react';
 import { Navigate, useSearchParams } from 'react-router';
 import { Button } from '@/components/ui/Button';
+import { buttonStyles } from '@/components/ui/buttonStyles';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { FilterTabs } from '@/components/ui/FilterTabs';
 import { PageHeader } from '@/components/ui/PageHeader';
@@ -59,7 +60,7 @@ function OwnerDashboard() {
             href={healthDashboardUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex min-h-9 items-center gap-1.5 rounded-control px-3 text-[13px] font-medium text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink"
+            className={buttonStyles({ variant: 'quiet' })}
           >
             <Activity size={14} strokeWidth={2} aria-hidden className="text-primary" />
             Product health

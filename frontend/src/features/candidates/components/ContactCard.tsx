@@ -1,5 +1,6 @@
 import { Check, ChevronDown, Copy, Mail, Phone, type LucideIcon } from 'lucide-react';
 import { useState } from 'react';
+import { Button } from '@/components/ui/Button';
 import { buttonStyles } from '@/components/ui/buttonStyles';
 import { Card } from '@/components/ui/Card';
 import { MENU_ITEM, Menu } from '@/components/ui/Menu';
@@ -78,14 +79,15 @@ function ContactRow({
       >
         {value}
       </a>
-      <button
-        type="button"
+      <Button
+        variant="quiet"
+        size="icon"
         onClick={copy}
         aria-label={copied ? `Copied ${label}` : `Copy ${label}`}
-        className="flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-control text-ink-subtle transition-colors hover:bg-surface-hover hover:text-ink touch:size-11"
+        className="shrink-0"
       >
         {copied ? <Check size={14} className="text-pass" /> : <Copy size={14} />}
-      </button>
+      </Button>
     </li>
   );
 }

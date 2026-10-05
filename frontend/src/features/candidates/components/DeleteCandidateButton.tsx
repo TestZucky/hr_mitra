@@ -38,12 +38,7 @@ export function DeleteCandidateButton({ applicationId, name, backTo }: DeleteCan
 
   return (
     <div>
-      <Button
-        variant="ghost"
-        onClick={() => setAsking(true)}
-        className="text-reject hover:text-reject"
-        aria-label={`Delete ${name}`}
-      >
+      <Button variant="danger" onClick={() => setAsking(true)} aria-label={`Delete ${name}`}>
         <Trash2 size={13} strokeWidth={1.75} />
         {/* Icon only on a phone, where the header row has no room left. */}
         <span className="max-sm:hidden">Delete</span>

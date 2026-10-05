@@ -90,8 +90,8 @@ export function Hero({ roomForVideo = false }: { roomForVideo?: boolean }) {
             <a
               href="#how-it-works"
               className={cn(
-                buttonStyles({ variant: 'ghost' }),
-                'bg-surface/70 px-5 py-3 text-[14px] font-medium text-ink-strong backdrop-blur-sm',
+                buttonStyles({ variant: 'ghost', size: 'xl' }),
+                'bg-surface/70 text-ink-strong backdrop-blur-sm',
               )}
             >
               See how it works
