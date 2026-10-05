@@ -17,6 +17,7 @@ from app.features.applications.service import (
     CandidatePage,
     Erased,
     HrVerdict,
+    Progress,
     Rejected,
     Stats,
     Totals,
@@ -228,6 +229,19 @@ class TotalsResponse(BaseModel):
             phone_screens=totals.phone_screens,
             shortlisted=totals.shortlisted,
         )
+
+
+class ProgressResponse(BaseModel):
+    """How far one batch of CVs has got: `done` of `total` past screening."""
+
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+
+    total: int
+    done: int
+
+    @classmethod
+    def of(cls, progress: Progress) -> "ProgressResponse":
+        return cls(total=progress.total, done=progress.done)
 
 
 class AttentionCounts(BaseModel):

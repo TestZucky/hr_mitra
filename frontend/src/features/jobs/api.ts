@@ -369,3 +369,23 @@ export function fetchApplicationStats(
     signal,
   });
 }
+
+/** How far one uploaded batch has got: `done` of `total` past screening. */
+export interface UploadProgress {
+  total: number;
+  done: number;
+}
+
+/**
+ * How many CVs of a batch the worker has finished with, for the upload card's
+ * spinner. `applicationIds` are what `uploadCvs` answered with, at most one
+ * batch. Ids that are not the caller's are not counted.
+ */
+export function fetchUploadProgress(
+  applicationIds: string[],
+  signal?: AbortSignal,
+): Promise<UploadProgress> {
+  const params = new URLSearchParams();
+  for (const id of applicationIds) params.append('ids', id);
+  return request<UploadProgress>(`/applications/progress?${params.toString()}`, { signal });
+}

@@ -58,6 +58,9 @@ export interface CvUploadState {
   /** How many would be sent by `send()`, waiting, plus anything to retry. */
   pendingCount: number;
   addedCount: number;
+  /** The application ids of every CV added since the list was last cleared,
+   * for the card to follow while the worker reads them. */
+  addedIds: string[];
   uploading: boolean;
   /**
    * Why the batch cannot be sent as it stands, too many files, or more bytes
@@ -74,6 +77,8 @@ export interface CvUploadState {
   send: () => Promise<void>;
   /** Start again with an empty list, after a batch has landed. */
   reset: () => void;
+  /** Forget the CVs already added, keeping any row still to send or fix. */
+  clearAdded: () => void;
 }
 
 const MEGABYTE = 1024 * 1024;
@@ -109,6 +114,7 @@ function isPending(cv: PickedCv): boolean {
 
 export function useCvUpload(jobId: string | null): CvUploadState {
   const [files, setFiles] = useState<PickedCv[]>([]);
+  const [addedIds, setAddedIds] = useState<string[]>([]);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
 
@@ -125,6 +131,12 @@ export function useCvUpload(jobId: string | null): CvUploadState {
   const reset = useCallback(() => {
     setError(null);
     setFiles([]);
+    setAddedIds([]);
+  }, []);
+
+  const clearAdded = useCallback(() => {
+    setFiles((current) => current.filter((cv) => cv.state !== 'added'));
+    setAddedIds([]);
   }, []);
 
   const pending = useMemo(() => files.filter(isPending), [files]);
@@ -161,6 +173,12 @@ export function useCvUpload(jobId: string | null): CvUploadState {
       setFiles((current) =>
         current.map((cv) => (outcomes.has(cv.key) ? { ...cv, ...outcomes.get(cv.key) } : cv)),
       );
+      if (result.accepted.length > 0) {
+        setAddedIds((current) => [
+          ...current,
+          ...result.accepted.map((item) => item.applicationId),
+        ]);
+      }
       if (result.accepted.length > 0) mayHaveReachedMilestone();
     } catch (cause) {
       const failure = asApiError(cause);
@@ -188,6 +206,7 @@ export function useCvUpload(jobId: string | null): CvUploadState {
     files,
     pendingCount: pending.length,
     addedCount: files.filter((cv) => cv.state === 'added').length,
+    addedIds,
     uploading,
     batchProblem,
     error,
@@ -195,6 +214,7 @@ export function useCvUpload(jobId: string | null): CvUploadState {
     remove,
     send,
     reset,
+    clearAdded,
   };
 }
 

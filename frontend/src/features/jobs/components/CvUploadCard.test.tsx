@@ -18,11 +18,12 @@ import { CvUploadCard } from './CvUploadCard';
  * the server wrote, which says how many they have left.
  */
 
-const { uploadCvs, fetchFreePlan } = vi.hoisted(() => ({
+const { uploadCvs, fetchUploadProgress, fetchFreePlan } = vi.hoisted(() => ({
   uploadCvs: vi.fn(),
+  fetchUploadProgress: vi.fn(),
   fetchFreePlan: vi.fn(),
 }));
-vi.mock('../api', () => ({ uploadCvs }));
+vi.mock('../api', () => ({ uploadCvs, fetchUploadProgress }));
 vi.mock('@/features/plan/api', () => ({ fetchFreePlan }));
 
 function freePlan(cvsUsed: number) {
@@ -37,9 +38,13 @@ function cv(name: string): File {
   return new File(['%PDF-1.7'], name, { type: 'application/pdf' });
 }
 
-beforeEach(() => fetchFreePlan.mockResolvedValue(freePlan(0)));
+beforeEach(() => {
+  fetchFreePlan.mockResolvedValue(freePlan(0));
+  fetchUploadProgress.mockResolvedValue({ total: 1, done: 0 });
+});
 afterEach(() => {
   uploadCvs.mockReset();
+  fetchUploadProgress.mockReset();
   fetchFreePlan.mockReset();
 });
 
@@ -92,14 +97,43 @@ describe('CvUploadCard', () => {
     await choose([cv('priya.pdf'), cv('notes.pdf')]);
     await userEvent.click(screen.getByRole('button', { name: 'Upload 2 CVs' }));
 
+    // The added CV is counted by the progress line, the refused one keeps its row.
     await waitFor(() =>
-      expect(within(row('priya.pdf')).getByText('Added, queued for screening')).toBeInTheDocument(),
+      expect(screen.getByRole('status')).toHaveTextContent('Analysing CV: 0 of 1 done'),
     );
+    expect(screen.queryByText('priya.pdf')).not.toBeInTheDocument();
     expect(
       within(row('notes.pdf')).getByText('A CV must be a PDF or a Word (.docx) document.'),
     ).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent('1 of 2 added');
   });
+
+  it('follows the added CVs until every one is analysed, and says the page can be left', async () => {
+    uploadCvs.mockResolvedValue({
+      accepted: [
+        { index: 0, fileName: 'priya.pdf', applicationId: 'a1', status: 'UPLOADED' },
+        { index: 1, fileName: 'rahul.pdf', applicationId: 'a2', status: 'UPLOADED' },
+      ],
+      rejected: [],
+    });
+    fetchUploadProgress.mockResolvedValue({ total: 2, done: 1 });
+    render(<CvUploadCard jobId={null} />, { wrapper: MemoryRouter });
+
+    await choose([cv('priya.pdf'), cv('rahul.pdf')]);
+    await userEvent.click(screen.getByRole('button', { name: 'Upload 2 CVs' }));
+
+    const status = await screen.findByRole('status');
+    await waitFor(() => expect(status).toHaveTextContent('Analysing CVs: 1 of 2 done'));
+    expect(status).toHaveTextContent(/you can leave this page/i);
+    expect(fetchUploadProgress).toHaveBeenCalledWith(['a1', 'a2'], expect.anything());
+
+    // The next poll finds the worker done with both.
+    fetchUploadProgress.mockResolvedValue({ total: 2, done: 2 });
+    await waitFor(() => expect(status).toHaveTextContent('All 2 CVs analysed'), {
+      timeout: 6000,
+    });
+    await userEvent.click(screen.getByRole('button', { name: 'Done' }));
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  }, 10000);
 
   it('does not offer to send a file the server has already refused', async () => {
     uploadCvs.mockResolvedValue({
@@ -137,7 +171,7 @@ describe('CvUploadCard', () => {
     render(<CvUploadCard jobId="job-1" jobStatus="OPEN" />, { wrapper: MemoryRouter });
     await choose([cv('priya.pdf')]);
     await userEvent.click(screen.getByRole('button', { name: 'Upload 1 CV' }));
-    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('1 of 1 added'));
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('0 of 1 done'));
 
     uploadCvs.mockRejectedValue(
       new ApiError({ status: 0, code: 'NETWORK_FAILURE', message: 'Could not reach the server.' }),
