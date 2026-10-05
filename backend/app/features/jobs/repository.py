@@ -155,6 +155,17 @@ def bars(scope: Scope) -> Select[tuple[UUID, int]]:
     return select(Job.id, Job.min_match_percent).where(Job.hr_user_id == scope.hr_user_id)
 
 
+def active(scope: Scope) -> Select[tuple[UUID]]:
+    """The caller's openings still in use, open or on hold and not archived,
+    as a subquery for the candidate lists. A closed or archived opening's
+    candidates wait on nobody."""
+    return select(Job.id).where(
+        Job.hr_user_id == scope.hr_user_id,
+        Job.status.in_([JobStatus.OPEN, JobStatus.HOLD]),
+        Job.archived_at.is_(None),
+    )
+
+
 def every_bar() -> Select[tuple[UUID, int]]:
     """Every opening's bar, every HR's, **deliberately not scoped**, for the
     owner's counts (T41), which name nobody."""

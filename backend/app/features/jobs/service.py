@@ -329,6 +329,12 @@ def bars(scope: Scope) -> Select[tuple[UUID, int]]:
     return repository.bars(scope)
 
 
+def active(scope: Scope) -> Select[tuple[UUID]]:
+    """The caller's openings open or on hold and not archived, for
+    `applications` to keep only the candidates still waiting on the HR."""
+    return repository.active(scope)
+
+
 def every_bar() -> Select[tuple[UUID, int]]:
     """Every opening's bar across every HR, for the owner's counts (T41)."""
     return repository.every_bar()

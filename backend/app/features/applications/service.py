@@ -395,6 +395,10 @@ class Filters:
     # the HR has to call them (NO_LINK). The set is every candidate ever sent
     # one, from `interviews`, and the list keeps the ones outside it.
     never_invited: Select[tuple[UUID]] | None = None
+    # Only openings still in use, open or on hold and not archived, and CVs in
+    # no opening: what the overview counts, since a closed opening's
+    # candidates wait on nobody.
+    active: bool = False
 
     def criteria(self, scope: Scope) -> list[Any]:
         """As predicates on `applications`.
@@ -435,6 +439,8 @@ class Filters:
         if self.never_invited is not None:
             found.append(repository.not_in(self.never_invited))
             found.append(repository.with_status(ApplicationStatus.TELEPHONIC_ROUND))
+        if self.active:
+            found.append(repository.in_active(jobs.active(scope)))
         return found
 
 
@@ -2286,10 +2292,12 @@ async def attention(
 ) -> Attention:
     """Counted in the database, one scoped count each, for the reason `stats`
     is. `unsure`, `expired` and `invited` are the interview subqueries, which
-    `interviews` builds and this feature cannot import."""
+    `interviews` builds and this feature cannot import. Only openings still in
+    use: a closed or archived opening's candidates wait on nobody."""
 
     async def counted(filters: Filters) -> int:
-        return await repository.count_matching(scope, *filters.criteria(scope))
+        active = replace(filters, active=True)
+        return await repository.count_matching(scope, *active.criteria(scope))
 
     return Attention(
         to_review=await counted(

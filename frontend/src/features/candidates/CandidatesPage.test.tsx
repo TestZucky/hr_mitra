@@ -134,6 +134,26 @@ describe('CandidatesPage', () => {
     );
   });
 
+  it('keeps to active openings from an overview link, with a chip to show the rest', async () => {
+    renderPage('?status=SHORTLISTED&active=true');
+
+    await vi.waitFor(() =>
+      expect(fetchCandidates).toHaveBeenCalledWith(
+        expect.objectContaining({ status: 'SHORTLISTED', active: true }),
+        expect.any(AbortSignal),
+      ),
+    );
+    await userEvent.click(
+      screen.getByRole('button', { name: /show closed and archived openings too/i }),
+    );
+    await vi.waitFor(() =>
+      expect(fetchCandidates).toHaveBeenLastCalledWith(
+        expect.objectContaining({ active: undefined }),
+        expect.any(AbortSignal),
+      ),
+    );
+  });
+
   it('offers search, opening and screening decision, and nothing else', async () => {
     renderPage();
     await screen.findByLabelText('Filter candidates by opening');

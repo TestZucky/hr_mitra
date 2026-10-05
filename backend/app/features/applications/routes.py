@@ -252,6 +252,10 @@ async def list_candidates(
     application_status: Annotated[ApplicationStatus | None, Query(alias="status")] = None,
     search: Annotated[str | None, Query(max_length=MAX_SEARCH_LENGTH)] = None,
     interview: InterviewNarrowing | None = None,
+    active: Annotated[
+        bool,
+        Query(description="Only openings open or on hold and not archived, and CVs in none"),
+    ] = False,
     sort: SortOrder = SortOrder.NEWEST,
 ) -> CandidatePageResponse:
     """Every candidate of the caller's, across every opening, newest first (T37).
@@ -261,7 +265,8 @@ async def list_candidates(
     if it is not the caller's) or to `none`; `decision`, `status`, `search`
     and `sort` are an opening's own list's, and combine with it and each other
     by AND. `interview` narrows to the telephonic round's UNSURE calls, its
-    expired links, or its candidates never sent a link (NO_LINK).
+    expired links, or its candidates never sent a link (NO_LINK). `active`
+    leaves out closed and archived openings, as the overview's counts do.
 
     Not audited, like every list: an HR looking at their own dashboard.
     """
@@ -282,6 +287,7 @@ async def list_candidates(
             never_invited=(
                 interviews.ever_invited(scope) if interview is InterviewNarrowing.NO_LINK else None
             ),
+            active=active,
         ),
         oldest_first=sort is SortOrder.OLDEST,
     )
@@ -299,10 +305,11 @@ async def totals(scope: CallerScope) -> TotalsResponse:
 
 @application_router.get("/attention", responses=problems(401))
 async def attention(scope: CallerScope) -> AttentionCounts:
-    """What is waiting on the HR across every opening, for the overview.
+    """What is waiting on the HR across every opening still in use, for the
+    overview: open or on hold and not archived.
 
     **Exact, and each the size of a list**: every count is what
-    `GET /applications` answers under the same filter, so a card and the list
+    `GET /applications?active=true` answers under the same filter, so a card and the list
     it links to agree. Not audited, like the lists.
     """
     return AttentionCounts.of(

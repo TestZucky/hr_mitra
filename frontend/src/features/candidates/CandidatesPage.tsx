@@ -60,6 +60,8 @@ export function CandidatesPage() {
   const interview = params.get('interview') ?? '';
   const interviewLabel =
     interview in INTERVIEW_FILTERS ? INTERVIEW_FILTERS[interview as InterviewNarrowing] : null;
+  // And this: the overview counts only openings still in use.
+  const active = params.get('active') === 'true';
 
   const set = (key: string, value: string) => {
     const next = new URLSearchParams(params);
@@ -75,6 +77,7 @@ export function CandidatesPage() {
     decision: NARROWING_BY_FILTER[decision],
     status: stageLabel ? (stage as ApplicationStatus) : undefined,
     interview: interviewLabel ? (interview as InterviewNarrowing) : undefined,
+    active: active || undefined,
     search: search.trim() || undefined,
   });
   const isFiltered =
@@ -82,7 +85,8 @@ export function CandidatesPage() {
     search.trim() !== '' ||
     opening !== '' ||
     stageLabel !== null ||
-    interviewLabel !== null;
+    interviewLabel !== null ||
+    active;
 
   return (
     <div className="p-4 sm:p-6 lg:p-10">
@@ -130,6 +134,13 @@ export function CandidatesPage() {
               label={interviewLabel}
               clear="Clear interview filter"
               onClear={() => set('interview', '')}
+            />
+          )}
+          {active && (
+            <FilterChip
+              label="Active openings"
+              clear="Show closed and archived openings too"
+              onClear={() => set('active', '')}
             />
           )}
         </div>

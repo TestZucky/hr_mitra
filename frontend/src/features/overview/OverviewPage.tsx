@@ -33,7 +33,8 @@ import { ATTENTION_QUERIES, useOverview, type Overview } from './useOverview';
  * Home once signed in: what is waiting on the HR, how each open opening is
  * doing, and who arrived last.
  *
- * The attention counts are the API's own, exact and across every opening; the
+ * The attention counts are the API's own, exact and across every opening still
+ * in use; the
  * cards and the list below are built from the endpoints the other screens use.
  */
 export function OverviewPage() {
@@ -248,8 +249,9 @@ const COLUMNS: Record<number, string> = {
 
 /** Where each card's button goes: the candidates list, narrowed the same way
  * the count was. */
-function candidatesWith(query: Record<string, string>): string {
-  return `${paths.candidates}?${new URLSearchParams(query).toString()}`;
+function candidatesWith(query: Record<string, string | boolean>): string {
+  const params = Object.entries(query).map(([key, value]) => [key, String(value)]);
+  return `${paths.candidates}?${new URLSearchParams(params).toString()}`;
 }
 
 /**

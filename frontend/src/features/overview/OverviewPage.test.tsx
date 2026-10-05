@@ -89,11 +89,11 @@ describe('OverviewPage', () => {
     // Each card opens the candidates list narrowed the way it was counted.
     expect(within(band).getByRole('link', { name: /decide/i })).toHaveAttribute(
       'href',
-      '/candidates?interview=UNSURE',
+      '/candidates?interview=UNSURE&active=true',
     );
     expect(within(band).getByRole('link', { name: /review candidates/i })).toHaveAttribute(
       'href',
-      '/candidates?status=SCREENED&decision=REVIEW',
+      '/candidates?status=SCREENED&decision=REVIEW&active=true',
     );
   });
 
@@ -112,7 +112,7 @@ describe('OverviewPage', () => {
     expect(within(band).getByText('3 candidates got no AI call')).toBeVisible();
     expect(within(band).getByRole('link', { name: /see candidates/i })).toHaveAttribute(
       'href',
-      '/candidates?interview=NO_LINK',
+      '/candidates?interview=NO_LINK&active=true',
     );
   });
 
