@@ -395,6 +395,9 @@ export interface Job {
   jdFileName: string | null;
   status: JobStatus;
   requirementsStatus: RequirementsStatus;
+  /** When the HR checked and saved the form, or null for a draft made from a
+   * JD alone whose form still waits for them (JD-first, 2026-10-05). */
+  reviewedAt: string | null;
   /**
    * When the HR put this opening away, ISO, or null while it is in their list.
    *

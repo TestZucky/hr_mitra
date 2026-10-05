@@ -35,6 +35,9 @@ export const paths = {
   /** Every candidate across every opening (T37). */
   candidates: '/candidates',
   jobDetail: (jobId: string) => `/jobs/${jobId}`,
+  /** A draft made from a JD alone, its form to check before it is an
+   * opening (JD-first, 2026-10-05). */
+  jobSetup: (jobId: string) => `/jobs/${jobId}/setup`,
   /** One CV sent to an opening. The id alone, because that is what
    * `GET /applications/{id}` takes and the opening comes back with the answer,
    * a second id in the address would be one nothing verifies. */

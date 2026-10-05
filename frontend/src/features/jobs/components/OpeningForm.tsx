@@ -10,7 +10,7 @@ import { ApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { paths } from '@/routes/paths';
 import type { Job, SalaryPeriod, WorkMode } from '@/types';
-import { createJob, uploadJd, type NewJob } from '../api';
+import { createJob, reviewJob, uploadJd, type NewJob, type OpeningDetails } from '../api';
 import {
   COMMON_DEPARTMENTS,
   COMMON_JOB_TITLES,
@@ -95,15 +95,20 @@ const INITIAL_FORM: JobForm = {
   aiCalls: true,
 };
 
+/** What the server calls a draft made from a JD until the JD names the role
+ * (`DRAFT_TITLE` in `jobs/service.py`): not a title to put in the field. */
+const DRAFT_TITLE = 'New opening';
+
 /** The form filled in from an existing opening, reading back what the form
  * wrote: "Pune, India", "2-4 years", "18.00". Anything it cannot read back is
  * left empty, to type again, rather than guessed. */
 function formFrom(job: Job): JobForm {
   const [place, country] = placeAndCountry(job);
   const [experienceMin, experienceMax] = yearsFrom(job.experience);
+  const unnamed = job.reviewedAt === null && job.title === DRAFT_TITLE;
   return {
     ...INITIAL_FORM,
-    title: job.title,
+    title: unnamed ? '' : job.title,
     department: job.department ?? '',
     workMode: job.workMode ?? '',
     country,
@@ -170,12 +175,19 @@ const WORK_MODE_BY_LABEL = Object.fromEntries(
  * opening is always a draft, which the API decides and the one button says.
  * Only called once `localProblems` has found a work mode. */
 function toNewJob(form: JobForm, workMode: WorkMode): NewJob {
-  const experience = experienceText(form.experienceMin, form.experienceMax);
   return {
-    title: form.title.trim(),
+    ...toDetails(form, workMode),
     // May be empty, and legitimately is when the JD was attached as a file
     // instead, `PUT /jobs/{id}/jd` reads the document's text into it.
     description: form.jd.trim(),
+  };
+}
+
+/** The form without the description, which is all a draft's review sends. */
+function toDetails(form: JobForm, workMode: WorkMode): OpeningDetails {
+  const experience = experienceText(form.experienceMin, form.experienceMax);
+  return {
+    title: form.title.trim(),
     department: form.department.trim(),
     location: locationText(workMode === 'REMOTE', form.country, form.place),
     workMode,
@@ -229,10 +241,11 @@ function localProblems(
   form: JobForm,
   jdFile: File | null,
   documentOnly: boolean,
+  hasJd: boolean,
 ): Record<string, string> {
   const problems: Record<string, string> = {};
 
-  if (form.jd.trim() === '' && jdFile === null) {
+  if (!hasJd && form.jd.trim() === '' && jdFile === null) {
     problems.description = documentOnly
       ? 'Attach the job description document.'
       : 'Paste the job description, or attach the document.';
@@ -317,6 +330,9 @@ interface OpeningFormProps {
   /** An opening to start from (2026-10-02, Duplicate): every field filled in
    * from it, to change what differs. The JD comes as its text. */
   copyOf?: Job;
+  /** A draft made from a JD alone (JD-first, 2026-10-05): its form, filled
+   * in from the JD, to check and save. It has its JD, so none is asked for. */
+  draft?: Job;
 }
 
 export function OpeningForm({
@@ -325,9 +341,16 @@ export function OpeningForm({
   cancelTo,
   documentOnly = false,
   copyOf,
+  draft,
 }: OpeningFormProps) {
   const navigate = useNavigate();
-  const [form, setForm] = useState<JobForm>(() => (copyOf ? formFrom(copyOf) : INITIAL_FORM));
+  const [form, setForm] = useState<JobForm>(() => {
+    const from = draft ?? copyOf;
+    return from ? formFrom(from) : INITIAL_FORM;
+  });
+  // What the JD filled in, said once above the form so the HR knows which
+  // fields to check and which are theirs to fill.
+  const [readFromJd] = useState(() => (draft ? filledIn(formFrom(draft)) : []));
   const [jdFile, setJdFile] = useState<File | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -348,7 +371,7 @@ export function OpeningForm({
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
 
-    const problems = localProblems(form, jdFile, documentOnly);
+    const problems = localProblems(form, jdFile, documentOnly, draft !== undefined);
     if (Object.keys(problems).length > 0 || form.workMode === '') {
       setFieldErrors(problems);
       setFormError(
@@ -366,7 +389,9 @@ export function OpeningForm({
 
     let job: Job;
     try {
-      job = await createJob(toNewJob(form, form.workMode));
+      job = draft
+        ? await reviewJob(draft.id, toDetails(form, form.workMode))
+        : await createJob(toNewJob(form, form.workMode));
     } catch (cause) {
       setIsSaving(false);
       if (cause instanceof ApiError && cause.fieldErrors.length > 0) {
@@ -417,6 +442,7 @@ export function OpeningForm({
       )}
 
       <form onSubmit={handleSubmit} noValidate>
+        {draft && <ReadFromJd fields={readFromJd} />}
         <Section flat={flat} title="The role">
           <div
             className={cn(
@@ -578,28 +604,30 @@ export function OpeningForm({
           </div>
         </Section>
 
-        <Section
-          flat={flat}
-          className={flat ? 'mt-7' : 'mt-5'}
-          title="Job description"
-          // The quality of everything downstream, the requirements, every
-          // CV's match and the interview's questions, rests on this, so the
-          // form says so where the JD is given.
-          note={
-            documentOnly
-              ? 'The document this role is written in. The more complete and detailed it is, the better your screening and interview results.'
-              : 'Attach the document or paste the text, either one. The more complete and detailed your JD, the better your screening and interview results.'
-          }
-        >
-          <JdInput
-            file={jdFile}
-            onFileChange={setJdFile}
-            text={form.jd}
-            onTextChange={(value) => setField('jd', value)}
-            error={fieldErrors.description}
-            documentOnly={documentOnly}
-          />
-        </Section>
+        {!draft && (
+          <Section
+            flat={flat}
+            className={flat ? 'mt-7' : 'mt-5'}
+            title="Job description"
+            // The quality of everything downstream, the requirements, every
+            // CV's match and the interview's questions, rests on this, so the
+            // form says so where the JD is given.
+            note={
+              documentOnly
+                ? 'The document this role is written in. The more complete and detailed it is, the better your screening and interview results.'
+                : 'Attach the document or paste the text, either one. The more complete and detailed your JD, the better your screening and interview results.'
+            }
+          >
+            <JdInput
+              file={jdFile}
+              onFileChange={setJdFile}
+              text={form.jd}
+              onTextChange={(value) => setField('jd', value)}
+              error={fieldErrors.description}
+              documentOnly={documentOnly}
+            />
+          </Section>
+        )}
 
         <Section
           flat={flat}
@@ -727,5 +755,37 @@ function SalaryField({ period, from, to, error, onFrom, onTo, onPeriod }: Salary
         </span>
       )}
     </div>
+  );
+}
+
+/** The form's fields a JD filled in, in the order the form asks them. */
+function filledIn(form: JobForm): string[] {
+  return [
+    form.title && 'job title',
+    form.department && 'department',
+    form.workMode && 'work mode',
+    form.place && 'city',
+    form.salaryMax && 'salary',
+    (form.experienceMin || form.experienceMax) && 'experience',
+    form.noticePeriod && 'notice period',
+  ].filter((field): field is string => Boolean(field));
+}
+
+/** Which fields came from the JD, so the HR checks those and fills the rest. */
+function ReadFromJd({ fields }: { fields: string[] }) {
+  return (
+    <p
+      role="status"
+      className="mb-5 rounded-control border border-primary-line bg-primary-tint px-3.5 py-3 text-[13px] text-ink-body"
+    >
+      {fields.length > 0 ? (
+        <>
+          <span className="font-medium text-ink">Filled in from your JD:</span> {fields.join(', ')}.
+          Check each one, fill in the rest, then save.
+        </>
+      ) : (
+        "We couldn't find the details in your JD. Fill them in below, then save."
+      )}
+    </p>
   );
 }

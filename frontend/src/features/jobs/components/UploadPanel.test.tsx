@@ -38,6 +38,7 @@ function job(overrides: Partial<Job> = {}): Job {
     jdFileName: null,
     status: 'OPEN',
     requirementsStatus: 'READY',
+    reviewedAt: '2026-09-20T10:00:00Z',
     archivedAt: null,
     ...overrides,
   };

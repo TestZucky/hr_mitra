@@ -15,6 +15,8 @@ interface JdInputProps {
   error?: string;
   /** Drop the pasted half: the document is the only answer. */
   documentOnly?: boolean;
+  /** What the empty text box suggests typing. */
+  placeholder?: string;
 }
 
 /**
@@ -43,6 +45,7 @@ export function JdInput({
   onTextChange,
   error,
   documentOnly = false,
+  placeholder = 'Paste the full job description here…',
 }: JdInputProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
@@ -153,9 +156,7 @@ export function JdInput({
             disabled={attached}
             aria-invalid={error ? true : undefined}
             placeholder={
-              attached
-                ? 'Remove the document above to paste the description instead.'
-                : 'Paste the full job description here…'
+              attached ? 'Remove the document above to paste the description instead.' : placeholder
             }
             className="h-44"
           />

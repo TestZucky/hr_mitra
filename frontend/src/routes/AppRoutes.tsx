@@ -41,6 +41,9 @@ const CreateJobPage = lazy(() =>
 const JobDetailPage = lazy(() =>
   import('@/features/jobs/JobDetailPage').then((m) => ({ default: m.JobDetailPage })),
 );
+const JobSetupPage = lazy(() =>
+  import('@/features/jobs/JobSetupPage').then((m) => ({ default: m.JobSetupPage })),
+);
 const CandidatesPage = lazy(() =>
   import('@/features/candidates/CandidatesPage').then((m) => ({ default: m.CandidatesPage })),
 );
@@ -97,6 +100,7 @@ export function AppRoutes() {
             <Route path={paths.archivedJobs} element={<ArchivedJobsPage />} />
             <Route path={paths.createJob} element={<CreateJobPage />} />
             <Route path={paths.jobDetail(':jobId')} element={<JobDetailPage />} />
+            <Route path={paths.jobSetup(':jobId')} element={<JobSetupPage />} />
             <Route path={paths.candidates} element={<CandidatesPage />} />
             <Route path={paths.application(':applicationId')} element={<CandidateDetailPage />} />
             <Route path={paths.profile} element={<ProfilePage />} />

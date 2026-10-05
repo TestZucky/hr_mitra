@@ -33,6 +33,7 @@ const A_JOB: Job = {
   jdFileName: null,
   status: 'OPEN',
   requirementsStatus: 'PENDING',
+  reviewedAt: '2026-09-20T10:00:00Z',
   archivedAt: null,
 };
 

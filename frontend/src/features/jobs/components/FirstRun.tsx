@@ -1,4 +1,4 @@
-import { OpeningForm } from './OpeningForm';
+import { JdStart } from './JdStart';
 
 /**
  * The screen an account sees exactly once: no openings, nothing to list.
@@ -14,13 +14,11 @@ import { OpeningForm } from './OpeningForm';
  * a list of the steps to come and a second way to start were each considered
  * and taken out. Everything they said is said by the form being filled in.
  *
- * **The JD is a document here and only a document.** The paste box is still on
- * `/jobs/new`; on the screen somebody meets first, a textarea the size of a job
- * post next to an "or" is two decisions before a single field is filled in.
- *
- * **Created, then reviewed.** The form goes on to the new opening's page with
- * its review open, the same as from `/jobs/new` (T36): a draft takes no CVs,
- * so the list this screen replaces has nothing to offer until it is published.
+ * **The job description first** (JD-first, 2026-10-05), the same step as
+ * `/jobs/new`: a document or a few typed lines, read once, and the form comes
+ * back filled in for the HR to check on the setup page. Then the new opening's
+ * page with its review open (T36): a draft takes no CVs, so the list this
+ * screen replaces has nothing to offer until it is published.
  */
 export function FirstRun() {
   return (
@@ -29,10 +27,11 @@ export function FirstRun() {
         Create opening
       </h1>
       <p className="mt-1.5 mb-7 text-[14px] leading-[1.6] text-ink-muted">
-        Start with what the role needs. Every CV you send to it is read against that.
+        Start with the job description. We fill in the details for you to check, and every CV you
+        send is read against it.
       </p>
 
-      <OpeningForm flat documentOnly submitLabel="Continue" />
+      <JdStart />
     </section>
   );
 }
