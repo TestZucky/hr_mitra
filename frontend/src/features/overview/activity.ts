@@ -37,6 +37,8 @@ export function activityOf(candidate: CandidateSummary): Activity {
       return { icon: FileUp, text: 'CV added · AI analysis in progress', tone: NEUTRAL };
     case 'FAILED':
       return { icon: FileWarning, text: 'CV could not be read', tone: REVIEW };
+    case 'NOT_A_CV':
+      return { icon: FileWarning, text: 'Not a CV · Skipped', tone: NEUTRAL };
     case 'TELEPHONIC_ROUND':
       return { icon: Phone, text: 'Moved to the telephonic round', tone: PASS };
     case 'SHORTLISTED':

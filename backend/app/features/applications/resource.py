@@ -149,7 +149,8 @@ class ApplicationSummary(BaseModel):
     # anything has been parsed out of it.
     cv_file_name: str
     status: str
-    # Why it is FAILED, written for the HR to read. Null at every other status.
+    # Why it is FAILED or NOT_A_CV, written for the HR to read. Null at every
+    # other status.
     failure_reason: str | None
 
     # Filled by T16 from the CV itself, so null here means not parsed yet or not

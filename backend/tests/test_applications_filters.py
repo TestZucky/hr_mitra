@@ -219,6 +219,28 @@ def test_pending_is_every_cv_nothing_has_decided_about() -> None:
     asyncio.run(check())
 
 
+def test_a_file_that_was_not_a_cv_is_listed_and_counted_only_by_name() -> None:
+    """A job description uploaded with the CVs (2026-10-05) is nobody's
+    candidate: out of the list, the pending pile and the total, and still
+    there for the note that names it."""
+
+    async def check() -> None:
+        async with committing_api() as (client, db):
+            await _sign_in(client, db)
+            job_id = await _a_job(client)
+            uploaded = await _upload(client, job_id, ["priya.pdf", "jd.pdf"])
+            await _parsed(db, uploaded["jd.pdf"], status=ApplicationStatus.NOT_A_CV)
+
+            assert await _names(client, job_id) == ["priya.pdf"]
+            assert await _names(client, job_id, "?decision=PENDING") == ["priya.pdf"]
+            assert await _names(client, job_id, "?status=NOT_A_CV") == ["jd.pdf"]
+            stats = (await client.get(f"/jobs/{job_id}/applications/stats")).json()
+            assert stats["total"] == 1
+            assert stats["pending"] == 1
+
+    asyncio.run(check())
+
+
 def test_status_and_decision_are_different_questions() -> None:
     """A shortlisted candidate still has the engine's verdict on them, and an
     HR filtering for one is not asking the other (T10.1)."""

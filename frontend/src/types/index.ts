@@ -63,7 +63,8 @@ export interface RoleProfile {
  * it, then `SCREENED` with a decision or `FAILED` with a reason. After that
  * the candidate's own line (D23): `TELEPHONIC_ROUND` (a PASS goes there by
  * itself, a REVIEW when the HR says), then `SHORTLISTED`, the last step, or
- * `REJECTED`.
+ * `REJECTED`. `NOT_A_CV` is a file that was something else, a job
+ * description or an offer letter: skipped, and listed only when asked for.
  */
 export type ApplicationStatus =
   | 'UPLOADED'
@@ -72,7 +73,8 @@ export type ApplicationStatus =
   | 'FAILED'
   | 'TELEPHONIC_ROUND'
   | 'SHORTLISTED'
-  | 'REJECTED';
+  | 'REJECTED'
+  | 'NOT_A_CV';
 
 /**
  * The HR's own verdict on a candidate (T19.2).
@@ -103,7 +105,8 @@ export interface ApplicationSummary {
   /** What the HR called the file. The handle on a row before anything is parsed. */
   cvFileName: string;
   status: ApplicationStatus;
-  /** Why it is FAILED, written for the HR to read. Null at every other status. */
+  /** Why it is FAILED or NOT_A_CV, written for the HR to read. Null at every
+   * other status. */
   failureReason: string | null;
   candidateName: string | null;
   candidateEmail: string | null;

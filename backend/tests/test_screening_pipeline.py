@@ -34,6 +34,8 @@ from app.features.applications.service import CV_FOLDER, extract_cv_text, screen
 from app.features.cv_screenings import policy
 from app.features.cv_screenings.matching import Match, MatchVerdict
 from app.features.cv_screenings.model import CvScreening, ScreeningDecision
+from app.features.hr_users import service as hr_users
+from app.features.hr_users.service import Usage
 from app.features.jobs import repository as jobs
 from app.features.jobs.model import JobStatus
 from tests.cv_worker import worker_session
@@ -312,6 +314,68 @@ def test_an_unreadable_cv_never_reaches_the_model_or_the_policy() -> None:
             assert llm.asked == []
 
     asyncio.run(check())
+
+
+def test_a_file_the_model_says_is_not_a_cv_is_skipped_and_given_back() -> None:
+    """An offer letter uploaded with the CVs (2026-10-05): no screening, no
+    candidate on the row, no interview, and the CV it took is returned."""
+    store = InMemoryObjectStore()
+    llm = FakeLlmClient()
+    llm.script(
+        CvReading(
+            document=candidates.Document(is_cv=False, what_it_is="an offer letter"),
+            candidate=a_candidate(),
+            matches=[Match(index=0, verdict=MatchVerdict.MATCHED, evidence="Python services")],
+        )
+    )
+
+    async def check() -> None:
+        async with worker_session() as (db, mine, _):
+            application = await an_upload(mine, store, [requirement("Python")])
+            assert await hr_users.claim(db, mine.hr_user_id, Usage.CVS, 1, 10)
+
+            await run_the_steps(db, mine, store, llm, application.id)
+
+            assert application.status == ApplicationStatus.NOT_A_CV
+            assert application.failure_reason == (
+                "This looks like an offer letter, not a CV, so it was skipped."
+            )
+            assert application.candidate_name is None
+            assert application.cv_parsed_data is None
+            assert (await db.scalars(select(CvScreening))).all() == []
+            assert await hr_users.used(db, mine.hr_user_id, Usage.CVS) == 0
+
+    asyncio.run(check())
+
+
+def test_the_opening_s_own_job_description_is_skipped_without_asking_the_model() -> None:
+    """The likeliest wrong file, caught in code, so it costs no model call."""
+    store = InMemoryObjectStore()
+    llm = FakeLlmClient()
+    description = " ".join(CV_LINES)
+
+    async def check() -> None:
+        async with worker_session() as (db, mine, _):
+            application = await an_upload(mine, store, [requirement("Python")])
+            assert application.job_id is not None
+            job = await jobs.get_by_id(mine, application.job_id)
+            assert job is not None
+            job.description = f"About the role. {description} Apply by Friday."
+
+            await run_the_steps(db, mine, store, llm, application.id)
+
+            assert application.status == ApplicationStatus.NOT_A_CV
+            assert application.failure_reason is not None
+            assert application.failure_reason.startswith("This looks like the job description of")
+            assert llm.asked == []
+
+    asyncio.run(check())
+
+
+def test_a_cv_quoting_a_few_lines_of_the_job_description_is_still_a_cv() -> None:
+    text = "\n".join(CV_LINES)
+    assert not candidates.copies_job_description(text, f"We want {CV_LINES[2]} and more.")
+    assert candidates.copies_job_description(text, f"Intro. {text} Apply now.")
 
 
 def test_an_opening_with_no_requirements_reviews_rather_than_passes() -> None:

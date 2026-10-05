@@ -189,6 +189,10 @@ def with_status(status: ApplicationStatus) -> ColumnExpressionArgument[bool]:
     return Application.status == status
 
 
+def without_status(status: ApplicationStatus) -> ColumnExpressionArgument[bool]:
+    return Application.status != status
+
+
 def with_status_in(statuses: Collection[ApplicationStatus]) -> ColumnExpressionArgument[bool]:
     return Application.status.in_(list(statuses))
 

@@ -48,7 +48,8 @@ export const APPLICATION_STATUS_FILTERS = {
   TELEPHONIC_ROUND: 'Telephonic round',
   SHORTLISTED: 'Shortlisted',
   REJECTED: 'Rejected',
-} as const satisfies Record<ApplicationStatus | '', string>;
+  // NOT_A_CV is not a stage: those files are named in a note above the list.
+} as const satisfies Record<Exclude<ApplicationStatus, 'NOT_A_CV'> | '', string>;
 
 /** Both are the upload order. Sorting by a name needs a wider cursor than the
  * API issues, and nothing has asked for one (T20.1). */

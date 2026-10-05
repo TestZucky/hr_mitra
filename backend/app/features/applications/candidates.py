@@ -31,6 +31,7 @@ requirements go to the provider as instructions and the CV as a message of its
 own, so there is no string for a CV to close a fence in.
 """
 
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
@@ -51,7 +52,9 @@ PROMPT_NAME = "read_cv"
 # v4 (2026-10-05): for a CV sent without an opening, also says which
 # recruiting openings are the candidate's line of work, the only ones it may
 # be placed in.
-PROMPT_VERSION = "v4"
+# v5 (2026-10-05): first says whether the file is a CV at all, so a job
+# description or an offer letter uploaded with the CVs is skipped.
+PROMPT_VERSION = "v5"
 
 # Low, not none. A CV needs a little working out, years added up across roles
 # with a career break or two jobs at once, and with no thinking at all the
@@ -118,10 +121,24 @@ class ParsedCandidate(BaseModel):
     skills: list[Detail]
 
 
-class CvReading(BaseModel):
-    """The model's whole answer about one CV: the facts, one verdict per
-    numbered requirement and one per numbered opening (`matching.render`)."""
+class Document(BaseModel):
+    """Whether the uploaded file is a CV at all (2026-10-05)."""
 
+    is_cv: bool
+    what_it_is: str = Field(
+        description='What the file is when it is not a CV, "a job description". Empty for a CV.'
+    )
+
+
+class CvReading(BaseModel):
+    """The model's whole answer about one CV: whether it is one, the facts, one
+    verdict per numbered requirement and one per numbered opening
+    (`matching.render`)."""
+
+    # First, so the model decides it before reading anything out of the file.
+    # A default that says CV, so an answer without it is screened as it always
+    # was: when in doubt, the file is a candidate.
+    document: Document = Field(default_factory=lambda: Document(is_cv=True, what_it_is=""))
     candidate: ParsedCandidate
     matches: list[matching.Match]
     # Empty unless the CV is being placed. A default, not a field every answer
@@ -186,6 +203,9 @@ class ReadCandidate:
     # Whether each opening, in the same order, is the candidate's line of
     # work. Every one `False` unless the read was `placing` the CV.
     role_fits: list[bool]
+    # What the file is when the model said it is not a CV, "a job
+    # description", and `None` for a CV.
+    not_a_cv: str | None
     model_name: str
     prompt_version: str
 
@@ -223,10 +243,37 @@ async def read(
         expecting=CvReading,
         reasoning_effort=REASONING_EFFORT,
     )
+    document = completion.content.document
     return ReadCandidate(
+        not_a_cv=None
+        if document.is_cv
+        else (document.what_it_is.strip()[:MAX_VALUE_LENGTH] or "another kind of document"),
         parsed=usable(completion.content.candidate),
         answered=matching.answered(openings, completion.content.matches),
         role_fits=matching.role_fits(openings, completion.content.roles if placing else []),
         model_name=completion.model_name,
         prompt_version=completion.prompt_version,
     )
+
+
+# How much of an upload has to be the opening's own description, in runs of
+# `_RUN` words, for it to be that description rather than a CV. A CV that
+# quotes a few lines of the JD shares a handful of runs; the JD itself, saved
+# as a PDF and uploaded with the CVs, shares nearly all of them.
+JD_COPY_SHARE = 0.6
+_RUN = 5
+
+
+def copies_job_description(text: str, description: str) -> bool:
+    """Whether this upload is the opening's job description rather than a CV
+    (2026-10-05). Code, not the model: it is the likeliest wrong file, and
+    caught here it costs no model call at all."""
+    uploaded = _runs(text)
+    if not uploaded:
+        return False
+    return len(uploaded & _runs(description)) / len(uploaded) >= JD_COPY_SHARE
+
+
+def _runs(text: str) -> set[tuple[str, ...]]:
+    words = re.findall(r"\w+", text.lower())
+    return {tuple(words[index : index + _RUN]) for index in range(len(words) - _RUN + 1)}

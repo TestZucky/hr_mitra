@@ -316,12 +316,42 @@ describe('JobDetailPage', () => {
     // The list is the server's answer to what is in the URL, so the filter has
     // to be written there rather than held beside it.
     await vi.waitFor(() =>
-      expect(fetchApplications).toHaveBeenLastCalledWith(
+      expect(fetchApplications).toHaveBeenCalledWith(
         'job-1',
         expect.objectContaining({ decision: 'REJECT' }),
         expect.any(AbortSignal),
       ),
     );
+  });
+
+  it('names the uploaded files that were not CVs, outside the list', async () => {
+    fetchApplications.mockImplementation((_jobId: string, query: { status?: string }) =>
+      Promise.resolve({
+        items:
+          query.status === 'NOT_A_CV'
+            ? [
+                application({
+                  id: 'app-2',
+                  cvFileName: 'jd.pdf',
+                  status: 'NOT_A_CV',
+                  failureReason: 'This looks like a job description, not a CV, so it was skipped.',
+                  candidateName: null,
+                  decision: null,
+                }),
+              ]
+            : [application()],
+        nextCursor: null,
+      }),
+    );
+
+    renderPage();
+
+    expect(await screen.findByText(/Skipped 1 file that was not a CV/)).toBeVisible();
+    expect(screen.getByText('jd.pdf')).toHaveAttribute(
+      'title',
+      'This looks like a job description, not a CV, so it was skipped.',
+    );
+    expect(screen.getAllByRole('row')).toHaveLength(2);
   });
 
   it('tells a filter that matched nothing from an opening with no CVs', async () => {
