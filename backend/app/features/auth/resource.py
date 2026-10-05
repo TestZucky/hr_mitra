@@ -9,6 +9,7 @@ from pydantic.alias_generators import to_camel
 from starlette.responses import Response
 
 from app.core.turnstile import MAX_TOKEN_LENGTH
+from app.features.auth.trusted_device import LIFETIME as DEVICE_LIFETIME
 from app.features.hr_users.passwords import (
     MAX_PASSWORD_LENGTH,
     MIN_PASSWORD_LENGTH,
@@ -37,6 +38,10 @@ __all__ = [
 
 # The browser's copy of the session token.
 SESSION_COOKIE = "session"
+
+# The browser's trusted-device token (`trusted_device`): which account it may
+# sign in to with the password alone.
+DEVICE_COOKIE = "trusted_device"
 
 # The whole address space of the API. Narrowing it would only mean the cookie
 # is missing from some request that turns out to need it.
@@ -236,21 +241,26 @@ class LoginRequest(BaseModel):
 
 
 class LoginChallenge(BaseModel):
-    """`202` from `POST /auth/login`: an owner's code is on its way (D22). Send
-    it with this id to `POST /auth/login/code`."""
+    """`202` from `POST /auth/login`: a code is on its way, for an owner (D22)
+    or on a browser not yet remembered. Send it with this id to
+    `POST /auth/login/code`. `canRemember` is false for an owner, who is asked
+    every time, so the screen offers no "Remember this device"."""
 
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
 
     challenge_id: str
+    can_remember: bool
 
 
 class SignInCodeRequest(BaseModel):
-    """The id from the challenge, and the six digits from the email."""
+    """The id from the challenge, the six digits from the email, and whether
+    to remember this browser so the next sign-in needs only the password."""
 
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True, extra="forbid")
 
     challenge_id: str = Field(min_length=1, max_length=64)
     code: str = Field(pattern=r"^\d{6}$")
+    remember: bool = False
 
 
 def set_session_cookie(response: Response, token: str) -> None:
@@ -387,3 +397,23 @@ def clear_session_cookie(response: Response) -> None:
 def session_token(request: Request) -> str | None:
     """The token the browser presented, if it presented one."""
     return request.cookies.get(SESSION_COOKIE)
+
+
+def set_device_cookie(response: Response, token: str) -> None:
+    """Remember this browser, with the session cookie's attributes and for
+    `trusted_device.LIFETIME`. Kept across sign-out on purpose: signing out
+    ends the session, not the HR's trust in their own laptop."""
+    response.set_cookie(
+        DEVICE_COOKIE,
+        token,
+        max_age=int(DEVICE_LIFETIME.total_seconds()),
+        path=COOKIE_PATH,
+        httponly=True,
+        secure=True,
+        samesite="lax",
+    )
+
+
+def device_token(request: Request) -> str | None:
+    """The trusted-device token the browser presented, if any."""
+    return request.cookies.get(DEVICE_COOKIE)

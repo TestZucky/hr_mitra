@@ -49,8 +49,9 @@ export function LoginPage() {
   // Separate from `error`, because it is not a refusal to read and dismiss,
   // it is a different screen with something to do on it.
   const [unverified, setUnverified] = useState<string | null>(null);
-  // An owner's password was right and a code is on its way (D22).
-  const [challengeId, setChallengeId] = useState<string | null>(null);
+  // The password was right and a code is on its way: an owner (D22), or a
+  // browser not yet remembered.
+  const [challenge, setChallenge] = useState<{ id: string; canRemember: boolean } | null>(null);
 
   // Nothing is known about the session yet. Rendering the form here would show
   // it for a moment to somebody who is already signed in, and then redirect.
@@ -61,10 +62,12 @@ export function LoginPage() {
     return <Navigate to={from ?? paths.overview} replace />;
   }
 
-  // An owner's right password leads to the code step (D22) rather than in.
+  // A right password may lead to the code step (D22) rather than in.
   const signInNow = async () => {
     const outcome = await login(email, password);
-    if (outcome.codeRequired) setChallengeId(outcome.challengeId);
+    if (outcome.codeRequired) {
+      setChallenge({ id: outcome.challengeId, canRemember: outcome.canRemember });
+    }
   };
 
   const handleSubmit = async (event: FormEvent) => {
@@ -95,12 +98,13 @@ export function LoginPage() {
           <BrandMark size="lg" />
         </Link>
 
-        {challengeId ? (
+        {challenge ? (
           <EnterCode
             email={email}
-            challengeId={challengeId}
+            challengeId={challenge.id}
+            canRemember={challenge.canRemember}
             onBack={() => {
-              setChallengeId(null);
+              setChallenge(null);
               setPassword('');
             }}
           />
@@ -202,8 +206,13 @@ export function LoginPage() {
 }
 
 /**
- * The second step of an owner's sign-in (T41a, D22): the six digits emailed
- * after a right password. Nothing is signed in until they are accepted.
+ * The second step of a sign-in (T41a, D22): the six digits emailed after a
+ * right password, for an owner every time and for anybody on a browser not
+ * yet remembered. Nothing is signed in until they are accepted.
+ *
+ * **"Remember this device" is ticked by default**, so the HR on their own
+ * laptop is asked about once a month; somebody on a shared computer unticks
+ * it. An owner is asked every time, so for them it is not offered.
  *
  * **A new code means signing in again**, which is what "Back to sign in" does:
  * a code is only ever sent after a password, so there is no resend button to
@@ -212,14 +221,17 @@ export function LoginPage() {
 function EnterCode({
   email,
   challengeId,
+  canRemember,
   onBack,
 }: {
   email: string;
   challengeId: string;
+  canRemember: boolean;
   onBack: () => void;
 }) {
   const { completeSignIn } = useAuth();
   const [code, setCode] = useState('');
+  const [remember, setRemember] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -229,7 +241,7 @@ function EnterCode({
     setError(null);
     try {
       // On success the page is signed in and redirects; nothing else to do.
-      await completeSignIn(challengeId, code);
+      await completeSignIn(challengeId, code, canRemember && remember);
     } catch (cause) {
       setError(messageFor(cause));
       setCode('');
@@ -245,12 +257,15 @@ function EnterCode({
       </span>
       <h1 className="text-[19px] font-semibold tracking-[-0.3px] text-ink">Check your email</h1>
       <p className="mt-2 mb-6 text-[13px] leading-[1.65] text-ink-muted">
-        This account can open the owner&apos;s pages, so it takes a second step. We sent a 6-digit
-        code to <span className="font-medium text-ink">{email}</span>. It is good for 10 minutes.
+        {canRemember
+          ? 'We do not recognise this device, so we need to check it is you.'
+          : "This account can open the owner's pages, so it takes a second step."}{' '}
+        We sent a 6-digit code to <span className="font-medium text-ink">{email}</span>. It is good
+        for 10 minutes.
       </p>
 
       <form onSubmit={handleSubmit}>
-        <FormField label="Sign-in code" className="mb-5" required>
+        <FormField label="Sign-in code" className={canRemember ? 'mb-4' : 'mb-5'} required>
           <Input
             // What phones read to offer the code from the email or a message.
             autoComplete="one-time-code"
@@ -265,6 +280,20 @@ function EnterCode({
             autoFocus
           />
         </FormField>
+        {canRemember && (
+          <label className="mb-5 flex items-start gap-2.5 text-[13px] leading-[1.6] text-ink-muted">
+            <input
+              type="checkbox"
+              checked={remember}
+              onChange={(event) => setRemember(event.target.checked)}
+              className="mt-1"
+            />
+            <span>
+              <strong className="font-medium text-ink">Remember this device</strong> for 30 days.
+              Untick on a shared computer.
+            </span>
+          </label>
+        )}
         {error && (
           <p
             role="alert"

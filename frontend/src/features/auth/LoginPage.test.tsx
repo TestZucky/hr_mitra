@@ -275,23 +275,49 @@ describe('LoginPage', () => {
 
   it('asks an owner for the emailed code, and sends it with the challenge', async () => {
     // D22: an owner's right password opens nothing until the code comes back.
-    const login = vi.fn().mockResolvedValue({ codeRequired: true, challengeId: 'challenge-1' });
+    const login = vi
+      .fn()
+      .mockResolvedValue({ codeRequired: true, challengeId: 'challenge-1', canRemember: false });
     const completeSignIn = vi.fn().mockResolvedValue(undefined);
     renderLogin(login, completeSignIn);
 
     await signIn('the-right-password');
 
     expect(await screen.findByText(/check your email/i)).toBeInTheDocument();
+    // Asked every time, so remembering is not offered.
+    expect(screen.queryByLabelText(/remember this device/i)).not.toBeInTheDocument();
     const user = userEvent.setup();
     await user.type(screen.getByLabelText(/sign-in code/i), '04 29-17');
     await user.click(screen.getByRole('button', { name: /verify and sign in/i }));
 
     // Only the digits go, whatever was pasted around them.
-    expect(completeSignIn).toHaveBeenCalledWith('challenge-1', '042917');
+    expect(completeSignIn).toHaveBeenCalledWith('challenge-1', '042917', false);
+  });
+
+  it('asks for the code on a new device and remembers it unless unticked', async () => {
+    const login = vi
+      .fn()
+      .mockResolvedValue({ codeRequired: true, challengeId: 'challenge-1', canRemember: true });
+    const completeSignIn = vi.fn().mockResolvedValue(undefined);
+    renderLogin(login, completeSignIn);
+
+    await signIn('the-right-password');
+
+    expect(await screen.findByText(/do not recognise this device/i)).toBeInTheDocument();
+    const remember = screen.getByLabelText(/remember this device/i);
+    expect(remember).toBeChecked();
+    const user = userEvent.setup();
+    await user.click(remember);
+    await user.type(screen.getByLabelText(/sign-in code/i), '042917');
+    await user.click(screen.getByRole('button', { name: /verify and sign in/i }));
+
+    expect(completeSignIn).toHaveBeenCalledWith('challenge-1', '042917', false);
   });
 
   it('says so when the code is refused, and lets them start again', async () => {
-    const login = vi.fn().mockResolvedValue({ codeRequired: true, challengeId: 'challenge-1' });
+    const login = vi
+      .fn()
+      .mockResolvedValue({ codeRequired: true, challengeId: 'challenge-1', canRemember: true });
     const completeSignIn = vi.fn().mockRejectedValue(
       new ApiError({
         status: 401,

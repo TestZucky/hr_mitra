@@ -301,6 +301,7 @@ async def api(
     routers: Sequence[APIRouter] = (),
     mailer: Mailer | None = None,
     feedback_inbox: str | None = None,
+    new_device_code: bool = False,
 ) -> AsyncIterator[tuple[AsyncClient, AsyncSession]]:
     """The real application, over a transaction that is rolled back.
 
@@ -326,7 +327,8 @@ async def api(
     Pass `owner_emails` to name an owner (D19), and `routers` to mount routes
     only a test needs, a probe behind a dependency that guards nothing yet.
     Pass `mailer`, an `Inbox`, to read what was sent, such as an owner's
-    sign-in code, and `feedback_inbox` to have reports emailed to it.
+    sign-in code, and `feedback_inbox` to have reports emailed to it. Pass
+    `new_device_code` to ask every HR for a code on a browser not remembered.
     """
     engine = create_async_engine(TEST_DATABASE_URL)
     try:
@@ -342,7 +344,11 @@ async def api(
 
             app = create_app(
                 _settings().model_copy(
-                    update={"owner_emails": owner_emails, "feedback_inbox": feedback_inbox}
+                    update={
+                        "owner_emails": owner_emails,
+                        "feedback_inbox": feedback_inbox,
+                        "new_device_code": new_device_code,
+                    }
                 )
             )
             for router in routers:

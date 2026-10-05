@@ -162,6 +162,14 @@ class Settings(BaseSettings):
     # address is compared with what an HR typed at signup.
     owner_emails: Annotated[frozenset[str], NoDecode] = frozenset()
 
+    # Whether a right password on a browser nobody had remembered is followed
+    # by an emailed code (2026-10-05, `app/features/auth/trusted_device.py`).
+    # **On by default**, the safe answer. Off is for the test suite, whose
+    # modules sign in with a password alone, and for the day the email
+    # provider is down and nobody could sign in otherwise. Owners get a code
+    # either way (D22).
+    new_device_code: bool = True
+
     # The OpenAI key screening uses (D5). Optional, because dev runs against the
     # fake by default; a key is added here when prompt work needs a real one,
     # and `LLM_PROVIDER=openai` is what makes it required.
