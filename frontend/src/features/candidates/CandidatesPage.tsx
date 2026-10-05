@@ -9,6 +9,7 @@ import { PageHeader } from '@/components/ui/PageHeader';
 import { Pager } from '@/components/ui/Pager';
 import { fetchJobs } from '@/features/jobs/api';
 import { CandidatesTable } from '@/features/jobs/components/CandidatesTable';
+import { SkippedFilesNote } from '@/features/jobs/components/SkippedFilesNote';
 import {
   APPLICATION_STATUS_FILTERS,
   NARROWING_BY_FILTER,
@@ -18,6 +19,7 @@ import {
 import type { ApplicationStatus, InterviewNarrowing, JobBrief } from '@/types';
 import { ATTENTION_PILES, NO_OPENING } from './api';
 import { CANDIDATES_PAGE_SIZE, useCandidates } from './useCandidates';
+import { useSkippedCandidates } from './useSkippedCandidates';
 
 /** The interview filters the overview links to, as their chips say them. */
 const INTERVIEW_FILTERS: Record<InterviewNarrowing, string> = {
@@ -84,6 +86,9 @@ export function CandidatesPage() {
     undone: undonePile,
     search: search.trim() || undefined,
   });
+  // The rows' ids and statuses, so the note is asked again when they move.
+  const revision = candidates.map((each) => `${each.id}:${each.status}`).join('|');
+  const skipped = useSkippedCandidates(opening || undefined, revision);
   const isFiltered =
     decision !== 'All' ||
     search.trim() !== '' ||
@@ -190,6 +195,12 @@ export function CandidatesPage() {
           title="No candidates yet"
           subtitle="CVs you add on the jobs page, or on an opening, show up here."
         />
+      )}
+
+      {status === 'ready' && (
+        <div className="mb-3">
+          <SkippedFilesNote skipped={skipped} />
+        </div>
       )}
 
       {status !== 'loading' && (candidates.length > 0 || isFiltered) && !error && (

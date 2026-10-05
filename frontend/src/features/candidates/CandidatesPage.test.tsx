@@ -108,6 +108,40 @@ describe('CandidatesPage', () => {
     );
   });
 
+  it('names the files sent from the jobs page that were not CVs', async () => {
+    fetchCandidates.mockImplementation((query: { status?: string }) =>
+      Promise.resolve({
+        items:
+          query.status === 'NOT_A_CV'
+            ? [
+                candidate({
+                  id: 'app-2',
+                  cvFileName: 'offer-letter.pdf',
+                  status: 'NOT_A_CV',
+                  failureReason: 'This looks like an offer letter, not a CV, so it was skipped.',
+                  candidateName: null,
+                  decision: null,
+                  job: null,
+                }),
+              ]
+            : [candidate({ job: null })],
+        nextCursor: null,
+      }),
+    );
+
+    renderPage('?opening=none');
+
+    expect(await screen.findByText(/Skipped 1 file that was not a CV/)).toBeVisible();
+    expect(screen.getByText('offer-letter.pdf')).toHaveAttribute(
+      'title',
+      'This looks like an offer letter, not a CV, so it was skipped.',
+    );
+    expect(fetchCandidates).toHaveBeenCalledWith(
+      expect.objectContaining({ opening: 'none', status: 'NOT_A_CV' }),
+      expect.any(AbortSignal),
+    );
+  });
+
   it('reads the opening out of the address, as the candidate page links to it', async () => {
     renderPage('?opening=none');
 
