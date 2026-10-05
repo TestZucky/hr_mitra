@@ -81,14 +81,17 @@ export async function verifyEmail(
 }
 
 /**
- * What a right password leads to: a session, or, for an owner (T41a, D22),
- * an emailed code to type first, answered with this `challengeId`.
+ * What a right password leads to: a session, or an emailed code to type
+ * first, answered with this `challengeId`: for an owner every time (T41a,
+ * D22), and for anybody on a browser not yet remembered. `canRemember` is
+ * false for an owner, so the code screen offers no "Remember this device".
  */
-export type SignInOutcome = { codeRequired: false } | { codeRequired: true; challengeId: string };
+export type SignInOutcome =
+  { codeRequired: false } | { codeRequired: true; challengeId: string; canRemember: boolean };
 
 /**
- * Exchange credentials for a session cookie, or, for an owner, for a
- * challenge: a 202 whose code has been emailed, and no cookie yet.
+ * Exchange credentials for a session cookie, or for a challenge: a 202 whose
+ * code has been emailed, and no cookie yet.
  *
  * Nothing comes back. The cookie *is* the result, and it is `HttpOnly`, so the
  * only way to learn who is now signed in is to ask, which is what
@@ -100,22 +103,31 @@ export type SignInOutcome = { codeRequired: false } | { codeRequired: true; chal
  * of those that names a way forward, which is why it is worth telling apart.
  */
 export async function signIn(email: string, password: string): Promise<SignInOutcome> {
-  const challenge = await request<{ challengeId: string } | undefined>('/auth/login', {
-    method: 'POST',
-    body: { email, password },
-  });
+  const challenge = await request<{ challengeId: string; canRemember: boolean } | undefined>(
+    '/auth/login',
+    { method: 'POST', body: { email, password } },
+  );
   return challenge
-    ? { codeRequired: true, challengeId: challenge.challengeId }
+    ? { codeRequired: true, challengeId: challenge.challengeId, canRemember: challenge.canRemember }
     : { codeRequired: false };
 }
 
 /**
- * The second half of an owner's sign-in (D22): the emailed code opens the
- * session. Rejects with `ApiError` 401 for a code that is wrong, expired or
- * already used, one answer, and 429 after too many tries from this address.
+ * The second half of a sign-in that took a code (D22): the emailed code opens
+ * the session, and `remember` trusts this browser for 30 days so the next
+ * sign-in here needs only the password. Rejects with `ApiError` 401 for a
+ * code that is wrong, expired or already used, one answer, and 429 after too
+ * many tries from this address.
  */
-export async function completeSignIn(challengeId: string, code: string): Promise<void> {
-  await request<void>('/auth/login/code', { method: 'POST', body: { challengeId, code } });
+export async function completeSignIn(
+  challengeId: string,
+  code: string,
+  remember: boolean,
+): Promise<void> {
+  await request<void>('/auth/login/code', {
+    method: 'POST',
+    body: { challengeId, code, remember },
+  });
 }
 
 /**

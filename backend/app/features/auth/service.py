@@ -28,7 +28,14 @@ from app.core.errors import (
 )
 from app.core.mailer import Mailer, MailerError
 from app.features.audit_logs import service as audit_logs
-from app.features.auth import lockout, rate_limit, reset_code, sign_in_code, verification_code
+from app.features.auth import (
+    lockout,
+    rate_limit,
+    reset_code,
+    sign_in_code,
+    trusted_device,
+    verification_code,
+)
 from app.features.hr_users import service as hr_users
 from app.features.hr_users.passwords import hash_password, verify_password
 from app.features.sessions import service as sessions
@@ -89,7 +96,8 @@ PASSWORD_CHANGED = "auth.password_changed"  # noqa: S105 - an event name, not a 
 # A wrong current password on the change form (2026-10-03), recorded like a
 # failed sign-in, since it is the same guess.
 PASSWORD_CHANGE_FAILED = "auth.password_change_failed"  # noqa: S105 - an event name
-# An owner's password was right and their code has gone out (T41a, D22).
+# A right password, and a code has gone out: always for an owner (T41a, D22),
+# and for anybody else on a browser they have not had remembered.
 SIGN_IN_CODE_SENT = "auth.sign_in_code_sent"
 # A code that was wrong, expired, used, or for a challenge that never existed.
 SIGN_IN_CODE_FAILED = "auth.sign_in_code_failed"
@@ -111,10 +119,21 @@ class SessionStarted:
 
 @dataclass(frozen=True, slots=True)
 class CodeSent:
-    """Not signed in yet: an owner's code has been emailed (D22), and the
-    browser holds this id until the code is typed."""
+    """Not signed in yet: a code has been emailed, and the browser holds this
+    id until it is typed. `can_remember` is false for an owner, who is asked
+    every time (D22), so "Remember this device" would promise nothing."""
 
     challenge_id: str
+    can_remember: bool
+
+
+@dataclass(frozen=True, slots=True)
+class CodeAccepted:
+    """Signed in through the code: the session token, and the trusted-device
+    token when the HR asked for this browser to be remembered."""
+
+    token: str
+    device_token: str | None
 
 
 async def sign_in(
@@ -127,13 +146,17 @@ async def sign_in(
     *,
     mailer: Mailer,
     code_required: Callable[[str], bool],
+    device_token: str | None,
+    new_device_code: bool,
 ) -> SessionStarted | CodeSent:
-    """Check the credentials and open a session, or, for an owner, email a
-    code and open nothing until it comes back (T41a, D22).
+    """Check the credentials and open a session, or email a code and open
+    nothing until it comes back: for an owner every time (T41a, D22), and,
+    with `new_device_code`, for anybody on a browser whose `device_token` was
+    not remembered for this account (2026-10-05).
 
     `code_required` is asked about the account's own address once everything
-    else has passed, so it cannot be used to learn anything the password did
-    not already prove.
+    else has passed, and the device only then too, so neither can be used to
+    learn anything the password did not already prove.
 
     Raises `UnauthenticatedError` with `NO_ACCOUNT` for an address nobody has
     (said plainly, decided 2026-09-28), and in one wording for a wrong
@@ -208,8 +231,17 @@ async def sign_in(
         raise ForbiddenError(_UNVERIFIED, code=UNVERIFIED_CODE)
 
     profile = await hr_users.profile_for(db, credentials.hr_user_id)
-    if profile is not None and code_required(profile.email):
-        return await _send_code(db, client, mailer, ip, credentials.hr_user_id, profile.email)
+    if profile is not None:
+        if code_required(profile.email):
+            return await _send_code(
+                db, client, mailer, ip, credentials.hr_user_id, profile.email, can_remember=False
+            )
+        if new_device_code and not await trusted_device.is_trusted(
+            client, device_token, credentials.hr_user_id
+        ):
+            return await _send_code(
+                db, client, mailer, ip, credentials.hr_user_id, profile.email, can_remember=True
+            )
 
     return SessionStarted(await _start_session(db, credentials.hr_user_id, ip))
 
@@ -227,10 +259,17 @@ async def _start_session(
 
 
 async def _send_code(
-    db: AsyncSession, client: Redis, mailer: Mailer, ip: str, hr_user_id: UUID, email: str
+    db: AsyncSession,
+    client: Redis,
+    mailer: Mailer,
+    ip: str,
+    hr_user_id: UUID,
+    email: str,
+    *,
+    can_remember: bool,
 ) -> CodeSent:
     """Issue a challenge and email its code. A code that could not be sent is
-    forgotten at once, and the owner told to try again, there is nothing to
+    forgotten at once, and the HR told to try again, there is nothing to
     type, and a challenge nobody can answer is only a thing to guess at."""
     challenge_id, code = await sign_in_code.issue(client, hr_user_id)
     try:
@@ -244,7 +283,7 @@ async def _send_code(
     logger.info(
         "sign-in code sent", extra={"event": SIGN_IN_CODE_SENT, "hrUserId": str(hr_user_id)}
     )
-    return CodeSent(challenge_id)
+    return CodeSent(challenge_id, can_remember)
 
 
 async def complete_sign_in(
@@ -254,8 +293,11 @@ async def complete_sign_in(
     ip: str,
     challenge_id: str,
     code: str,
-) -> str:
-    """Exchange an emailed code for a session; returns its token (D22).
+    *,
+    remember: bool,
+) -> CodeAccepted:
+    """Exchange an emailed code for a session (D22), and with `remember`, trust
+    this browser for the account from now on (`trusted_device`).
 
     **A wrong code counts like a wrong password** against the address it came
     from, so the per-address limit covers both halves of an owner's sign-in,
@@ -275,7 +317,9 @@ async def complete_sign_in(
             raise UnauthenticatedError(_CODE_REFUSED)
     # **Marked on the session**, so `/admin` can insist on a session that came
     # through this step rather than trust that every owner's session did.
-    return await _start_session(db, redeemed.hr_user_id, ip, second_factor=True)
+    token = await _start_session(db, redeemed.hr_user_id, ip, second_factor=True)
+    device_token = await trusted_device.remember(client, redeemed.hr_user_id) if remember else None
+    return CodeAccepted(token, device_token)
 
 
 async def sign_out(db: AsyncSession, ip: str, token: str | None, hr_user_id: UUID | None) -> None:
@@ -696,6 +740,7 @@ async def reset_password(
     await hr_users.mark_verified(db, hr_user_id)
     await lockout.clear(client, hr_user_id, ip)
     await sessions.revoke_all(db, hr_user_id)
+    await trusted_device.forget_all(client, hr_user_id)
     await audit_logs.record(db, action=PASSWORD_RESET, hr_user_id=hr_user_id, ip_address=ip)
     logger.info("password reset", extra={"event": PASSWORD_RESET, "hrUserId": str(hr_user_id)})
     await _tell_password_changed(db, mailer, later, settings, hr_user_id, reset=True)
@@ -756,6 +801,7 @@ async def change_password(
     await lockout.clear(client, hr_user_id, ip)
     await hr_users.set_password(db, hr_user_id, hash_password(new_password))
     await sessions.revoke_all(db, hr_user_id, except_token=token)
+    await trusted_device.forget_all(client, hr_user_id)
     await audit_logs.record(db, action=PASSWORD_CHANGED, hr_user_id=hr_user_id, ip_address=ip)
     logger.info("password changed", extra={"event": PASSWORD_CHANGED, "hrUserId": str(hr_user_id)})
     await _tell_password_changed(db, mailer, later, settings, hr_user_id, reset=False)

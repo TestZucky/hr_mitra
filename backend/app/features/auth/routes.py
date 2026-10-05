@@ -33,7 +33,9 @@ from app.features.auth.resource import (
     SignInCodeRequest,
     VerifyRequest,
     clear_session_cookie,
+    device_token,
     session_token,
+    set_device_cookie,
     set_session_cookie,
 )
 from app.features.hr_users import service as hr_users
@@ -141,7 +143,7 @@ async def verify(
     response_model=None,
     responses={
         **problems(401, 403, 422, 429, 503),
-        202: {"model": LoginChallenge, "description": "An owner's code has been emailed"},
+        202: {"model": LoginChallenge, "description": "A sign-in code has been emailed"},
     },
 )
 async def login(
@@ -167,9 +169,10 @@ async def login(
     nothing away. `POST /auth/resend-verification` takes the address they just
     typed and puts a new code in their inbox.
 
-    **202 with a `challengeId`, and no cookie, for an owner** (T41a, D22): the
-    password was right and a six-digit code has been emailed. The session opens
-    at `POST /auth/login/code`. 503 when the code could not be sent.
+    **202 with a `challengeId`, and no cookie, for an owner** (T41a, D22) **and
+    on a browser not remembered for this account** (2026-10-05): the password
+    was right and a six-digit code has been emailed. The session opens at
+    `POST /auth/login/code`. 503 when the code could not be sent.
     """
     outcome = await service.sign_in(
         db,
@@ -180,9 +183,13 @@ async def login(
         body.password,
         mailer=mailer,
         code_required=lambda email: is_owner(settings, email),
+        device_token=device_token(request),
+        new_device_code=settings.new_device_code,
     )
     if isinstance(outcome, service.CodeSent):
-        challenge = LoginChallenge(challenge_id=outcome.challenge_id)
+        challenge = LoginChallenge(
+            challenge_id=outcome.challenge_id, can_remember=outcome.can_remember
+        )
         return JSONResponse(
             status_code=status.HTTP_202_ACCEPTED, content=challenge.model_dump(by_alias=True)
         )
@@ -203,14 +210,23 @@ async def login_code(
     body: SignInCodeRequest,
     response: Response,
 ) -> None:
-    """The second half of an owner's sign-in (D22): the emailed code opens the
-    session. **401 for a code that is wrong, expired, used or unknown**, one
+    """The second half of a sign-in that took a code (D22): the emailed code
+    opens the session, and `remember` sets a cookie that trusts this browser
+    for 30 days. **401 for a code that is wrong, expired, used or unknown**, one
     answer, counted against the address like a wrong password; a challenge
     takes five wrong codes before it is gone."""
-    token = await service.complete_sign_in(
-        db, client, sessions_factory, client_ip(request), body.challenge_id, body.code
+    accepted = await service.complete_sign_in(
+        db,
+        client,
+        sessions_factory,
+        client_ip(request),
+        body.challenge_id,
+        body.code,
+        remember=body.remember,
     )
-    set_session_cookie(response, token)
+    set_session_cookie(response, accepted.token)
+    if accepted.device_token is not None:
+        set_device_cookie(response, accepted.device_token)
 
 
 async def identify_caller(request: Request, db: Session) -> None:

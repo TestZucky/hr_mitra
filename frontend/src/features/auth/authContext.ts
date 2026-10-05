@@ -17,10 +17,12 @@ export interface AuthContextValue {
   status: AuthStatus;
   isAuthenticated: boolean;
   /** Rejects with `ApiError` so the form can show why. Resolves with
-   * `codeRequired` for an owner, who is not signed in until `completeSignIn`. */
+   * `codeRequired` for an owner or a browser not yet remembered, which is not
+   * signed in until `completeSignIn`. */
   login: (email: string, password: string) => Promise<SignInOutcome>;
-  /** An owner's emailed code (D22). Rejects with `ApiError`. */
-  completeSignIn: (challengeId: string, code: string) => Promise<void>;
+  /** The emailed sign-in code (D22), and whether to remember this browser.
+   * Rejects with `ApiError`. */
+  completeSignIn: (challengeId: string, code: string, remember: boolean) => Promise<void>;
   logout: () => Promise<void>;
   /** Replace the signed-in user with what the server just said.
    *

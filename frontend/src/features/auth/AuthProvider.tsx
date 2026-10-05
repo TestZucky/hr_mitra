@@ -59,7 +59,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const login = useCallback(
     async (email: string, password: string) => {
       const outcome = await signIn(email, password);
-      // An owner has no cookie yet, the code comes first (D22).
+      // An owner, or a browser not yet remembered, has no cookie yet: the code
+      // comes first (D22).
       if (!outcome.codeRequired) await becomeSignedIn();
       return outcome;
     },
@@ -67,8 +68,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const completeSignIn = useCallback(
-    async (challengeId: string, code: string) => {
-      await sendCode(challengeId, code);
+    async (challengeId: string, code: string, remember: boolean) => {
+      await sendCode(challengeId, code, remember);
       await becomeSignedIn();
     },
     [becomeSignedIn],

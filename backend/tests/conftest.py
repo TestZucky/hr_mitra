@@ -63,6 +63,9 @@ os.environ.update(
         # docs on or raises the log level. The tests that do exercise those
         # guards set APP_ENV themselves with `monkeypatch`, which still works,
         # it restores the value afterwards rather than leaking it.
+        # Off, so the modules that sign in to test something else need only
+        # the password. `test_auth_new_device.py` turns it on for its own app.
+        "NEW_DEVICE_CODE": "false",
         "APP_ENV": "test",
     }
 )
