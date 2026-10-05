@@ -151,7 +151,6 @@ async def create(
     min_match_percent: int = DEFAULT_MIN_MATCH_PERCENT,
     max_hike_percent: int | None = None,
     ai_calls_enabled: bool = True,
-    ai_call_limit: int | None = None,
 ) -> Job:
     """Open a job, as a draft.
 
@@ -194,7 +193,6 @@ async def create(
         min_match_percent=min_match_percent,
         max_hike_percent=max_hike_percent,
         ai_calls_enabled=ai_calls_enabled,
-        ai_call_limit=ai_call_limit,
     )
 
     # The caller's transaction: the row and the record of it being written

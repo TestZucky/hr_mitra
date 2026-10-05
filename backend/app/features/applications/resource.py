@@ -286,7 +286,7 @@ class ApplicationStats(BaseModel):
     call_unsure: int
     call_failed: int
     shortlisted: int
-    # The AI phone screens this opening has used, against its call limit.
+    # The AI phone screens this opening has used.
     ai_calls_used: int
 
     @classmethod

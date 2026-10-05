@@ -1229,14 +1229,9 @@ def test_an_opening_with_ai_calls_off_sends_no_link_until_switched_on(
     asyncio.run(check())
 
 
-def test_an_opening_sends_no_more_ai_calls_than_its_limit(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    queued: list[UUID] = []
-    monkeypatch.setattr(
-        "app.features.jobs.routes.queue_interview_invite",
-        lambda _queue, _hr_user_id, application_id: queued.append(application_id),
-    )
+def test_a_call_limit_set_before_its_removal_holds_nobody_back() -> None:
+    """The per-opening limit went on 2026-10-05; openings that had one keep
+    the column's value, and it must not stop a link."""
 
     async def check() -> None:
         inbox = Inbox()
@@ -1244,21 +1239,18 @@ def test_an_opening_sends_no_more_ai_calls_than_its_limit(
             hr_user_id, first = await _in_telephonic_round(client, db)
             job_id = await _job_of(db, first)
             second = await _second_in_round(client, db, job_id)
-            limited = await client.patch(f"/jobs/{job_id}", json={"aiCallLimit": 1})
-            assert limited.json()["aiCallLimit"] == 1
+            job = await db.get(Job, job_id)
+            assert job is not None
+            job.ai_call_limit = 1
+            await db.commit()
 
             await _invite(db, hr_user_id, first, inbox)
             await _invite(db, hr_user_id, second, inbox)
 
-            assert len(inbox.interview_links) == 1
+            assert len(inbox.interview_links) == 2
             stats = await client.get(f"/jobs/{job_id}/applications/stats")
-            assert stats.json()["aiCallsUsed"] == 1
-
-            # Raising the limit sends the one left waiting.
-            await client.patch(f"/jobs/{job_id}", json={"aiCallLimit": 2})
-            assert second in queued
-            over = await client.patch(f"/jobs/{job_id}", json={"aiCallLimit": 1001})
-            assert over.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
+            assert stats.json()["aiCallsUsed"] == 2
+            assert "aiCallLimit" not in (await client.get(f"/jobs/{job_id}")).json()
 
     asyncio.run(check())
 

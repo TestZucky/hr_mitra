@@ -30,7 +30,6 @@ const DRAFT: Job = {
   minMatchPercent: 60,
   maxHikePercent: null,
   aiCallsEnabled: true,
-  aiCallLimit: null,
   jdFileName: null,
   status: 'DRAFT',
   requirementsStatus: 'PENDING',

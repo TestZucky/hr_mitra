@@ -157,7 +157,7 @@ export interface ApplicationStats {
   callUnsure: number;
   callFailed: number;
   shortlisted: number;
-  /** The AI phone screens this opening has used, against `Job.aiCallLimit`. */
+  /** The AI phone screens this opening has used. */
   aiCallsUsed: number;
 }
 
@@ -397,9 +397,6 @@ export interface Job {
   /** Whether a candidate who reaches the telephonic round is sent an AI phone
    * screen link on their own. Off, the HR calls them or sends one by hand. */
   aiCallsEnabled: boolean;
-  /** The most AI phone screens this opening sends on its own, or null for no
-   * limit beyond the plan's. */
-  aiCallLimit: number | null;
   /** The uploaded JD's name, or null when none was uploaded (T09.2b). */
   jdFileName: string | null;
   status: JobStatus;

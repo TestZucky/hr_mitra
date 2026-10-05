@@ -592,8 +592,8 @@ export function OpeningForm({
                 aria-invalid={fieldErrors.maxHikePercent ? true : undefined}
               />
             </FormField>
-            {/* A plain on/off, asked once here and changeable on the job page,
-                where the call limit lives too (2026-10-02). */}
+            {/* A plain on/off, asked once here and changeable on the job page
+                (2026-10-02). */}
             <Switch
               className="col-span-full"
               label="AI phone screen"

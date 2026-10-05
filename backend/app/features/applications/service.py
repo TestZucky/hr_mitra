@@ -1865,11 +1865,8 @@ class InterviewSubject:
     # The longest notice the role accepts, in days, from its profile; None when
     # the JD did not say. The call's notice answer is flagged against it.
     max_notice_days: int | None
-    # The opening's AI phone screen switch and limit (2026-10-02), and the
-    # opening, for counting what it has used.
-    job_id: UUID
+    # The opening's AI phone screen switch (2026-10-02).
     ai_calls_enabled: bool
-    ai_call_limit: int | None
     # The opening's bar, which also sets how strictly its calls are marked.
     min_match_percent: int
     # Where the opening is: a closed one has filled the role, and one that is
@@ -1906,9 +1903,7 @@ async def interview_subject(
         salary_period=job.salary_period,
         max_hike_percent=job.max_hike_percent,
         max_notice_days=(job.profile or {}).get("max_notice_days"),
-        job_id=job.id,
         ai_calls_enabled=job.ai_calls_enabled,
-        ai_call_limit=job.ai_call_limit,
         min_match_percent=job.min_match_percent,
         job_closed=job.status == JobStatus.CLOSED,
         job_recruiting=job.status == JobStatus.OPEN and job.archived_at is None,

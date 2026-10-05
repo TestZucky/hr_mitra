@@ -34,7 +34,6 @@ const JOB: Job = {
   minMatchPercent: 60,
   maxHikePercent: 30,
   aiCallsEnabled: true,
-  aiCallLimit: null,
   jdFileName: null,
   status: 'CLOSED',
   requirementsStatus: 'READY',

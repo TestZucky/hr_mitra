@@ -1,6 +1,15 @@
-import { Pencil, Target } from 'lucide-react';
+import {
+  ArrowDown,
+  ArrowRight,
+  MailCheck,
+  Pencil,
+  RefreshCw,
+  Target,
+  UserRound,
+} from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/Button';
+import { ConfirmDialog, type ConfirmPoint } from '@/components/ui/ConfirmDialog';
 import { Dialog } from '@/components/ui/Dialog';
 import { ApiError } from '@/lib/api';
 import type { Job } from '@/types';
@@ -18,7 +27,8 @@ export const REVIEW_BAND = 5;
  * **Not a filter any more**: at or above the bar is PASS, up to five points
  * under it REVIEW, further under REJECT, so the PASS tab is what "meets the
  * bar" used to be. Moving it re-labels candidates at once and screens nobody
- * again, which is why it is a small dialog and not a warning.
+ * again. Save asks first (2026-10-05), saying what the move does to the
+ * candidates already there, so the dialog itself only explains the bar.
  */
 
 interface MatchBarFilterProps {
@@ -71,14 +81,18 @@ function ChangeBarDialog({
   onSaved: (job: Job) => void;
 }) {
   const [value, setValue] = useState(job.minMatchPercent);
+  const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
+  const lowering = value < job.minMatchPercent;
 
   const save = async () => {
     setBusy(true);
     setFailed(null);
     try {
-      onSaved(await changeMatchBar(job.id, value));
+      const saved = await changeMatchBar(job.id, value);
+      setConfirming(false);
+      onSaved(saved);
     } catch (cause: unknown) {
       setFailed(cause instanceof ApiError ? cause.message : 'Could not change the bar.');
     } finally {
@@ -99,27 +113,70 @@ function ChangeBarDialog({
         </h2>
         <p className="mt-0.5 text-[13px] text-ink-muted">
           At or above it they pass; up to {REVIEW_BAND} points under, you decide; further under,
-          they are rejected. Every candidate is re-labelled at once, and nobody is screened again.
-          Lowering it moves everyone who now passes on to the telephonic round, including candidates
-          you rejected who have not had an AI call.
+          they are rejected.
         </p>
       </div>
       <div className="p-6">
         <MatchBarField value={value} onChange={setValue} showEditableNote={false} />
       </div>
       <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line px-6 py-4">
+        <Button variant="ghost" onClick={onClose}>
+          Cancel
+        </Button>
+        <Button
+          onClick={() => {
+            setFailed(null);
+            setConfirming(true);
+          }}
+          disabled={value === job.minMatchPercent}
+        >
+          Save
+        </Button>
+      </div>
+      <ConfirmDialog
+        open={confirming}
+        title={`${lowering ? 'Lower' : 'Raise'} the bar from ${job.minMatchPercent}% to ${value}%?`}
+        points={barPoints(lowering, job.aiCallsEnabled)}
+        confirmLabel={busy ? 'Saving…' : lowering ? 'Lower the bar' : 'Raise the bar'}
+        confirmVariant="primary"
+        busy={busy}
+        onConfirm={() => void save()}
+        onCancel={() => setConfirming(false)}
+      >
         {failed && (
-          <p role="alert" className="mr-auto text-[12px] text-reject">
+          <p role="alert" className="text-[12px] text-reject">
             {failed}
           </p>
         )}
-        <Button variant="ghost" onClick={onClose} disabled={busy}>
-          Cancel
-        </Button>
-        <Button onClick={() => void save()} disabled={busy || value === job.minMatchPercent}>
-          {busy ? 'Saving…' : 'Save'}
-        </Button>
-      </div>
+      </ConfirmDialog>
     </Dialog>
   );
+}
+
+/** What moving the bar does to the candidates already there (D23). */
+function barPoints(lowering: boolean, aiCallsOn: boolean): ConfirmPoint[] {
+  const relabel: ConfirmPoint = {
+    icon: RefreshCw,
+    text: 'Every candidate is re-labelled at once. Nobody is screened again.',
+  };
+  if (!lowering) {
+    return [
+      relabel,
+      {
+        icon: ArrowDown,
+        text: 'Nobody moves back. Candidates already in the telephonic round stay there.',
+      },
+      { icon: MailCheck, text: 'Interview links already emailed stay valid.' },
+    ];
+  }
+  return [
+    relabel,
+    {
+      icon: ArrowRight,
+      text: 'Everyone who now passes moves to the telephonic round, including candidates you rejected who have not had an AI call.',
+    },
+    aiCallsOn
+      ? { icon: MailCheck, text: 'Each of them is emailed an AI phone screen link.' }
+      : { icon: UserRound, text: 'AI calls are off, so they wait for you to call them.' },
+  ];
 }
