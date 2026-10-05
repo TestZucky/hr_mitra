@@ -2,7 +2,7 @@ import { CircleCheck, CircleHelp, CircleX, TriangleAlert } from 'lucide-react';
 import { Card } from '@/components/ui/Card';
 import { ReportButton } from '@/features/feedback/ReportButton';
 import { cn } from '@/lib/cn';
-import type { Screening, ScreeningDecision } from '@/types';
+import type { ApplicationStatus, Screening, ScreeningDecision } from '@/types';
 
 /**
  * The AI analysis in one card: the verdict, the requirements the CV met, and
@@ -27,22 +27,39 @@ const VERDICT: Record<
   REJECT: { label: 'Reject', tone: 'border-reject-line bg-reject-tint text-reject', icon: CircleX },
 };
 
+/** Where the candidate has gone since the screening, said under the verdict
+ * so the AI's view of the CV does not read as what happens next. Neutral,
+ * because some of these moves are the HR's and some the app's own. */
+const SINCE: Partial<Record<ApplicationStatus, string>> = {
+  TELEPHONIC_ROUND: 'Since moved to the telephonic round',
+  SHORTLISTED: 'Since shortlisted',
+  REJECTED: 'Since rejected',
+};
+
 /** How many of each list the digest shows before pointing at the tab. */
 const SHOWN = 5;
 
 export function RecommendationCard({
   applicationId,
+  status,
   screening,
   onSeeAll,
   className,
 }: {
   applicationId: string;
+  /** Where the candidate is now. */
+  status: ApplicationStatus;
   screening: Screening;
   /** Open the CV screening tab. */
   onSeeAll: () => void;
   className?: string;
 }) {
-  const verdict = VERDICT[screening.decision];
+  const since = SINCE[status];
+  // "Needs your review" only while it does: once moved, the AI was unsure.
+  const verdict =
+    screening.decision === 'REVIEW' && since
+      ? { ...VERDICT.REVIEW, label: 'Unsure' }
+      : VERDICT[screening.decision];
   const Icon = verdict.icon;
   const toVerify = [
     ...screening.missingRequirements.map((item) => ({ item, missing: true })),
@@ -73,6 +90,9 @@ export function RecommendationCard({
           )}
         </div>
       </div>
+      {since && !(screening.decision === 'REJECT' && status === 'REJECTED') && (
+        <p className="mt-2 text-[12.5px] text-ink-muted">{since}.</p>
+      )}
 
       <div className="mt-4 grid gap-4 sm:grid-cols-2">
         <section>

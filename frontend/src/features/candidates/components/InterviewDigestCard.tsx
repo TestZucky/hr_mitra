@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Phone } from 'lucide-react';
 import { Card } from '@/components/ui/Card';
 import { cn } from '@/lib/cn';
+import type { ApplicationStatus } from '@/types';
 import type { InterviewState } from '../useInterview';
 import { InterviewSummary } from './InterviewSummary';
 
@@ -13,10 +14,13 @@ import { InterviewSummary } from './InterviewSummary';
  */
 export function InterviewDigestCard({
   state,
+  status: candidateStatus,
   onOpen,
   className,
 }: {
   state: InterviewState;
+  /** Where the candidate is now, which the verdict says beside the call's. */
+  status: ApplicationStatus;
   onOpen: () => void;
   className?: string;
 }) {
@@ -36,7 +40,7 @@ export function InterviewDigestCard({
     );
   else if (interview.result === null)
     body = <p className="text-[13px] text-ink-muted">Completed, being scored.</p>;
-  else body = <InterviewSummary interview={interview} compact />;
+  else body = <InterviewSummary interview={interview} status={candidateStatus} compact />;
 
   const scored = status === 'ready' && interview?.result != null;
 

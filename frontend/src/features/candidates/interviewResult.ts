@@ -1,15 +1,47 @@
-import type { Interview, InterviewAnswer, InterviewResult } from '@/types';
+import type { ApplicationStatus, Interview, InterviewAnswer, InterviewResult } from '@/types';
 
-/** How an interview's result is said, and in what colour, shared by the
- * telephonic round's card and its digest on the overview. */
-export const RESULT: Record<InterviewResult, { label: string; tone: string }> = {
-  PASS: {
-    label: 'Passed, shortlisted',
-    tone: 'border-pass-line bg-pass-tint text-pass',
-  },
-  UNSURE: { label: 'Needs your decision', tone: 'border-review-line bg-review-tint text-review' },
-  FAIL: { label: 'Did not pass, rejected', tone: 'border-reject-line bg-reject-tint text-reject' },
+const TONE = {
+  pass: 'border-pass-line bg-pass-tint text-pass',
+  review: 'border-review-line bg-review-tint text-review',
+  reject: 'border-reject-line bg-reject-tint text-reject',
 };
+
+/** What the call concluded, said as the AI's: the candidate may have been
+ * moved since. */
+const CALL: Record<InterviewResult, string> = {
+  PASS: 'Passed',
+  UNSURE: 'AI unsure',
+  FAIL: 'Did not pass',
+};
+
+/**
+ * How an interview's result is said, and in what colour, given where the
+ * candidate is now. Shared by the telephonic round's card and its digest.
+ *
+ * **The AI's call, then the HR's decision.** A PASS shortlists and a FAIL
+ * rejects on their own, so those read as one; an UNSURE call, or one the HR
+ * overruled, says both, in the colour of the decision. "Needs your decision"
+ * only while nobody has made one.
+ */
+export function verdictOf(
+  result: InterviewResult,
+  status: ApplicationStatus,
+): { label: string; tone: string } {
+  if (status === 'SHORTLISTED') {
+    return {
+      label: result === 'PASS' ? 'Passed, shortlisted' : `${CALL[result]}, you shortlisted`,
+      tone: TONE.pass,
+    };
+  }
+  if (status === 'REJECTED') {
+    return {
+      label: result === 'FAIL' ? 'Did not pass, rejected' : `${CALL[result]}, you rejected`,
+      tone: TONE.reject,
+    };
+  }
+  if (result === 'UNSURE') return { label: 'Needs your decision', tone: TONE.review };
+  return { label: CALL[result], tone: result === 'PASS' ? TONE.pass : TONE.reject };
+}
 
 /** The call's score out of 100 (2026-10-02): the saved one the result was
  * decided on, or for a call scored before it was saved, its points added up.

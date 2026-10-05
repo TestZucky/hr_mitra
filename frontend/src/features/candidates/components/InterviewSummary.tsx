@@ -1,7 +1,7 @@
 import { CircleAlert } from 'lucide-react';
-import type { Interview } from '@/types';
+import type { ApplicationStatus, Interview } from '@/types';
 import { cn } from '@/lib/cn';
-import { callScore, RESULT } from '../interviewResult';
+import { callScore, verdictOf } from '../interviewResult';
 
 const METER: Record<NonNullable<Interview['result']>, string> = {
   PASS: 'bg-pass',
@@ -18,21 +18,25 @@ const SCORE_NOTE = /^Score \d+\/100;\s*/;
  * own notes as key points (off topic, salary, notice), and the model's
  * account, then its good signs and what to check before the next round
  * (2026-10-03, as in the result email). Shared by the overview's card, which
- * links on to the detailed report, and the top of that report. `compact`
- * clamps the account.
+ * links on to the detailed report, and the top of that report. `status` is
+ * where the candidate is now, which the verdict says beside the call's.
+ * `compact` clamps the account.
  *
  * A call scored before the notes were kept apart has none, and its whole
  * summary is the account.
  */
 export function InterviewSummary({
   interview,
+  status,
   compact = false,
 }: {
   interview: Interview;
+  status: ApplicationStatus;
   compact?: boolean;
 }) {
   const total = callScore(interview);
   const result = interview.result;
+  const verdict = result ? verdictOf(result, status) : null;
   const notes = interview.notes ?? [];
   const barNote = notes.find((note) => SCORE_NOTE.test(note));
   const keyPoints = notes.filter((note) => note !== barNote);
@@ -53,14 +57,14 @@ export function InterviewSummary({
   return (
     <div>
       <div className="flex flex-wrap items-end justify-between gap-3">
-        {result && (
+        {verdict && (
           <span
             className={cn(
               'rounded-full border px-2.5 py-0.5 text-[12px] font-medium',
-              RESULT[result].tone,
+              verdict.tone,
             )}
           >
-            {RESULT[result].label}
+            {verdict.label}
           </span>
         )}
         {total !== null && (
