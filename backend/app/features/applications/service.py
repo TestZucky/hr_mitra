@@ -28,7 +28,7 @@ from app.core.queue import TaskQueue
 from app.core.storage import ObjectNotFound, ObjectStore
 from app.features.applications import candidates, questions, repository, screening
 from app.features.applications import rate_limit as limits
-from app.features.applications.model import Application, ApplicationStatus
+from app.features.applications.model import Application, ApplicationStatus, AttentionPile
 from app.features.applications.screening import application_labels
 from app.features.audit_logs import service as audit_logs
 from app.features.cv_screenings import matching
@@ -399,6 +399,8 @@ class Filters:
     # no opening: what the overview counts, since a closed opening's
     # candidates wait on nobody.
     active: bool = False
+    # Leave out the candidates the HR marked done in this overview pile.
+    undone: AttentionPile | None = None
 
     def criteria(self, scope: Scope) -> list[Any]:
         """As predicates on `applications`.
@@ -441,6 +443,8 @@ class Filters:
             found.append(repository.with_status(ApplicationStatus.TELEPHONIC_ROUND))
         if self.active:
             found.append(repository.in_active(jobs.active(scope)))
+        if self.undone is not None:
+            found.append(repository.not_done_in(self.undone))
         return found
 
 
@@ -2283,29 +2287,62 @@ async def totals(scope: Scope, *, attended: Select[tuple[UUID]]) -> Totals:
     )
 
 
-async def attention(
-    scope: Scope,
-    *,
-    unsure: Select[tuple[UUID]],
-    expired: Select[tuple[UUID]],
-    invited: Select[tuple[UUID]],
-) -> Attention:
-    """Counted in the database, one scoped count each, for the reason `stats`
-    is. `unsure`, `expired` and `invited` are the interview subqueries, which
-    `interviews` builds and this feature cannot import. Only openings still in
-    use: a closed or archived opening's candidates wait on nobody."""
+@dataclass(frozen=True, slots=True)
+class InterviewSets:
+    """The interview subqueries the overview's piles are made of, which
+    `interviews` builds and this feature cannot import: the UNSURE calls, the
+    expired links, and everyone ever sent one."""
 
-    async def counted(filters: Filters) -> int:
-        active = replace(filters, active=True)
-        return await repository.count_matching(scope, *active.criteria(scope))
+    unsure: Select[tuple[UUID]]
+    expired: Select[tuple[UUID]]
+    invited: Select[tuple[UUID]]
+
+
+def _pile(pile: AttentionPile, sets: InterviewSets) -> Filters:
+    """What one overview pile is, as the candidates list's filters: only
+    openings still in use, since a closed or archived opening's candidates
+    wait on nobody, and not the ones the HR marked done in it."""
+    match pile:
+        case AttentionPile.TO_REVIEW:
+            filters = Filters(decision=Narrowing.REVIEW, status=ApplicationStatus.SCREENED)
+        case AttentionPile.INTERVIEW_TO_DECIDE:
+            filters = Filters(interviewed=sets.unsure)
+        case AttentionPile.EXPIRED_INTERVIEW:
+            filters = Filters(interviewed=sets.expired)
+        case AttentionPile.NO_AI_CALL:
+            filters = Filters(never_invited=sets.invited)
+        case AttentionPile.SHORTLISTED:
+            filters = Filters(status=ApplicationStatus.SHORTLISTED)
+        case AttentionPile.UNREADABLE:
+            filters = Filters(status=ApplicationStatus.FAILED)
+    return replace(filters, active=True, undone=pile)
+
+
+async def attention(scope: Scope, sets: InterviewSets) -> Attention:
+    """Counted in the database, one scoped count each, for the reason `stats`
+    is."""
+
+    async def counted(pile: AttentionPile) -> int:
+        return await repository.count_matching(scope, *_pile(pile, sets).criteria(scope))
 
     return Attention(
-        to_review=await counted(
-            Filters(decision=Narrowing.REVIEW, status=ApplicationStatus.SCREENED)
-        ),
-        interviews_to_decide=await counted(Filters(interviewed=unsure)),
-        expired_interviews=await counted(Filters(interviewed=expired)),
-        no_ai_call=await counted(Filters(never_invited=invited)),
-        shortlisted=await counted(Filters(status=ApplicationStatus.SHORTLISTED)),
-        unreadable=await counted(Filters(status=ApplicationStatus.FAILED)),
+        to_review=await counted(AttentionPile.TO_REVIEW),
+        interviews_to_decide=await counted(AttentionPile.INTERVIEW_TO_DECIDE),
+        expired_interviews=await counted(AttentionPile.EXPIRED_INTERVIEW),
+        no_ai_call=await counted(AttentionPile.NO_AI_CALL),
+        shortlisted=await counted(AttentionPile.SHORTLISTED),
+        unreadable=await counted(AttentionPile.UNREADABLE),
     )
+
+
+async def mark_done(scope: Scope, pile: AttentionPile, sets: InterviewSets) -> int:
+    """The HR has dealt with this pile (2026-10-05): every candidate in it now
+    is left out of its count, until they move into another pile. Not the
+    candidates' own state, which stays as it is, so nobody is moved on or
+    rejected by it."""
+    marked = await repository.mark_done(scope, pile, *_pile(pile, sets).criteria(scope))
+    logger.info(
+        "attention pile marked done",
+        extra={"hrUserId": str(scope.hr_user_id), "pile": pile.value, "count": marked},
+    )
+    return marked

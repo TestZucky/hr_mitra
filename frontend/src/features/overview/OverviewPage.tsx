@@ -1,5 +1,6 @@
 import {
   ArrowRight,
+  Check,
   ChevronRight,
   FileWarning,
   Gauge,
@@ -13,6 +14,7 @@ import {
   UserSearch,
   type LucideIcon,
 } from 'lucide-react';
+import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
@@ -25,9 +27,10 @@ import { useJobsStats } from '@/features/jobs/useJobsStats';
 import { leftOf, runningLow, useFreePlan, usedUp } from '@/features/plan/useFreePlan';
 import { cn } from '@/lib/cn';
 import { paths } from '@/routes/paths';
-import type { CandidateSummary, FreePlan } from '@/types';
+import { markAttentionDone } from '@/features/candidates/api';
+import type { AttentionCounts, CandidateSummary, FreePlan } from '@/types';
 import { activityOf } from './activity';
-import { ATTENTION_QUERIES, useOverview, type Overview } from './useOverview';
+import { ATTENTION_PILE, ATTENTION_QUERIES, useOverview, type Overview } from './useOverview';
 
 /**
  * Home once signed in: what is waiting on the HR, how each open opening is
@@ -227,6 +230,7 @@ function SectionHeading({
 }
 
 interface AttentionItem {
+  pile: keyof AttentionCounts;
   count: number;
   icon: LucideIcon;
   /** The sentence, given whether the count is one. */
@@ -262,8 +266,24 @@ function candidatesWith(query: Record<string, string | boolean>): string {
  */
 function Attention({ overview }: { overview: Overview }) {
   const { attention } = overview;
+  // Piles marked done here, left out until the overview is next loaded, when
+  // the counts come back without them anyway.
+  const [done, setDone] = useState<ReadonlySet<keyof AttentionCounts>>(new Set());
+  const [marking, setMarking] = useState<keyof AttentionCounts | null>(null);
+  const [failed, setFailed] = useState<keyof AttentionCounts | null>(null);
+
+  const markDone = (pile: keyof AttentionCounts) => {
+    setMarking(pile);
+    setFailed(null);
+    markAttentionDone(ATTENTION_PILE[pile])
+      .then(() => setDone((previous) => new Set(previous).add(pile)))
+      .catch(() => setFailed(pile))
+      .finally(() => setMarking(null));
+  };
+
   const piles: AttentionItem[] = [
     {
+      pile: 'interviewsToDecide',
       count: attention.interviewsToDecide,
       icon: Phone,
       title: (count, one) =>
@@ -273,6 +293,7 @@ function Attention({ overview }: { overview: Overview }) {
       action: 'Decide',
     },
     {
+      pile: 'toReview',
       count: attention.toReview,
       icon: UserSearch,
       title: (count, one) =>
@@ -282,6 +303,7 @@ function Attention({ overview }: { overview: Overview }) {
       action: 'Review candidates',
     },
     {
+      pile: 'expiredInterviews',
       count: attention.expiredInterviews,
       icon: PhoneMissed,
       title: (count, one) => `${count} interview link${one ? '' : 's'} expired`,
@@ -290,6 +312,7 @@ function Attention({ overview }: { overview: Overview }) {
       action: 'See candidates',
     },
     {
+      pile: 'noAiCall',
       count: attention.noAiCall,
       icon: PhoneOff,
       title: (count, one) => `${count} candidate${one ? '' : 's'} got no AI call`,
@@ -299,6 +322,7 @@ function Attention({ overview }: { overview: Overview }) {
       action: 'See candidates',
     },
     {
+      pile: 'unreadable',
       count: attention.unreadable,
       icon: FileWarning,
       title: (count, one) => `${count} CV${one ? '' : 's'} could not be read`,
@@ -307,6 +331,7 @@ function Attention({ overview }: { overview: Overview }) {
       action: 'See CVs',
     },
     {
+      pile: 'shortlisted',
       count: attention.shortlisted,
       icon: UserCheck,
       title: (count) => `${count} shortlisted`,
@@ -315,7 +340,7 @@ function Attention({ overview }: { overview: Overview }) {
       action: 'See candidates',
     },
   ];
-  const items = piles.filter((item) => item.count > 0);
+  const items = piles.filter((item) => item.count > 0 && !done.has(item.pile));
 
   if (items.length === 0) {
     return (
@@ -339,11 +364,11 @@ function Attention({ overview }: { overview: Overview }) {
         {items.length === 1 ? '1 thing needs' : `${items.length} things need`} your attention
       </h2>
       <ul className={cn('grid gap-3', COLUMNS[items.length])}>
-        {items.map((item, index) => {
+        {items.map((item) => {
           const Icon = item.icon;
           return (
             <li
-              key={item.action + index}
+              key={item.pile}
               className="flex flex-col rounded-md border border-line/70 bg-surface p-4 shadow-xs"
             >
               <div className="mb-4 flex items-start gap-2.5">
@@ -357,17 +382,29 @@ function Attention({ overview }: { overview: Overview }) {
                   <p className="mt-0.5 text-[12px] leading-[1.5] text-ink-muted">{item.detail}</p>
                 </div>
               </div>
-              <Link
-                to={item.to}
-                // `mt-auto`: the buttons line up along the bottom whichever
-                // card's sentence wraps to a second line.
-                className={cn(
-                  buttonStyles({ variant: 'primary', size: 'sm' }),
-                  'mt-auto self-start',
-                )}
-              >
-                {item.action} <ArrowRight size={13} strokeWidth={2} aria-hidden />
-              </Link>
+              {/* `mt-auto`: the buttons line up along the bottom whichever
+                  card's sentence wraps to a second line. */}
+              <div className="mt-auto flex flex-wrap items-center gap-2">
+                <Link to={item.to} className={buttonStyles({ variant: 'primary', size: 'sm' })}>
+                  {item.action} <ArrowRight size={13} strokeWidth={2} aria-hidden />
+                </Link>
+                {/* Dealt with, or seen: everyone in the pile now stops
+                    counting here until they move into another one. */}
+                <Button
+                  variant="quiet"
+                  size="sm"
+                  disabled={marking !== null}
+                  onClick={() => markDone(item.pile)}
+                >
+                  <Check size={13} strokeWidth={2} aria-hidden />
+                  {marking === item.pile ? 'Marking…' : 'Mark as done'}
+                </Button>
+              </div>
+              {failed === item.pile && (
+                <p role="alert" className="mt-2 text-[12px] text-reject">
+                  Could not mark this as done. Try again.
+                </p>
+              )}
             </li>
           );
         })}

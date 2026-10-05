@@ -13,7 +13,7 @@ from typing import Annotated, Any, TypeVar
 from uuid import UUID
 
 from fastapi import Depends, Request
-from sqlalchemy import ColumnExpressionArgument, Select, and_, func, select, true
+from sqlalchemy import ColumnExpressionArgument, Select, and_, func, select, true, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import InstrumentedAttribute
 
@@ -157,6 +157,24 @@ class Scope:
         )
         row = (await self._session.execute(statement)).one()
         return {name: row._mapping[name] or 0 for name in groups}
+
+    async def update(
+        self,
+        model: type[OwnedT],
+        values: Mapping[str, Any],
+        *criteria: ColumnExpressionArgument[bool],
+    ) -> int:
+        """Set `values` on every matching row of the caller's in one statement,
+        and say how many. For a write across a pile of rows, which loading each
+        one to change a column would make as slow as the pile is big."""
+        statement = (
+            update(model)
+            .where(model.hr_user_id == self.hr_user_id, *criteria)
+            .values(dict(values))
+            .execution_options(synchronize_session=False)
+        )
+        result = await self._session.execute(statement)
+        return int(result.rowcount or 0)  # type: ignore[attr-defined]
 
     async def insert(self, row: OwnedT) -> OwnedT:
         """Write a new row, owned by the caller.

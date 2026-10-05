@@ -145,6 +145,7 @@ erDiagram
         uuid job_id FK "indexed, null when uploaded from the jobs list and matched to none"
         text status "CHECK: UPLOADED, PROCESSING, SCREENED, FAILED, SHORTLISTED, REJECTED"
         text failure_reason "what HR is shown when status is FAILED"
+        text attention_done "CHECK: the overview pile the HR marked done with this candidate in it"
         text candidate_name "personal data, extracted from the CV"
         citext candidate_email "personal data; the index with hr_user_id waits for T30"
         text candidate_phone_number "personal data, shown to the HR; nothing dials it since D21"

@@ -32,6 +32,19 @@ class ApplicationStatus(StrEnum):
     REJECTED = "REJECTED"
 
 
+class AttentionPile(StrEnum):
+    """The overview's piles of candidates waiting on the HR, one card each.
+    A candidate is in one at a time, which is why the one the HR marked done
+    is a column and not a table."""
+
+    TO_REVIEW = "TO_REVIEW"
+    INTERVIEW_TO_DECIDE = "INTERVIEW_TO_DECIDE"
+    EXPIRED_INTERVIEW = "EXPIRED_INTERVIEW"
+    NO_AI_CALL = "NO_AI_CALL"
+    SHORTLISTED = "SHORTLISTED"
+    UNREADABLE = "UNREADABLE"
+
+
 class Application(Owned, TimestampMixin, Base):
     """One CV submitted to one opening, the candidate, the file and what was
     parsed out of it, all on one row.
@@ -52,6 +65,7 @@ class Application(Owned, TimestampMixin, Base):
     __tablename__ = "applications"
     __table_args__ = (
         allowed_values("status", ApplicationStatus),
+        allowed_values("attention_done", AttentionPile),
         # The same file sent to the same opening twice is one application. This
         # is what T14 reports a duplicate from, and it is a constraint rather
         # than a check-then-insert because two uploads of one batch race.
@@ -109,6 +123,10 @@ class Application(Owned, TimestampMixin, Base):
     # analysis rejected, into the telephonic round, or a call the AI interview
     # failed, to shortlisted. Null for every step the AI agreed with.
     overridden_at: Mapped[datetime | None]
+    # The overview pile the HR marked done with this candidate in it
+    # (2026-10-05), so that card stops counting them. A pile, not a flag: a
+    # candidate who moves on into another pile is waiting on the HR again.
+    attention_done: Mapped[str | None]
 
     # Personal data, and all nullable: they are extracted from the CV (T16),
     # which happens after the upload that creates the row. Null here means not

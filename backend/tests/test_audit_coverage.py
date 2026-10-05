@@ -137,6 +137,9 @@ EXEMPT: dict[tuple[str, str], str] = {
     # The call for an attempt `start` already recorded, once per start; the
     # call and what the server heard of it are kept on the interview row.
     ("POST", "/interviews/{token}/call"): "the call for an audited start, kept on the interview",
+    # Which overview card a candidate counts on: no candidate is moved, and a
+    # card left out of a dashboard is not something anybody is asked about.
+    ("POST", "/applications/attention/{pile}/done"): "hides a card on the overview, moves nobody",
 }
 
 # Reads that are recorded anyway, because the thing read is a file of somebody's

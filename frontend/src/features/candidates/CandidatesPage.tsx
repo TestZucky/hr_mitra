@@ -16,7 +16,7 @@ import {
   type ScreeningFilter,
 } from '@/features/jobs/constants';
 import type { ApplicationStatus, InterviewNarrowing, JobBrief } from '@/types';
-import { NO_OPENING } from './api';
+import { ATTENTION_PILES, NO_OPENING } from './api';
 import { CANDIDATES_PAGE_SIZE, useCandidates } from './useCandidates';
 
 /** The interview filters the overview links to, as their chips say them. */
@@ -62,6 +62,9 @@ export function CandidatesPage() {
     interview in INTERVIEW_FILTERS ? INTERVIEW_FILTERS[interview as InterviewNarrowing] : null;
   // And this: the overview counts only openings still in use.
   const active = params.get('active') === 'true';
+  // And this: a card's list leaves out the ones marked done in its pile.
+  const undone = params.get('undone') ?? '';
+  const undonePile = ATTENTION_PILES.find((pile) => pile === undone);
 
   const set = (key: string, value: string) => {
     const next = new URLSearchParams(params);
@@ -78,6 +81,7 @@ export function CandidatesPage() {
     status: stageLabel ? (stage as ApplicationStatus) : undefined,
     interview: interviewLabel ? (interview as InterviewNarrowing) : undefined,
     active: active || undefined,
+    undone: undonePile,
     search: search.trim() || undefined,
   });
   const isFiltered =
@@ -86,7 +90,8 @@ export function CandidatesPage() {
     opening !== '' ||
     stageLabel !== null ||
     interviewLabel !== null ||
-    active;
+    active ||
+    undonePile !== undefined;
 
   return (
     <div className="p-4 sm:p-6 lg:p-10">
@@ -141,6 +146,13 @@ export function CandidatesPage() {
               label="Active openings"
               clear="Show closed and archived openings too"
               onClear={() => set('active', '')}
+            />
+          )}
+          {undonePile && (
+            <FilterChip
+              label="Not marked done"
+              clear="Show the ones marked done too"
+              onClear={() => set('undone', '')}
             />
           )}
         </div>
