@@ -237,10 +237,6 @@ export const MAX_REQUIREMENT_YEARS = 60;
 /** The hike cap's bound, mirroring `MAX_HIKE_PERCENT` in `jobs/model.py`. */
 export const MAX_HIKE_PERCENT = 200;
 
-/** The most AI phone screens one opening may be limited to, mirroring
- * `MAX_AI_CALL_LIMIT` in `jobs/model.py`. */
-export const MAX_AI_CALL_LIMIT = 1000;
-
 /** A yearly band is typed in lakhs, to two places: 18.5 is ₹18,50,000. */
 export const SALARY_DECIMALS = 2;
 

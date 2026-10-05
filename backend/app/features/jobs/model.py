@@ -24,8 +24,8 @@ MAX_DESCRIPTION_LENGTH = 20_000
 # and this is the answer when the HR leaves it alone.
 DEFAULT_MIN_MATCH_PERCENT = scoring.DEFAULT_BAR
 
-# The most AI phone screens one opening may be limited to: above this it is a
-# typo, and no limit at all is null.
+# The old per-opening call limit's range, for the legacy column's check
+# (`Job.ai_call_limit`).
 MAX_AI_CALL_LIMIT = 1000
 
 # The biggest hike on a candidate's current salary an opening can say it
@@ -133,9 +133,10 @@ class Job(Owned, TimestampMixin, Base):
     # Whether this opening's candidates get the AI phone screen (2026-10-02):
     # some HRs would rather call every candidate themselves. Off, a passing
     # candidate still reaches the telephonic round with no link sent; the HR
-    # can still send one by hand. And how many calls this opening may use at
-    # most, null for no limit beyond the account's own credit.
+    # can still send one by hand.
     ai_calls_enabled: Mapped[bool] = mapped_column(server_default=text("true"))
+    # Legacy: a per-opening call limit, taken out on 2026-10-05 and no longer
+    # read or written. Kept for a rollback until a later migration drops it.
     ai_call_limit: Mapped[int | None] = mapped_column(SmallInteger)
 
     # Free text - "4 to 7 years", "Immediate", "60 days". The structured

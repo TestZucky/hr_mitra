@@ -56,7 +56,6 @@ const SAVED: Job = {
   minMatchPercent: 60,
   maxHikePercent: 30,
   aiCallsEnabled: true,
-  aiCallLimit: null,
   jdFileName: null,
   status: 'DRAFT',
   requirementsStatus: 'PENDING',
@@ -208,9 +207,8 @@ describe('CreateJobPage', () => {
     expect(sent).not.toHaveProperty('maxHikePercent');
     // No status: a new opening is a draft, and the API decides that.
     expect(sent).not.toHaveProperty('status');
-    // AI phone screens on with no limit is the server's default.
+    // AI phone screens on is the server's default.
     expect(sent).not.toHaveProperty('aiCallsEnabled');
-    expect(sent).not.toHaveProperty('aiCallLimit');
   });
 
   it('sends AI phone screens switched off', async () => {
@@ -224,7 +222,6 @@ describe('CreateJobPage', () => {
 
     await waitFor(() => expect(createJob).toHaveBeenCalledTimes(1));
     expect(createJob.mock.calls[0][0]).toMatchObject({ aiCallsEnabled: false });
-    expect(createJob.mock.calls[0][0]).not.toHaveProperty('aiCallLimit');
   });
 
   it('sends the experience range as the text the opening shows', async () => {

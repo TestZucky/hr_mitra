@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { fireEvent } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -51,9 +51,28 @@ describe('MatchBarFilter', () => {
     // The bar sets how strict the AI phone screen is too.
     expect(screen.getByText('AI phone screens pass at 77.5 out of 100 or more.')).toBeVisible();
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    // Asks first, saying what the move does to the candidates already there.
+    const confirm = screen.getByRole('dialog', { name: 'Raise the bar from 60% to 75%?' });
+    expect(confirm).toHaveTextContent('Nobody moves back.');
+    expect(changeMatchBar).not.toHaveBeenCalled();
+    await userEvent.click(within(confirm).getByRole('button', { name: 'Raise the bar' }));
 
     await waitFor(() => expect(onChanged).toHaveBeenCalledWith({ ...JOB, minMatchPercent: 75 }));
     expect(changeMatchBar).toHaveBeenCalledWith('job-1', 75);
+  });
+
+  it('warns that a lower bar moves candidates on, and whether they get a call', async () => {
+    renderFilter({ job: { ...JOB, aiCallsEnabled: false } });
+
+    await userEvent.click(screen.getByRole('button', { name: /change bar/i }));
+    fireEvent.change(screen.getByRole('slider', { name: 'Minimum match' }), {
+      target: { value: '50' },
+    });
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    const confirm = screen.getByRole('dialog', { name: 'Lower the bar from 60% to 50%?' });
+    expect(confirm).toHaveTextContent('moves to the telephonic round');
+    expect(confirm).toHaveTextContent('AI calls are off, so they wait for you to call them.');
   });
 
   it('offers no way to move the bar on an opening that cannot change', () => {

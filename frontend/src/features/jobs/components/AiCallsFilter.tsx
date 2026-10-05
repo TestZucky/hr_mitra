@@ -1,20 +1,20 @@
-import { Pencil, PhoneCall, PhoneOff } from 'lucide-react';
+import { MailCheck, PhoneCall, PhoneOff, Power, Send, UserRound } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/Button';
-import { Dialog } from '@/components/ui/Dialog';
+import { ConfirmDialog, type ConfirmPoint } from '@/components/ui/ConfirmDialog';
 import { ApiError } from '@/lib/api';
 import type { Job } from '@/types';
 import { changeAiCalls } from '../api';
-import { aiCallsBody, type AiCallsValue } from '../aiCalls';
-import { AiCallsField } from './AiCallsField';
 
 /**
- * The opening's AI phone screen switch and call limit, beside the pass bar,
- * and the way to change them (2026-10-02).
+ * The opening's AI phone screen switch, beside the pass bar, and the way to
+ * flip it (2026-10-02).
  *
  * Editable after publishing, unlike the JD: it changes who gets a call, not
- * how anybody is judged. The dialog says so, since candidates before and
- * after the change are treated differently.
+ * how anybody is judged. Flipping it asks first (2026-10-05), because
+ * candidates before and after are treated differently, and the HR should know
+ * that **links already emailed stay valid** either way. The per-opening call
+ * limit that lived here was taken out the same day.
  */
 
 interface AiCallsFilterProps {
@@ -27,69 +27,48 @@ interface AiCallsFilterProps {
   editable: boolean;
 }
 
+const KEPT_LINKS: ConfirmPoint = {
+  icon: MailCheck,
+  text: 'Links already emailed stay valid. Those candidates can still take their call.',
+};
+
+const TURN_OFF_POINTS: ConfirmPoint[] = [
+  {
+    icon: PhoneOff,
+    text: 'Candidates who pass the CV screen from now on get no AI call.',
+  },
+  {
+    icon: UserRound,
+    text: 'They wait in the telephonic round for you to call them or send a link.',
+  },
+  KEPT_LINKS,
+];
+
+const TURN_ON_POINTS: ConfirmPoint[] = [
+  {
+    icon: Send,
+    text: 'Everyone waiting in the telephonic round without a link is emailed one now.',
+  },
+  {
+    icon: PhoneCall,
+    text: 'Candidates who pass the CV screen from now on get a link on their own.',
+  },
+  KEPT_LINKS,
+];
+
 export function AiCallsFilter({ job, used, onChanged, editable }: AiCallsFilterProps) {
-  const [editing, setEditing] = useState(false);
-  const Icon = job.aiCallsEnabled ? PhoneCall : PhoneOff;
-
-  return (
-    <div className="flex flex-wrap items-center gap-1.5">
-      <span className="inline-flex items-center gap-1.5 rounded-control border border-line bg-surface px-2.5 py-1 text-[12px] font-medium text-ink-muted tabular-nums">
-        <Icon size={13} strokeWidth={2} aria-hidden />
-        {summary(job, used)}
-      </span>
-      {editable && (
-        <Button variant="quiet" size="sm" onClick={() => setEditing(true)}>
-          <Pencil size={12} strokeWidth={2} aria-hidden /> Change
-        </Button>
-      )}
-      {/* Mounted only while open, so it starts from the saved opening. */}
-      {editing && (
-        <ChangeAiCallsDialog
-          job={job}
-          onClose={() => setEditing(false)}
-          onSaved={(saved) => {
-            setEditing(false);
-            onChanged(saved);
-          }}
-        />
-      )}
-    </div>
-  );
-}
-
-/** "AI calls on · 3 of 20 used", in as many words as the opening has. */
-function summary(job: Job, used: number | null): string {
-  if (!job.aiCallsEnabled) return 'AI calls off';
-  if (used === null) return 'AI calls on';
-  return job.aiCallLimit === null
-    ? `AI calls on · ${used} used`
-    : `AI calls on · ${used} of ${job.aiCallLimit} used`;
-}
-
-function ChangeAiCallsDialog({
-  job,
-  onClose,
-  onSaved,
-}: {
-  job: Job;
-  onClose: () => void;
-  onSaved: (job: Job) => void;
-}) {
-  const [value, setValue] = useState<AiCallsValue>({
-    enabled: job.aiCallsEnabled,
-    limit: job.aiCallLimit === null ? '' : String(job.aiCallLimit),
-  });
+  const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
-  const body = aiCallsBody(value);
-  const unchanged =
-    body.aiCallsEnabled === job.aiCallsEnabled && body.aiCallLimit === job.aiCallLimit;
+  const on = job.aiCallsEnabled;
+  const Icon = on ? PhoneCall : PhoneOff;
 
-  const save = async () => {
+  const flip = async () => {
     setBusy(true);
     setFailed(null);
     try {
-      onSaved(await changeAiCalls(job.id, body));
+      onChanged(await changeAiCalls(job.id, !on));
+      setAsking(false);
     } catch (cause: unknown) {
       setFailed(cause instanceof ApiError ? cause.message : 'Could not change the AI calls.');
     } finally {
@@ -98,37 +77,45 @@ function ChangeAiCallsDialog({
   };
 
   return (
-    <Dialog
-      open
-      onClose={onClose}
-      aria-labelledby="ai-calls-title"
-      className="inset-0 m-auto w-[min(92vw,560px)] flex-col rounded-lg border border-line p-0 shadow-lg open:flex"
-    >
-      <div className="border-b border-line px-6 py-4">
-        <h2 id="ai-calls-title" className="text-[17px] font-semibold text-ink">
-          AI phone screen for this opening
-        </h2>
-        <p className="mt-0.5 text-[13px] text-ink-muted">
-          Applies from now on: candidates already called keep their call. Switching on, or raising
-          the limit, sends a link to everyone waiting in the telephonic round without one.
-        </p>
-      </div>
-      <div className="p-6">
-        <AiCallsField value={value} onChange={setValue} />
-      </div>
-      <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line px-6 py-4">
+    <div className="flex flex-wrap items-center gap-1.5">
+      <span className="inline-flex items-center gap-1.5 rounded-control border border-line bg-surface px-2.5 py-1 text-[12px] font-medium text-ink-muted tabular-nums">
+        <Icon size={13} strokeWidth={2} aria-hidden />
+        {summary(on, used)}
+      </span>
+      {editable && (
+        <Button
+          variant="quiet"
+          size="sm"
+          onClick={() => {
+            setFailed(null);
+            setAsking(true);
+          }}
+        >
+          <Power size={12} strokeWidth={2} aria-hidden /> {on ? 'Turn off' : 'Turn on'}
+        </Button>
+      )}
+      <ConfirmDialog
+        open={asking}
+        title={on ? 'Turn off AI calls for this opening?' : 'Turn on AI calls for this opening?'}
+        points={on ? TURN_OFF_POINTS : TURN_ON_POINTS}
+        confirmLabel={busy ? 'Saving…' : on ? 'Turn off' : 'Turn on'}
+        confirmVariant="primary"
+        busy={busy}
+        onConfirm={() => void flip()}
+        onCancel={() => setAsking(false)}
+      >
         {failed && (
-          <p role="alert" className="mr-auto text-[12px] text-reject">
+          <p role="alert" className="text-[12px] text-reject">
             {failed}
           </p>
         )}
-        <Button variant="ghost" onClick={onClose} disabled={busy}>
-          Cancel
-        </Button>
-        <Button onClick={() => void save()} disabled={busy || unchanged}>
-          {busy ? 'Saving…' : 'Save'}
-        </Button>
-      </div>
-    </Dialog>
+      </ConfirmDialog>
+    </div>
   );
+}
+
+/** "AI calls on · 3 used", in as many words as the counts allow. */
+function summary(on: boolean, used: number | null): string {
+  if (!on) return 'AI calls off';
+  return used === null ? 'AI calls on' : `AI calls on · ${used} used`;
 }

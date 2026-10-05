@@ -75,7 +75,6 @@ async def create_job(
         min_match_percent=body.min_match_percent,
         max_hike_percent=body.max_hike_percent,
         ai_calls_enabled=body.ai_calls_enabled,
-        ai_call_limit=body.ai_call_limit,
         free_job_allowance=settings.free_job_allowance,
     )
     # The canonical URL of what was just made. `GET` on it arrives with
@@ -307,10 +306,9 @@ async def update_job(
         # The role is over, so the links its candidates hold stop working.
         await interviews.cancel_for_closed_job(db, scope, settings, job.id)
     if moving_to == JobStatus.OPEN or (
-        # AI calls switched on, or their limit raised or lifted (2026-10-02):
-        # whoever is waiting in the round without a link is sent one now, as
-        # far as the limit allows (`interviews.invite_if_due` checks it).
-        ("ai_calls_enabled" in changes and job.ai_calls_enabled) or "ai_call_limit" in changes
+        # AI calls switched on (2026-10-02): whoever is waiting in the round
+        # without a link is sent one now.
+        "ai_calls_enabled" in changes and job.ai_calls_enabled
     ):
         await _invite_the_round(scope, queue, job)
     if "min_match_percent" in changes:

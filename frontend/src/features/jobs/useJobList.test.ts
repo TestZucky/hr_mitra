@@ -33,7 +33,6 @@ function job(id: string): Job {
     minMatchPercent: 60,
     maxHikePercent: 30,
     aiCallsEnabled: true,
-    aiCallLimit: null,
     jdFileName: null,
     status: 'OPEN',
     requirementsStatus: 'PENDING',
