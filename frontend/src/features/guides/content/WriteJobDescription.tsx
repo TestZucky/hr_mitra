@@ -143,11 +143,13 @@ export function WriteJobDescription() {
 
       <h2>How HR Mitra uses your job description</h2>
       <p>
-        When you add an opening, you upload the job description as a PDF or Word file. HR Mitra
-        reads out what the role needs: skills, years of experience, location and certifications,
-        each marked required or preferred, for you to check before any CV is screened. A CV missing
-        a required one can be rejected whatever its score, and a missing preferred one is only ever
-        a note. A description with a clear must-have list gives you a sharper shortlist.
+        When you add an opening, you upload the job description as a PDF or Word file, or paste it.
+        HR Mitra fills in the opening from it, the title, location, salary, experience and notice
+        period, and reads out what the role needs: skills, years of experience, location and
+        certifications, each marked required or preferred, for you to check before any CV is
+        screened. A CV missing a required one can be rejected whatever its score, and a missing
+        preferred one is only ever a note. A description with a clear must-have list gives you a
+        sharper shortlist.
       </p>
       <ScreenFigure screen={SCREENS.cvScreening} className="mt-6" />
       <p>
