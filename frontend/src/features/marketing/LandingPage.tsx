@@ -12,7 +12,6 @@ import { LandingFooter } from './components/LandingFooter';
 import { LandingHeader } from './components/LandingHeader';
 import { Pricing } from './components/Pricing';
 import { isPublished, VIDEOS } from './videos';
-import { ProductTour } from './components/ProductTour';
 import { VideoSection } from './components/VideoSection';
 
 /**
@@ -28,14 +27,14 @@ export function LandingPage() {
     document.title = publicPage(paths.landing)!.title;
   }, []);
 
-  // The how-to video between the hero and the next section (`HeroVideo`).
-  const video = isPublished(VIDEOS.howTo);
+  // The product demo between the hero and the next section (`HeroVideo`).
+  const video = isPublished(VIDEOS.demo);
 
   return (
     <div
       className={cn(
         'min-h-dvh overflow-x-hidden bg-surface text-ink-strong',
-        // The how-to video's width and half its height, shared by the video
+        // The demo video's width and half its height, shared by the video
         // and the two sections it sits across.
         video &&
           '[--video-half:calc(var(--video-width)*9/32)] [--video-width:min(880px,calc(100vw-2.5rem))] md:[--video-width:min(880px,calc(100vw-4rem))]',
@@ -47,7 +46,6 @@ export function LandingPage() {
         <HeroVideo />
         <Difference roomForVideo={video} />
         <HowItWorks />
-        <ProductTour />
         <VideoSection />
         <Pricing />
         <Faq />
