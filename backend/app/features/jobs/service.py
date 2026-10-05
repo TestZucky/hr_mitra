@@ -44,6 +44,8 @@ JOB_PAUSED = "job.paused"
 JOB_RESUMED = "job.resumed"
 JOB_ARCHIVED = "job.archived"
 JOB_RESTORED = "job.restored"
+# The HR confirmed the form a draft made from a JD alone was read into.
+JOB_REVIEWED = "job.reviewed"
 JD_UPLOADED = "job.jd_uploaded"
 JD_DOWNLOADED = "job.jd_downloaded"
 REQUIREMENTS_CORRECTED = "job.requirements_corrected"
@@ -119,6 +121,12 @@ FIXED_ONCE_PUBLISHED = frozenset(
     {"title", "description", "location", "work_mode", "experience", "notice_period"}
 )
 _ARCHIVED = "This job is archived. Restore it to make changes."
+_NOT_REVIEWED = "Check and save this opening's details before publishing it."
+_ALREADY_REVIEWED = "This opening's details were already saved. Edit the opening instead."
+_NO_JD_GIVEN = "Attach the job description, or type a few lines about the role."
+_BOTH_GIVEN = "Attach the job description or type it, not both."
+# What a draft made from a JD alone is called until the JD names the role.
+DRAFT_TITLE = "New opening"
 # The band's fields: changing any of them rewrites the legacy LPA pair.
 SALARY_FIELDS = frozenset({"salary_min", "salary_max", "salary_period"})
 
@@ -212,6 +220,105 @@ async def create(
     # flag the job FAILED a second before the file arrived.
     if job.description.strip():
         _queue_extraction(queue, scope, job)
+    return job
+
+
+async def create_draft(
+    db: AsyncSession,
+    scope: Scope,
+    client: Redis,
+    queue: TaskQueue,
+    store: ObjectStore,
+    ip: str,
+    *,
+    description: str,
+    file_name: str | None,
+    data: bytes | None,
+) -> Job:
+    """Open a draft from a job description alone (2026-10-05, JD-first).
+
+    The JD comes as a file or as typed text, one of the two. It is read once
+    (the extraction every opening has), and that one call fills in the form
+    too (`requirements.form_from_jd`); the HR then checks the form and saves
+    it with `review`. **Counted against the free plan only then**: a draft
+    the HR walks away from uses up no opening. The model call is on the JD
+    meter, so walking away cannot become a way to read JDs without end.
+    """
+    await rate_limit.guard(client, limits.JD_UPLOAD, hr_user_id=scope.hr_user_id, ip=ip)
+    if not await hr_users.has_verified_email(db, scope.hr_user_id):
+        raise ForbiddenError(_UNVERIFIED, code="EMAIL_NOT_VERIFIED")
+
+    typed = description.strip()
+    if data is None and not typed:
+        raise UnprocessableError(
+            _NO_JD_GIVEN,
+            code="NO_JOB_DESCRIPTION",
+            errors=[{"field": "description", "message": "is empty"}],
+        )
+    if data is not None and typed:
+        raise UnprocessableError(
+            _BOTH_GIVEN,
+            code="TWO_JOB_DESCRIPTIONS",
+            errors=[{"field": "file", "message": "send the file or the text, not both"}],
+        )
+    content_type = _document_type(data) if data is not None else None
+
+    job = await repository.insert(
+        scope,
+        title=DRAFT_TITLE,
+        description=typed[:MAX_DESCRIPTION_LENGTH],
+        status=JobStatus.DRAFT,
+        reviewed=False,
+    )
+    await _record(db, scope, ip, job, JOB_CREATED)
+    if data is not None and content_type is not None:
+        await _store_jd(queue, scope, store, job, file_name, data, content_type)
+        await _record(db, scope, ip, job, JD_UPLOADED)
+    else:
+        _queue_extraction(queue, scope, job)
+    await db.flush()
+    return job
+
+
+async def review(
+    db: AsyncSession,
+    scope: Scope,
+    ip: str,
+    job_id: UUID,
+    fields: dict[str, Any],
+    *,
+    free_job_allowance: int,
+) -> Job:
+    """Save the form of a draft made from a JD alone, as the HR checked it.
+
+    The same fields `create` takes, minus the description, which the draft
+    already has. **This is when the opening counts against the free plan**,
+    and after it the draft can be published. The form is written into the
+    requirements in code (`_write_the_form_in`), no second model call; one
+    still being read gets it when the model answers.
+
+    409 for a draft already reviewed (it is edited like any opening after),
+    and for one closed or archived; 403 past the free plan's openings.
+    """
+    job = await get(scope, job_id)
+    _must_be_editable(job)
+    _must_be_draft(job)
+    if job.reviewed_at is not None:
+        raise ConflictError(_ALREADY_REVIEWED, code="JOB_ALREADY_REVIEWED")
+    _check_band(job, fields)
+    if not await hr_users.claim(db, scope.hr_user_id, Usage.JOBS, 1, free_job_allowance):
+        raise ForbiddenError(
+            _JOB_LIMIT.format(allowance=free_job_allowance), code="FREE_JOB_LIMIT_REACHED"
+        )
+
+    for field, value in fields.items():
+        setattr(job, field, value)
+    repository.keep_lpa_in_step(job)
+    job.reviewed_at = datetime.now(UTC)
+    if job.requirements_status == RequirementsStatus.READY:
+        _write_the_form_in(job)
+    await _record(db, scope, ip, job, JOB_REVIEWED)
+    await db.flush()
     return job
 
 
@@ -344,6 +451,9 @@ async def update(
         )
 
     _check_band(job, changes)
+    # A draft made from a JD alone is published once its form is checked.
+    if moving_to == JobStatus.OPEN and job.reviewed_at is None:
+        raise ConflictError(_NOT_REVIEWED, code="JOB_NOT_REVIEWED")
 
     if moving_to is not None and moving_to != job.status:
         action = _transition_action(job.status, moving_to)
@@ -459,7 +569,15 @@ async def attach_jd(
     job = await get(scope, job_id)
     _must_be_editable(job)
     _must_be_draft(job)
+    content_type = _document_type(data)
+    await _store_jd(queue, scope, store, job, file_name, data, content_type)
+    await _record(db, scope, ip, job, JD_UPLOADED)
+    await db.flush()
+    return job
 
+
+def _document_type(data: bytes) -> str:
+    """A JD file's type, read from its bytes, or a 422 saying what is wrong."""
     if not data:
         raise UnprocessableError(
             _EMPTY_FILE,
@@ -480,7 +598,20 @@ async def attach_jd(
             code="UNSUPPORTED_FILE_TYPE",
             errors=[{"field": "file", "message": "must be a PDF or a .docx document"}],
         )
+    return content_type
 
+
+async def _store_jd(
+    queue: TaskQueue,
+    scope: Scope,
+    store: ObjectStore,
+    job: Job,
+    file_name: str | None,
+    data: bytes,
+    content_type: str,
+) -> None:
+    """Keep the JD file on `job`, and read it into the description when the
+    job has none yet, which queues the requirements' extraction."""
     # Stored before the row names it. The other order trades an orphan for a
     # broken download: a row pointing at an object that was never written is a
     # job whose JD cannot be opened, while an object nothing points at costs a
@@ -505,10 +636,6 @@ async def attach_jd(
             job.description = text[:MAX_DESCRIPTION_LENGTH]
             job.requirements_status = RequirementsStatus.PENDING
             _queue_extraction(queue, scope, job)
-
-    await _record(db, scope, ip, job, JD_UPLOADED)
-    await db.flush()
-    return job
 
 
 async def _read_jd_text(job: Job, data: bytes, content_type: str) -> str:
@@ -610,7 +737,8 @@ async def extract_requirements(
         completion = await llm.complete(
             prompt=requirements.render(
                 prompt.text,
-                title=job.title,
+                # A draft's placeholder is not a title: the model copies it.
+                title="" if job.title == DRAFT_TITLE else job.title,
                 description=job.description,
                 form=requirements.form_details(
                     location=job.location,
@@ -642,6 +770,8 @@ async def extract_requirements(
     if await _still_waiting(db, scope, job):
         job.requirements = requirements.usable(completion.content)
         job.profile = requirements.usable_profile(completion.content.profile)
+        if job.reviewed_at is None:
+            _fill_the_draft(job, completion.content.posting)
         # The form as it is now, which may have changed while the model read.
         _write_the_form_in(job)
         job.requirements_status = RequirementsStatus.READY
@@ -720,6 +850,19 @@ async def _still_waiting(db: AsyncSession, scope: Scope, job: Job) -> bool:
         },
     )
     return False
+
+
+def _fill_the_draft(job: Job, posting: requirements.PostingDetails) -> None:
+    """A draft made from a JD alone, filled in with what the JD states
+    (`requirements.form_from_jd`), for the HR to check: only fields still
+    empty, so nothing the HR already typed is overwritten."""
+    for field, value in requirements.form_from_jd(
+        posting, job.requirements or [], job.profile
+    ).items():
+        current = getattr(job, field)
+        if current is None or (field == "title" and current == DRAFT_TITLE):
+            setattr(job, field, value)
+    repository.keep_lpa_in_step(job)
 
 
 def _write_the_form_in(job: Job) -> None:

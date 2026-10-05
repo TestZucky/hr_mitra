@@ -3,7 +3,7 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, Query, Request, Response, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, Query, Request, Response, UploadFile, status
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -26,6 +26,7 @@ from app.features.jobs.resource import (
     MAX_SEARCH_LENGTH,
     JdDownload,
     JobChanges,
+    JobForm,
     JobPage,
     JobResponse,
     NewJob,
@@ -80,6 +81,68 @@ async def create_job(
     # The canonical URL of what was just made. `GET` on it arrives with
     # T08.2; the address is the resource's either way.
     response.headers["Location"] = f"{router.prefix}/{job.id}"
+    return JobResponse.of(job)
+
+
+@router.post(
+    "/drafts", status_code=status.HTTP_201_CREATED, responses=problems(401, 403, 413, 422, 429)
+)
+async def create_draft(
+    db: Session,
+    scope: CallerScope,
+    client: RedisClient,
+    queue: Queue,
+    store: Store,
+    request: Request,
+    response: Response,
+    file: Annotated[
+        UploadFile | None, File(description="The job description, PDF or .docx")
+    ] = None,
+    description: Annotated[str, Form(description="Or a few lines about the role")] = "",
+) -> JobResponse:
+    """Open a draft from a job description alone (JD-first, 2026-10-05).
+
+    The JD as a file or as typed text, one of the two. It is read once, and
+    that read fills in the form too; `reviewedAt` stays null until the HR
+    checks the form with `POST /jobs/{id}/review`, and only then does the
+    opening count against the free plan. 429 on the JD meter.
+    """
+    job = await service.create_draft(
+        db,
+        scope,
+        client,
+        queue,
+        store,
+        client_ip(request),
+        description=description,
+        file_name=file.filename if file else None,
+        # One byte past the cap, never the whole file (see `upload_jd`).
+        data=await file.read(service.MAX_JD_BYTES + 1) if file else None,
+    )
+    response.headers["Location"] = f"{router.prefix}/{job.id}"
+    return JobResponse.of(job)
+
+
+@router.post("/{job_id}/review", responses=problems(401, 403, 404, 409, 422))
+async def review_job(
+    db: Session,
+    scope: CallerScope,
+    settings: AppSettings,
+    request: Request,
+    job_id: UUID,
+    body: JobForm,
+) -> JobResponse:
+    """Save the checked form of a draft made from a JD alone. From here it
+    counts against the free plan (403 past it) and can be published; 409 for
+    one already reviewed, which is edited with `PATCH` like any opening."""
+    job = await service.review(
+        db,
+        scope,
+        client_ip(request),
+        job_id,
+        body.fields(),
+        free_job_allowance=settings.free_job_allowance,
+    )
     return JobResponse.of(job)
 
 

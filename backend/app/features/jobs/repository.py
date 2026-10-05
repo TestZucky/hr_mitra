@@ -9,7 +9,7 @@ from collections.abc import Collection, Sequence
 from decimal import Decimal
 from uuid import UUID
 
-from sqlalchemy import ColumnExpressionArgument, Select, func, select
+from sqlalchemy import ColumnExpressionArgument, Select, func, null, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.ownership import Scope
@@ -114,11 +114,13 @@ async def insert(
     max_hike_percent: int | None = None,
     ai_calls_enabled: bool = True,
     ai_call_limit: int | None = None,
+    reviewed: bool = True,
 ) -> Job:
     """The detail fields default to `None` because the rows that existed before
     those columns did have none, and a caller that does not know them should
-    say so rather than invent them."""
-    return await scope.insert(
+    say so rather than invent them. `reviewed=False` is a draft made from a JD
+    alone, whose form the HR has not checked yet (`jobs.reviewed_at`)."""
+    job = await scope.insert(
         Job(
             title=title,
             description=description,
@@ -138,8 +140,12 @@ async def insert(
             max_hike_percent=max_hike_percent,
             ai_calls_enabled=ai_calls_enabled,
             ai_call_limit=ai_call_limit,
+            # SQL NULL, not None: a None is left out of the INSERT on a
+            # column with a server default, and the default would stamp it.
+            **({} if reviewed else {"reviewed_at": null()}),
         )
     )
+    return job
 
 
 def bars(scope: Scope) -> Select[tuple[UUID, int]]:
