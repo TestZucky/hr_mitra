@@ -78,6 +78,15 @@ describe('FirstRun', () => {
     expect(screen.queryAllByRole('link')).toHaveLength(0);
   });
 
+  it('says what a JD should include, before anything is written', () => {
+    renderFirstRun();
+
+    expect(screen.getByText(/for the best results, include/i)).toBeVisible();
+    for (const point of [/salary, a month or a year/i, /must-have skills/i, /main duties/i]) {
+      expect(screen.getByText(point)).toBeVisible();
+    }
+  });
+
   it('says what is missing when nothing is given', async () => {
     renderFirstRun();
 
