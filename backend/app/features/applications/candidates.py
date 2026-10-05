@@ -48,7 +48,10 @@ PROMPT_NAME = "read_cv"
 # (responsibilities, domain, education, achievements, `cv_screenings.rubric`).
 # v3 (2026-10-05): skills in any line of work, with non-tech examples, so a
 # cook's "Maharashtrian cooking" is a skill like "Python".
-PROMPT_VERSION = "v3"
+# v4 (2026-10-05): for a CV sent without an opening, also says which
+# recruiting openings are the candidate's line of work, the only ones it may
+# be placed in.
+PROMPT_VERSION = "v4"
 
 # Low, not none. A CV needs a little working out, years added up across roles
 # with a career break or two jobs at once, and with no thinking at all the
@@ -116,11 +119,14 @@ class ParsedCandidate(BaseModel):
 
 
 class CvReading(BaseModel):
-    """The model's whole answer about one CV: the facts, then one verdict per
-    numbered requirement (`matching.render`)."""
+    """The model's whole answer about one CV: the facts, one verdict per
+    numbered requirement and one per numbered opening (`matching.render`)."""
 
     candidate: ParsedCandidate
     matches: list[matching.Match]
+    # Empty unless the CV is being placed. A default, not a field every answer
+    # must carry, so an answer about one opening reads as it always did.
+    roles: list[matching.RoleFit] = Field(default_factory=list)
 
 
 def usable(parsed: ParsedCandidate) -> dict[str, Any]:
@@ -177,13 +183,23 @@ class ReadCandidate:
     # order they were asked about, each aligned with that opening's
     # requirements (`matching.answered`).
     answered: list[list[matching.Resolved]]
+    # Whether each opening, in the same order, is the candidate's line of
+    # work. Every one `False` unless the read was `placing` the CV.
+    role_fits: list[bool]
     model_name: str
     prompt_version: str
 
 
-async def read(llm: LlmClient, cv_text: str, openings: Sequence[matching.Opening]) -> ReadCandidate:
+async def read(
+    llm: LlmClient,
+    cv_text: str,
+    openings: Sequence[matching.Opening],
+    *,
+    placing: bool = False,
+) -> ReadCandidate:
     """Ask the model what this CV says and what each opening's requirements
-    find in it, and keep only what survives `usable`.
+    find in it, and keep only what survives `usable`. When `placing` a CV sent
+    without an opening, also which openings are the candidate's line of work.
 
     **Takes the text and the openings, not an application**, so the same
     reading the worker does can be done without a database row, which is what
@@ -200,7 +216,7 @@ async def read(llm: LlmClient, cv_text: str, openings: Sequence[matching.Opening
     """
     prompt = load_prompt(PROMPT_NAME, PROMPT_VERSION)
     completion = await llm.complete(
-        prompt=matching.render(prompt.text, openings),
+        prompt=matching.render(prompt.text, openings, placing=placing),
         # The CV as its own message, never spliced into the prompt (T16.2).
         data=cv_text,
         prompt_version=prompt.version,
@@ -210,6 +226,7 @@ async def read(llm: LlmClient, cv_text: str, openings: Sequence[matching.Opening
     return ReadCandidate(
         parsed=usable(completion.content.candidate),
         answered=matching.answered(openings, completion.content.matches),
+        role_fits=matching.role_fits(openings, completion.content.roles if placing else []),
         model_name=completion.model_name,
         prompt_version=completion.prompt_version,
     )

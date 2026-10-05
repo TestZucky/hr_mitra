@@ -42,10 +42,16 @@ REQUIREMENTS_PLACEHOLDER = "{{requirements}}"
 # end to measure a current job to, and hedged on CVs whose dates plainly added
 # up (T38.2's unsteady case).
 TODAY_PLACEHOLDER = "{{today}}"
+# What the numbered openings go in place of, for the model to say which of
+# them is the candidate's line of work. Only for a CV sent without an opening.
+OPENINGS_PLACEHOLDER = "{{openings}}"
 
 # What the model is told when there is nothing to judge, a CV uploaded without
 # an opening while none is recruiting. It still reads the candidate.
 NO_REQUIREMENTS = "There are none. Answer with an empty `matches` list."
+# What it is told when no opening is being chosen: a CV sent to one is judged
+# there, whatever its line of work.
+NO_OPENINGS = "There are none. Answer with an empty `roles` list."
 
 # An evidence quote is a line or two of a CV, not a page of it. Matches what
 # T16.1 keeps for a parsed field, so the two read alike on the screen.
@@ -73,6 +79,15 @@ class Match(BaseModel):
     evidence: str = Field(description="The words from the CV that show it. Empty unless MATCHED.")
 
 
+class RoleFit(BaseModel):
+    """The model's answer about one opening: is it the candidate's line of
+    work (2026-10-05)."""
+
+    opening: int = Field(description="Which opening this is about, from the numbered list.")
+    fits: bool
+    evidence: str = Field(description="The words from the CV that show it. Empty unless fits.")
+
+
 @dataclass(frozen=True, slots=True)
 class Resolved:
     """One requirement the rules could not settle, and what the model made of it."""
@@ -94,8 +109,15 @@ class Opening:
     requirements: list[dict[str, Any]]
 
 
-def render(prompt_text: str, openings: Sequence[Opening], *, today: date | None = None) -> str:
-    """Put the numbered requirements, and today's date, into the prompt.
+def render(
+    prompt_text: str,
+    openings: Sequence[Opening],
+    *,
+    placing: bool = False,
+    today: date | None = None,
+) -> str:
+    """Put the numbered requirements, today's date and, when `placing` a CV
+    sent without an opening, the numbered openings into the prompt.
 
     **Numbered across every opening**, one run of numbers, because the answer
     comes back by number. Pairing on the label instead would mean trusting the
@@ -120,8 +142,13 @@ def render(prompt_text: str, openings: Sequence[Opening], *, today: date | None 
             number += 1
         lines.append("")
     listed = "\n".join(lines).strip() or NO_REQUIREMENTS
+    titles = "\n".join(f"{number}. {opening.title}" for number, opening in enumerate(openings))
     on = (today or datetime.now(UTC).date()).isoformat()
-    return prompt_text.replace(REQUIREMENTS_PLACEHOLDER, listed).replace(TODAY_PLACEHOLDER, on)
+    return (
+        prompt_text.replace(REQUIREMENTS_PLACEHOLDER, listed)
+        .replace(OPENINGS_PLACEHOLDER, titles if placing and titles else NO_OPENINGS)
+        .replace(TODAY_PLACEHOLDER, on)
+    )
 
 
 def _describe(requirement: dict[str, Any]) -> str:
@@ -161,6 +188,15 @@ def answered(openings: Sequence[Opening], matches: Sequence[Match]) -> list[list
             number += 1
         split.append(answers)
     return split
+
+
+def role_fits(openings: Sequence[Opening], roles: Sequence[RoleFit]) -> list[bool]:
+    """Which openings are the candidate's line of work, one per opening in
+    `render`'s numbering. **A fit needs a quote**, held here as `_resolved`
+    holds a match, and an opening the model skipped is not a fit: a CV is
+    only placed where the model said, and showed, that it belongs."""
+    fitting = {role.opening for role in roles if role.fits and role.evidence.strip()}
+    return [number in fitting for number in range(len(openings))]
 
 
 def unanswered(requirements: list[dict[str, Any]]) -> list[Resolved]:
