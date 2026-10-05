@@ -534,7 +534,8 @@ export interface InterviewAnswer {
   /** The candidate's own words the reason rests on, when there are any. */
   quote: string | null;
   /** Out of 100 (2026-10-02): the question's points, and what the answer
-   * earned of them. Null on a link scored on the average. */
+   * earned of them, to a tenth (4.5 of 15) since 2026-10-05. Null on a link
+   * scored on the average. */
   weight?: number | null;
   points?: number | null;
 }

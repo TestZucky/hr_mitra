@@ -2192,6 +2192,18 @@ def test_the_call_is_scored_out_of_a_hundred_by_its_weights() -> None:
     assert (rows[7]["weight"], rows[7]["points"]) == (5, 4)
 
 
+def test_each_question_s_points_add_up_to_the_call_s_score() -> None:
+    """2026-10-05, a real call: 3/10 of 15 is 4.5, which showed as 4, so the
+    rows added up to 44 beside a score of 45. Kept to a tenth, they add up."""
+    heard = _heard(9)
+    marks = _marks(8, 4, 3, 3, 5, None, 8, 10, 8)
+    assert assessment.weighted_total(marks, heard, 9, WEIGHTS) == 45
+
+    rows = assessment.stored(marks, heard, WEIGHTS)
+    assert [row["points"] for row in rows] == [12, 6, 4.5, 4.5, 5, 0, 4, 5, 4]
+    assert sum(float(str(row["points"])) for row in rows) == 45
+
+
 def test_the_weighted_score_passes_and_fails_against_the_bar() -> None:
     heard = _heard(9)
     bar = assessment.cutoffs(60)  # pass at 70, reject under 40

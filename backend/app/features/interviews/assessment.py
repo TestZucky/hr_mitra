@@ -261,12 +261,15 @@ def stored(
                 "quote": quote,
                 # Out of 100 (2026-10-02): the question's weight, and what
                 # the answer earned of it. Null on a link scored on the average.
+                # To a tenth, not a whole number (2026-10-05): 3/10 of 15 is
+                # 4.5, and rounding it showed 4 beside a total that counted 4.5.
                 "weight": _weight(weights, number - 1) if weights is not None else None,
                 "points": (
                     round(
                         _weight(weights, number - 1)
                         * (max(0, min(10, mark.score)) if mark and counts else 0)
-                        / 10
+                        / 10,
+                        1,
                     )
                     if weights is not None
                     else None
