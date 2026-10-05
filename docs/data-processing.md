@@ -24,7 +24,7 @@ being written as though it were permanent.
 
 | Call | Payload |
 | --- | --- |
-| Requirements extraction | The job's title and description — the HR's own words |
+| Requirements extraction | The job's title, description and form details (city, work mode, experience, notice): the HR's own words. One call per description, which also reads the form's fields out of it; editing the form sends nothing |
 | Candidate extraction | **The full text of the CV** |
 | Requirement matching | **The full text of the CV**, plus the requirements |
 | The interview (D21), live | **The candidate's voice**, straight from their browser to OpenAI's GPT-Live model (`gpt-live-1`, since 2026-10-03), which also transcribes both sides for our server; the instructions carry their first name, the role, the company, the job description with its pay lines removed, and their questions. Sessions are opened with `store: false`. |

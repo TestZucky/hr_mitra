@@ -54,12 +54,13 @@ cross-site `fetch` at all**: auth would have worked in dev, where
 (D11).
 
 The alternative — `SameSite=None; Secure`, defended by the CORS allow-list —
-was rejected on measurement. Three endpoints never trigger a preflight, so the
+was rejected on measurement. Four endpoints never trigger a preflight, so the
 allow-list never runs for them:
 
 | Endpoint | Why there is no preflight |
 | --- | --- |
 | `POST /jobs/{id}/applications` | `multipart/form-data` is a *simple* content type |
+| `POST /jobs/drafts` | the same (2026-10-05, a JD-first draft) |
 | `POST /applications/{id}/screening/retry` | takes no body, so a plain form POST reaches it |
 | `POST /auth/logout` | the same |
 

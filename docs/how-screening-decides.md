@@ -39,7 +39,9 @@ Three ideas run through all of it:
 ```mermaid
 flowchart TD
     jd["Job description"] --> llmA{{"LLM: extract_requirements<br/>what does the job ask for?"}}
-    llmA --> reqs["Requirements list<br/>HR can edit it"]
+    llmA --> formin["The form written in<br/>code, the form wins"]
+    form["The opening's form<br/>experience, city, work mode, notice"] --> formin
+    formin --> reqs["Requirements list<br/>HR can edit it"]
 
     cv["Each CV"] --> text["Pull out the text<br/>code, no LLM"]
     text --> llmB{{"LLM: read_cv<br/>what does the CV say,<br/>and does it show each requirement?"}}
@@ -64,8 +66,10 @@ one call per CV**, plus the questions when the HR asks for them.
 
 ## Step 1: What the job asks for
 
-When the HR creates a job, the LLM reads the title and description once and
-writes down its requirements. Each one looks like this:
+When the HR starts a job from its description, the LLM reads it once and
+writes down its requirements (the same call also reads the job's form fields
+out of it, for the HR to check: [architecture](architecture-detailed.md#a-job)).
+Each one looks like this:
 
 | Field | What it holds | Example |
 | --- | --- | --- |
@@ -88,8 +92,31 @@ What the model is told:
 - A degree is not a certification. A certification is something like AWS
   Solutions Architect or CPA.
 
+Any requirement the model gives a number of years to is filed as
+**EXPERIENCE**, whatever kind it named ("2 years of driving" filed as a
+SKILL), because only EXPERIENCE is checked against years: the minimum is what
+rejects a candidate with less.
+
 It runs with reasoning off: copying a list out of a document takes no working
 out, and it answers in about 3 seconds.
+
+### The form wins, in code
+
+What the HR enters on the opening's form overrides what the description says,
+and it is written into the requirements **by code, not by the model**
+(`requirements.apply_form`, 2026-10-05):
+
+| Form field | What it does to the requirements |
+| --- | --- |
+| Experience | Sets the required EXPERIENCE minimum (added if the JD named none), and the top of the range. **Fresher removes the experience requirement.** |
+| Location | The LOCATION requirement names that city, added if the JD named none |
+| Work mode | **Remote removes the location requirement** |
+| Notice period | The longest notice accepted |
+
+A field left empty, or written in a way the code cannot read, changes nothing.
+This runs after the model answers too, so an edit made while the JD was being
+read still wins. Editing these fields later costs nothing and takes no time:
+there is no second model call. Only a changed description is read again.
 
 **The HR can review and edit this list** before screening. It's the thing
 every CV is judged against, so it's worth a glance. At most 40 requirements are
@@ -336,6 +363,8 @@ on the candidate page. They're written from that candidate's CV (sent as its
 own message, like every CV) and the job, and lean on **what the screening left
 open** for them — so two candidates for the same job get different calls.
 Nothing is written until the HR asks, and **Regenerate** writes a new set.
+**Technical** means the role's own craft, in its everyday words: cooking for a
+cook, selling for a salesperson, code for a developer.
 
 The prompt asks for questions specific to the job, under 40 words each, and
 **never about anything that isn't the job**: age, marital status, children,
@@ -358,9 +387,12 @@ an HR sees. A scripted fake client exists only for the automated tests, which
 must never spend money.
 
 The same prompts are used everywhere, each with a version number:
-`extract_requirements.v3` (once per job, reasoning off), `read_cv.v1` (once per
-CV, reasoning low) and `prescreen_questions.v2` (per candidate, when asked,
-reasoning low). How hard the model thinks is set per prompt in code, beside it.
+`extract_requirements.v6` (once per job description, reasoning off),
+`read_cv.v3` (once per CV, reasoning low) and `prescreen_questions.v3` (per
+candidate, when asked, reasoning low). Since 2026-10-05 they fit any line of
+work, not only tech: a cook's "Maharashtrian cooking" is a skill like
+"Python", and the technical questions are the role's own craft. How hard
+the model thinks is set per prompt in code, beside it.
 The versions a screening used are saved on it, so any decision can be traced
 back to the exact prompt and model that made it.
 

@@ -120,8 +120,11 @@ erDiagram
         text department "T08.1a, nullable"
         text location "T08.1a, nullable"
         text work_mode "ONSITE, HYBRID or REMOTE; null only before 2026-09-29"
-        numeric salary_min_lpa "T08.1a, lakhs per annum"
-        numeric salary_max_lpa "T08.1a, CHECK: max >= min"
+        int salary_min "whole rupees per salary_period, CHECK: >= 0"
+        int salary_max "whole rupees per salary_period, CHECK: max >= min"
+        text salary_period "CHECK: MONTH or YEAR; null only before 2026-10-05"
+        numeric salary_min_lpa "LEGACY: written in step, never read, dropped later"
+        numeric salary_max_lpa "LEGACY: written in step, never read, dropped later"
         smallint max_hike_percent "1 to 200; what the AI interviewer offers over current salary; null: no negotiation"
         text experience "T08.1a, free text; T13 extracts the comparable form"
         text notice_period "T08.1a, nullable"
@@ -131,6 +134,7 @@ erDiagram
         text requirements_status "CHECK: PENDING, READY, FAILED"
         text status "CHECK: DRAFT, OPEN, HOLD, CLOSED (T36: HOLD is paused)"
         timestamptz archived_at "null while in the HR's list; the soft delete"
+        timestamptz reviewed_at "default now(); null on a JD-first draft until its form is saved"
         timestamptz created_at
         timestamptz updated_at
     }
@@ -182,7 +186,7 @@ erDiagram
         timestamptz ended_at
         text end_reason
         jsonb transcript "most sensitive, speaker turns, never selected by list queries"
-        jsonb answers "notice period, CTC, location, interest, the candidate's questions"
+        jsonb answers "notice period, salary, location, interest, the candidate's questions"
         text summary "sensitive"
         text recommendation "CHECK: PROCEED, UNSURE, DO_NOT_PROCEED; the HR decides"
         jsonb recommendation_reasons "each quotes the transcript"
@@ -223,14 +227,48 @@ erDiagram
 Added after the first migration, and **all nullable**. The openings that
 existed before them genuinely have no department or pay band, and a default
 would stamp every historic row with a value that may not be true for it — the
-API requires all six on the way in, so new rows are complete. Tightening to
-`NOT NULL` is a later change, once every row has been filled in.
+API requires all six on the way in, so new rows are complete. A JD-first
+draft is the one exception: it holds only what its JD stated until the HR
+saves the whole form (`jobs.reviewed_at` below). Tightening to `NOT NULL` is a
+later change, once every row has been filled in.
 
-Salary is `numeric`, never a float, and carries its unit in the column name:
-`salary_min_lpa` is lakhs per annum, the unit Indian job posts are written in.
-`ck_jobs_salary_range` keeps a band from running backwards for every writer,
-not only the API; `NULL` on either side makes it unknown rather than false,
-which is what allows a band open at one end.
+### The pay band: rupees and a period (2026-10-05)
+
+An opening's pay is stored as the HR typed it: `salary_min` and `salary_max`
+are whole rupees (`integer`, never a float), per `salary_period`, `MONTH` or
+`YEAR`. A cook is hired at "₹25,000 a month" and a developer at "18 LPA", and
+each is shown back the way it was written. Nothing else is supported: no daily
+or hourly pay, INR only. Anything that compares pay works in a year
+(`app/core/pay.py`), so the two periods never meet. The API caps the band at
+₹9.99 crore a year in either period (999.99 LPA, also the most the legacy
+columns hold).
+
+`ck_jobs_salary_period_set` allows only the two periods,
+`ck_jobs_salary_band_range` keeps a band from running backwards and
+`ck_jobs_salary_min_not_negative` keeps it at or above nought, for every
+writer, not only the API; `NULL` on either side makes a check unknown rather
+than false, which is what allows a band open at one end.
+
+**`salary_min_lpa` and `salary_max_lpa` are legacy.** Before the period, the
+band was lakhs per annum in `numeric` columns. Migration `f3a8c1d5e962` added
+the three columns above and copied every band over as rupees a `YEAR` (18 LPA
+is 1800000). The LPA pair is still written in step on every change, so a
+rollback to the previous release reads the right band, but nothing reads it
+any more. A later release drops it, after repeating the backfill for any row
+the old release wrote in between (it touches only rows still without a
+period). `ck_jobs_salary_range` stays with them until then.
+
+### `jobs.reviewed_at`: a JD-first draft's checked form (2026-10-05)
+
+When the HR saved the opening's form. A draft opened from a JD alone
+(`POST /jobs/drafts`) has none: the one read of the JD fills in its form, and
+it stays null until the HR checks and saves it (`POST /jobs/{id}/review`).
+Until then the draft counts against no plan and cannot be published
+(409 `JOB_NOT_REVIEWED`). The column defaults to `now()`, so every opening
+made before it, every opening made through the whole form (`POST /jobs`,
+Duplicate) and every insert by the previous release during a deploy is
+reviewed already. Migration `b7e2d94c1a05`; `now()` is stable, so Postgres
+adds it without rewriting the table.
 
 ### `jobs.archived_at` — the soft delete
 

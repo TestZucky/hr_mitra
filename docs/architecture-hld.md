@@ -57,8 +57,12 @@ sequenceDiagram
     API-->>HR: Decision
 ```
 
-1. The HR creates a job. The worker pulls the requirements out of the job
-   description in the background.
+1. The HR starts a job from its description alone (a file or a few typed
+   lines). The worker reads it once, in the background, and that one model
+   call gives both the requirements and the job's form fields (title, pay,
+   city and so on). The HR checks the form and saves it; from then on the form
+   wins over the JD, written into the requirements in code, not by another
+   model call.
 2. The HR uploads CVs. Each file goes to object storage, and an `applications`
    row is created in the pending state.
 3. The API queues a task. The worker extracts the text, works out who the

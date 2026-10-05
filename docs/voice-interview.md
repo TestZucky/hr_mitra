@@ -135,23 +135,33 @@ the candidate, the opening and the HR's country:
 1. **Who she is and how she speaks.** Maya, an HR executive at the HR's
    company; for India, a calm, warm, polite Indian HR recruiter: "Is this a
    good time to talk?", "Okay, noted.", "Please go ahead.", "Take your time.",
-   no American slang, salaries in LPA, notice in days.
+   no American slang, salaries per month or per year (in rupees or lakhs),
+   notice in days.
 2. **The greeting.** By name, that she is an AI assistant, that the call is
    recorded and takes about ten minutes, and whether now is a good time. The
    session waits for someone to speak, so the server tells her to start the
    moment the page is on the line.
 3. **The questions, in order, every one**, frozen when the link is made: their
-   current role; their most recent project and their own part in it; four
-   technical questions written for this candidate from the JD and their CV
-   (`interview_questions`); why they are looking for a change; notice period;
-   current and expected salary. **No follow-ups of her own**: each question
-   carries points (`question_weights`), and the page shows only these.
+   current role; "Tell me about a piece of work you did recently, and what
+   part of it was yours."; four questions about the work written for this
+   candidate from the JD and their CV (`interview_questions.v5`); why they are
+   looking for a change; notice period; "What is your current salary, and
+   what are you expecting for this role?". **No follow-ups of her own**: each
+   question carries points (`question_weights`), and the page shows only
+   these.
+
+   **Any line of work** (2026-10-05): the questions about the work are asked
+   in the role's own craft, so a cook is asked about cooking, not projects and
+   tools, and the fixed questions say "salary" and "work" rather than "CTC"
+   and "project", words a cook or a driver may not know. The weights are saved
+   with the link when it is made, so a link sent with the old wording still
+   scores the same.
 4. **The closing**: "That's all my questions. Do you have any questions for
    the team?", then thanks and "Goodbye, have a nice day."
 
 **Rules she follows:**
 
-- **Pay.** She asks for current and expected CTC and never says a salary
+- **Pay.** She asks for current and expected salary and never says a salary
   figure, a budget or a range, and never negotiates. **The pay band never
   reaches her**: lines of the JD about pay are taken out in code
   (`without_pay`). The most hike the role offers is in the prompt **only when
@@ -273,6 +283,13 @@ flowchart TD
   `409 INTERVIEW_PENDING`. On a link nobody has started a call on, the HR may
   decide straight away (2026-09-29): the link is cancelled, nobody is emailed,
   and the candidate who opens it is told the interview is no longer needed.
+- **Pay is read in the opening's own period** (`assess_interview.v9`,
+  2026-10-05). The marking prompt gets the band as the opening states it
+  ("₹25,000 to ₹32,000 a month" or "12 to 15 LPA", `app/core/pay.py`), and a
+  figure said with no period is read in that period: for a monthly band,
+  "twenty-two thousand" is ₹22,000 a month. The salary line the HR reads
+  (current, expected, the hike against `max_hike_percent`) is written back in
+  the same period.
 
 What is **not** judged: network quality, accent, or how the candidate sounds.
 Only what they said, against the question it answered.

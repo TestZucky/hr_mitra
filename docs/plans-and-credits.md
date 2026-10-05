@@ -52,6 +52,13 @@ in `free_plan_usage`, keyed by a hash of the email address in one normal form
   link (`interviews.allowance_released_at`). A call that was started is a paid
   session and stays spent, however it ended. Replacing an unused link moves
   its screen to the new one, so that is free too.
+- **An opening counts when its form is saved, not when its JD is uploaded**
+  (2026-10-05). A JD-first draft (`POST /jobs/drafts`) claims nothing; the
+  claim is made by `POST /jobs/{id}/review`, when the HR saves the form read
+  out of the JD, and 403 `FREE_JOB_LIMIT_REACHED` is answered there. A draft
+  the HR walks away from uses up no opening (reading its JD is on the
+  JD-upload rate meter instead). `POST /jobs`, the whole form at once (used by
+  Duplicate), still claims at creation.
 - **Deleting the account and signing up again, or a second address for the
   same inbox, lands on the same row**, with the numbers already on it.
 - **A claim is one conditional `UPDATE`** (`used + n <= allowance`), so two
@@ -61,7 +68,7 @@ in `free_plan_usage`, keyed by a hash of the email address in one normal form
 | Limit | Setting | Refused with |
 | --- | --- | --- |
 | CVs | `FREE_CV_ALLOWANCE` (500) | 403 `FREE_ALLOWANCE_EXHAUSTED`; a batch that does not fit is refused whole |
-| Openings | `FREE_JOB_ALLOWANCE` (10) | 403 `FREE_JOB_LIMIT_REACHED` |
+| Openings | `FREE_JOB_ALLOWANCE` (10) | 403 `FREE_JOB_LIMIT_REACHED`, on saving a draft's form or on `POST /jobs` |
 | AI phone screens | `FREE_INTERVIEW_ALLOWANCE` (50) | No link is sent; a resend for a new candidate is 403 `FREE_INTERVIEWS_USED`. The HR is told before and on the overview. |
 
 **An unreadable CV gives its CV back** (decided 2026-09-29): a file with no

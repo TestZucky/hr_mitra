@@ -100,21 +100,23 @@ email, no Sentry, API docs switched on, and so on (`prod_violations()` in
 
 ## Where the model is called and where code decides
 
-One LLM call per job, one per CV, and one per candidate the HR asks questions
-for. Everything else is plain code.
+One LLM call per job description, one per CV, and one per candidate the HR
+asks questions for. Everything else is plain code. Editing an opening's form
+never calls the model again; only a changed description is read again.
 
 | Step | Who does it | Prompt (reasoning) | When |
 | --- | --- | --- | --- |
-| Read requirements from a JD | **LLM** | `extract_requirements.v3` (none) | Once per job, ~3 s |
+| Read requirements **and** the job's form fields from a JD | **LLM** | `extract_requirements.v6` (none) | Once per JD, ~3 s |
+| Write the form (experience, city, work mode, notice) into the requirements | Code (`requirements.apply_form`) | No prompt | After the read, and on every form edit |
 | Pull text out of the CV file | Code (pdfminer, docx) | — | Every CV |
-| Read who the candidate is **and** answer each requirement | **LLM** | `read_cv.v1` (low) | Once per CV, ~10 s |
+| Read who the candidate is **and** answer each requirement | **LLM** | `read_cv.v3` (low) | Once per CV, ~10 s |
 | Pick an opening for a CV uploaded without one | Code, from the same answers | — | Only those CVs |
 | Check requirements the easy way | Code (`rules.py`) | — | Every CV |
 | Fill what the rules couldn't settle | Code, from the model's answers | — | Every CV |
 | PASS / REVIEW / REJECT | Code (`policy.py`) | — | Every CV |
 | Match % | Code (`policy.py`), after the decision | — | Every CV |
 | Meets the job's bar? | Code (a list filter) | — | When the HR filters |
-| Pre-screening questions for a candidate | **LLM** | `prescreen_questions.v2` (low) | When the HR presses the button, ~5 s |
+| Pre-screening questions for a candidate | **LLM** | `prescreen_questions.v3` (low) | When the HR presses the button, ~5 s |
 
 The full logic, with an example of three CVs: [how screening decides](how-screening-decides.md).
 
@@ -214,6 +216,9 @@ Two calls, about 6,000 tokens, roughly two-thirds of a US cent.
 
 ### A job
 
+An opening starts from its JD alone (JD-first, 2026-10-05). The one read of
+the JD also fills in the form, and the HR only checks it.
+
 ```mermaid
 sequenceDiagram
     actor HR
@@ -222,13 +227,54 @@ sequenceDiagram
     participant AI as OpenAI
     participant DB as PostgreSQL
 
-    HR->>API: Create job (title + description)
+    HR->>API: POST /jobs/drafts (JD file or typed lines)
+    API->>DB: DRAFT "New opening", reviewed_at null
     API->>W: Queue extract_job_requirements
-    W->>AI: extract_requirements.v1
-    AI-->>W: Structured requirements
-    W->>DB: Save jobs.requirements
-    HR->>API: Review or edit the requirements
+    HR->>API: /jobs/:id/setup polls the job
+    W->>AI: extract_requirements.v6
+    AI-->>W: Requirements, role profile, posting
+    W->>DB: Fill the draft's empty fields from the posting
+    W->>DB: Write the form into the requirements (code)
+    API-->>HR: Form prefilled, fields from the JD named
+    HR->>API: POST /jobs/{id}/review (the checked form)
+    API->>DB: Claim an opening on the free plan, stamp reviewed_at
+    API->>DB: Write the form into the requirements (code)
+    HR->>API: Publish (PATCH status OPEN)
 ```
+
+- **`POST /jobs/drafts`** takes a multipart `file` (PDF or .docx) **or** a
+  `description`, exactly one (422 for neither or both). It is on the JD-upload
+  meter (30 an hour per account) and claims nothing from the free plan, so a
+  draft the HR walks away from uses up no opening.
+- **One model call.** `extract_requirements.v6` returns the requirements, the
+  role profile and a `posting`: title, department, work mode, city and the pay
+  band with its period, never guessed. `requirements.form_from_jd` turns it
+  into the form's own shapes, with experience and notice taken from the
+  requirements and profile, and the worker fills only the draft's **empty**
+  fields, so nothing the HR typed is overwritten. Any requirement the model
+  gave years to is filed as EXPERIENCE.
+- **`POST /jobs/{id}/review`** saves the whole form (the same fields as
+  `POST /jobs`, less the description). This is when the opening is claimed
+  against the free plan (403 `FREE_JOB_LIMIT_REACHED` past it), `reviewed_at`
+  is stamped and `job.reviewed` audited; 409 `JOB_ALREADY_REVIEWED` the second
+  time, after which the opening is edited with `PATCH`. Publishing an
+  unreviewed draft is 409 `JOB_NOT_REVIEWED`.
+- **The form wins, in code.** `requirements.apply_form` writes the form into
+  the requirements and profile: the experience sets the EXPERIENCE minimum
+  (a fresher has none) and the top of the range, the city the LOCATION entry
+  (a remote role has none), the notice period the longest notice accepted.
+  The worker applies it after the model answers too, so an edit made while the
+  JD was being read still wins. Changing those fields later is free and
+  instant: no second model call and no JD meter. Only a changed description is
+  read again.
+- **`POST /jobs`**, the whole form at once with an optional description, is
+  unchanged. Duplicate uses it, and it claims the opening at creation.
+
+In the browser, `/jobs/new` and the first-run screen ask only for the JD.
+`/jobs/:id/setup` waits while it is read, then shows the form prefilled with a
+note naming which fields came from the JD; saving reviews it and opens the
+usual "Review and publish" dialog. An unreviewed draft's job page sends the HR
+to its setup page.
 
 ### Signing up
 
