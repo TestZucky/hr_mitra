@@ -280,6 +280,7 @@ being arranged.
 | E3   | T41   | Owner dashboard: HRs, candidates, usage       | 4 / 4     | Done        |
 | E3   | T41a  | Owner tools and the owner's sign-in code      | 1 / 1     | Done        |
 | E3   | T42   | Queue monitor on the owner dashboard          | 3 / 3     | Done        |
+| E3   | T49   | Start an opening from its JD; pay by month or year | 5 / 5 | Done · not deployed |
 | E5   | T27   | CI/CD                                         | 1 / 3     | In progress |
 | E5   | T28   | Observability                                 | 4 / 4     | Done        |
 | E5   | T29   | Security hardening                            | 5 / 7     | Blocked · 2 left, both on D7 |
@@ -443,6 +444,10 @@ outcome here.
 | D20 | Recording queue events | **A `task_runs` table in PostgreSQL, written by a taskiq middleware.** The queue itself cannot answer "what happened to this task": the Redis stream drops a message once it is acknowledged, taskiq keeps no results, and the T28 metrics are counts, not events. So the middleware writes one row per task when it is sent and updates it as it runs, retries, succeeds or fails. **Holds no personal data**: task name, the id it is about, the owning `hr_user_id`, state, attempt, timestamps, duration, and the error's type — never an exception message. The HR-facing reason already written for the application (T15) is **read from `applications` when listed, not copied into the row** (T42.2), which can quote a CV. Stack traces stay in Sentry. Kept 30 days, purged by T30's job. **Rejected:** `taskiq-dashboard` and similar (a second service to host and secure, and history held in Redis), reading the stream (no history once acknowledged), and Grafana (counts per state, not one row per task) | T42 | **Confirmed** 2026-09-25 |
 | D21 | How candidates are pre-screened | **A voice interview in the browser, from a link sent by email — not a phone call.** Calling from the HR's own number is not possible at the moment (provider verification per individual HR, caller-ID rules), so telephony is dropped, not postponed. The HR picks candidates and sends each an expiring link (T34's mailer); the candidate opens it, consents, and talks to an AI voice agent (D6) for 3–5 minutes (**up to 10 since 2026-09-29**: four technical questions written from the JD and CV when the link is made, each followed up once; the opening's work mode is a field Maya may state, PRs #347–#349); the transcript is stored and turned into answers, a summary and a recommendation. **Since 2026-10-03 (PR #435)** the call is a GPT-Live session run from one prompt; Maya's voice and manner follow the HR's country (`hr_users.country`), and the hike % is said only when the opening has one. **The agent recommends; the HR decides** — as with screening (T19), nothing moves a candidate on by itself. T21–T26 are dropped and their IDs retired; T43–T48 replace them | T43–T48 | **Confirmed** 2026-09-25 |
 | D22 | A second step for owners | **An owner's sign-in takes a six-digit code, emailed after the right password, on every sign-in.** The session opens only when the code comes back (`POST /auth/login/code`); the code lives ten minutes in Redis, hashed, works once, and five wrong tries end the challenge — each also counted against the address like a wrong password. A new code means signing in again: there is no resend button to mail somebody codes with. **Dev emails nothing** (D9): the code is written to the API log, like the verification link. Only owners, because only they can read across HRs; ordinary HRs sign in as before. **Rejected:** a separate admin login (D19's reason — a second auth path to secure for one person), a code only when opening `/admin` (two signed-in states to reason about), and — for now — an authenticator app, which is stronger than email but needs an enrolment screen; it is the upgrade if email is ever not enough | T41a | **Confirmed** 2026-09-25 |
+| D24 | How an opening starts | **From its JD alone, read by one model call.** The HR gives the JD (a file or a few typed lines) and nothing else; `POST /jobs/drafts` opens a DRAFT, and the one `extract_requirements` call that reads the requirements also returns the posting (title, department, work mode, city, pay with its period; never guessed), which fills the draft's empty fields. The HR checks that form and saves it (`POST /jobs/{id}/review`) before the opening can be published. **One LLM call per opening**, not a second to fill the form. `POST /jobs` (the whole form at once) stays for Duplicate. **Deferred:** the AI writing a JD from a short brief, for an HR who has none (later) | T49 | **Confirmed** 2026-10-05 |
+| D25 | Form edits and the requirements | **Written in by code; the form wins.** Experience, location, work mode and notice period on the form override what the JD says, applied by `requirements.apply_form`: a fresher has no experience requirement, a remote role no location one. The worker applies the form after the model answers too. **Rejected:** reading the JD again with the new form on every edit (what 2026-10-03 did): a model call per edit, on the JD meter, and two reads of the same form could disagree. Only a changed description is read again | T49 | **Confirmed** 2026-10-05 |
+| D26 | When an opening counts against the free plan | **When its form is saved, not when its JD is uploaded.** A JD-first draft claims nothing; `POST /jobs/{id}/review` claims it (403 `FREE_JOB_LIMIT_REACHED` there), so a draft the HR walks away from uses up no opening. Reading its JD is on the JD-upload rate meter, so walking away cannot become free JD reading. `POST /jobs` still claims at creation | T49 | **Confirmed** 2026-10-05 |
+| D27 | An opening's pay | **Whole rupees, per month or per year; nothing else.** `jobs.salary_min`, `salary_max` (integer) and `salary_period` (`MONTH` or `YEAR`), shown back as typed: "₹25,000 a month", "18 LPA". Capped at ₹9.99 crore a year in either period. No daily or hourly pay, INR only. The interview reads the candidate's figures in the opening's own period. The old `salary_*_lpa` columns are legacy: written in step for a rollback, never read, dropped in a later release after the backfill is run again | T49 | **Confirmed** 2026-10-05 |
 
 ---
 
@@ -1399,6 +1404,9 @@ built against the schema as it stood.
 - All nullable: the openings that existed had no answer, and a default would
   stamp every historic row with a value that may not be true for it.
 - `numeric`, never a float, with the unit in the name — `salary_min_lpa`.
+  **Superseded 2026-10-05 (T49.2, D27):** the band is now whole rupees plus
+  a period (`salary_min`, `salary_max`, `salary_period`); the LPA columns are
+  legacy, written in step and never read.
 - **Autogenerate silently omitted the `CheckConstraint`**; it does not detect a
   new one in `__table_args__`. The API would have validated the band and the
   database would not.
@@ -4619,6 +4627,11 @@ a draft and a popup shows its job summary as it is read out of the description,
 editable, with **Publish** — the only way a draft becomes one that takes CVs. A
 draft's page shows the summary and Publish, and no CV upload.
 
+**Revised 2026-10-05 (T49, D24).** An opening now starts from its JD alone:
+the HR checks the form read out of it on `/jobs/{id}/setup` and saves it, and
+only then does the same review popup open. A draft whose form has not been
+saved cannot be published (409 `JOB_NOT_REVIEWED`).
+
 **Acceptance criteria**
 
 - Five states, labelled as in the table; HOLD can be paused into and resumed
@@ -5084,6 +5097,105 @@ is worse than a Refresh button; only the live counts poll.
 
 Frontend. A Queue tab on `/admin`: the live counts, the 24-hour breakdown, and
 the table with its filters. Polls while visible.
+
+### T49 · Start an opening from its JD; pay by the month or the year
+
+**Status: Done** 2026-10-05, five PRs, #457–#461 · added the same day at the
+user's request (D24–D27) · **merged, not deployed yet**.
+
+**Description.** A Home Cook opening showed how much of the product assumed a
+tech role: the call asked about projects, tools and CTC, and the form took pay
+only in lakhs a year, where a cook is hired at "₹25,000 a month". And creating
+an opening meant filling in a whole form whose answers were mostly in the JD
+already. This story makes the prompts fit any line of work, lets pay be a
+month or a year (D27), writes form edits into the requirements in code rather
+than by reading the JD again (D25), and starts an opening from its JD alone:
+the one read of the JD fills in the form, the HR checks it, and only then does
+the opening count against the free plan (D24, D26).
+
+**Acceptance criteria**
+
+- A cook is asked about cooking: the interview's work questions, the
+  pre-screen questions and the CV read all work in the role's own craft, and
+  the call's fixed questions say "salary" and "work", not "CTC" and "project".
+  A link sent before keeps its old questions and weights.
+- An opening's pay is entered and shown as "₹25,000 to ₹32,000 a month" or
+  "12 to 15 LPA"; the call's salary line and the scorer's budget use the same
+  period. Existing bands read the same as before.
+- Changing experience, location, work mode or notice makes no model call and
+  updates the requirements at once; a fresher has no experience requirement
+  and a remote role no location requirement.
+- `/jobs/new` asks only for the JD; the setup page waits for the read, then
+  shows the form prefilled and says which fields came from the JD. Saving it
+  counts the opening against the free plan; a draft that is never saved
+  counts for nothing and cannot be published.
+- One model call per opening, as before.
+
+#### T49.1 · Prompts for any industry
+
+**Status:** Done, [PR #457](https://github.com/TestZucky/hr_mitra/pull/457).
+
+Backend. New prompt versions: `interview_questions.v5` (the work questions in
+the role's own craft), `prescreen_questions.v3`, `read_cv.v3` (skills in any
+line of work: "Maharashtrian cooking" like "Python") and `assess_interview.v8`
+(a monthly wage turned into LPA). The call's fixed questions are now "Tell me
+about a piece of work you did recently, and what part of it was yours." and
+"What is your current salary, and what are you expecting for this role?".
+**Weights are frozen per link** when it is made, so old links still score the
+same.
+
+#### T49.2 · Salary per month or per year
+
+**Status:** Done, [PR #458](https://github.com/TestZucky/hr_mitra/pull/458).
+
+Backend and frontend. `jobs.salary_min`, `salary_max` (integer rupees) and
+`salary_period` (`MONTH` or `YEAR`) with their checks, migration
+`f3a8c1d5e962`, backfilled from the LPA columns as rupees a `YEAR`. **Expand
+only**: `salary_min_lpa` and `salary_max_lpa` are still written in step, so a
+rollback reads the right band, and no longer read; a later release drops them
+after repeating the backfill. API fields `salaryMin`, `salaryMax`,
+`salaryPeriod` replace `salaryMinLpa` and `salaryMaxLpa`. Cap ₹9.99 crore a
+year in either period. Helpers in `app/core/pay.py`. `assess_interview.v9`
+reads a bare figure in the opening's period. The form has one salary row:
+"[from] to [to] [₹ a month | LPA (a year)]".
+
+#### T49.3 · Form edits written in by code
+
+**Status:** Done, [PR #459](https://github.com/TestZucky/hr_mitra/pull/459).
+
+Backend. `requirements.apply_form`: the form's experience sets the EXPERIENCE
+minimum (none for a fresher) and the top of the range, its city the LOCATION
+entry (none when remote), its notice the longest notice accepted. Applied on
+every edit of those fields, with no model call and no JD meter, and by the
+extraction worker after the model answers, so the form always wins.
+
+#### T49.4 · JD-first drafts
+
+**Status:** Done, [PR #460](https://github.com/TestZucky/hr_mitra/pull/460).
+
+Backend. `POST /jobs/drafts` (multipart: `file` or `description`, exactly one)
+opens a DRAFT titled "New opening" with `reviewed_at` null, claims nothing
+from the free plan, and is on the JD-upload meter. `extract_requirements.v6`
+also returns the `posting`, and the worker fills the draft's empty fields from
+it (`requirements.form_from_jd`) in the same call. `POST /jobs/{id}/review`
+saves the checked form: claims the opening against the free plan, stamps
+`reviewed_at`, writes the form in, audits `job.reviewed`; 409
+`JOB_ALREADY_REVIEWED` a second time. Publishing needs `reviewed_at` (409
+`JOB_NOT_REVIEWED`). `jobs.reviewed_at` defaults to `now()` (migration
+`b7e2d94c1a05`), so every existing opening and every insert by the previous
+release counts as reviewed. A requirement the model gave years to is filed as
+EXPERIENCE. `POST /jobs` is unchanged.
+
+#### T49.5 · JD-first in the browser
+
+**Status:** Done, [PR #461](https://github.com/TestZucky/hr_mitra/pull/461).
+
+Frontend. `/jobs/new` and the first-run screen ask only for the JD (a file or
+a few typed lines). `/jobs/:id/setup` polls while the JD is read, then shows
+the opening's form prefilled with a note naming the fields that came from the
+JD; saving calls review and opens the usual "Review and publish" dialog. An
+unreviewed draft's job page redirects to its setup page. Duplicate keeps the
+full form.
 
 ### T31 · ~~Usage limits~~
 

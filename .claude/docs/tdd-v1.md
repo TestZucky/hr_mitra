@@ -20,6 +20,16 @@
 > becomes answers, a summary and a recommendation, and the HR decides. The
 > call's questions and consent rules carry over; telephony, caller ID and the
 > HR's phone number do not. See Epic 4 in the plan.
+>
+> **Step 1 and pay revised, 2026-10-05 (D24 to D27, T49 in the plan).** An
+> opening no longer starts from a title and a form: the HR gives only the JD
+> (a file or a few typed lines), the one model call that reads its
+> requirements also fills in the form, and the HR checks and saves it. Only
+> then does the opening count against the free plan. Later form edits are
+> written into the requirements by code; the form wins over the JD. Pay is
+> whole rupees **per month or per year** (INR only), not LPA alone, and the
+> call asks for "current salary", not "CTC", so it fits a cook or a driver as
+> well as a developer. The CTC and LPA examples below are the original wording.
 
 ## What are we building?
 
