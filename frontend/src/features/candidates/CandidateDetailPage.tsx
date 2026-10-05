@@ -212,6 +212,7 @@ export function CandidateDetailPage() {
               <>
                 <RecommendationCard
                   applicationId={application.id}
+                  status={application.status}
                   screening={application.screening}
                   onSeeAll={() => setTab('screening')}
                 />
@@ -223,7 +224,11 @@ export function CandidateDetailPage() {
           </div>
           <div className="flex min-w-0 flex-col gap-4 lg:col-span-2">
             {hasInterview && (
-              <InterviewDigestCard state={interview} onOpen={() => setTab('telephonic')} />
+              <InterviewDigestCard
+                state={interview}
+                status={application.status}
+                onOpen={() => setTab('telephonic')}
+              />
             )}
             {/* Who took the call, beside what the CV says (2026-09-29). */}
             {!!interview.interview?.photoCount && (
@@ -244,6 +249,7 @@ export function CandidateDetailPage() {
       {tab === 'telephonic' && (
         <InterviewCard
           applicationId={application.id}
+          applicationStatus={application.status}
           state={interview}
           allowance={interviewAllowance}
           canSend={application.status === 'TELEPHONIC_ROUND' && !!application.candidateEmail}

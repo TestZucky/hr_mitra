@@ -51,6 +51,7 @@ describe('InterviewDigestCard', () => {
           refresh: vi.fn(),
           apply: vi.fn(),
         }}
+        status="TELEPHONIC_ROUND"
         onOpen={onOpen}
       />,
     );
@@ -70,5 +71,33 @@ describe('InterviewDigestCard', () => {
     expect(screen.queryByText('12/15')).not.toBeInTheDocument();
     screen.getByRole('button', { name: 'See detailed report →' }).click();
     expect(onOpen).toHaveBeenCalled();
+  });
+
+  it('says the HR has decided once the candidate has moved on, not that it waits on them', () => {
+    const state = {
+      interview: SCORED,
+      status: 'ready' as const,
+      error: null,
+      refresh: vi.fn(),
+      apply: vi.fn(),
+    };
+    const { rerender } = render(
+      <InterviewDigestCard state={state} status="SHORTLISTED" onOpen={vi.fn()} />,
+    );
+    expect(screen.getByText('AI unsure, you shortlisted')).toBeVisible();
+    expect(screen.queryByText('Needs your decision')).not.toBeInTheDocument();
+
+    rerender(<InterviewDigestCard state={state} status="REJECTED" onOpen={vi.fn()} />);
+    expect(screen.getByText('AI unsure, you rejected')).toBeVisible();
+
+    // An overruled call says both.
+    rerender(
+      <InterviewDigestCard
+        state={{ ...state, interview: { ...SCORED, result: 'FAIL' } }}
+        status="SHORTLISTED"
+        onOpen={vi.fn()}
+      />,
+    );
+    expect(screen.getByText('Did not pass, you shortlisted')).toBeVisible();
   });
 });

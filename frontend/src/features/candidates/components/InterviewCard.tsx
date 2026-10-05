@@ -7,7 +7,7 @@ import { waitFor } from '@/features/auth/waitFor';
 import { ApiError, ErrorCode } from '@/lib/api';
 import { PaidPlanLink } from '@/features/plan/PaidPlanLink';
 import { usedUp } from '@/features/plan/useFreePlan';
-import type { Interview, Allowance, InterviewAnswer } from '@/types';
+import type { Allowance, ApplicationStatus, Interview, InterviewAnswer } from '@/types';
 import { interviewRecordingUrl, resendInterview } from '../api';
 import { InterviewPhotos } from './InterviewPhotos';
 import { answerMark, callScore } from '../interviewResult';
@@ -38,12 +38,15 @@ const DATE = new Intl.DateTimeFormat(undefined, {
  * sent from here, which may have spent one. */
 export function InterviewCard({
   applicationId,
+  applicationStatus,
   state,
   allowance = null,
   canSend = false,
   onSent,
 }: {
   applicationId: string;
+  /** Where the candidate is now, which the verdict says beside the call's. */
+  applicationStatus: ApplicationStatus;
   state: InterviewState;
   allowance?: Allowance | null;
   canSend?: boolean;
@@ -104,6 +107,7 @@ export function InterviewCard({
       {status === 'ready' && interview !== null && (
         <InterviewBody
           applicationId={applicationId}
+          applicationStatus={applicationStatus}
           interview={interview}
           onResent={sent}
           onRefresh={refresh}
@@ -115,11 +119,13 @@ export function InterviewCard({
 
 function InterviewBody({
   applicationId,
+  applicationStatus,
   interview,
   onResent,
   onRefresh,
 }: {
   applicationId: string;
+  applicationStatus: ApplicationStatus;
   interview: Interview;
   onResent: (interview: Interview) => void;
   onRefresh: () => void;
@@ -137,7 +143,13 @@ function InterviewBody({
     );
   }
   if (interview.status === 'COMPLETED') {
-    return <Scored applicationId={applicationId} interview={interview} />;
+    return (
+      <Scored
+        applicationId={applicationId}
+        applicationStatus={applicationStatus}
+        interview={interview}
+      />
+    );
   }
 
   const expired = interview.status === 'EXPIRED' || interview.status === 'CANCELLED';
@@ -225,7 +237,15 @@ function ResendButton({
   );
 }
 
-function Scored({ applicationId, interview }: { applicationId: string; interview: Interview }) {
+function Scored({
+  applicationId,
+  applicationStatus,
+  interview,
+}: {
+  applicationId: string;
+  applicationStatus: ApplicationStatus;
+  interview: Interview;
+}) {
   const audio = useRef<HTMLAudioElement>(null);
   // Out of 100 by the link's weights (2026-10-02); older calls show marks
   // out of 10, as they were scored.
@@ -249,7 +269,7 @@ function Scored({ applicationId, interview }: { applicationId: string; interview
 
   return (
     <div>
-      <InterviewSummary interview={interview} />
+      <InterviewSummary interview={interview} status={applicationStatus} />
       <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-ink-subtle">
         {interview.completedAt && <span>{DATE.format(new Date(interview.completedAt))}</span>}
         {/* A restart is worth knowing about when reading the result: the

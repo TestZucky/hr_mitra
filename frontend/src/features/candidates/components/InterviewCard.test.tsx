@@ -3,18 +3,20 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/lib/api';
-import type { Interview, Allowance } from '@/types';
+import type { Allowance, ApplicationStatus, Interview } from '@/types';
 import { useInterview } from '../useInterview';
 import { InterviewCard } from './InterviewCard';
 
 /** The page holds the state and hands it down; this is that, alone. */
 function Card({
   applicationId,
+  applicationStatus = 'TELEPHONIC_ROUND',
   allowance = null,
   canSend = false,
   onSent,
 }: {
   applicationId: string;
+  applicationStatus?: ApplicationStatus;
   allowance?: Allowance | null;
   canSend?: boolean;
   onSent?: () => void;
@@ -22,6 +24,7 @@ function Card({
   return (
     <InterviewCard
       applicationId={applicationId}
+      applicationStatus={applicationStatus}
       state={useInterview(applicationId)}
       allowance={allowance}
       canSend={canSend}
@@ -133,7 +136,7 @@ describe('InterviewCard', () => {
         ],
       }),
     );
-    render(<Card applicationId="app-1" />);
+    render(<Card applicationId="app-1" applicationStatus="SHORTLISTED" />);
 
     expect(await screen.findByText('Passed, shortlisted')).toBeVisible();
     expect(screen.getByText(/thirty days notice/)).toBeVisible();
