@@ -14,6 +14,7 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 from app.core import scoring
+from app.core.pay import SalaryPeriod, amount_words, from_lpa
 from app.features.interviews.hearing import INTERVIEWER, candidate_lines, discloses
 from app.features.interviews.model import InterviewResult
 
@@ -33,7 +34,9 @@ PROMPT_NAME = "assess_interview"
 # to check, which the result email shows as two boxes.
 # v8 (2026-10-05): the work questions in any line of work, and a monthly wage
 # ("twenty-five thousand a month") turned into lakhs per annum.
-PROMPT_VERSION = "v8"
+# v9 (2026-10-05): the budget may be a month ("₹25,000 to ₹32,000 a month"),
+# and a figure said with no period is read in the budget's period.
+PROMPT_VERSION = "v9"
 
 # Marks out of ten. A PASS answers everything and averages the pass mark or
 # better; a FAIL averages under the fail mark or leaves half the questions
@@ -389,19 +392,36 @@ def interviewer_slips(heard: list[dict[str, Any]] | None) -> list[str]:
     return slips
 
 
-def salary_line(assessment: Assessment, max_hike_percent: int | None) -> str | None:
+def salary_line(
+    assessment: Assessment, max_hike_percent: int | None, period: str | None = None
+) -> str | None:
     """The candidate's salary for the HR, and the hike they expect against
     the opening's cap (2026-10-01): worked out here, after the call, rather
-    than negotiated on it. None when they gave neither number."""
+    than negotiated on it. None when they gave neither number. In the
+    opening's own period (2026-10-05): a cook's "₹22,000 a month", not
+    "2.64 LPA"."""
     current, expected = assessment.current_ctc_lpa, assessment.expected_ctc_lpa
     if current is None and expected is None:
         return None
     if current is None or expected is None or current <= 0:
-        said = f"expects {expected:g} LPA" if expected is not None else f"earns {current:g} LPA"
+        if expected is not None:
+            said = f"expects {_amount(expected, period)}"
+        elif current is not None:
+            said = f"earns {_amount(current, period)}"
         return f"Salary: {said}; the other figure was not given."
     hike = round((expected / current - 1) * 100)
-    line = f"Salary: {current:g} LPA now, expects {expected:g} LPA, a {hike}% hike"
+    line = (
+        f"Salary: {_amount(current, period)} now, expects {_amount(expected, period)},"
+        f" a {hike}% hike"
+    )
     if max_hike_percent is None:
         return f"{line}."
     within = "within" if hike <= max_hike_percent else "above"
     return f"{line}, {within} this opening's {max_hike_percent}% cap."
+
+
+def _amount(lpa: float, period: str | None) -> str:
+    """Lakhs a year, as the opening states its pay."""
+    if period == SalaryPeriod.MONTH:
+        return amount_words(from_lpa(lpa, period), period)
+    return f"{lpa:g} LPA"

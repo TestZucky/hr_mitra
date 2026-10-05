@@ -13,7 +13,6 @@ them can reach a real inbox.
 import asyncio
 import logging
 from datetime import UTC, datetime
-from decimal import Decimal
 from typing import NamedTuple
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -22,6 +21,7 @@ from app.core.config import ConfigurationError, Settings, load_settings, require
 from app.core.db import create_database_engine, create_session_factory
 from app.core.logs import configure_logging
 from app.core.ownership import Scope
+from app.core.pay import SalaryPeriod
 from app.features.hr_users import repository as hr_users
 from app.features.hr_users.passwords import hash_password
 from app.features.jobs import repository as jobs
@@ -37,8 +37,9 @@ class DemoJob(NamedTuple):
     department: str
     location: str
     work_mode: WorkMode
-    salary_min_lpa: Decimal
-    salary_max_lpa: Decimal
+    # Whole rupees a year.
+    salary_min: int
+    salary_max: int
     experience: str
     notice_period: str
     # The form's prefill, so seeded openings negotiate like new ones do.
@@ -74,8 +75,8 @@ DEMO_HRS = (
                 "Engineering",
                 "Pune",
                 WorkMode.HYBRID,
-                Decimal("18.00"),
-                Decimal("24.00"),
+                1_800_000,
+                2_400_000,
                 "5 to 8 years",
                 "60 days",
             ),
@@ -86,8 +87,8 @@ DEMO_HRS = (
                 "Analytics",
                 "Remote",
                 WorkMode.REMOTE,
-                Decimal("12.00"),
-                Decimal("18.00"),
+                1_200_000,
+                1_800_000,
                 "2 to 5 years",
                 "30 days",
             ),
@@ -105,8 +106,8 @@ DEMO_HRS = (
                 "Engineering",
                 "Bengaluru",
                 WorkMode.ONSITE,
-                Decimal("15.00"),
-                Decimal("22.00"),
+                1_500_000,
+                2_200_000,
                 "3 to 6 years",
                 "Immediate",
             ),
@@ -117,8 +118,8 @@ DEMO_HRS = (
                 "Platform",
                 "Hyderabad",
                 WorkMode.ONSITE,
-                Decimal("20.00"),
-                Decimal("30.00"),
+                2_000_000,
+                3_000_000,
                 "4 to 8 years",
                 "90 days",
             ),
@@ -176,8 +177,9 @@ async def seed(session: AsyncSession) -> Created:
                     department=job.department,
                     location=job.location,
                     work_mode=job.work_mode,
-                    salary_min_lpa=job.salary_min_lpa,
-                    salary_max_lpa=job.salary_max_lpa,
+                    salary_min=job.salary_min,
+                    salary_max=job.salary_max,
+                    salary_period=SalaryPeriod.YEAR,
                     experience=job.experience,
                     notice_period=job.notice_period,
                     max_hike_percent=job.max_hike_percent,

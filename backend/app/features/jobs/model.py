@@ -4,12 +4,13 @@ from enum import StrEnum
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import CheckConstraint, Numeric, SmallInteger, text
+from sqlalchemy import CheckConstraint, Integer, Numeric, SmallInteger, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core import scoring
 from app.core.db import Base, Owned, TimestampMixin, allowed_values, uuid7
+from app.core.pay import SalaryPeriod
 
 # A pasted job description, or the text read out of an uploaded one. Generous,
 # some run for pages, but bounded, since every one of these is read by an
@@ -79,11 +80,14 @@ class Job(Owned, TimestampMixin, Base):
         allowed_values("status", JobStatus),
         allowed_values("requirements_status", RequirementsStatus),
         allowed_values("work_mode", WorkMode),
+        allowed_values("salary_period", SalaryPeriod),
         # A pay band that runs backwards is a typo, and one the database can
         # catch for every writer, the API, a fix-up script, a future importer.
         # `NULL` on either side makes this unknown rather than false, which is
         # what lets the columns stay nullable below.
         CheckConstraint("salary_max_lpa >= salary_min_lpa", name="salary_range"),
+        CheckConstraint("salary_max >= salary_min", name="salary_band_range"),
+        CheckConstraint("salary_min >= 0", name="salary_min_not_negative"),
         CheckConstraint("min_match_percent BETWEEN 0 AND 100", name="min_match_percent_range"),
         CheckConstraint(
             f"max_hike_percent BETWEEN 1 AND {MAX_HIKE_PERCENT}", name="max_hike_percent_range"
@@ -107,9 +111,16 @@ class Job(Owned, TimestampMixin, Base):
     # Null only on openings made before the field existed and not remote.
     work_mode: Mapped[str | None]
 
-    # Lakhs per annum, the unit Indian job posts are written in, named on the
-    # column so nobody has to guess whether 18 means rupees or lakhs. `numeric`
-    # rather than a float: money never rounds the way a float does.
+    # The pay band as the HR typed it (2026-10-05): whole rupees, per month or
+    # per year, so a cook's "₹25,000 a month" is not squeezed into lakhs a
+    # year. Null only on openings older than the field (`app.core.pay`).
+    salary_min: Mapped[int | None] = mapped_column(Integer)
+    salary_max: Mapped[int | None] = mapped_column(Integer)
+    salary_period: Mapped[str | None]
+    # **Legacy, still written, no longer read.** The band in lakhs per annum,
+    # as it was before the period: kept in step with the three above so a
+    # rollback to the previous release reads the right band. Dropped in a
+    # later release, once nothing running reads them.
     salary_min_lpa: Mapped[Decimal | None] = mapped_column(Numeric(5, 2))
     salary_max_lpa: Mapped[Decimal | None] = mapped_column(Numeric(5, 2))
     # The most the interviewer says this opening offers over a candidate's

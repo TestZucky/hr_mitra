@@ -308,6 +308,8 @@ interface DropdownProps {
   placeholder?: string;
   disabled?: boolean;
   'aria-invalid'?: boolean;
+  /** Its name where no `<label>` wraps it. */
+  'aria-label'?: string;
 }
 
 /**
@@ -325,6 +327,7 @@ export function Dropdown({
   placeholder,
   disabled,
   'aria-invalid': invalid,
+  'aria-label': ariaLabel,
 }: DropdownProps) {
   const listId = useId();
   const [open, setOpen] = useState(false);
@@ -349,6 +352,7 @@ export function Dropdown({
         aria-haspopup="listbox"
         aria-activedescendant={open && active >= 0 ? `${listId}-${active}` : undefined}
         aria-invalid={invalid}
+        aria-label={ariaLabel}
         disabled={disabled}
         onClick={() => (open ? setOpen(false) : show())}
         onBlur={() => setOpen(false)}

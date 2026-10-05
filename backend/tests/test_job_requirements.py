@@ -15,7 +15,6 @@ what comes back out of the column, not what a fake session was handed.
 import asyncio
 import io
 from datetime import UTC, datetime
-from decimal import Decimal
 from http import HTTPStatus
 from typing import Any, cast
 from uuid import UUID
@@ -37,6 +36,7 @@ from app.core.llm import (
     load_prompt,
 )
 from app.core.ownership import Scope
+from app.core.pay import SalaryPeriod
 from app.core.queue import STREAM_NAME, TaskQueue, create_broker
 from app.core.redis import create_redis_client
 from app.core.storage import InMemoryObjectStore
@@ -149,8 +149,9 @@ A_JOB: dict[str, Any] = {
     "department": "Engineering",
     "location": "Pune",
     "workMode": "HYBRID",
-    "salaryMinLpa": "18.00",
-    "salaryMaxLpa": "24.00",
+    "salaryPeriod": "YEAR",
+    "salaryMin": 1800000,
+    "salaryMax": 2400000,
     "experience": "4 to 7 years",
     "noticePeriod": "60 days",
 }
@@ -410,8 +411,9 @@ def test_creating_a_job_queues_the_extraction() -> None:
                 department="Engineering",
                 location="Pune",
                 work_mode=WorkMode.HYBRID,
-                salary_min_lpa=Decimal("18.00"),
-                salary_max_lpa=Decimal("24.00"),
+                salary_min=1_800_000,
+                salary_max=2_400_000,
+                salary_period=SalaryPeriod.YEAR,
                 experience=None,
                 notice_period=None,
                 free_job_allowance=5,
@@ -712,8 +714,9 @@ def test_a_job_created_with_no_description_waits_for_the_file() -> None:
                 department="Engineering",
                 location="Pune",
                 work_mode=WorkMode.HYBRID,
-                salary_min_lpa=Decimal("18.00"),
-                salary_max_lpa=Decimal("24.00"),
+                salary_min=1_800_000,
+                salary_max=2_400_000,
+                salary_period=SalaryPeriod.YEAR,
                 experience=None,
                 notice_period=None,
                 free_job_allowance=5,

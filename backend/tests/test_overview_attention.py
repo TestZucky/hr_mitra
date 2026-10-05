@@ -38,8 +38,9 @@ A_JOB: dict[str, Any] = {
     "department": "Marketing",
     "location": "Mumbai",
     "workMode": "HYBRID",
-    "salaryMinLpa": "6.00",
-    "salaryMaxLpa": "10.00",
+    "salaryPeriod": "YEAR",
+    "salaryMin": 600000,
+    "salaryMax": 1000000,
 }
 
 

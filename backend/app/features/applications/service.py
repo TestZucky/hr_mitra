@@ -1826,11 +1826,13 @@ class InterviewSubject:
     # Where the HR hires, as an ISO 3166 code: the interviewer's voice and
     # accent follow it.
     country: str
-    # The opening's salary range in lakhs a year, for the interview's scoring
-    # to compare an expectation with (D21). Either may be unset. Never sent to
-    # the candidate's page: the interviewer holds them to the hike cap instead.
-    salary_min_lpa: float | None
-    salary_max_lpa: float | None
+    # The opening's salary band, whole rupees per `salary_period` (MONTH or
+    # YEAR), for the interview's scoring to compare an expectation with (D21).
+    # Unset on an old opening. Never sent to the candidate's page: the
+    # interviewer holds them to the hike cap instead.
+    salary_min: int | None
+    salary_max: int | None
+    salary_period: str | None
     # The most the interviewer says the opening offers over a candidate's
     # current salary, in percent, or `None` for no negotiation.
     max_hike_percent: int | None
@@ -1873,8 +1875,9 @@ async def interview_subject(
         job_experience=job.experience,
         job_notice_period=job.notice_period,
         country=profile.country if profile else "IN",
-        salary_min_lpa=float(job.salary_min_lpa) if job.salary_min_lpa is not None else None,
-        salary_max_lpa=float(job.salary_max_lpa) if job.salary_max_lpa is not None else None,
+        salary_min=job.salary_min,
+        salary_max=job.salary_max,
+        salary_period=job.salary_period,
         max_hike_percent=job.max_hike_percent,
         max_notice_days=(job.profile or {}).get("max_notice_days"),
         job_id=job.id,

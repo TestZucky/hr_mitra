@@ -360,6 +360,9 @@ export type ScreeningStatus = 'PASS' | 'REJECT' | 'REVIEW' | 'Pending';
 /** Where an opening's work is done. What Maya tells a candidate who asks. */
 export type WorkMode = 'ONSITE' | 'HYBRID' | 'REMOTE';
 
+/** What an opening's salary amounts are per (2026-10-05). */
+export type SalaryPeriod = 'MONTH' | 'YEAR';
+
 export interface Job {
   id: string;
   title: string;
@@ -369,11 +372,11 @@ export interface Job {
   location: string | null;
   /** Null only on openings made before it was asked. */
   workMode: WorkMode | null;
-  /** Lakhs per annum, as a decimal string, `"18.00"`. A string because that is
-   * what `numeric` serialises to, and parsing it to a float to display it is how
-   * money starts drifting. */
-  salaryMinLpa: string | null;
-  salaryMaxLpa: string | null;
+  /** Whole rupees per `salaryPeriod`: 25000 a month, 1800000 a year. All
+   * three are null on an opening older than the period. */
+  salaryMin: number | null;
+  salaryMax: number | null;
+  salaryPeriod: SalaryPeriod | null;
   experience: string | null;
   noticePeriod: string | null;
   /** The strictness bar (T39.2): the match % a candidate needs to meet it. A

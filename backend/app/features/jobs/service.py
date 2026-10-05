@@ -4,7 +4,6 @@ import logging
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
@@ -16,6 +15,7 @@ from app.core import documents, rate_limit
 from app.core.errors import ConflictError, ForbiddenError, NotFoundError, UnprocessableError
 from app.core.llm import LlmClient, LlmError, load_prompt
 from app.core.ownership import Scope
+from app.core.pay import MAX_YEARLY_RUPEES, SalaryPeriod, yearly
 from app.core.queue import TaskQueue
 from app.core.storage import ObjectStore
 from app.features.audit_logs import service as audit_logs
@@ -119,6 +119,8 @@ FIXED_ONCE_PUBLISHED = frozenset(
     {"title", "description", "location", "work_mode", "experience", "notice_period"}
 )
 _ARCHIVED = "This job is archived. Restore it to make changes."
+# The band's fields: changing any of them rewrites the legacy LPA pair.
+SALARY_FIELDS = frozenset({"salary_min", "salary_max", "salary_period"})
 
 
 async def create(
@@ -132,8 +134,9 @@ async def create(
     department: str,
     location: str,
     work_mode: WorkMode,
-    salary_min_lpa: Decimal,
-    salary_max_lpa: Decimal,
+    salary_min: int,
+    salary_max: int,
+    salary_period: SalaryPeriod,
     experience: str | None,
     notice_period: str | None,
     free_job_allowance: int,
@@ -175,8 +178,9 @@ async def create(
         department=department,
         location=location,
         work_mode=work_mode,
-        salary_min_lpa=salary_min_lpa,
-        salary_max_lpa=salary_max_lpa,
+        salary_min=salary_min,
+        salary_max=salary_max,
+        salary_period=salary_period,
         experience=experience,
         notice_period=notice_period,
         min_match_percent=min_match_percent,
@@ -351,6 +355,8 @@ async def update(
     if changes:
         for field, value in changes.items():
             setattr(job, field, value)
+        if SALARY_FIELDS & changes.keys():
+            repository.keep_lpa_in_step(job)
         await _record(db, scope, ip, job, JOB_UPDATED)
 
     if rewritten:
@@ -754,12 +760,25 @@ def _check_band(job: Job, changes: dict[str, Any]) -> None:
     Checked against what the row *will* hold, not what was sent, because a
     request that lowers only the maximum sends nothing wrong at all.
     """
-    minimum = changes.get("salary_min_lpa", job.salary_min_lpa)
-    maximum = changes.get("salary_max_lpa", job.salary_max_lpa)
+    minimum = changes.get("salary_min", job.salary_min)
+    maximum = changes.get("salary_max", job.salary_max)
+    period = changes.get("salary_period", job.salary_period)
     if minimum is not None and maximum is not None and maximum < minimum:
         raise UnprocessableError(
             "The maximum salary must be at least the minimum.",
-            errors=[{"field": "salaryMaxLpa", "message": "must be at least the minimum salary"}],
+            errors=[{"field": "salaryMax", "message": "must be at least the minimum salary"}],
+        )
+    # A band and a period that each pass alone can still say ₹9 crore a month.
+    if maximum is not None and period is not None and yearly(maximum, period) > MAX_YEARLY_RUPEES:
+        raise UnprocessableError(
+            "The salary is higher than any opening pays.",
+            errors=[{"field": "salaryMax", "message": "must be at most ₹9.99 crore a year"}],
+        )
+    # Amounts with no period, or a period with no amounts, mean nothing.
+    if (maximum is None) != (period is None):
+        raise UnprocessableError(
+            "A salary needs both the amounts and whether they are a month or a year.",
+            errors=[{"field": "salaryPeriod", "message": "must be sent with the amounts"}],
         )
 
 

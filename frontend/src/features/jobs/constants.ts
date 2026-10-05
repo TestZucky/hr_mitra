@@ -1,6 +1,7 @@
 import type {
   ApplicationSort,
   ApplicationStatus,
+  SalaryPeriod,
   ScreeningNarrowing,
   ScreeningStatus,
   WorkMode,
@@ -219,14 +220,15 @@ export function experienceText(min: string, max: string): string | undefined {
 }
 
 /**
- * What the pay band may hold, mirroring `jobs/resource.py`.
+ * What the pay band may hold, mirroring `MAX_YEARLY_RUPEES` in `core/pay.py`:
+ * ₹9.99 crore a year, typed as 999.99 LPA or as a twelfth of it a month.
  *
  * Copied, not fetched, for the same reason as the CV limits below: the server
  * enforces it whatever the browser believes, and this exists so a typo is
- * refused as it is typed rather than after a round trip. `numeric(5, 2)` is
- * where 999.99 comes from.
+ * refused as it is typed rather than after a round trip.
  */
 export const MAX_SALARY_LPA = 999.99;
+export const MAX_SALARY_A_MONTH = 8_333_250;
 
 /** A working life, not a career, mirroring `MAX_YEARS` in `jobs/resource.py`.
  * Anything past it is a typo the form can refuse as it is typed. */
@@ -239,8 +241,15 @@ export const MAX_HIKE_PERCENT = 200;
  * `MAX_AI_CALL_LIMIT` in `jobs/model.py`. */
 export const MAX_AI_CALL_LIMIT = 1000;
 
-/** Lakhs per annum, to two places, which is what the column holds. */
+/** A yearly band is typed in lakhs, to two places: 18.5 is ₹18,50,000. */
 export const SALARY_DECIMALS = 2;
+
+/** How the pay picker names each period: a month in rupees, a year in lakhs,
+ * the way each is written in an Indian job post. */
+export const SALARY_PERIOD_LABELS: Record<SalaryPeriod, string> = {
+  MONTH: '₹ a month',
+  YEAR: 'LPA (a year)',
+};
 
 export const NOTICE_PERIODS = [
   'Immediate',

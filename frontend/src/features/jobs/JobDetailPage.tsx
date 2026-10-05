@@ -207,7 +207,7 @@ export function JobDetailPage() {
               <MetaItem icon={MapPin}>{whereText(job.location, job.workMode)}</MetaItem>
             )}
             <MetaItem icon={Banknote}>
-              {formatSalaryRange(job.salaryMinLpa, job.salaryMaxLpa)} LPA
+              {formatSalaryRange(job.salaryMin, job.salaryMax, job.salaryPeriod)}
             </MetaItem>
             {job.experience && <MetaItem icon={Clock}>{job.experience}</MetaItem>}
             {job.noticePeriod && <MetaItem icon={Calendar}>{job.noticePeriod} notice</MetaItem>}
