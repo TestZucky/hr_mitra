@@ -1,3 +1,4 @@
+import { Check } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router';
 import { Button } from '@/components/ui/Button';
@@ -5,6 +6,24 @@ import { ApiError } from '@/lib/api';
 import { paths } from '@/routes/paths';
 import { createDraft } from '../api';
 import { JdInput } from './JdInput';
+
+/**
+ * What a JD should say for the screening and the phone screen to work well
+ * (2026-10-05). The more of these it has, the more of the form is filled in
+ * and the more a CV is checked against; nothing missing is ever made up, so
+ * the list is how a short description gets better, from the HR.
+ */
+const DATA_POINTS = [
+  'Job title',
+  'City, and on-site, hybrid or remote',
+  'Salary, a month or a year',
+  'Years of experience',
+  'Main duties',
+  'Must-have skills',
+  'Good-to-have skills',
+  'Notice period or joining date',
+  'Languages needed',
+] as const;
 
 /**
  * The first step of a new opening (JD-first, 2026-10-05): the job description,
@@ -54,15 +73,38 @@ export function JdStart() {
         error={error ?? undefined}
         placeholder="Paste the job description, or just a few lines: “Need a home cook in Baner, Pune. ₹25,000 a month, 3+ years.”"
       />
-      <p className="mt-3 text-[12px] text-ink-muted">
-        We read it and fill in the opening&apos;s details for you to check. The more complete your
-        JD, the better your screening and interview results.
-      </p>
+      <DataPoints />
       <div className="mt-5 flex justify-end">
         <Button type="submit" disabled={isSaving}>
           {isSaving ? 'Uploading…' : 'Continue'}
         </Button>
       </div>
     </form>
+  );
+}
+
+/** Under the box: what to include, said before the HR writes, not after. */
+function DataPoints() {
+  return (
+    <div className="mt-4 rounded-control border border-line bg-surface-muted px-4 py-3.5">
+      <p className="text-[13px] font-medium text-ink">For the best results, include:</p>
+      <ul className="mt-2 grid gap-x-6 gap-y-1 text-[12.5px] text-ink-body sm:grid-cols-2">
+        {DATA_POINTS.map((point) => (
+          <li key={point} className="flex items-start gap-1.5">
+            <Check
+              size={13}
+              strokeWidth={2.25}
+              aria-hidden
+              className="mt-[3px] shrink-0 text-primary"
+            />
+            {point}
+          </li>
+        ))}
+      </ul>
+      <p className="mt-2.5 text-[12px] text-ink-muted">
+        We fill in the opening from what you give us, for you to check. Anything missing, you can
+        add on the next step; nothing is made up.
+      </p>
+    </div>
   );
 }
