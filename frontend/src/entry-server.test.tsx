@@ -22,10 +22,14 @@ describe('render', () => {
       'WebSite',
       'SoftwareApplication',
       'FAQPage',
+      // The product demo and the AI phone screen (2026-10-06).
+      'VideoObject',
+      'VideoObject',
     ]);
     expect(structured('/ai-phone-screening').map((data) => data['@type'])).toEqual([
       'BreadcrumbList',
       'FAQPage',
+      'VideoObject',
     ]);
     expect(structured('/terms')).toEqual([]);
   });

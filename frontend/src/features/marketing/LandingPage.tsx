@@ -12,7 +12,6 @@ import { LandingFooter } from './components/LandingFooter';
 import { LandingHeader } from './components/LandingHeader';
 import { Pricing } from './components/Pricing';
 import { isPublished, VIDEOS } from './videos';
-import { ProductTour } from './components/ProductTour';
 import { VideoSection } from './components/VideoSection';
 
 /**
@@ -47,7 +46,6 @@ export function LandingPage() {
         <HeroVideo />
         <Difference roomForVideo={video} />
         <HowItWorks />
-        <ProductTour />
         <VideoSection />
         <Pricing />
         <Faq />

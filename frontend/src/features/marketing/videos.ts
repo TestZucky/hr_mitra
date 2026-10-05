@@ -19,9 +19,16 @@ export interface Video {
 }
 
 export const VIDEOS = {
+  demo: {
+    youtubeId: 'c9zgYc4Tlgo',
+    uploadDate: '2026-10-05',
+    title: 'HR Mitra product demo',
+    description:
+      'The whole product in one walk-through: create an opening, upload CVs, see every requirement checked with its reason, and review the AI phone screens of the candidates who pass.',
+  },
   interview: {
-    youtubeId: '',
-    uploadDate: '',
+    youtubeId: 'rNFvHsEO5yA',
+    uploadDate: '2026-10-05',
     title: 'A real AI phone screen with HR Mitra',
     description:
       'Watch a candidate take an HR Mitra AI phone screen in the browser, then see the score, the summary and the answers the HR team gets.',
