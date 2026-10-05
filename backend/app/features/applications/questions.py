@@ -27,9 +27,10 @@ from app.core.llm import ReasoningEffort
 
 # The prompt, by name and version. A change is a new file and a new version
 # here, never an edit in place. v2 is the per-candidate one; v1 wrote the
-# same questions for everybody an opening screened.
+# same questions for everybody an opening screened. v3 (2026-10-05): the
+# technical part is the role's own craft in any industry, a cook's cooking.
 PROMPT_NAME = "prescreen_questions"
-PROMPT_VERSION = "v2"
+PROMPT_VERSION = "v3"
 
 # The interview's own technical questions (D21): the same inputs, a prompt of
 # its own, because a question read out by a voice agent and answered in a
@@ -39,7 +40,9 @@ INTERVIEW_PROMPT_NAME = "interview_questions"
 # restart asks new questions. v3 (2026-10-01) asks only about the most recent
 # company and its projects. v4 (2026-10-02): must-have skills first, the
 # unsettled ones before the rest, then one scenario from the responsibilities.
-INTERVIEW_PROMPT_VERSION = "v4"
+# v5 (2026-10-05): asked in the role's own world, so a home cook is asked
+# about cooking and not about projects and tools.
+INTERVIEW_PROMPT_VERSION = "v5"
 
 # Low: the HR is waiting on the button, and writing questions is not arithmetic,
 # but tailoring them to what a CV leaves open is a little more than copying.

@@ -66,14 +66,17 @@ ONSITE_MODE = "ONSITE"
 HYBRID_MODE = "HYBRID"
 REMOTE_MODE = "REMOTE"
 
-SALARY_QUESTION = "What is your current CTC, and what are you expecting for this role?"
+# "Salary", not "CTC" (2026-10-05): a cook or a driver may not know the word.
+SALARY_QUESTION = "What is your current salary, and what are you expecting for this role?"
 NOTICE_QUESTION = "What is your notice period?"
 ROLE_QUESTION = "Could you tell me briefly about your current role and what you work on day to day?"
 # The second question since 2026-10-02, in place of "what do you know about
 # the company": their own part in recent work says more than a company's
-# website read back.
+# website read back. "Work", not "project" (2026-10-05), so it fits a cook as
+# well as a developer. Only new links ask it: a link's weights are saved with
+# it, so one already sent with the old wording still scores the same.
 RECENT_PROJECT_QUESTION = (
-    "Tell me about the most recent project you worked on, and what you did on it yourself."
+    "Tell me about a piece of work you did recently, and what part of it was yours."
 )
 # How the interest question starts, whatever role and company follow, so a
 # link's frozen list can be read back (`technical_positions`).
