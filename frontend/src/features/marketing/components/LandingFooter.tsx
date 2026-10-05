@@ -2,12 +2,15 @@ import { ArrowRight } from 'lucide-react';
 import { Link } from 'react-router';
 import { GUIDES } from '@/features/guides/guides';
 import { paths } from '@/routes/paths';
+import { PROFILES } from '@/routes/seo';
 
 interface FooterLink {
   label: string;
   /** A route, or an anchor on the front page. */
   to?: string;
   href?: string;
+  /** Another site, opened in a new tab. */
+  external?: boolean;
 }
 
 /**
@@ -39,6 +42,7 @@ const COLUMNS: { title: string; links: FooterLink[] }[] = [
     links: [
       { label: 'About', to: paths.about },
       { label: 'Contact', to: paths.contact },
+      { label: 'LinkedIn', href: PROFILES.linkedin, external: true },
     ],
   },
   {
@@ -94,7 +98,11 @@ export function LandingFooter() {
                           {link.label}
                         </Link>
                       ) : (
-                        <a href={link.href} className={LINK}>
+                        <a
+                          href={link.href}
+                          className={LINK}
+                          {...(link.external && { target: '_blank', rel: 'noopener' })}
+                        >
                           {link.label}
                         </a>
                       )}

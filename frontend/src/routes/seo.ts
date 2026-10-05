@@ -19,6 +19,12 @@ import { paths } from './paths';
  */
 export const SITE_URL = 'https://hrmitra.online';
 
+/** The brand's own profiles elsewhere: the footer links them, and the
+ * Organization's `sameAs` tells search engines they are this site's. */
+export const PROFILES = {
+  linkedin: 'https://www.linkedin.com/company/hrmitra-online',
+};
+
 /** How people write the name when they search for it, so search engines
  * tie those to this site, and not to a similarly named one. */
 const ALTERNATE_NAMES = ['HRMitra', 'hrmitra.online'];
@@ -243,6 +249,7 @@ function landingStructuredData(): object[] {
       name: 'HR Mitra',
       alternateName: ALTERNATE_NAMES,
       url: SITE_URL,
+      sameAs: Object.values(PROFILES),
       // A square PNG: Google shows the logo in results only from a raster
       // image of at least 112px.
       logo: `${SITE_URL}/icon-512.png`,
