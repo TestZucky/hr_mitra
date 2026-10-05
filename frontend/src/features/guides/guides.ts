@@ -1,8 +1,12 @@
 import type { ComponentType } from 'react';
 import { paths } from '@/routes/paths';
 import { PhoneScreeningQuestions } from './content/PhoneScreeningQuestions';
+import { PreScreeningQuestions } from './content/PreScreeningQuestions';
+import { ReduceTimeToHire } from './content/ReduceTimeToHire';
 import { ResumeScreeningChecklist } from './content/ResumeScreeningChecklist';
+import { ScreenFresherResumes } from './content/ScreenFresherResumes';
 import { ShortlistResumesFast } from './content/ShortlistResumesFast';
+import { WriteJobDescription } from './content/WriteJobDescription';
 
 /**
  * The guides under /guides: long-form answers to what HR people search for
@@ -36,6 +40,46 @@ function guide(entry: Omit<Guide, 'path'>): Guide {
 }
 
 export const GUIDES: Guide[] = [
+  guide({
+    slug: 'how-to-write-a-job-description',
+    title: 'How to write a job description that gets better CVs',
+    seoTitle: 'How to Write a Job Description That Gets Better CVs · HR Mitra',
+    description:
+      'Write a job description that brings fewer, better CVs: start from the work, keep three to five checkable must-haves, and state location, notice and salary.',
+    published: '2026-10-05',
+    minutes: 3,
+    Body: WriteJobDescription,
+  }),
+  guide({
+    slug: 'how-to-screen-fresher-resumes',
+    title: 'How to screen fresher resumes',
+    seoTitle: 'How to Screen Fresher Resumes for Entry-Level Hiring · HR Mitra',
+    description:
+      'How to screen fresher resumes for campus and entry-level hiring: what counts as evidence without work experience, what not to over-weigh, and a fair process.',
+    published: '2026-10-05',
+    minutes: 3,
+    Body: ScreenFresherResumes,
+  }),
+  guide({
+    slug: 'pre-screening-questions',
+    title: 'Pre-screening questions to ask every candidate',
+    seoTitle: 'Pre-Screening Questions to Ask Every Candidate · HR Mitra',
+    description:
+      'Ten pre-screening questions for every candidate: notice period, current and expected CTC, location, reason for change and experience, plus what never to ask.',
+    published: '2026-10-05',
+    minutes: 3,
+    Body: PreScreeningQuestions,
+  }),
+  guide({
+    slug: 'reduce-time-to-hire',
+    title: 'How to cut time to hire at the screening stage',
+    seoTitle: 'How to Reduce Time to Hire at the Screening Stage · HR Mitra',
+    description:
+      'Where the days go between application and offer, and six ways to win them back at the screening stage: daily batches, a knock-out pass, no phone tag.',
+    published: '2026-10-05',
+    minutes: 3,
+    Body: ReduceTimeToHire,
+  }),
   guide({
     slug: 'how-to-shortlist-resumes-fast',
     title: 'How to shortlist 200 resumes in a day',

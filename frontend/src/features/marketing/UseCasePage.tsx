@@ -20,7 +20,7 @@ import { isPublished } from './videos';
 /**
  * One of the use-case pages (`useCases.ts`), in the front page's header,
  * footer and type: what it is, how it works in four steps, what it does for
- * the HR, its own FAQ, and links to the other two. The links matter for
+ * the HR, its own FAQ, and links to the others. The links matter for
  * search as much as for the reader: a page nothing links to is a page a
  * crawler rarely finds.
  */
@@ -119,7 +119,7 @@ export function UseCasePage({ useCase }: { useCase: UseCase }) {
           aria-label="More from HR Mitra"
           className="border-t border-line-soft px-5 py-12 md:px-8"
         >
-          <div className="mx-auto flex max-w-[900px] flex-col gap-3 sm:flex-row">
+          <div className="mx-auto grid max-w-[900px] gap-3 sm:grid-cols-2 md:grid-cols-3">
             {others.map((other) => (
               <Link
                 key={other.path}
