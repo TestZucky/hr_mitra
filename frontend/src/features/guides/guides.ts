@@ -23,6 +23,9 @@ export interface Guide {
   description: string;
   /** ISO date, shown on the page and in the structured data. */
   published: string;
+  /** ISO date of the last real change to the guide's words, if any since it
+   * was published. */
+  updated?: string;
   /** Reading time, at about 220 words a minute. */
   minutes: number;
   Body: ComponentType;
@@ -64,6 +67,11 @@ export const GUIDES: Guide[] = [
     Body: ResumeScreeningChecklist,
   }),
 ];
+
+/** When the guide last changed: its sitemap date and `dateModified`. */
+export function guideModified(guide: Guide): string {
+  return guide.updated ?? guide.published;
+}
 
 export function findGuide(path: string): Guide | undefined {
   return GUIDES.find((entry) => entry.path === path);
