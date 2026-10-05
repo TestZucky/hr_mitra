@@ -78,8 +78,8 @@ export const PUBLIC_PAGES: PageSeo[] = [
     path: paths.guides,
     title: 'Hiring Guides for HR Teams · HR Mitra',
     description:
-      'Practical, step-by-step guides for HR teams: shortlisting resumes fast, phone screening questions, and a resume screening checklist.',
-    lastmod: '2026-10-04',
+      'Practical, step-by-step guides for HR teams: job descriptions, screening resumes and freshers, pre-screening and phone screening questions, and time to hire.',
+    lastmod: '2026-10-05',
   },
   ...GUIDES.map((guide) => ({
     path: guide.path,
