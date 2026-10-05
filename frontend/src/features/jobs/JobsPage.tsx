@@ -22,8 +22,14 @@ export function JobsPage() {
   // half-filtered list, and so "load more" pages through the same question
   // the rows on screen answered.
   const { jobs, status, error, hasMore, isLoadingMore, loadMore, retry } = useJobList(search);
+  // Bumped each time a batch lands from the upload card, so the cards watch
+  // their counts move while the worker places those CVs.
+  const [batches, setBatches] = useState(0);
   // Each card's counts and bars. Drafts are skipped: they take no CVs.
-  const stats = useJobsStats(jobs.filter((job) => job.status !== 'DRAFT').map((job) => job.id));
+  const stats = useJobsStats(
+    jobs.filter((job) => job.status !== 'DRAFT').map((job) => job.id),
+    batches,
+  );
   // The upload's own list, not this page's: a search that narrows what is on
   // screen must not narrow where a CV can be sent.
   const targets = useUploadTargets();
@@ -61,7 +67,10 @@ export function JobsPage() {
            the list scrolls. */
         <div className="grid items-start gap-6 lg:grid-cols-3 xl:gap-8">
           <aside className="min-w-0 lg:sticky lg:top-20 lg:col-start-3 lg:row-start-1">
-            <UploadPanel targets={targets} />
+            <UploadPanel
+              targets={targets}
+              onUploaded={() => setBatches((previous) => previous + 1)}
+            />
           </aside>
 
           <div className="min-w-0 lg:col-span-2 lg:col-start-1 lg:row-start-1">
