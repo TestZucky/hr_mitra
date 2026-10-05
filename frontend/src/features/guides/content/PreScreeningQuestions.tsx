@@ -6,8 +6,8 @@ import { paths } from '@/routes/paths';
 /**
  * What it says HR Mitra does is the product as built, word for word with the
  * AI phone screening page (`useCases.ts`): a link that stays open 10 days, a
- * browser call of at most 10 minutes, the current role and most recent
- * project, four technical questions from the job description and the CV,
+ * browser call of at most 10 minutes, the current role and a recent piece
+ * of work, four questions about the work from the job description and CV,
  * why they want a change, notice period, current and expected CTC, every
  * question to every candidate in the same order, recorded, transcribed and
  * scored.
@@ -113,11 +113,11 @@ export function PreScreeningQuestions() {
       <p>
         Candidates who pass the resume screen are emailed a link to an AI phone screen, which stays
         open for 10 days. They take the call in a browser on their phone or laptop, for up to 10
-        minutes. The AI asks about their current role and most recent project, four technical
-        questions written from your job description and their CV, why they want a change, their
-        notice period, and their current and expected CTC. Every candidate is asked every question,
-        in the same order. You get the recording, the transcript and a score with its reasons, and
-        you decide who moves on.
+        minutes. The AI asks about their current role and a recent piece of their work, four
+        questions about the work written from your job description and their CV, why they want a
+        change, their notice period, and their current and expected CTC. Every candidate is asked
+        every question, in the same order. You get the recording, the transcript and a score with
+        its reasons, and you decide who moves on.
       </p>
       <ScreenFigure screen={SCREENS.phoneScreen} className="mt-6" />
       <p>

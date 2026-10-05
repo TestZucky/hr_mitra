@@ -60,7 +60,7 @@ export const USE_CASES: UseCase[] = [
     steps: [
       {
         title: 'Add the opening',
-        body: 'Upload the job description as a PDF or Word file. HR Mitra reads out what the role needs: skills, years of experience, location and certifications, each marked required or preferred.',
+        body: 'Upload the job description as a PDF or Word file, or type a few lines about the role. HR Mitra fills in the opening for you to check, salary by the month or the year included, and reads out what the role needs: skills, years of experience, location and certifications, each marked required or preferred.',
       },
       {
         title: 'Upload the CVs',
@@ -133,7 +133,7 @@ export const USE_CASES: UseCase[] = [
       },
       {
         title: 'The AI interviews',
-        body: 'For up to 10 minutes it asks about their current role and most recent project, four technical questions written from your job description and their CV, why they want a change, their notice period and their current and expected CTC.',
+        body: 'For up to 10 minutes it asks about their current role and a recent piece of their work, four questions about the work written from your job description and their CV, why they want a change, their notice period and their current and expected salary.',
       },
       {
         title: 'You get the result',
@@ -167,12 +167,12 @@ export const USE_CASES: UseCase[] = [
       {
         question: 'What does the AI ask?',
         answer:
-          "About their current role and their most recent project, then four technical questions written from your job description and the candidate's CV: three on the skills the role needs and one scenario from the job. Then why they want a change, their notice period, and their current and expected CTC. Every candidate is asked every question, in the same order.",
+          "About their current role and a recent piece of their work, then four questions about the work written from your job description and the candidate's CV: three on the skills the role needs and one scenario from the job, in the role's own terms, so a cook is asked about cooking and a developer about code. Then why they want a change, their notice period, and their current and expected salary. Every candidate is asked every question, in the same order.",
       },
       {
         question: 'Can a candidate retake the call?',
         answer:
-          'A call that drops or goes wrong can be restarted, up to three attempts, and a restart asks new technical questions. Each call lasts at most 10 minutes.',
+          'A call that drops or goes wrong can be restarted, up to three attempts, and a restart asks new questions about the work. Each call lasts at most 10 minutes.',
       },
       {
         question: 'Does the AI decide who gets hired?',
@@ -190,7 +190,7 @@ export const USE_CASES: UseCase[] = [
     steps: [
       {
         title: 'Create the opening',
-        body: 'Upload the job description. The requirements are read out of it for you to check.',
+        body: 'Upload the job description, or type a few lines about the role. The opening and its requirements are filled in from it for you to check.',
       },
       {
         title: 'Drop in the CVs',
@@ -252,7 +252,7 @@ export const USE_CASES: UseCase[] = [
     steps: [
       {
         title: 'Add the tech opening',
-        body: 'Upload the job description. HR Mitra reads out the skills, the years of experience, the location and any certifications, each marked required or preferred, for you to check.',
+        body: 'Upload the job description. HR Mitra fills in the opening and reads out the skills, the years of experience, the location and any certifications, each marked required or preferred, for you to check.',
       },
       {
         title: 'Upload the developer CVs',
@@ -294,7 +294,7 @@ export const USE_CASES: UseCase[] = [
       {
         question: 'What technical questions does the AI ask?',
         answer:
-          "Four, written from your job description and the candidate's CV: three on the skills the role needs and one scenario from the job. It also asks about their current role and most recent project, why they want a change, their notice period and their current and expected CTC.",
+          "Four, written from your job description and the candidate's CV: three on the skills the role needs and one scenario from the job. It also asks about their current role and a recent piece of their work, why they want a change, their notice period and their current and expected CTC.",
       },
       {
         question: 'Does it count side projects and open-source work?',
@@ -357,7 +357,7 @@ export const USE_CASES: UseCase[] = [
       {
         question: 'Does the AI phone screen ask about notice period and CTC?',
         answer:
-          'Yes. After the questions on their current role, their most recent project and four technical questions from the job description and their CV, it asks why they want a change, their notice period, and their current and expected CTC.',
+          'Yes. After the questions on their current role, a recent piece of their work and four questions about the work from the job description and their CV, it asks why they want a change, their notice period, and their current and expected CTC.',
       },
       {
         question: 'Can I override the AI before submitting to a client?',

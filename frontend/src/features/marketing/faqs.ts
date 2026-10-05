@@ -24,7 +24,12 @@ export const FAQS = [
   {
     question: 'How does the AI phone screen work?',
     answer:
-      'When a candidate clears your bar, we email them a link. They open it in a browser on their phone or laptop and talk to our AI interviewer for up to 10 minutes. It asks about their current role and most recent project, four technical questions written from your job description and their CV, why they want a change, their notice period and their current and expected CTC. The call is recorded and transcribed, and you get a score with the reasons behind it.',
+      'When a candidate clears your bar, we email them a link. They open it in a browser on their phone or laptop and talk to our AI interviewer for up to 10 minutes. It asks about their current role and a recent piece of their work, four questions about the work written from your job description and their CV, why they want a change, their notice period and their current and expected salary. The call is recorded and transcribed, and you get a score with the reasons behind it.',
+  },
+  {
+    question: 'Does HR Mitra work for non-tech roles?',
+    answer:
+      "Yes, any role you hire for: cooks, drivers, sales, nurses, accountants as well as developers. Upload the job description or just type a few lines about the role, set the salary by the month or the year, and the screening and the AI phone screen ask about the work in the role's own terms.",
   },
   {
     question: 'How does HR Mitra decide who fits?',

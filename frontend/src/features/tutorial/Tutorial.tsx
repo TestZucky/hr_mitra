@@ -31,7 +31,7 @@ const STEPS: Step[] = [
   {
     icon: BriefcaseBusiness,
     title: '1. Create an opening',
-    body: 'Upload or paste the job description. The AI pulls out what the role needs. Check the job summary, fix anything it got wrong, then publish.',
+    body: 'Upload the job description, or type a few lines about the role. The AI fills in the opening and pulls out what the role needs. Check both, fix anything it got wrong, then publish.',
   },
   {
     icon: UploadCloud,

@@ -153,11 +153,11 @@ export function PhoneScreeningQuestions() {
       <p>
         HR Mitra runs this call for you. When a candidate clears your bar on the resume screen, they
         are emailed a link and take the call in a browser on their phone or laptop, for up to 10
-        minutes. Our AI interviewer asks about their current role and most recent project, four
-        technical questions written from your job description and their CV, why they want a change,
-        their notice period and their current and expected CTC, every question in the same order for
-        everyone. The call is recorded and transcribed, and you get a score with the reasons behind
-        it.
+        minutes. Our AI interviewer asks about their current role and a recent piece of their work,
+        four questions about the work written from your job description and their CV, why they want
+        a change, their notice period and their current and expected CTC, every question in the same
+        order for everyone. The call is recorded and transcribed, and you get a score with the
+        reasons behind it.
       </p>
       <ScreenFigure screen={SCREENS.phoneScreen} className="mt-6" />
       <p>
