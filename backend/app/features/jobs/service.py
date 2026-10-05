@@ -305,25 +305,23 @@ async def update(
     reaches first, and a constraint violation is a 500, not the 422 the
     caller should get.
 
-    A changed description is read again (T13.1), and so is one whose form
-    fields read with it changed (location, work mode, experience, notice
-    period, 2026-10-03): the requirements were taken out of the old wording,
-    and leaving them would screen CVs against an opening that no longer says
-    that. **On the same meter as a JD upload**,
+    A changed description is read again (T13.1): the requirements were taken
+    out of the old wording, and leaving them would screen CVs against an
+    opening that no longer says that. **On the same meter as a JD upload**,
     because it is the same model call, and without one a loop of edits was a
     way to spend on the model without end. 429 past it.
+
+    A changed form field the requirements follow (location, work mode,
+    experience, notice period) is written into them **in code**
+    (`requirements.apply_form`, 2026-10-05), not by reading the JD again: no
+    model call, so no meter.
     """
     job = await get(scope, job_id)
     moving_to = changes.pop("status", None)
     rewritten = "description" in changes and changes["description"] != job.description
-    # The form's fields are read with it (2026-10-03), so changing one is
-    # reading it again too, once there is a description to read.
-    rewritten = rewritten or (
-        bool(job.description.strip())
-        and any(
-            field in changes and changes[field] != getattr(job, field)
-            for field in requirements.FORM_FIELDS
-        )
+    reformed = any(
+        field in changes and changes[field] != getattr(job, field)
+        for field in requirements.FORM_FIELDS
     )
 
     if changes or moving_to:
@@ -357,6 +355,10 @@ async def update(
             setattr(job, field, value)
         if SALARY_FIELDS & changes.keys():
             repository.keep_lpa_in_step(job)
+        # A rewrite is read again below, and the worker writes the form in
+        # after; pending ones get it the same way when the model answers.
+        if reformed and not rewritten and job.requirements_status == RequirementsStatus.READY:
+            _write_the_form_in(job)
         await _record(db, scope, ip, job, JOB_UPDATED)
 
     if rewritten:
@@ -640,6 +642,8 @@ async def extract_requirements(
     if await _still_waiting(db, scope, job):
         job.requirements = requirements.usable(completion.content)
         job.profile = requirements.usable_profile(completion.content.profile)
+        # The form as it is now, which may have changed while the model read.
+        _write_the_form_in(job)
         job.requirements_status = RequirementsStatus.READY
         # The count, never the requirements: they are the customer's hiring brief.
         logger.info(
@@ -716,6 +720,19 @@ async def _still_waiting(db: AsyncSession, scope: Scope, job: Job) -> bool:
         },
     )
     return False
+
+
+def _write_the_form_in(job: Job) -> None:
+    """The opening's form written into its requirements and profile
+    (`requirements.apply_form`): the form wins over the description."""
+    job.requirements, job.profile = requirements.apply_form(
+        job.requirements or [],
+        job.profile,
+        location=job.location,
+        work_mode=job.work_mode,
+        experience=job.experience,
+        notice_period=job.notice_period,
+    )
 
 
 def _queue_extraction(queue: TaskQueue, scope: Scope, job: Job) -> None:
