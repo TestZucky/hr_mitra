@@ -38,7 +38,7 @@ import { ApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { formatSalaryRange } from '@/lib/format';
 import { paths } from '@/routes/paths';
-import type { ApplicationStats, ApplicationStatus, ApplicationSummary, JobStatus } from '@/types';
+import type { ApplicationStats, ApplicationStatus, JobStatus } from '@/types';
 import { archiveJob, changeJobStatus, restoreJob } from './api';
 import { CandidatesTable } from './components/CandidatesTable';
 import { CvUploadCard } from './components/CvUploadCard';
@@ -46,6 +46,7 @@ import { AiCallsFilter } from './components/AiCallsFilter';
 import { MatchBarFilter } from './components/MatchBarFilter';
 import { PipelineCard } from './components/PipelineCard';
 import { RequirementsCard } from './components/RequirementsCard';
+import { SkippedFilesNote } from './components/SkippedFilesNote';
 import {
   APPLICATION_SORTS,
   APPLICATION_STATUS_FILTERS,
@@ -398,7 +399,7 @@ export function JobDetailPage() {
                   </div>
                 </div>
                 <ListNote applications={applications} stats={stats} />
-                <SkippedNote skipped={skipped} />
+                <SkippedFilesNote skipped={skipped} />
               </div>
 
               <CandidatesTable applications={applications.applications} isFiltered={isFiltered} />
@@ -926,30 +927,6 @@ function ScreeningProgress({
         screened
       </span>
     </div>
-  );
-}
-
-/** The uploaded files that were not CVs, by name, so a real CV misjudged as
- * something else is seen rather than lost. Each one's reason on hover. */
-function SkippedNote({ skipped }: { skipped: ApplicationSummary[] }) {
-  if (skipped.length === 0) return null;
-  return (
-    <Note>
-      <span>
-        {skipped.length === 1
-          ? 'Skipped 1 file that was not a CV: '
-          : `Skipped ${skipped.length} files that were not CVs: `}
-        {skipped.map((file, index) => (
-          <span key={file.id}>
-            {index > 0 && ', '}
-            <span title={file.failureReason ?? undefined} className="font-medium text-ink">
-              {file.cvFileName}
-            </span>
-          </span>
-        ))}
-        .
-      </span>
-    </Note>
   );
 }
 
