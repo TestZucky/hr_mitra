@@ -13,6 +13,7 @@ rules cannot settle from those goes to the model with the CV (T17.2), and
 inventing a fifth kind here would be inventing a check nobody wrote.
 """
 
+import re
 from enum import StrEnum
 from typing import Any
 
@@ -48,8 +49,9 @@ TITLE_PLACEHOLDER = "{{title}}"
 DESCRIPTION_PLACEHOLDER = "{{description}}"
 FORM_PLACEHOLDER = "{{form}}"
 
-# The opening's fields that are read with the description, and changing one
-# reads it again.
+# The opening's form fields the requirements follow: read with the
+# description, and written into the requirements in code when one changes
+# (`apply_form`).
 FORM_FIELDS = ("location", "work_mode", "experience", "notice_period")
 
 # More than a real opening has, and few enough that a model answering with a
@@ -272,3 +274,142 @@ def usable_profile(profile: RoleProfile) -> dict[str, Any]:
         if notice is not None and 0 <= notice <= MAX_NOTICE_DAYS
         else None,
     }
+
+
+def apply_form(
+    stored: list[dict[str, Any]],
+    profile: dict[str, Any] | None,
+    *,
+    location: str | None,
+    work_mode: str | None,
+    experience: str | None,
+    notice_period: str | None,
+) -> tuple[list[dict[str, Any]], dict[str, Any] | None]:
+    """The requirements and profile with what the HR entered on the form
+    written in, **in code, not by reading the JD again** (2026-10-05).
+
+    The form wins over the description: its experience sets the EXPERIENCE
+    requirement and the profile's top of the range, its city the LOCATION one
+    (none for a remote role), its notice period the longest notice accepted.
+    A field left empty, or written in a way this cannot read, says nothing and
+    changes nothing. Free and instant, where a second model call per edit was
+    neither, and the same form always gives the same requirements.
+    """
+    kept = [dict(item) for item in stored]
+    shaped = dict(profile) if profile is not None else None
+
+    low, high = _years(experience)
+    if low == 0:
+        # A fresher's opening asks for no experience at all.
+        kept = [item for item in kept if not _required_experience(item)]
+    elif low is not None:
+        kept = _with_experience(kept, low)
+    if high is not None and shaped is not None:
+        shaped["experience_max_years"] = high
+
+    if work_mode == "REMOTE":
+        kept = [item for item in kept if item.get("kind") != RequirementKind.LOCATION]
+    else:
+        city = _city(location)
+        if city:
+            kept = _with_location(kept, city)
+
+    days = _notice_days(notice_period)
+    if days is not None and shaped is not None:
+        shaped["max_notice_days"] = days
+
+    return kept[:MAX_REQUIREMENTS], shaped
+
+
+_NUMBER = re.compile(r"\d+(?:\.\d+)?")
+
+
+def _years(text: str | None) -> tuple[float | None, float | None]:
+    """The form's experience as (minimum, maximum) years: "2-4 years" is
+    (2, 4), "3+ years" (3, None), "Up to 4 years" (None, 4), "Fresher"
+    (0, 0). (None, None) for anything else."""
+    words = (text or "").strip().lower()
+    if words == "fresher":
+        return 0.0, 0.0
+    numbers = [float(n) for n in _NUMBER.findall(words)]
+    if not numbers or any(n > MAX_YEARS for n in numbers):
+        return None, None
+    if words.startswith("up to"):
+        return None, numbers[0]
+    if len(numbers) == 1 and any(word in words for word in ("+", "more", "least")):
+        return numbers[0], None
+    if len(numbers) >= 2:
+        return min(numbers[:2]), max(numbers[:2])
+    return numbers[0], numbers[0]
+
+
+def _with_experience(stored: list[dict[str, Any]], minimum: float) -> list[dict[str, Any]]:
+    """The required EXPERIENCE entry set to `minimum` years, its label's own
+    number changed with it ("3 years of professional cooking" becomes "4
+    years of ..."); added when the JD asked for none."""
+    for item in stored:
+        if _required_experience(item):
+            item["minimum_years"] = minimum
+            item["label"] = _NUMBER.sub(_plain(minimum), str(item.get("label", "")), count=1)
+            return stored
+    return [
+        *stored,
+        Requirement(
+            kind=RequirementKind.EXPERIENCE,
+            label=f"{_plain(minimum)}+ years of experience",
+            necessity=Necessity.REQUIRED,
+            alternatives=[],
+            minimum_years=minimum,
+        ).model_dump(mode="json"),
+    ]
+
+
+def _required_experience(item: dict[str, Any]) -> bool:
+    return (
+        item.get("kind") == RequirementKind.EXPERIENCE
+        and item.get("necessity", Necessity.REQUIRED) == Necessity.REQUIRED
+    )
+
+
+def _city(location: str | None) -> str:
+    """ "Pune, India" as the form writes it is "Pune"."""
+    return (location or "").split(",")[0].strip()
+
+
+def _with_location(stored: list[dict[str, Any]], city: str) -> list[dict[str, Any]]:
+    """The LOCATION entries say `city`. One that already names it is kept with
+    what it accepts instead ("willing to relocate to Pune"); one naming
+    another place is replaced, since what it accepted was about that place.
+    Added when the JD named none."""
+    places = [item for item in stored if item.get("kind") == RequirementKind.LOCATION]
+    if any(city.lower() in str(item.get("label", "")).lower() for item in places):
+        return stored
+    others = [item for item in stored if item.get("kind") != RequirementKind.LOCATION]
+    necessity = places[0].get("necessity", Necessity.REQUIRED) if places else Necessity.REQUIRED
+    return [
+        *others,
+        Requirement(
+            kind=RequirementKind.LOCATION,
+            label=city[:MAX_LABEL_LENGTH],
+            necessity=Necessity(necessity),
+            alternatives=[],
+            minimum_years=None,
+        ).model_dump(mode="json"),
+    ]
+
+
+def _notice_days(text: str | None) -> int | None:
+    """ "Immediate" is 0, "30 days" 30, "2 months" 60; None for anything else."""
+    words = (text or "").strip().lower()
+    if words.startswith("immediate"):
+        return 0
+    match = re.search(r"(\d+)\s*(day|week|month)", words)
+    if match is None:
+        return None
+    days = int(match.group(1)) * {"day": 1, "week": 7, "month": 30}[match.group(2)]
+    return days if days <= MAX_NOTICE_DAYS else None
+
+
+def _plain(years: float) -> str:
+    """4.0 is "4", 1.5 is "1.5"."""
+    return f"{years:g}"

@@ -434,8 +434,8 @@ def test_creating_a_job_queues_the_extraction() -> None:
 def test_a_rewritten_description_is_read_again_and_other_edits_are_not() -> None:
     """The requirements came out of the old wording. An edit to the title did
     not change what the opening asks for, and re-reading on every `PATCH`
-    would spend a model call on each one. The notice period does since
-    2026-10-03: the form is read with the description."""
+    would spend a model call on each one. A form field the requirements
+    follow is written into them in code (2026-10-05), still with no call."""
 
     async def check() -> None:
         async with transaction() as db:
@@ -493,7 +493,9 @@ def test_a_rewritten_description_is_read_again_and_other_edits_are_not() -> None
             # current.
             assert job.requirements_status == RequirementsStatus.PENDING
 
-            # The form's notice period is read with it (2026-10-03).
+            # A form field is written in by code (2026-10-05): no model call.
+            job.requirements_status = RequirementsStatus.READY
+            job.profile = {"max_notice_days": None}
             notice = BackgroundTasks()
             await service.update(
                 db,
@@ -502,9 +504,13 @@ def test_a_rewritten_description_is_read_again_and_other_edits_are_not() -> None
                 TaskQueue(broker, notice),
                 "203.0.113.5",
                 job.id,
-                {"notice_period": "30 days"},
+                {"notice_period": "30 days", "experience": "5+ years"},
             )
-            assert [name for name, _ in _queued(notice)] == [requirements.EXTRACTION_TASK]
+            assert _queued(notice) == []
+            assert job.profile["max_notice_days"] == 30
+            assert [
+                item["minimum_years"] for item in job.requirements if item["kind"] == "EXPERIENCE"
+            ] == [5]
 
     asyncio.run(check())
 
