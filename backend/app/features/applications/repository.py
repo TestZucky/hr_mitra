@@ -212,6 +212,12 @@ def named_by(subquery: Select[tuple[UUID]]) -> ColumnExpressionArgument[bool]:
     return Application.id.in_(subquery)
 
 
+def in_active(openings: Select[tuple[UUID]]) -> ColumnExpressionArgument[bool]:
+    """Applications in one of these openings, from `jobs`, or in none: a CV
+    that matched no opening has no opening to close."""
+    return or_(Application.job_id.is_(None), Application.job_id.in_(openings))
+
+
 def bar_of_each(scope: Scope | None, bars: Select[tuple[UUID, int]]) -> Select[tuple[UUID, int]]:
     """Each application in an opening, with that opening's bar (D23), as a
     subquery. `bars` is each opening's, from `jobs`; an application in no

@@ -7,7 +7,8 @@ import type { AttentionCounts, CandidateSummary, Job } from '@/types';
 
 /** Everything on the overview, in one round of requests. */
 export interface Overview {
-  /** What is waiting on the HR, counted by the API across every opening. */
+  /** What is waiting on the HR, counted by the API across every opening
+   * still in use. */
   attention: AttentionCounts;
   openJobs: Job[];
   recent: CandidateSummary[];
@@ -25,14 +26,15 @@ const JOB_CARDS = 3;
 const RECENT_ROWS = 5;
 
 /** The candidates list each count is the size of, which is where its card
- * links: the API counts with the same filters. */
+ * links: the API counts with the same filters, closed and archived openings
+ * left out. */
 export const ATTENTION_QUERIES = {
-  toReview: { status: 'SCREENED', decision: 'REVIEW' },
-  interviewsToDecide: { interview: 'UNSURE' },
-  expiredInterviews: { interview: 'EXPIRED' },
-  noAiCall: { interview: 'NO_LINK' },
-  shortlisted: { status: 'SHORTLISTED' },
-  unreadable: { status: 'FAILED' },
+  toReview: { status: 'SCREENED', decision: 'REVIEW', active: true },
+  interviewsToDecide: { interview: 'UNSURE', active: true },
+  expiredInterviews: { interview: 'EXPIRED', active: true },
+  noAiCall: { interview: 'NO_LINK', active: true },
+  shortlisted: { status: 'SHORTLISTED', active: true },
+  unreadable: { status: 'FAILED', active: true },
 } as const satisfies Record<keyof AttentionCounts, CandidateQuery>;
 
 export function useOverview(): OverviewState {

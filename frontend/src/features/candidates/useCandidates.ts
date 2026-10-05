@@ -50,6 +50,7 @@ export function useCandidates({
   decision,
   status,
   interview,
+  active,
   search,
   sort,
 }: CandidateQuery): CandidateList {
@@ -59,7 +60,7 @@ export function useCandidates({
   const debouncedSearch = useDebounced(search ?? '', SEARCH_DEBOUNCE_MS);
   // Previous / Next, starting over whenever a filter changes (see `usePageTrail`).
   const trail = usePageTrail(
-    JSON.stringify([opening, decision, status, interview, debouncedSearch, sort]),
+    JSON.stringify([opening, decision, status, interview, active, debouncedSearch, sort]),
   );
   // Spelled out field by field so the question only changes when a filter
   // does, not whenever the caller builds a new object.
@@ -70,6 +71,7 @@ export function useCandidates({
         decision,
         status,
         interview,
+        active,
         search: debouncedSearch || undefined,
         sort,
         limit: CANDIDATES_PAGE_SIZE,
@@ -77,7 +79,7 @@ export function useCandidates({
       },
       attempt,
     }),
-    [opening, decision, status, interview, debouncedSearch, sort, trail.cursor, attempt],
+    [opening, decision, status, interview, active, debouncedSearch, sort, trail.cursor, attempt],
   );
 
   useEffect(() => {

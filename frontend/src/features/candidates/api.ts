@@ -166,6 +166,9 @@ export interface CandidateQuery {
   decision?: ScreeningNarrowing;
   status?: ApplicationStatus;
   interview?: InterviewNarrowing;
+  /** Only openings open or on hold and not archived, and CVs in none: what
+   * the overview counts. */
+  active?: boolean;
   /** Name, email, file name or skill, the same box an opening's list has. */
   search?: string;
   sort?: ApplicationSort;
@@ -200,7 +203,8 @@ export function fetchCandidates(
   });
 }
 
-/** What is waiting on the HR across every opening, for the overview. */
+/** What is waiting on the HR across every opening still in use, for the
+ * overview. */
 export function fetchAttention(signal?: AbortSignal): Promise<AttentionCounts> {
   return request<AttentionCounts>('/applications/attention', { signal });
 }

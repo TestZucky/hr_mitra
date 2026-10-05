@@ -188,3 +188,44 @@ def test_each_pile_is_counted_exactly_and_matches_its_list(
             assert set(response.json().values()) == {0}
 
     asyncio.run(check())
+
+
+def test_closed_and_archived_openings_wait_on_nobody(monkeypatch: pytest.MonkeyPatch) -> None:
+    # An opening's shortlist is done with once it is closed or archived; one on
+    # hold is only paused, so its candidates still count.
+    monkeypatch.setenv("FREE_CV_ALLOWANCE", "10")
+
+    async def check() -> None:
+        async with committing_api() as (client, db):
+            await _sign_in(client, db)
+            ids = {
+                **await _candidates(client, ["open.pdf"]),
+                **await _candidates(client, ["held.pdf"]),
+                **await _candidates(client, ["closed.pdf"]),
+                **await _candidates(client, ["archived.pdf"]),
+            }
+            db.expire_all()
+            jobs: dict[str, UUID] = {}
+            for name, application_id in ids.items():
+                application = await db.get(Application, application_id)
+                assert application is not None and application.job_id is not None
+                application.status = ApplicationStatus.SHORTLISTED
+                jobs[name] = application.job_id
+            await db.commit()
+
+            for name, status in (("held.pdf", "HOLD"), ("closed.pdf", "CLOSED")):
+                moved = await client.patch(f"/jobs/{jobs[name]}", json={"status": status})
+                assert moved.status_code == HTTPStatus.OK, moved.text
+            archived = await client.post(f"/jobs/{jobs['archived.pdf']}/archive")
+            assert archived.status_code == HTTPStatus.OK, archived.text
+
+            response = await client.get("/applications/attention")
+            assert response.json()["shortlisted"] == 2
+            assert await _files(client, "?status=SHORTLISTED&active=true") == [
+                "held.pdf",
+                "open.pdf",
+            ]
+            # Without it the list is every opening's, as before.
+            assert len(await _files(client, "?status=SHORTLISTED")) == 4
+
+    asyncio.run(check())
