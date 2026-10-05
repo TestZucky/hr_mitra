@@ -7,11 +7,11 @@ out of the migration**, silently, and nothing else would have noticed.
 """
 
 import asyncio
-from decimal import Decimal
 
 import pytest
 from sqlalchemy.exc import IntegrityError
 
+from app.core.pay import SalaryPeriod
 from app.features.jobs import repository as jobs
 from app.features.jobs.model import JobStatus
 from tests.database import prepare_test_database, two_hrs
@@ -26,14 +26,15 @@ def database() -> None:
 def test_a_pay_band_that_runs_backwards_is_refused() -> None:
     async def check() -> None:
         async with two_hrs() as (mine, _):
-            with pytest.raises(IntegrityError, match="ck_jobs_salary_range"):
+            with pytest.raises(IntegrityError, match="ck_jobs_salary_band_range"):
                 await jobs.insert(
                     mine,
                     title="Backwards",
                     description="Pays less at the top.",
                     status=JobStatus.DRAFT,
-                    salary_min_lpa=Decimal("30.00"),
-                    salary_max_lpa=Decimal("20.00"),
+                    salary_min=3_000_000,
+                    salary_max=2_000_000,
+                    salary_period=SalaryPeriod.YEAR,
                 )
 
     asyncio.run(check())
@@ -69,10 +70,11 @@ def test_a_band_open_at_one_end_is_allowed() -> None:
                 title="Open ended",
                 description="From twenty upwards.",
                 status=JobStatus.DRAFT,
-                salary_min_lpa=Decimal("20.00"),
+                salary_min=2_000_000,
+                salary_period=SalaryPeriod.YEAR,
             )
 
-            assert job.salary_max_lpa is None
+            assert job.salary_max is None
 
     asyncio.run(check())
 
@@ -88,6 +90,6 @@ def test_a_job_created_without_any_of_them_is_still_valid() -> None:
             )
 
             assert job.department is None
-            assert job.salary_min_lpa is None
+            assert job.salary_min is None
 
     asyncio.run(check())

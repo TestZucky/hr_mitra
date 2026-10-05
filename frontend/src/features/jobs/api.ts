@@ -9,6 +9,7 @@ import type {
   JobStatus,
   Requirement,
   RoleProfile,
+  SalaryPeriod,
   ScreeningNarrowing,
   WorkMode,
 } from '@/types';
@@ -74,8 +75,10 @@ export interface NewJob {
   department: string;
   location: string;
   workMode: WorkMode;
-  salaryMinLpa: string;
-  salaryMaxLpa: string;
+  salaryPeriod: SalaryPeriod;
+  /** Whole rupees per `salaryPeriod`. */
+  salaryMin: number;
+  salaryMax: number;
   experience?: string;
   noticePeriod?: string;
   /** 0–100; the server uses 60 when this is left out. */

@@ -63,8 +63,9 @@ A_JOB: dict[str, Any] = {
     "department": "Marketing",
     "location": "Mumbai",
     "workMode": "HYBRID",
-    "salaryMinLpa": "6.00",
-    "salaryMaxLpa": "10.00",
+    "salaryPeriod": "YEAR",
+    "salaryMin": 600000,
+    "salaryMax": 1000000,
     "maxHikePercent": 30,
 }
 WEBM = "audio/webm"
@@ -263,6 +264,11 @@ def test_salary_is_asked_and_noted_and_the_hike_worked_out_for_the_hr() -> None:
         "Salary: expects 18 LPA; the other figure was not given."
     )
     assert assessment.salary_line(marked(None, None), 30) is None
+    # A cook paid by the month reads hers by the month (2026-10-05).
+    assert assessment.salary_line(marked(2.64, 3.12), 20, "MONTH") == (
+        "Salary: ₹22,000 a month now, expects ₹26,000 a month, a 18% hike,"
+        " within this opening's 20% cap."
+    )
     assert script.CLOSING.endswith("Do you have any questions for the team?")
 
 

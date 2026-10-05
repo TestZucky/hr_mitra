@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useId, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { Button } from '@/components/ui/Button';
 import { buttonStyles } from '@/components/ui/buttonStyles';
@@ -9,7 +9,7 @@ import { PaidPlanLink } from '@/features/plan/PaidPlanLink';
 import { ApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { paths } from '@/routes/paths';
-import type { Job, WorkMode } from '@/types';
+import type { Job, SalaryPeriod, WorkMode } from '@/types';
 import { createJob, uploadJd, type NewJob } from '../api';
 import {
   COMMON_DEPARTMENTS,
@@ -17,9 +17,11 @@ import {
   experienceText,
   MAX_HIKE_PERCENT,
   MAX_REQUIREMENT_YEARS,
+  MAX_SALARY_A_MONTH,
   MAX_SALARY_LPA,
   NOTICE_PERIODS,
   SALARY_DECIMALS,
+  SALARY_PERIOD_LABELS,
   WORK_MODE_LABELS,
 } from '../constants';
 import {
@@ -55,6 +57,8 @@ interface JobForm {
   country: string;
   /** The city or town in `country`. Unused for a remote role. */
   place: string;
+  /** A month in rupees ("25000") or a year in lakhs ("18.5"), as typed. */
+  salaryPeriod: SalaryPeriod;
   salaryMin: string;
   salaryMax: string;
   experienceMin: string;
@@ -77,6 +81,7 @@ const INITIAL_FORM: JobForm = {
   workMode: '',
   country: DEFAULT_COUNTRY,
   place: '',
+  salaryPeriod: 'YEAR',
   salaryMin: '',
   salaryMax: '',
   experienceMin: '',
@@ -103,8 +108,9 @@ function formFrom(job: Job): JobForm {
     workMode: job.workMode ?? '',
     country,
     place,
-    salaryMin: lakhs(job.salaryMinLpa),
-    salaryMax: lakhs(job.salaryMaxLpa),
+    salaryPeriod: job.salaryPeriod ?? 'YEAR',
+    salaryMin: typedAmount(job.salaryMin, job.salaryPeriod),
+    salaryMax: typedAmount(job.salaryMax, job.salaryPeriod),
     experienceMin,
     experienceMax,
     noticePeriod: job.noticePeriod ?? '',
@@ -124,9 +130,18 @@ function placeAndCountry(job: Job): [string, string] {
     : [job.location, DEFAULT_COUNTRY];
 }
 
-/** "18.00" as the form types it, "18". */
-function lakhs(value: string | null): string {
-  return value === null ? '' : String(Number(value));
+const LAKH = 100_000;
+
+/** Rupees as the form types them: a month as they are, a year in lakhs
+ * (1850000 is "18.5"). */
+function typedAmount(rupees: number | null, period: SalaryPeriod | null): string {
+  if (rupees === null) return '';
+  return period === 'MONTH' ? String(rupees) : String(rupees / LAKH);
+}
+
+/** What the form typed, as whole rupees: "18.5" lakhs a year is 1850000. */
+function rupees(typed: string, period: SalaryPeriod): number {
+  return period === 'MONTH' ? Number(typed) : Math.round(Number(typed) * LAKH);
 }
 
 /** `experienceText` read back: "Fresher", "3+ years", "Up to 3 years",
@@ -164,8 +179,9 @@ function toNewJob(form: JobForm, workMode: WorkMode): NewJob {
     department: form.department.trim(),
     location: locationText(workMode === 'REMOTE', form.country, form.place),
     workMode,
-    salaryMinLpa: form.salaryMin,
-    salaryMaxLpa: form.salaryMax,
+    salaryPeriod: form.salaryPeriod,
+    salaryMin: rupees(form.salaryMin, form.salaryPeriod),
+    salaryMax: rupees(form.salaryMax, form.salaryPeriod),
     ...(experience ? { experience } : {}),
     ...(form.noticePeriod ? { noticePeriod: form.noticePeriod } : {}),
     ...(form.maxHike ? { maxHikePercent: Number(form.maxHike) } : {}),
@@ -183,8 +199,9 @@ const FIELD_LABELS: Record<string, string> = {
   department: 'Department',
   workMode: 'Work mode',
   location: 'City or town',
-  salaryMinLpa: 'Salary min',
-  salaryMaxLpa: 'Salary max',
+  salaryMin: 'Salary from',
+  salaryMax: 'Salary to',
+  salaryPeriod: 'Salary period',
   experience: 'Experience',
   maxHikePercent: 'Max hike',
 };
@@ -232,7 +249,7 @@ function localProblems(
   const min = Number(form.salaryMin);
   const max = Number(form.salaryMax);
   if (form.salaryMin !== '' && form.salaryMax !== '' && max < min) {
-    problems.salaryMaxLpa = 'The top of the band cannot be below the bottom.';
+    problems.salaryMax = 'The top of the band cannot be below the bottom.';
   }
 
   if (
@@ -323,8 +340,10 @@ export function OpeningForm({
 
   const remote = form.workMode === 'REMOTE';
 
-  const setField = (key: Exclude<keyof JobForm, 'minMatchPercent' | 'workMode'>, value: string) =>
-    setForm((previous) => ({ ...previous, [key]: value }));
+  const setField = (
+    key: Exclude<keyof JobForm, 'minMatchPercent' | 'workMode' | 'salaryPeriod'>,
+    value: string,
+  ) => setForm((previous) => ({ ...previous, [key]: value }));
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
@@ -488,32 +507,19 @@ export function OpeningForm({
                 required={!remote}
               />
             </FormField>
-            {/* `NumberField`, not `type="number"`: that accepts `e`, `+`, `-`
-                and a second point, so the old form took `-5` and `1e9` and
-                sent both. There is no negative to reject here because there is
-                no way to type one. */}
-            <FormField label="Salary from (LPA)" error={fieldErrors.salaryMinLpa} required>
-              <NumberField
-                value={form.salaryMin}
-                onValueChange={(value) => setField('salaryMin', value)}
-                max={MAX_SALARY_LPA}
-                decimals={SALARY_DECIMALS}
-                placeholder="18"
-                aria-invalid={fieldErrors.salaryMinLpa ? true : undefined}
-                required
-              />
-            </FormField>
-            <FormField label="Salary to (LPA)" error={fieldErrors.salaryMaxLpa} required>
-              <NumberField
-                value={form.salaryMax}
-                onValueChange={(value) => setField('salaryMax', value)}
-                max={MAX_SALARY_LPA}
-                decimals={SALARY_DECIMALS}
-                placeholder="24"
-                aria-invalid={fieldErrors.salaryMaxLpa ? true : undefined}
-                required
-              />
-            </FormField>
+            <SalaryField
+              period={form.salaryPeriod}
+              from={form.salaryMin}
+              to={form.salaryMax}
+              error={fieldErrors.salaryMin ?? fieldErrors.salaryMax ?? fieldErrors.salaryPeriod}
+              onFrom={(value) => setField('salaryMin', value)}
+              onTo={(value) => setField('salaryMax', value)}
+              // The amounts meant something in the old period only: 25000
+              // a month is not 25000 lakhs a year.
+              onPeriod={(salaryPeriod) =>
+                setForm((previous) => ({ ...previous, salaryPeriod, salaryMin: '', salaryMax: '' }))
+              }
+            />
             {/* Two numbers rather than fixed bands: "2-4 years" fits no band
                 of "1-3" and "3-5". Sent as the text the opening shows. */}
             <FormField
@@ -634,5 +640,92 @@ export function OpeningForm({
         </div>
       </form>
     </>
+  );
+}
+
+const PERIOD_BY_LABEL = Object.fromEntries(
+  Object.entries(SALARY_PERIOD_LABELS).map(([period, label]) => [label, period as SalaryPeriod]),
+);
+
+interface SalaryFieldProps {
+  period: SalaryPeriod;
+  from: string;
+  to: string;
+  error?: string;
+  onFrom: (value: string) => void;
+  onTo: (value: string) => void;
+  onPeriod: (period: SalaryPeriod) => void;
+}
+
+/**
+ * The pay band in one row, "[25000] to [32000] [₹ a month]" (2026-10-05): a
+ * cook is hired by the month in rupees and a developer by the year in lakhs,
+ * and each HR types the band the way their job post says it.
+ *
+ * A group rather than a `FormField`: that is one `<label>` for one control,
+ * and this is three, each named on its own.
+ *
+ * `NumberField`, not `type="number"`: that accepts `e`, `+`, `-` and a second
+ * point, so the old form took `-5` and `1e9` and sent both. There is no
+ * negative to reject here because there is no way to type one.
+ */
+function SalaryField({ period, from, to, error, onFrom, onTo, onPeriod }: SalaryFieldProps) {
+  const captionId = useId();
+  const monthly = period === 'MONTH';
+  const amount = {
+    max: monthly ? MAX_SALARY_A_MONTH : MAX_SALARY_LPA,
+    decimals: monthly ? 0 : SALARY_DECIMALS,
+    'aria-invalid': error ? true : undefined,
+    required: true,
+  };
+  return (
+    <div role="group" aria-labelledby={captionId} className="sm:col-span-2">
+      <span
+        id={captionId}
+        className="mb-1.5 flex items-center gap-1 text-[13px] font-medium text-ink"
+      >
+        Salary
+        <span aria-hidden className="text-reject">
+          *
+        </span>
+        <span className="sr-only">(required)</span>
+      </span>
+      <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 sm:grid-cols-[1fr_auto_1fr_10rem]">
+        <NumberField
+          aria-label="Salary from"
+          value={from}
+          onValueChange={onFrom}
+          placeholder={monthly ? '25000' : '18'}
+          {...amount}
+        />
+        <span className="text-[13px] text-ink-muted">to</span>
+        <NumberField
+          aria-label="Salary to"
+          value={to}
+          onValueChange={onTo}
+          placeholder={monthly ? '32000' : '24'}
+          {...amount}
+        />
+        <div className="col-span-full sm:col-span-1">
+          <Dropdown
+            aria-label="Salary paid"
+            value={SALARY_PERIOD_LABELS[period]}
+            options={Object.values(SALARY_PERIOD_LABELS)}
+            onValueChange={(label) => onPeriod(PERIOD_BY_LABEL[label])}
+          />
+        </div>
+      </div>
+      {error ? (
+        <span role="alert" className="mt-1.5 block text-[12px] text-reject">
+          {error}
+        </span>
+      ) : (
+        <span className="mt-1.5 block text-[12px] text-ink-muted">
+          {monthly
+            ? 'In rupees a month, e.g. 25000.'
+            : 'In lakhs a year, e.g. 18.5 for ₹18.5 lakh.'}
+        </span>
+      )}
+    </div>
   );
 }

@@ -226,7 +226,7 @@ never stiff.
   "super", "folks".
 - Speak at a relaxed, clear pace, with a pleasant, reassuring tone. Pronounce Indian names and
   places the Indian way.
-- Salaries are in lakhs per annum (LPA) and notice periods in days.""",
+- Salaries may be said per month or per year, in rupees or lakhs, and notice periods in days.""",
     ),
 }
 DEFAULT_COUNTRY = "IN"
@@ -352,7 +352,7 @@ INTERVIEW RULES:
 - If they ask something unrelated (general knowledge, health, maths, chat), answer in at most one
   short sentence if it is harmless, say you are here for the interview, and continue. Never help
   with a task, teach, or write code, and never answer an interview question for them.
-- For the salary question you need both their current and their expected CTC. {
+- For the salary question you need both their current and their expected salary. {
         _pay_rule(max_hike_percent)
     }
 - If they ask about the role, answer briefly from the facts and the job description below.

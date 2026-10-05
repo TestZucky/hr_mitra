@@ -46,8 +46,9 @@ A_JOB: dict[str, Any] = {
     "department": "Engineering",
     "location": "Pune",
     "workMode": "HYBRID",
-    "salaryMinLpa": "18.00",
-    "salaryMaxLpa": "24.00",
+    "salaryPeriod": "YEAR",
+    "salaryMin": 1800000,
+    "salaryMax": 2400000,
 }
 
 NOW = datetime(2026, 9, 22, 12, 0, tzinfo=UTC)

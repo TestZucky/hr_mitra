@@ -1,13 +1,13 @@
 """The HTTP contract for jobs: what a request may contain, and what comes back."""
 
 from datetime import datetime
-from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validator
 from pydantic.alias_generators import to_camel
 
+from app.core.pay import MAX_YEARLY_RUPEES, SalaryPeriod, yearly
 from app.features.jobs.model import (
     DEFAULT_MIN_MATCH_PERCENT,
     MAX_AI_CALL_LIMIT,
@@ -39,9 +39,7 @@ from app.features.jobs.requirements import (
 MAX_TITLE_LENGTH = 200
 MAX_SHORT_TEXT_LENGTH = 100
 
-# 999.99 LPA, the most `numeric(5, 2)` holds. Nobody is hiring above it, and a
-# figure that large is a typo worth rejecting rather than storing.
-MAX_SALARY_LPA = Decimal("999.99")
+_TOO_HIGH = "must be at most ₹9.99 crore a year"
 
 
 class NewJob(BaseModel):
@@ -67,10 +65,12 @@ class NewJob(BaseModel):
     location: str = Field(min_length=1, max_length=MAX_SHORT_TEXT_LENGTH)
     work_mode: WorkMode
 
-    # Lakhs per annum, named so on the wire as well as on the column: `18` is
-    # meaningless without it. `ge=0` because a negative band is not a band.
-    salary_min_lpa: Decimal = Field(ge=0, le=MAX_SALARY_LPA)
-    salary_max_lpa: Decimal = Field(ge=0, le=MAX_SALARY_LPA)
+    # Whole rupees per month or per year (2026-10-05): a cook's ₹25,000 a
+    # month and a developer's ₹18,00,000 a year. The period comes first so
+    # the band's checks below can read it. `ge=0`: a negative band is not one.
+    salary_period: SalaryPeriod
+    salary_min: int = Field(ge=0, le=MAX_YEARLY_RUPEES)
+    salary_max: int = Field(ge=0, le=MAX_YEARLY_RUPEES)
 
     experience: str | None = Field(default=None, max_length=MAX_SHORT_TEXT_LENGTH)
     notice_period: str | None = Field(default=None, max_length=MAX_SHORT_TEXT_LENGTH)
@@ -87,9 +87,9 @@ class NewJob(BaseModel):
     ai_calls_enabled: bool = True
     ai_call_limit: int | None = Field(default=None, ge=1, le=MAX_AI_CALL_LIMIT)
 
-    @field_validator("salary_max_lpa")
+    @field_validator("salary_max")
     @classmethod
-    def _band_runs_forwards(cls, maximum: Decimal, info: ValidationInfo) -> Decimal:
+    def _band_runs_forwards(cls, maximum: int, info: ValidationInfo) -> int:
         """The database refuses this too (`ck_jobs_salary_range`). Here as well
         so the caller is told which field is wrong, rather than getting a 500
         from a constraint they cannot see.
@@ -98,9 +98,12 @@ class NewJob(BaseModel):
         reports against the body as a whole, and "something is wrong somewhere"
         is not what a form needs to highlight an input.
         """
-        minimum = info.data.get("salary_min_lpa")
+        minimum = info.data.get("salary_min")
         if minimum is not None and maximum < minimum:
             raise ValueError("must be at least the minimum salary")
+        period = info.data.get("salary_period")
+        if period is not None and yearly(maximum, period) > MAX_YEARLY_RUPEES:
+            raise ValueError(_TOO_HIGH)
         return maximum
 
 
@@ -120,8 +123,11 @@ class JobResponse(BaseModel):
     department: str | None
     location: str | None
     work_mode: str | None
-    salary_min_lpa: Decimal | None
-    salary_max_lpa: Decimal | None
+    # Whole rupees per `salary_period`; all three null on an opening older
+    # than the period.
+    salary_min: int | None
+    salary_max: int | None
+    salary_period: str | None
     experience: str | None
     notice_period: str | None
     min_match_percent: int
@@ -152,8 +158,9 @@ class JobResponse(BaseModel):
             department=job.department,
             location=job.location,
             work_mode=job.work_mode,
-            salary_min_lpa=job.salary_min_lpa,
-            salary_max_lpa=job.salary_max_lpa,
+            salary_min=job.salary_min,
+            salary_max=job.salary_max,
+            salary_period=job.salary_period,
             experience=job.experience,
             notice_period=job.notice_period,
             min_match_percent=job.min_match_percent,
@@ -343,8 +350,9 @@ class JobChanges(BaseModel):
     department: str | None = Field(default=None, min_length=1, max_length=MAX_SHORT_TEXT_LENGTH)
     location: str | None = Field(default=None, min_length=1, max_length=MAX_SHORT_TEXT_LENGTH)
     work_mode: WorkMode | None = None
-    salary_min_lpa: Decimal | None = Field(default=None, ge=0, le=MAX_SALARY_LPA)
-    salary_max_lpa: Decimal | None = Field(default=None, ge=0, le=MAX_SALARY_LPA)
+    salary_period: SalaryPeriod | None = None
+    salary_min: int | None = Field(default=None, ge=0, le=MAX_YEARLY_RUPEES)
+    salary_max: int | None = Field(default=None, ge=0, le=MAX_YEARLY_RUPEES)
     experience: str | None = Field(default=None, max_length=MAX_SHORT_TEXT_LENGTH)
     notice_period: str | None = Field(default=None, max_length=MAX_SHORT_TEXT_LENGTH)
     min_match_percent: int | None = Field(default=None, ge=0, le=100)

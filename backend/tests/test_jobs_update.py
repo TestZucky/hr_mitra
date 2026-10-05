@@ -6,8 +6,10 @@ job whose applications belong to no particular round.
 
 import asyncio
 from datetime import UTC, datetime
+from decimal import Decimal
 from http import HTTPStatus
 from typing import Any
+from uuid import UUID
 
 import pytest
 from httpx import AsyncClient, Response
@@ -16,7 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.features.audit_logs.model import AuditLog
 from app.features.hr_users.model import HrUser
-from app.features.jobs.model import JobStatus
+from app.features.jobs.model import Job, JobStatus
 from app.features.jobs.service import JOB_CLOSED, JOB_PUBLISHED, JOB_UPDATED
 from tests.database import PHRASE, committing_api, prepare_test_database, register_hr
 
@@ -28,8 +30,9 @@ A_JOB: dict[str, Any] = {
     "department": "Engineering",
     "location": "Pune",
     "workMode": "HYBRID",
-    "salaryMinLpa": "18.00",
-    "salaryMaxLpa": "24.00",
+    "salaryPeriod": "YEAR",
+    "salaryMin": 1800000,
+    "salaryMax": 2400000,
     "experience": "5 to 8 years",
 }
 
@@ -217,7 +220,7 @@ def test_only_what_was_sent_changes() -> None:
             body = response.json()
             assert body["title"] == "Staff Backend Engineer"
             assert body["department"] == A_JOB["department"]
-            assert body["salaryMinLpa"] == A_JOB["salaryMinLpa"]
+            assert body["salaryMin"] == A_JOB["salaryMin"]
             # Recorded as an edit, distinct from going live.
             assert await _actions(db) == ["auth.signed_in", "job.created", JOB_UPDATED]
 
@@ -250,11 +253,51 @@ def test_lowering_only_the_maximum_cannot_invert_the_band() -> None:
             await _sign_in(client, db)
             job_id = await _a_job(client)
 
-            response = await _patch(client, job_id, salaryMaxLpa="10.00")
+            response = await _patch(client, job_id, salaryMax=1_000_000)
 
             assert response.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
-            assert [error["field"] for error in response.json()["errors"]] == ["salaryMaxLpa"]
-            assert (await client.get(f"/jobs/{job_id}")).json()["salaryMaxLpa"] == "24.00"
+            assert [error["field"] for error in response.json()["errors"]] == ["salaryMax"]
+            assert (await client.get(f"/jobs/{job_id}")).json()["salaryMax"] == 2_400_000
+
+    asyncio.run(check())
+
+
+def test_a_band_moved_to_a_month_reads_back_and_keeps_the_old_columns_in_step() -> None:
+    """2026-10-05: a cook's ₹25,000 to ₹32,000 a month. The legacy LPA pair
+    follows it, so the previous release, rolled back to, reads 3 to 3.84."""
+
+    async def check() -> None:
+        async with committing_api() as (client, db):
+            await _sign_in(client, db)
+            job_id = await _a_job(client)
+
+            response = await _patch(
+                client, job_id, salaryPeriod="MONTH", salaryMin=25_000, salaryMax=32_000
+            )
+
+            assert response.status_code == HTTPStatus.OK
+            body = response.json()
+            assert (body["salaryPeriod"], body["salaryMin"], body["salaryMax"]) == (
+                "MONTH",
+                25_000,
+                32_000,
+            )
+            job = (await db.execute(select(Job).where(Job.id == UUID(job_id)))).scalar_one()
+            assert (job.salary_min_lpa, job.salary_max_lpa) == (Decimal("3.00"), Decimal("3.84"))
+
+    asyncio.run(check())
+
+
+def test_a_period_cannot_be_taken_away_from_its_amounts() -> None:
+    async def check() -> None:
+        async with committing_api() as (client, db):
+            await _sign_in(client, db)
+            job_id = await _a_job(client)
+
+            response = await _patch(client, job_id, salaryPeriod=None)
+
+            assert response.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
+            assert [error["field"] for error in response.json()["errors"]] == ["salaryPeriod"]
 
     asyncio.run(check())
 
@@ -395,7 +438,7 @@ def test_a_published_opening_keeps_what_its_candidates_are_judged_against() -> N
             assert requirements.status_code == HTTPStatus.CONFLICT
 
             allowed = await _patch(
-                client, job_id, minMatchPercent=70, salaryMaxLpa="30.00", department="Platform"
+                client, job_id, minMatchPercent=70, salaryMax=3_000_000, department="Platform"
             )
             assert allowed.status_code == HTTPStatus.OK
             # Sending a fixed field unchanged is not a change.

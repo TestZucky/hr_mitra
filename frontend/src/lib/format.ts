@@ -1,3 +1,5 @@
+import type { SalaryPeriod } from '@/types';
+
 const LOCALE = 'en-IN';
 
 /** "Priya Nair" -> "PN" */
@@ -31,20 +33,28 @@ export function formatDateTime(iso: string): string {
 }
 
 /**
- * `("18.00", "24.00")` -> `"₹18–24"`, and `"-"` when the band is unknown.
+ * An opening's pay band the way its job post writes it: `"₹18–24 LPA"` for a
+ * year, `"₹25,000–32,000 a month"` for a month (2026-10-05), and `"-"` when
+ * the band is unknown.
  *
- * The API sends `numeric` as a decimal string, so the trailing zeros are
- * dropped for display rather than the number being parsed, a band is written
- * in whole lakhs, and `Number("18.00")` is a round trip through a float for no
- * reason. Either end can be absent: the columns were added to `jobs` after rows
- * already existed, so an older opening genuinely has no answer.
+ * The API sends whole rupees and the period. A year is shown in lakhs, to at
+ * most two places (`1850000` is 18.5), and a month in rupees grouped the
+ * Indian way. Any of the three can be absent: an opening older than the
+ * columns genuinely has no answer.
  */
-export function formatSalaryRange(min: string | null, max: string | null): string {
-  if (min === null || max === null) return '-';
-  return `₹${trimDecimals(min)}–${trimDecimals(max)}`;
+export function formatSalaryRange(
+  min: number | null,
+  max: number | null,
+  period: SalaryPeriod | null,
+): string {
+  if (min === null || max === null || period === null) return '-';
+  if (period === 'MONTH') return `₹${amount(min)}–${amount(max)} a month`;
+  return `₹${amount(min / LAKH)}–${amount(max / LAKH)} LPA`;
 }
 
-/** `"18.00"` -> `"18"`, `"18.50"` -> `"18.5"`. */
-function trimDecimals(amount: string): string {
-  return amount.includes('.') ? amount.replace(/\.?0+$/, '') : amount;
+const LAKH = 100_000;
+
+/** `25000` -> `"25,000"`, `18.5` -> `"18.5"`. */
+function amount(value: number): string {
+  return value.toLocaleString(LOCALE, { maximumFractionDigits: 2 });
 }

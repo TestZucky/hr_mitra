@@ -44,8 +44,9 @@ const SAVED: Job = {
   department: 'Engineering',
   location: 'Pune',
   workMode: 'HYBRID',
-  salaryMinLpa: '18.00',
-  salaryMaxLpa: '24.00',
+  salaryMin: 1800000,
+  salaryMax: 2400000,
+  salaryPeriod: 'YEAR',
   experience: null,
   noticePeriod: '30 days',
   minMatchPercent: 60,
@@ -92,14 +93,18 @@ async function pickWorkMode(mode: string) {
   await user.click(screen.getByRole('option', { name: mode }));
 }
 
-async function fillAndSubmit({ file }: { file?: File } = {}) {
+async function fillAndSubmit({
+  file,
+  salaryFrom = '18',
+  salaryTo = '24',
+}: { file?: File; salaryFrom?: string; salaryTo?: string } = {}) {
   const user = userEvent.setup();
   await user.type(screen.getByLabelText(/job title/i), 'Senior Backend Engineer');
   await user.type(screen.getByLabelText(/department/i), 'Engineering');
   await pickWorkMode('Hybrid');
   await user.type(screen.getByLabelText(/city or town/i), 'Indore');
-  await user.type(screen.getByLabelText(/salary from/i), '18');
-  await user.type(screen.getByLabelText(/salary to/i), '24');
+  await user.type(screen.getByLabelText(/salary from/i), salaryFrom);
+  await user.type(screen.getByLabelText(/salary to/i), salaryTo);
   if (file) {
     await user.upload(screen.getByLabelText(/job description document/i), file);
   } else {
@@ -158,8 +163,9 @@ describe('CreateJobPage', () => {
       description: 'Python and PostgreSQL.',
       location: 'Indore, India',
       workMode: 'HYBRID',
-      salaryMinLpa: '18',
-      salaryMaxLpa: '24',
+      salaryPeriod: 'YEAR',
+      salaryMin: 1_800_000,
+      salaryMax: 2_400_000,
     });
     // Blank is not an answer, and the API rejects an unknown field, so an
     // untouched optional one is absent rather than an empty string.
@@ -306,7 +312,7 @@ describe('CreateJobPage', () => {
         status: 422,
         code: 'VALIDATION_ERROR',
         message: 'Request validation failed',
-        fieldErrors: [{ field: 'salaryMaxLpa', message: 'must be at least the minimum salary' }],
+        fieldErrors: [{ field: 'salaryMax', message: 'must be at least the minimum salary' }],
       }),
     );
     renderForm();
@@ -314,12 +320,12 @@ describe('CreateJobPage', () => {
     await fillAndSubmit();
 
     const field = await screen.findByText('must be at least the minimum salary');
-    // Inside the label, so it is read as part of the field rather than as a
-    // stray sentence elsewhere on the page.
-    expect(field.closest('label')).toHaveTextContent(/salary to/i);
+    // Inside the salary group, so it is read as part of the field rather than
+    // as a stray sentence elsewhere on the page.
+    expect(field.closest('[role="group"]')).toHaveAccessibleName(/salary/i);
     // And named in the summary, because on this form the field can be off
     // screen by the time the message appears.
-    expect(screen.getByText(/check salary max/i)).toBeInTheDocument();
+    expect(screen.getByText(/check salary to/i)).toBeInTheDocument();
     expect(navigate).not.toHaveBeenCalled();
   });
 
@@ -483,6 +489,34 @@ describe('CreateJobPage', () => {
     await user.upload(screen.getByLabelText(/job description document/i), A_PDF());
 
     expect(screen.getByLabelText(/^job description$/i)).toBeDisabled();
+  });
+
+  it("sends a cook's band by the month, in rupees (2026-10-05)", async () => {
+    createJob.mockResolvedValue(SAVED);
+    renderForm();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('combobox', { name: /salary paid/i }));
+    await user.click(screen.getByRole('option', { name: /a month/i }));
+
+    await fillAndSubmit({ salaryFrom: '25000', salaryTo: '32000' });
+
+    await waitFor(() => expect(createJob).toHaveBeenCalled());
+    expect(createJob.mock.calls[0][0]).toMatchObject({
+      salaryPeriod: 'MONTH',
+      salaryMin: 25_000,
+      salaryMax: 32_000,
+    });
+  });
+
+  it('empties the band when the period changes, since 25000 a month is not 25000 lakhs', async () => {
+    renderForm();
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText(/salary from/i), '18');
+
+    await user.click(screen.getByRole('combobox', { name: /salary paid/i }));
+    await user.click(screen.getByRole('option', { name: /a month/i }));
+
+    expect(screen.getByLabelText(/salary from/i)).toHaveValue('');
   });
 
   it('will not let a salary be negative, or letters', async () => {

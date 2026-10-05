@@ -30,8 +30,9 @@ A_JOB: dict[str, Any] = {
     "department": "Engineering",
     "location": "Pune",
     "workMode": "HYBRID",
-    "salaryMinLpa": "18.00",
-    "salaryMaxLpa": "24.00",
+    "salaryPeriod": "YEAR",
+    "salaryMin": 1800000,
+    "salaryMax": 2400000,
     "experience": "5 to 8 years",
     "noticePeriod": "60 days",
 }
@@ -86,7 +87,8 @@ def test_a_job_is_created_as_a_draft_and_comes_back() -> None:
             assert response.status_code == HTTPStatus.CREATED
             body = response.json()
             assert body["title"] == "Senior Backend Engineer"
-            assert body["salaryMinLpa"] == "18.00"
+            assert (body["salaryMin"], body["salaryMax"]) == (1_800_000, 2_400_000)
+            assert body["salaryPeriod"] == "YEAR"
             assert body["workMode"] == "HYBRID"
             # A new opening is a draft; publishing is a change to one that exists.
             assert body["status"] == JobStatus.DRAFT
@@ -173,12 +175,12 @@ def test_a_pay_band_that_runs_backwards_names_the_field() -> None:
         async with committing_api() as (client, db):
             await _sign_in(client, db)
 
-            response = await _create(client, salaryMinLpa="30.00", salaryMaxLpa="20.00")
+            response = await _create(client, salaryMin=3_000_000, salaryMax=2_000_000)
 
             assert response.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
             assert response.json()["errors"] == [
                 {
-                    "field": "salaryMaxLpa",
+                    "field": "salaryMax",
                     "message": "must be at least the minimum salary",
                 }
             ]
@@ -191,9 +193,13 @@ def test_a_pay_band_that_runs_backwards_names_the_field() -> None:
     ("overrides", "expected_field"),
     [
         ({"title": ""}, "title"),
-        ({"salaryMinLpa": "-1"}, "salaryMinLpa"),
-        ({"salaryMaxLpa": "10000"}, "salaryMaxLpa"),
-        ({"salaryMinLpa": "not a number"}, "salaryMinLpa"),
+        ({"salaryMin": -1}, "salaryMin"),
+        ({"salaryMax": 100_000_000}, "salaryMax"),
+        ({"salaryMin": "not a number"}, "salaryMin"),
+        # ₹90 lakh a month is ₹10.8 crore a year: past the cap only per month.
+        ({"salaryPeriod": "MONTH", "salaryMax": 9_000_000}, "salaryMax"),
+        ({"salaryPeriod": "WEEK"}, "salaryPeriod"),
+        ({"salaryPeriod": None}, "salaryPeriod"),
         ({"workMode": "SOMETIMES"}, "workMode"),
         ({"workMode": None}, "workMode"),
     ],
@@ -202,6 +208,9 @@ def test_a_pay_band_that_runs_backwards_names_the_field() -> None:
         "negative pay",
         "absurd pay",
         "pay not a number",
+        "absurd pay a month",
+        "unknown pay period",
+        "no pay period",
         "unknown work mode",
         "no work mode",
     ],

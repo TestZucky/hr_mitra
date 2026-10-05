@@ -32,7 +32,7 @@ from redis.asyncio import Redis
 from sqlalchemy import Select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core import rate_limit
+from app.core import pay, rate_limit
 from app.core.config import Settings
 from app.core.errors import ConflictError, ForbiddenError, NotFoundError, UnprocessableError
 from app.core.llm import LlmClient, load_prompt
@@ -1346,7 +1346,11 @@ async def score(
         _notice_flag(marked, subject),
     ]
     facts = [
-        assessment.salary_line(marked, subject.max_hike_percent if subject else None),
+        assessment.salary_line(
+            marked,
+            subject.max_hike_percent if subject else None,
+            subject.salary_period if subject else None,
+        ),
         (
             _score_against_the_bar(score, bar, subject)
             if score is not None
@@ -1549,10 +1553,10 @@ def _phrases(items: list[str]) -> list[str]:
 
 def _range_words(subject: applications.InterviewSubject | None) -> str:
     """The opening's salary range as the marking prompt reads it."""
-    if subject is None or subject.salary_max_lpa is None:
+    if subject is None:
         return "not stated"
-    low = f"{subject.salary_min_lpa:g} to " if subject.salary_min_lpa is not None else "up to "
-    return f"{low}{subject.salary_max_lpa:g} LPA"
+    words = pay.band_words(subject.salary_min, subject.salary_max, subject.salary_period)
+    return words or "not stated"
 
 
 async def _tell_the_hr(

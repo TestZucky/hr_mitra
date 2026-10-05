@@ -13,6 +13,7 @@ from sqlalchemy import ColumnExpressionArgument, Select, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.ownership import Scope
+from app.core.pay import SalaryPeriod, as_lpa
 from app.features.jobs.model import DEFAULT_MIN_MATCH_PERCENT, Job, JobStatus, WorkMode
 
 # The most openings one CV is matched against, the newest ones, if an HR ever
@@ -104,8 +105,9 @@ async def insert(
     department: str | None = None,
     location: str | None = None,
     work_mode: WorkMode | None = None,
-    salary_min_lpa: Decimal | None = None,
-    salary_max_lpa: Decimal | None = None,
+    salary_min: int | None = None,
+    salary_max: int | None = None,
+    salary_period: SalaryPeriod | None = None,
     experience: str | None = None,
     notice_period: str | None = None,
     min_match_percent: int = DEFAULT_MIN_MATCH_PERCENT,
@@ -124,8 +126,12 @@ async def insert(
             department=department,
             location=location,
             work_mode=work_mode,
-            salary_min_lpa=salary_min_lpa,
-            salary_max_lpa=salary_max_lpa,
+            salary_min=salary_min,
+            salary_max=salary_max,
+            salary_period=salary_period,
+            # Legacy, kept in step for a rollback (`Job.salary_min_lpa`).
+            salary_min_lpa=_lpa(salary_min, salary_period),
+            salary_max_lpa=_lpa(salary_max, salary_period),
             experience=experience,
             notice_period=notice_period,
             min_match_percent=min_match_percent,
@@ -185,3 +191,14 @@ async def own_counts(scope: Scope) -> dict[str, int]:
             "open": [Job.status == JobStatus.OPEN, Job.archived_at.is_(None)],
         },
     )
+
+
+def keep_lpa_in_step(job: Job) -> None:
+    """Write the legacy `salary_*_lpa` columns from the band in rupees, so the
+    previous release, if it is rolled back to, reads the band the HR set."""
+    job.salary_min_lpa = _lpa(job.salary_min, job.salary_period)
+    job.salary_max_lpa = _lpa(job.salary_max, job.salary_period)
+
+
+def _lpa(rupees: int | None, period: str | None) -> Decimal | None:
+    return None if rupees is None or period is None else as_lpa(rupees, period)

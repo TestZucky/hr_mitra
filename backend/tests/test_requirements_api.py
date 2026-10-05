@@ -33,8 +33,9 @@ A_JOB: dict[str, Any] = {
     "department": "Engineering",
     "location": "Pune",
     "workMode": "HYBRID",
-    "salaryMinLpa": "18.00",
-    "salaryMaxLpa": "24.00",
+    "salaryPeriod": "YEAR",
+    "salaryMin": 1800000,
+    "salaryMax": 2400000,
 }
 
 # What the HR would write by hand on the screen T13.3 builds.
