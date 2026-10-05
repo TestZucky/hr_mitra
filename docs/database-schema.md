@@ -143,8 +143,8 @@ erDiagram
         uuid id PK
         uuid hr_user_id FK "indexed, the owner"
         uuid job_id FK "indexed, null when uploaded from the jobs list and matched to none"
-        text status "CHECK: UPLOADED, PROCESSING, SCREENED, FAILED, SHORTLISTED, REJECTED"
-        text failure_reason "what HR is shown when status is FAILED"
+        text status "CHECK: UPLOADED, PROCESSING, SCREENED, FAILED, TELEPHONIC_ROUND, SHORTLISTED, REJECTED, NOT_A_CV"
+        text failure_reason "what HR is shown when status is FAILED or NOT_A_CV"
         text attention_done "CHECK: the overview pile the HR marked done with this candidate in it"
         text candidate_name "personal data, extracted from the CV"
         citext candidate_email "personal data; the index with hr_user_id waits for T30"

@@ -144,8 +144,9 @@ def test_an_injected_instruction_has_nowhere_to_land() -> None:
     per-requirement answers, which the HR can see, with the evidence behind
     them, and which the rules and the policy still weigh in code. A CV that
     claimed every opening's line of work would only be placed in one and
-    screened there like any other."""
-    assert set(CvReading.model_fields) == {"candidate", "matches", "roles"}
+    screened there like any other. One that called itself not a CV would only
+    skip itself, named on the opening for the HR to see (2026-10-05)."""
+    assert set(CvReading.model_fields) == {"document", "candidate", "matches", "roles"}
     assert not {"decision", "pass", "score", "recommendation", "verdict"} & set(
         ParsedCandidate.model_fields
     )

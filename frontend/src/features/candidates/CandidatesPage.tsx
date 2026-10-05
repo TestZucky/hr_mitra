@@ -54,7 +54,7 @@ export function CandidatesPage() {
   const stage = params.get('status') ?? '';
   const stageLabel =
     stage !== '' && stage in APPLICATION_STATUS_FILTERS
-      ? APPLICATION_STATUS_FILTERS[stage as ApplicationStatus]
+      ? APPLICATION_STATUS_FILTERS[stage as keyof typeof APPLICATION_STATUS_FILTERS]
       : null;
   // The same: only the overview's interview cards link here with one.
   const interview = params.get('interview') ?? '';

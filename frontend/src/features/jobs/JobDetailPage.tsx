@@ -38,7 +38,7 @@ import { ApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { formatSalaryRange } from '@/lib/format';
 import { paths } from '@/routes/paths';
-import type { ApplicationStats, ApplicationStatus, JobStatus } from '@/types';
+import type { ApplicationStats, ApplicationStatus, ApplicationSummary, JobStatus } from '@/types';
 import { archiveJob, changeJobStatus, restoreJob } from './api';
 import { CandidatesTable } from './components/CandidatesTable';
 import { CvUploadCard } from './components/CvUploadCard';
@@ -55,6 +55,7 @@ import {
 } from './constants';
 import { whereText } from './locations';
 import { useApplicationStats } from './useApplicationStats';
+import { useSkippedFiles } from './useSkippedFiles';
 import { useRequirements } from './useRequirements';
 import { APPLICATIONS_PAGE_SIZE, useApplications, type ApplicationsState } from './useApplications';
 import { useJob } from './useJob';
@@ -125,6 +126,7 @@ export function JobDetailPage() {
   // Asked again when the rows change and when the bar moves: moving it
   // re-labels candidates (D23) without changing a single row.
   const stats = useApplicationStats(jobId, `${applications.revision}:${job?.minMatchPercent}`);
+  const skipped = useSkippedFiles(jobId, applications.revision);
 
   // Opened by the create flow's navigation, once: a reload or a link to this
   // page is somebody coming back to it, not somebody who has just made it.
@@ -396,6 +398,7 @@ export function JobDetailPage() {
                   </div>
                 </div>
                 <ListNote applications={applications} stats={stats} />
+                <SkippedNote skipped={skipped} />
               </div>
 
               <CandidatesTable applications={applications.applications} isFiltered={isFiltered} />
@@ -923,6 +926,30 @@ function ScreeningProgress({
         screened
       </span>
     </div>
+  );
+}
+
+/** The uploaded files that were not CVs, by name, so a real CV misjudged as
+ * something else is seen rather than lost. Each one's reason on hover. */
+function SkippedNote({ skipped }: { skipped: ApplicationSummary[] }) {
+  if (skipped.length === 0) return null;
+  return (
+    <Note>
+      <span>
+        {skipped.length === 1
+          ? 'Skipped 1 file that was not a CV: '
+          : `Skipped ${skipped.length} files that were not CVs: `}
+        {skipped.map((file, index) => (
+          <span key={file.id}>
+            {index > 0 && ', '}
+            <span title={file.failureReason ?? undefined} className="font-medium text-ink">
+              {file.cvFileName}
+            </span>
+          </span>
+        ))}
+        .
+      </span>
+    </Note>
   );
 }
 

@@ -81,6 +81,7 @@ CANDIDATE_PARSED = "application.candidate_parsed"
 CANDIDATE_NOT_PARSED = "application.candidate_not_parsed"
 CV_MATCHED = "application.matched"
 CV_NOT_MATCHED = "application.not_matched"
+CV_NOT_A_CV = "application.not_a_cv"
 QUESTIONS_WRITTEN = "application.prescreen_questions_written"
 QUESTIONS_FAILED = "application.prescreen_questions_failed"
 INTERVIEW_QUESTIONS_WRITTEN = "application.interview_questions_written"
@@ -436,6 +437,10 @@ class Filters:
             )
         if self.status is not None:
             found.append(repository.with_status(self.status))
+        else:
+            # A file that was not a CV is nobody's candidate, so it is only
+            # listed, or counted, when asked for by name.
+            found.append(repository.without_status(ApplicationStatus.NOT_A_CV))
         if self.search:
             found.append(repository.matching_text(self.search))
         if self.interviewed is not None:
@@ -681,7 +686,7 @@ async def stats(scope: Scope, job_id: UUID, calls: Calls) -> Stats:
     counts = await repository.count_each(
         scope,
         {
-            "total": [],
+            "total": decided(),
             "passed": decided(Narrowing.PASS),
             "review": decided(Narrowing.REVIEW),
             "rejected": decided(Narrowing.REJECT),
@@ -1074,6 +1079,11 @@ async def screen_cv(db: AsyncSession, scope: Scope, llm: LlmClient, application_
     3. The rules, the model's answers where the rules could not tell, and the
        policy decide, and the decision is recorded (T17.3).
 
+    **A file that is not a CV is skipped** (2026-10-05), before any of that:
+    the opening's own job description, caught in code before the model is
+    asked, or anything the model says is not a CV. It ends NOT_A_CV, with no
+    screening and no candidate details, and its CV is given back.
+
     **A CV that already reached a decision is left alone.** `extract_cv_text`
     sends an unreadable one to a person as a REVIEW and marks it SCREENED
     there; running on it again would pay a model to second-guess a row that has
@@ -1113,7 +1123,24 @@ async def screen_cv(db: AsyncSession, scope: Scope, llm: LlmClient, application_
         if application.job_id is not None
         else (await jobs.open_for_matching(scope))[:MAX_OPENINGS_PER_READ]
     )
+    copied = next(
+        (
+            job
+            for job in openings
+            if candidates.copies_job_description(application.cv_parsed_text, job.description)
+        ),
+        None,
+    )
+    if copied is not None:
+        await _skip_not_a_cv(
+            db, scope, application, f"the job description of {copied.title}", "jd_copy"
+        )
+        return
+
     read = await _read(scope, llm, application, openings, placing=application.job_id is None)
+    if read and read.not_a_cv:
+        await _skip_not_a_cv(db, scope, application, read.not_a_cv, "model")
+        return
     parsed = read.parsed if read else None
     if read:
         application.cv_parsed_data = read.parsed
@@ -1273,6 +1300,26 @@ async def _place(
         },
     )
     return best
+
+
+async def _skip_not_a_cv(
+    db: AsyncSession, scope: Scope, application: Application, what: str, cause: str
+) -> None:
+    """Set aside a file that is not a CV, `what` saying what it is instead,
+    and give its CV back: the HR got no candidate for it."""
+    application.status = ApplicationStatus.NOT_A_CV
+    application.failure_reason = f"This looks like {what}, not a CV, so it was skipped."
+    await _give_cv_back(db, scope)
+    await db.flush()
+    logger.info(
+        "an uploaded file was not a CV",
+        extra={
+            "event": CV_NOT_A_CV,
+            "hrUserId": str(scope.hr_user_id),
+            "applicationId": str(application.id),
+            "cause": cause,
+        },
+    )
 
 
 def _log_not_screened(scope: Scope, application_id: UUID, cause: str) -> None:
@@ -2282,7 +2329,7 @@ async def totals(scope: Scope, *, attended: Select[tuple[UUID]]) -> Totals:
     counts = await repository.count_each(
         scope,
         {
-            "cvs": [],
+            "cvs": Filters().criteria(scope),
             "passed": Filters(decision=Narrowing.PASS).criteria(scope),
             "phone_screens": [repository.named_by(attended)],
             "shortlisted": [repository.with_status(ApplicationStatus.SHORTLISTED)],

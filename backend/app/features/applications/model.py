@@ -15,6 +15,9 @@ class ApplicationStatus(StrEnum):
 
     `UPLOADED` the moment the file is stored, `PROCESSING` while the worker has
     it, then `SCREENED` with a decision or `FAILED` with a `failure_reason`.
+    `NOT_A_CV` (2026-10-05) is a file that turned out to be something else, a
+    job description or an offer letter: never screened, its CV given back, and
+    left out of every list and count unless asked for by name.
 
     After that the candidate's own line (D23): a PASS moves on to
     `TELEPHONIC_ROUND` by itself, a REVIEW when the HR says so; from there the
@@ -30,6 +33,7 @@ class ApplicationStatus(StrEnum):
     TELEPHONIC_ROUND = "TELEPHONIC_ROUND"
     SHORTLISTED = "SHORTLISTED"
     REJECTED = "REJECTED"
+    NOT_A_CV = "NOT_A_CV"
 
 
 class AttentionPile(StrEnum):
@@ -117,7 +121,8 @@ class Application(Owned, TimestampMixin, Base):
 
     status: Mapped[str] = mapped_column(server_default=ApplicationStatus.UPLOADED)
     # What the HR is shown when `status` is FAILED, "the PDF has no text in
-    # it", not a stack trace. Null at every other status.
+    # it", not a stack trace, or NOT_A_CV, what the file was instead. Null at
+    # every other status.
     failure_reason: Mapped[str | None]
     # When the HR moved this candidate on against the AI (2026-09-29): a CV the
     # analysis rejected, into the telephonic round, or a call the AI interview
