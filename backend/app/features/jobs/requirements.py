@@ -20,6 +20,7 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 from app.core.llm import ReasoningEffort
+from app.core.pay import MAX_YEARLY_RUPEES, SalaryPeriod, yearly
 
 # What the worker's side of this is called on the queue (`tasks.py`). Here
 # rather than there because both the service that queues it and the worker that
@@ -37,7 +38,10 @@ PROMPT_NAME = "extract_requirements"
 # v5 (2026-10-03): also what the HR entered on the form (location, work mode,
 # experience, notice period), which wins over the description: a JD often
 # says no notice period while the form does.
-PROMPT_VERSION = "v5"
+# v6 (2026-10-05): also the `posting`, the form's details read from the JD
+# (title, department, work mode, city, pay), so an opening can start from a
+# JD alone and the HR only checks the form: the same one call, not a second.
+PROMPT_VERSION = "v6"
 
 # None: this is copying a list out of a document, not working anything out, and
 # at the provider's default the thinking took 34 s of a 37 s call. Measured on
@@ -165,12 +169,36 @@ class RoleProfile(BaseModel):
     )
 
 
+class PostingWorkMode(StrEnum):
+    """`jobs.WorkMode`'s values, repeated here so the model's schema does not
+    reach into the jobs model."""
+
+    ONSITE = "ONSITE"
+    HYBRID = "HYBRID"
+    REMOTE = "REMOTE"
+
+
+class PostingDetails(BaseModel):
+    """The opening's form as the JD states it (2026-10-05, v6): what a draft
+    made from a JD alone is filled in with, for the HR to check. Every field
+    may be empty, and the pay is never guessed."""
+
+    title: str | None = Field(default=None, description="The job title the JD names.")
+    department: str | None = Field(default=None, description="The team or function, if said.")
+    work_mode: PostingWorkMode | None = None
+    city: str | None = Field(default=None, description="The city or town of the work.")
+    salary_min: int | None = Field(default=None, description="Whole rupees per period.")
+    salary_max: int | None = Field(default=None, description="Whole rupees per period.")
+    salary_period: SalaryPeriod | None = None
+
+
 class ExtractedRequirements(BaseModel):
     """The model's whole answer. A wrapper, because the API cannot be
     constrained to a bare list, the schema it takes has to be an object."""
 
     requirements: list[Requirement]
     profile: RoleProfile = Field(default_factory=RoleProfile)
+    posting: PostingDetails = Field(default_factory=PostingDetails)
 
 
 def render(prompt_text: str, *, title: str, description: str, form: str = "") -> str:
@@ -235,8 +263,13 @@ def _bounded(item: Requirement) -> Requirement:
     """This item inside the limits the HTTP contract reads it back with."""
     alternatives = [_shortened(a) for a in item.alternatives if a.strip()]
     years = item.minimum_years
+    # Only EXPERIENCE carries years, so an entry the model gave years to is
+    # one ("2 years driving experience" filed as a SKILL), and is checked as
+    # one: the minimum is what rejects a candidate with less.
+    kind = RequirementKind.EXPERIENCE if years is not None else item.kind
     return item.model_copy(
         update={
+            "kind": kind,
             "label": _shortened(item.label),
             "alternatives": alternatives[:MAX_ALTERNATIVES],
             "minimum_years": years if years is None or 0 <= years <= MAX_YEARS else None,
@@ -413,3 +446,77 @@ def _notice_days(text: str | None) -> int | None:
 def _plain(years: float) -> str:
     """4.0 is "4", 1.5 is "1.5"."""
     return f"{years:g}"
+
+
+# How long the form's own fields may be, mirroring `jobs/resource.py`.
+MAX_POSTING_TITLE = 200
+MAX_POSTING_TEXT = 100
+
+
+def form_from_jd(
+    posting: PostingDetails, stored: list[dict[str, Any]], profile: dict[str, Any] | None
+) -> dict[str, Any]:
+    """The opening's form fields as the JD states them, for a draft made from
+    a JD alone (`jobs.service.create_draft`): only what the answer gives, in
+    the form's own shapes ("2-4 years", "30 days", "Pune, India"). A field it
+    does not give is left out, never filled with a guess."""
+    fields: dict[str, Any] = {}
+    title = (posting.title or "").strip()[:MAX_POSTING_TITLE]
+    if title:
+        fields["title"] = title
+    department = (posting.department or "").strip()[:MAX_POSTING_TEXT]
+    if department:
+        fields["department"] = department
+    if posting.work_mode is not None:
+        fields["work_mode"] = posting.work_mode.value
+    city = (posting.city or "").strip()
+    if city and posting.work_mode != PostingWorkMode.REMOTE:
+        # India only at launch, and the form writes a place this way.
+        fields["location"] = f"{city}, India"[:MAX_POSTING_TEXT]
+    fields.update(_salary(posting))
+    minimum = next(
+        (item.get("minimum_years") for item in stored if _required_experience(item)), None
+    )
+    experience = _experience_text(minimum, (profile or {}).get("experience_max_years"))
+    if experience:
+        fields["experience"] = experience
+    notice = (profile or {}).get("max_notice_days")
+    if isinstance(notice, int):
+        fields["notice_period"] = "Immediate" if notice == 0 else f"{notice} days"
+    return fields
+
+
+def _salary(posting: PostingDetails) -> dict[str, Any]:
+    """The pay band, or nothing: a period with at least a top, no end below
+    nought, the ends the right way round, and nothing past the cap."""
+    low, high, period = posting.salary_min, posting.salary_max, posting.salary_period
+    if period is None or high is None:
+        return {}
+    low = high if low is None else low
+    if low < 0 or high < low or yearly(high, period) > MAX_YEARLY_RUPEES:
+        return {}
+    return {"salary_min": low, "salary_max": high, "salary_period": period.value}
+
+
+def _experience_text(low: Any, high: Any) -> str | None:
+    """Years as the form writes them (`experienceText` in the browser):
+    "2-4 years", "3+ years", "Up to 4 years", "Fresher", "4 years"."""
+
+    def whole(value: Any) -> int | None:
+        return int(value) if isinstance(value, int | float) and value == int(value) else None
+
+    def years(count: int) -> str:
+        return f"{count} {'year' if count == 1 else 'years'}"
+
+    low_years, high_years = whole(low), whole(high)
+    if low_years is None and high_years is None:
+        return None
+    if high_years is None:
+        return f"{low_years}+ years" if low_years else None
+    if high_years == 0:
+        return "Fresher"
+    if not low_years:
+        return f"Up to {years(high_years)}"
+    if low_years == high_years:
+        return years(low_years)
+    return f"{low_years}-{high_years} years"

@@ -64,6 +64,7 @@ from app.features.jobs.service import (
     JOB_PUBLISHED,
     JOB_RESTORED,
     JOB_RESUMED,
+    JOB_REVIEWED,
     JOB_UPDATED,
     REQUIREMENTS_CORRECTED,
 )
@@ -103,6 +104,8 @@ AUDITED: dict[tuple[str, str], str] = {
     ("POST", "/auth/password-reset"): PASSWORD_RESET_REQUESTED,
     ("POST", "/auth/password-reset/confirm"): PASSWORD_RESET,
     ("POST", "/jobs"): JOB_CREATED,
+    ("POST", "/jobs/drafts"): JOB_CREATED,
+    ("POST", "/jobs/{job_id}/review"): JOB_REVIEWED,
     ("PATCH", "/jobs/{job_id}"): JOB_UPDATED,
     ("POST", "/jobs/{job_id}/archive"): JOB_ARCHIVED,
     ("POST", "/jobs/{job_id}/restore"): JOB_RESTORED,

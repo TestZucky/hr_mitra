@@ -4,7 +4,7 @@ from enum import StrEnum
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import CheckConstraint, Integer, Numeric, SmallInteger, text
+from sqlalchemy import CheckConstraint, Integer, Numeric, SmallInteger, func, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -180,3 +180,10 @@ class Job(Owned, TimestampMixin, Base):
     # something that happened to the hiring, archiving is a decision about the
     # HR's own screen, and either can be true without the other.
     archived_at: Mapped[datetime | None]
+
+    # When the HR confirmed the opening's form (2026-10-05). A draft made from
+    # a JD alone (`create_draft`) has none until the HR reviews the form it
+    # was read into: until then it counts against no plan and cannot be
+    # published. Every other opening was made through the whole form, so the
+    # default stamps it, and the previous release's inserts with it.
+    reviewed_at: Mapped[datetime | None] = mapped_column(server_default=func.now())

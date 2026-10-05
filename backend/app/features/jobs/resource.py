@@ -42,9 +42,11 @@ MAX_SHORT_TEXT_LENGTH = 100
 _TOO_HIGH = "must be at most ₹9.99 crore a year"
 
 
-class NewJob(BaseModel):
-    """`extra="forbid"`: a field nobody reads is a field somebody thinks works.
+class JobForm(BaseModel):
+    """The opening's form: what `POST /jobs` takes beside the description, and
+    all `POST /jobs/{id}/review` takes, for a draft that already has one.
 
+    `extra="forbid"`: a field nobody reads is a field somebody thinks works.
     No `status`, a job is created as a draft, which is what the form's one
     button says. Publishing it is a change to a job that exists, and belongs
     with the endpoint that makes those.
@@ -53,14 +55,6 @@ class NewJob(BaseModel):
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True, extra="forbid")
 
     title: str = Field(min_length=1, max_length=MAX_TITLE_LENGTH)
-
-    # **Optional, because the JD can arrive as a file instead** (T09.2b). The
-    # form offers pasting the text *or* attaching a document, and one of them
-    # is a second request, so this endpoint cannot be the place that insists
-    # on there being either. What fills an empty description is `attach_jd`,
-    # which reads the file's text into it; an opening with neither simply has
-    # no requirements to extract, which `requirements_status` already says.
-    description: str = Field(default="", max_length=MAX_DESCRIPTION_LENGTH)
     department: str = Field(min_length=1, max_length=MAX_SHORT_TEXT_LENGTH)
     location: str = Field(min_length=1, max_length=MAX_SHORT_TEXT_LENGTH)
     work_mode: WorkMode
@@ -106,6 +100,22 @@ class NewJob(BaseModel):
             raise ValueError(_TOO_HIGH)
         return maximum
 
+    def fields(self) -> dict[str, Any]:
+        """The form as the job's own fields, for `review`."""
+        return self.model_dump(by_alias=False)
+
+
+class NewJob(JobForm):
+    """An opening made through the whole form at once (and Duplicate)."""
+
+    # **Optional, because the JD can arrive as a file instead** (T09.2b). The
+    # form offers pasting the text *or* attaching a document, and one of them
+    # is a second request, so this endpoint cannot be the place that insists
+    # on there being either. What fills an empty description is `attach_jd`,
+    # which reads the file's text into it; an opening with neither simply has
+    # no requirements to extract, which `requirements_status` already says.
+    description: str = Field(default="", max_length=MAX_DESCRIPTION_LENGTH)
+
 
 class JobResponse(BaseModel):
     """What a job looks like to a client.
@@ -143,6 +153,9 @@ class JobResponse(BaseModel):
 
     status: str
     requirements_status: str
+    # When the HR checked and saved the form, or null for a draft made from a
+    # JD alone whose form is still waiting for them (2026-10-05).
+    reviewed_at: datetime | None
     # When the HR put this opening away, or null while it is in their list. The
     # moment rather than a boolean: a client showing "Archived" can say when,
     # and the one question somebody asks about an opening that is not in the
@@ -170,6 +183,7 @@ class JobResponse(BaseModel):
             jd_file_name=job.jd_file_name,
             status=job.status,
             requirements_status=job.requirements_status,
+            reviewed_at=job.reviewed_at,
             archived_at=job.archived_at,
         )
 
