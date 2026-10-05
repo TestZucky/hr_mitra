@@ -32,6 +32,7 @@ from app.features.applications.resource import (
     CvDownload,
     ErasureResult,
     HrDecision,
+    ProgressResponse,
     SortOrder,
     TotalsResponse,
     UploadResult,
@@ -307,6 +308,21 @@ async def totals(scope: CallerScope) -> TotalsResponse:
     return TotalsResponse.of(
         await service.totals(scope, attended=interviews.calls_of(scope).attended)
     )
+
+
+@application_router.get("/progress", responses=problems(401, 422))
+async def progress(
+    scope: CallerScope,
+    ids: Annotated[
+        list[UUID],
+        Query(min_length=1, max_length=service.MAX_CV_FILES, description="The batch's ids"),
+    ],
+) -> ProgressResponse:
+    """How many CVs of one uploaded batch the worker has finished with, for the
+    upload card's spinner. `ids` are the `applicationId`s the upload answered
+    with, at most one batch. Cheap on purpose, a screen polls it while the
+    batch is read. Not audited, like the lists."""
+    return ProgressResponse.of(await service.progress(scope, ids))
 
 
 @application_router.get("/attention", responses=problems(401))

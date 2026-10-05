@@ -2346,6 +2346,35 @@ async def totals(scope: Scope, *, attended: Select[tuple[UUID]]) -> Totals:
 
 
 @dataclass(frozen=True, slots=True)
+class Progress:
+    """How far one batch of the caller's CVs has got, for the upload card."""
+
+    total: int
+    done: int
+
+
+async def progress(scope: Scope, application_ids: Collection[UUID]) -> Progress:
+    """How many of these CVs the worker has finished with, in one query.
+
+    **Done is anything past PROCESSING**: screened, failed, or found not to be
+    a CV. Ids that are not the caller's are not counted, rather than refused,
+    so the answer says nothing about another HR's rows.
+    """
+    counts = await repository.count_each(
+        scope,
+        {
+            "total": [],
+            "done": [
+                repository.without_status(ApplicationStatus.UPLOADED),
+                repository.without_status(ApplicationStatus.PROCESSING),
+            ],
+        },
+        repository.with_id_in(application_ids),
+    )
+    return Progress(total=counts["total"], done=counts["done"])
+
+
+@dataclass(frozen=True, slots=True)
 class InterviewSets:
     """The interview subqueries the overview's piles are made of, which
     `interviews` builds and this feature cannot import: the UNSURE calls, the

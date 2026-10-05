@@ -9,6 +9,7 @@ import type { Allowance, JobStatus } from '@/types';
 import { MAX_CV_FILES } from '../constants';
 import { filesFromDrop } from '../filesFromDrop';
 import { useCvUpload, type CvState, type PickedCv } from '../useCvUpload';
+import { useUploadProgress } from '../useUploadProgress';
 
 /**
  * Bulk CV upload, the main action of the product.
@@ -143,7 +144,7 @@ export function CvUploadCard({
   const {
     files,
     pendingCount,
-    addedCount,
+    addedIds,
     uploading,
     batchProblem,
     error,
@@ -151,7 +152,12 @@ export function CvUploadCard({
     remove,
     send,
     reset,
+    clearAdded,
   } = useCvUpload(jobId);
+  const progress = useUploadProgress(addedIds);
+  // An added CV is summed up by the progress line rather than kept as a row:
+  // the rows left are the ones still to send, or to fix.
+  const rows = files.filter((cv) => cv.state !== 'added');
   const { freePlan, refresh: refreshFreePlan } = useFreePlan();
   const [dragging, setDragging] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -345,20 +351,32 @@ export function CvUploadCard({
         </div>
       )}
 
-      {files.length > 0 && (
+      {addedIds.length > 0 && (
+        <AnalysisProgress
+          total={progress?.total ?? addedIds.length}
+          done={progress?.done ?? 0}
+          finished={progress?.finished ?? false}
+          gaveUp={progress?.gaveUp ?? false}
+          onDismiss={clearAdded}
+        />
+      )}
+
+      {rows.length > 0 && (
         <>
           <ul className="max-h-80 divide-y divide-line-soft overflow-y-auto border-t border-line-soft">
-            {files.map((cv) => (
+            {rows.map((cv) => (
               <FileRow key={cv.key} cv={cv} onRemove={() => remove(cv.key)} busy={uploading} />
             ))}
           </ul>
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line-soft bg-surface-muted px-5 py-3">
             {/* Not "results appear below": this card is on two screens now,
                 and the candidate list is under it on only one of them. */}
-            <p className="text-[12px] text-ink-muted" role="status">
-              {addedCount > 0
-                ? `${addedCount} of ${files.length} added. Screening has started.`
-                : `${files.length} ${files.length === 1 ? 'file' : 'files'} chosen.`}
+            <p className="text-[12px] text-ink-muted">
+              {uploading
+                ? 'Uploading…'
+                : pendingCount > 0
+                  ? `${pendingCount} ${pendingCount === 1 ? 'file' : 'files'} to send.`
+                  : `${rows.length} ${rows.length === 1 ? 'file was' : 'files were'} not added.`}
             </p>
             <div className="flex items-center gap-1.5">
               <Button variant="quiet" size="sm" onClick={reset} disabled={uploading}>
@@ -369,6 +387,65 @@ export function CvUploadCard({
         </>
       )}
     </Card>
+  );
+}
+
+/**
+ * What became of the CVs the card has sent, once the upload itself is over:
+ * a spinner and a count while the worker reads them, then a tick.
+ *
+ * **Said to be safe to leave.** The reading happens on the server, and a
+ * batch of a hundred takes minutes; an HR watching a list of file names has
+ * nothing to do, and no reason to think they may go.
+ */
+function AnalysisProgress({
+  total,
+  done,
+  finished,
+  gaveUp,
+  onDismiss,
+}: {
+  total: number;
+  done: number;
+  finished: boolean;
+  gaveUp: boolean;
+  onDismiss: () => void;
+}) {
+  const cvs = total === 1 ? 'CV' : 'CVs';
+  return (
+    <div className="flex items-start gap-3 border-t border-line-soft px-5 py-4" role="status">
+      {finished ? (
+        <Check size={18} strokeWidth={2.5} aria-hidden className="mt-0.5 shrink-0 text-primary" />
+      ) : (
+        <Loader
+          size={18}
+          strokeWidth={2}
+          aria-hidden
+          className={cn('mt-0.5 shrink-0 text-primary', !gaveUp && 'animate-spin')}
+        />
+      )}
+      <div className="min-w-0 flex-1">
+        <p className="text-[13px] font-semibold text-ink">
+          {finished ? `All ${total} ${cvs} analysed` : `Analysing ${cvs}: ${done} of ${total} done`}
+        </p>
+        <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-surface-active" aria-hidden>
+          <div
+            className="h-full rounded-full bg-primary transition-[width] duration-500 ease-out-quint"
+            style={{ width: `${total === 0 ? 0 : Math.round((done / total) * 100)}%` }}
+          />
+        </div>
+        <p className="mt-2 text-[12px] leading-[1.5] text-ink-muted">
+          {finished
+            ? 'The results are in the candidate lists.'
+            : 'This carries on in the background, so you can leave this page. Each CV shows up in its candidate list once it is done.'}
+        </p>
+      </div>
+      {finished && (
+        <Button variant="quiet" size="sm" onClick={onDismiss} className="-my-1">
+          Done
+        </Button>
+      )}
+    </div>
   );
 }
 
