@@ -33,22 +33,17 @@ export const VIDEOS = {
     description:
       'Watch a candidate take an HR Mitra AI phone screen in the browser, then see the score, the summary and the answers the HR team gets.',
   },
-  howTo: {
-    youtubeId: '',
-    uploadDate: '',
-    title: 'How to use HR Mitra in 2 minutes',
-    description:
-      'Create an opening, upload CVs, review the ranked shortlist with its reasons, and see the AI phone screens of the candidates who pass.',
-  },
 } satisfies Record<string, Video>;
 
 export function isPublished(video: Video): boolean {
   return Boolean(video.youtubeId && video.uploadDate);
 }
 
-/** YouTube's own still for a video, 480 by 360, which every video has. */
+/** YouTube's own still for a video, 1280 by 720 (2026-10-06): the 480 by 360
+ * one was soft at the demo's 880px on the hero. YouTube makes it for every HD
+ * upload, which both videos are; check a new video has one before adding it. */
 export function thumbnailOf(video: Video): string {
-  return `https://i.ytimg.com/vi/${video.youtubeId}/hqdefault.jpg`;
+  return `https://i.ytimg.com/vi/${video.youtubeId}/maxresdefault.jpg`;
 }
 
 /** The player, from YouTube's privacy-enhanced domain: no YouTube cookies

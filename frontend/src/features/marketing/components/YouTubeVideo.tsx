@@ -36,8 +36,8 @@ export function YouTubeVideo({ video, className }: { video: Video; className?: s
           <img
             src={thumbnailOf(video)}
             alt=""
-            width={480}
-            height={360}
+            width={1280}
+            height={720}
             loading="lazy"
             decoding="async"
             className="absolute inset-0 size-full object-cover opacity-90 transition-opacity group-hover:opacity-100"

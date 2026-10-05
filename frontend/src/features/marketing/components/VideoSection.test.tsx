@@ -39,11 +39,16 @@ describe('product videos', () => {
     expect(types('/ai-phone-screening')).not.toContain('VideoObject');
   });
 
-  it('show the demo and a real AI phone screen on the front page (2026-10-06)', () => {
-    render(<VideoSection />);
+  it('put the demo on the hero seam and a real AI phone screen further down (2026-10-06)', () => {
+    render(
+      <>
+        <HeroVideo />
+        <VideoSection />
+      </>,
+    );
 
-    expect(screen.getByRole('heading', { name: 'See HR Mitra in action' })).toBeVisible();
     expect(screen.getByRole('button', { name: /play: hr mitra product demo/i })).toBeVisible();
+    expect(screen.getByRole('heading', { name: 'Watch a real AI phone screen' })).toBeVisible();
     expect(screen.getByRole('button', { name: /play: a real ai phone screen/i })).toBeVisible();
     expect(types('/').filter((type) => type === 'VideoObject')).toHaveLength(2);
     expect(types('/ai-phone-screening')).toContain('VideoObject');
@@ -58,13 +63,5 @@ describe('product videos', () => {
     expect(document.querySelector('iframe')?.getAttribute('src')).toBe(
       'https://www.youtube-nocookie.com/embed/rNFvHsEO5yA?autoplay=1&rel=0',
     );
-  });
-
-  it('put a how-to, once there is one, between the hero and the next section', () => {
-    VIDEOS.howTo.youtubeId = 'xyz789';
-    VIDEOS.howTo.uploadDate = '2026-10-10';
-    render(<HeroVideo />);
-
-    expect(screen.getByRole('button', { name: /play: how to use hr mitra/i })).toBeVisible();
   });
 });

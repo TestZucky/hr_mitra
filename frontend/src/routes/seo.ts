@@ -278,7 +278,7 @@ function landingStructuredData(): object[] {
       },
     },
     faqPage(FAQS),
-    ...[VIDEOS.demo, VIDEOS.interview, VIDEOS.howTo].filter(isPublished).map(videoObject),
+    ...[VIDEOS.demo, VIDEOS.interview].filter(isPublished).map(videoObject),
   ];
 }
 

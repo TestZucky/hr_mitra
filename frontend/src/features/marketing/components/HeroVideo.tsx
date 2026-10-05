@@ -2,8 +2,9 @@ import { isPublished, VIDEOS } from '../videos';
 import { YouTubeVideo } from './YouTubeVideo';
 
 /**
- * The two-minute how-to, on the seam between the hero and the dark section
- * under it: half over each (2026-10-04, the user's design). It takes no
+ * The product demo, on the seam between the hero and the dark section under
+ * it: half over each (2026-10-04, the user's design; the demo since
+ * 2026-10-06, so it is the first thing every visitor sees). It takes no
  * height of its own, its negative margins are half its height on either side,
  * so the sections around it make room instead (`roomForVideo`). The sizes are
  * the custom properties `LandingPage` sets, so all three agree.
@@ -11,7 +12,7 @@ import { YouTubeVideo } from './YouTubeVideo';
  * Nothing until the video is published (`videos.ts`).
  */
 export function HeroVideo() {
-  const video = VIDEOS.howTo;
+  const video = VIDEOS.demo;
   if (!isPublished(video)) return null;
 
   return (
