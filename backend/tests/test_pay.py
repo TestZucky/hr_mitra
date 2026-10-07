@@ -34,5 +34,3 @@ def test_rupees_are_grouped_the_indian_way() -> None:
 def test_a_month_and_a_year_meet_only_as_a_year() -> None:
     assert pay.yearly(25_000, "MONTH") == 300_000
     assert pay.as_lpa(25_000, "MONTH") == Decimal("3.00")
-    assert pay.from_lpa(2.64, "MONTH") == 22_000
-    assert pay.from_lpa(12.5, "YEAR") == 1_250_000

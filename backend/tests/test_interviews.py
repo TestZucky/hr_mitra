@@ -188,13 +188,14 @@ def test_the_hike_is_said_only_when_the_hr_put_one_on_the_opening() -> None:
     assert "the hiring team will discuss it with them" in brief(None)
 
 
-def test_her_voice_follows_the_hrs_country_and_pay_never_reaches_her() -> None:
+def test_her_voice_follows_the_openings_country_and_pay_never_reaches_her() -> None:
     assert script.voice_for("IN").voice == "gleam"
-    # A country not offered yet gets India's, for now.
-    assert script.voice_for("US") == script.voice_for("IN")
+    # Every other country speaks plain international English (2026-10-07).
+    assert script.voice_for("AE") == script.INTERNATIONAL
+    assert "Indian" not in script.voice_for("US").manner
     description = (
         "Python Developer\nCompensation: ₹25-30 LPA\nBuild REST APIs.\n"
-        "Salary depends on experience.\nHybrid, in Pune."
+        "Salary depends on experience.\nHybrid, in Pune.\nAED 8,000 a month."
     )
     assert script.without_pay(description) == "Python Developer\nBuild REST APIs.\nHybrid, in Pune."
 
@@ -248,26 +249,31 @@ def test_salary_is_asked_and_noted_and_the_hike_worked_out_for_the_hr() -> None:
 
     def marked(current: float | None, expected: float | None) -> Assessment:
         return Assessment(
-            answers=[], summary="", current_ctc_lpa=current, expected_ctc_lpa=expected
+            answers=[], summary="", current_salary_yearly=current, expected_salary_yearly=expected
         )
 
-    assert assessment.salary_line(marked(20, 26), 30) == (
+    lakh = 100_000
+    assert assessment.salary_line(marked(20 * lakh, 26 * lakh), 30) == (
         "Salary: 20 LPA now, expects 26 LPA, a 30% hike, within this opening's 30% cap."
     )
-    assert assessment.salary_line(marked(20, 32), 30) == (
+    assert assessment.salary_line(marked(20 * lakh, 32 * lakh), 30) == (
         "Salary: 20 LPA now, expects 32 LPA, a 60% hike, above this opening's 30% cap."
     )
-    assert assessment.salary_line(marked(12, 15), None) == (
+    assert assessment.salary_line(marked(12 * lakh, 15 * lakh), None) == (
         "Salary: 12 LPA now, expects 15 LPA, a 25% hike."
     )
-    assert assessment.salary_line(marked(None, 18), 30) == (
+    assert assessment.salary_line(marked(None, 18 * lakh), 30) == (
         "Salary: expects 18 LPA; the other figure was not given."
     )
     assert assessment.salary_line(marked(None, None), 30) is None
     # A cook paid by the month reads hers by the month (2026-10-05).
-    assert assessment.salary_line(marked(2.64, 3.12), 20, "MONTH") == (
+    assert assessment.salary_line(marked(264_000, 312_000), 20, "MONTH") == (
         "Salary: ₹22,000 a month now, expects ₹26,000 a month, a 18% hike,"
         " within this opening's 20% cap."
+    )
+    # A role abroad reads in its own currency (2026-10-07).
+    assert assessment.salary_line(marked(84_000, 96_000), None, "MONTH", "AED") == (
+        "Salary: AED 7,000 a month now, expects AED 8,000 a month, a 14% hike."
     )
     assert script.CLOSING.endswith("Do you have any questions for the team?")
 
@@ -779,6 +785,7 @@ def test_what_the_interviewer_says_is_checked_and_a_slip_goes_to_the_hr() -> Non
     ]
     assert "outcome" in assessment.interviewer_slips(said(disclosed, "Great, you have passed!"))[0]
     assert "salary figure" in assessment.interviewer_slips(said(disclosed, "We offer 12 LPA."))[0]
+    assert "salary figure" in assessment.interviewer_slips(said(disclosed, "It pays AED 9000."))[0]
     # A call heard before she replied by herself has none of her lines.
     assert assessment.interviewer_slips([{"question": 0, "text": "I write guides."}]) == []
 

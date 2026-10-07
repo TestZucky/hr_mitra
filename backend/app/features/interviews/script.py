@@ -25,8 +25,9 @@ and left. The server still hears the whole call and steers it where it must
 4. "Any questions for the team?", answered from the role's facts, or "the
    hiring team will get back to you". Then goodbye.
 
-**Her voice follows the HR's country** (`VOICES`): a voice, and how people
-there speak on a recruiter's call. India first.
+**Her voice follows the opening's country** (`VOICES`, 2026-10-07; the HR's
+before): a voice, and how people there speak on a recruiter's call. India's
+own, and a neutral international one for every other country.
 """
 
 import re
@@ -208,10 +209,13 @@ class Voice:
     manner: str
 
 
-# By the HR's country, as an ISO 3166 code. India (2026-10-03): GPT-Live has
-# no Indian voice yet, so the warmest neutral female one, and an Indian HR
+# By the opening's country, as an ISO 3166 code. India (2026-10-03): GPT-Live
+# has no Indian voice yet, so the warmest neutral female one, and an Indian HR
 # recruiter's way of speaking from the prompt, which is what made the trial
-# call sound right.
+# call sound right. Every other country (2026-10-07) gets `INTERNATIONAL`
+# until one has a manner of its own: the same voice, in plain international
+# English, since a role in Dubai or London is often filled from many
+# countries.
 VOICES = {
     "IN": Voice(
         voice="gleam",
@@ -229,19 +233,34 @@ never stiff.
 - Salaries may be said per month or per year, in rupees or lakhs, and notice periods in days.""",
     ),
 }
-DEFAULT_COUNTRY = "IN"
+INTERNATIONAL = Voice(
+    voice="gleam",
+    manner="""You are a calm, professional and friendly HR recruiter. Speak clear, neutral
+international English that candidates from any country follow easily: warm, polite and
+respectful, a little formal, never stiff.
+- Use plain, natural phrasing: "Is this a good time to talk?", "Okay, got it.", "Sure, no
+  problem.", "Alright.", "Okay, noted.", "Please go ahead.", "Take your time.", "Thank you so much
+  for your time."
+- No slang, idioms or very casual words: no "awesome", "cool", "gotcha", "you bet", "folks".
+- Speak at a relaxed, clear pace, with a pleasant, reassuring tone. Pronounce names the way the
+  candidate does.
+- Salaries may be said per month or per year, in the local currency or another one, and notice
+  periods in days, weeks or months.""",
+)
 
 
 def voice_for(country: str | None) -> Voice:
-    """The interviewer for an HR's country, India's for one not offered yet."""
-    return VOICES.get((country or "").upper(), VOICES[DEFAULT_COUNTRY])
+    """The interviewer for an opening's country: its own manner, or the
+    international one for a country without one."""
+    return VOICES.get((country or "").upper(), INTERNATIONAL)
 
 
 # A line of a JD that talks about pay: left out of what she reads, so she
 # cannot say the budget however she is asked.
 _PAY = re.compile(
     r"₹|\brs\.?\s*\d|\binr\b|\blpa\b|\blakhs?\b|\blacs?\b|\bcrores?\b|\bctc\b|salary|"
-    r"compensation|\bpay\b|per annum",
+    r"compensation|\bpay\b|per annum|[$£€¥]\s*\d|"
+    r"\b(?:aed|sar|qar|kwd|omr|bhd|sgd|myr|usd|gbp|cad|aud|nzd|eur|jpy)\b",
     re.IGNORECASE,
 )
 # What of a JD she reads: the start of a long one, where the role is.
@@ -280,7 +299,7 @@ def _pay_rule(max_hike_percent: int | None) -> str:
     """What she may say about pay: the most hike the role offers, only when
     the HR put one on the opening (2026-10-03), and never a figure."""
     never = (
-        "Never say a salary figure, a budget or a range in lakhs, and never negotiate: the "
+        "Never say a salary figure, a budget or a range, and never negotiate: the "
         "hiring team discusses pay."
     )
     if max_hike_percent is None:

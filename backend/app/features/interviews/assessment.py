@@ -14,7 +14,8 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 from app.core import scoring
-from app.core.pay import SalaryPeriod, amount_words, from_lpa
+from app.core.countries import RUPEE
+from app.core.pay import MONTHS_IN_A_YEAR, SalaryPeriod, amount_words
 from app.features.interviews.hearing import INTERVIEWER, candidate_lines, discloses
 from app.features.interviews.model import InterviewResult
 
@@ -36,7 +37,9 @@ PROMPT_NAME = "assess_interview"
 # ("twenty-five thousand a month") turned into lakhs per annum.
 # v9 (2026-10-05): the budget may be a month ("₹25,000 to ₹32,000 a month"),
 # and a figure said with no period is read in the budget's period.
-PROMPT_VERSION = "v9"
+# v10 (2026-10-07): the salaries in the opening's currency, as whole units a
+# year, so a role abroad is marked in dirhams or dollars, not lakhs.
+PROMPT_VERSION = "v10"
 
 # Marks out of ten. A PASS answers everything and averages the pass mark or
 # better; a FAIL averages under the fail mark or leaves half the questions
@@ -79,11 +82,11 @@ class Assessment(BaseModel):
     """The model's whole answer."""
 
     answers: list[MarkedAnswer]
-    current_ctc_lpa: float | None = Field(
-        default=None, description="Their current salary in lakhs per annum, null if not said."
+    current_salary_yearly: float | None = Field(
+        default=None, description="Their current salary, whole units a year, null if not said."
     )
-    expected_ctc_lpa: float | None = Field(
-        default=None, description="The salary they expect, in lakhs per annum, null if not said."
+    expected_salary_yearly: float | None = Field(
+        default=None, description="The salary they expect, whole units a year, null if not said."
     )
     notice_period_days: int | None = Field(
         default=None, description="Their notice period in days, null if not said."
@@ -109,10 +112,16 @@ class Heard:
     end_ms: int | None
 
 
-def render(prompt_text: str, *, job_title: str, salary_range: str = "not stated") -> str:
+def render(
+    prompt_text: str, *, job_title: str, salary_range: str = "not stated", currency: str = RUPEE
+) -> str:
     """The rules, with the role filled in. `str.replace`, as everywhere. **The
     interview is not in here**: it goes as its own message, `transcript`."""
-    return prompt_text.replace("{{job_title}}", job_title).replace("{{salary_range}}", salary_range)
+    return (
+        prompt_text.replace("{{job_title}}", job_title)
+        .replace("{{salary_range}}", salary_range)
+        .replace("{{currency}}", currency)
+    )
 
 
 def transcript(heard: list[Heard]) -> str:
@@ -372,8 +381,16 @@ _OUTCOME = re.compile(
     r"(?:selected|hired|rejected|shortlisted)|congratulations)\b",
     re.IGNORECASE,
 )
+# A figure in any currency an opening can pay in: a sign or a code before it,
+# or a unit after it ("₹25,000", "AED 8000", "18 lakhs", "90k dollars").
+_CURRENCY_WORDS = (
+    r"inr|aed|sar|qar|kwd|omr|bhd|sgd|myr|usd|gbp|cad|aud|nzd|eur|jpy|"
+    r"rupees?|dirhams?|riyals?|rials?|dinars?|ringgit|dollars?|pounds?|euros?|yen"
+)
 _SALARY_FIGURE = re.compile(
-    r"(?:₹|\brs\.?)\s?\d|\b\d+(?:\.\d+)?\s?(?:lpa|lakhs?|lacs?|crores?)\b", re.IGNORECASE
+    rf"(?:₹|\brs\.?|\$|£|€|¥|\b(?:{_CURRENCY_WORDS})\b)\s?\d"
+    rf"|\b\d+(?:[.,]\d+)*\s?k?\s?(?:lpa|lakhs?|lacs?|crores?|{_CURRENCY_WORDS})\b",
+    re.IGNORECASE,
 )
 
 
@@ -396,26 +413,29 @@ def interviewer_slips(heard: list[dict[str, Any]] | None) -> list[str]:
 
 
 def salary_line(
-    assessment: Assessment, max_hike_percent: int | None, period: str | None = None
+    assessment: Assessment,
+    max_hike_percent: int | None,
+    period: str | None = None,
+    currency: str = RUPEE,
 ) -> str | None:
     """The candidate's salary for the HR, and the hike they expect against
     the opening's cap (2026-10-01): worked out here, after the call, rather
     than negotiated on it. None when they gave neither number. In the
-    opening's own period (2026-10-05): a cook's "₹22,000 a month", not
-    "2.64 LPA"."""
-    current, expected = assessment.current_ctc_lpa, assessment.expected_ctc_lpa
+    opening's own period and currency: a cook's "₹22,000 a month", not "2.64
+    LPA"; a chef in Dubai's "AED 8,000 a month"."""
+    current, expected = assessment.current_salary_yearly, assessment.expected_salary_yearly
     if current is None and expected is None:
         return None
     if current is None or expected is None or current <= 0:
         if expected is not None:
-            said = f"expects {_amount(expected, period)}"
+            said = f"expects {_amount(expected, period, currency)}"
         elif current is not None:
-            said = f"earns {_amount(current, period)}"
+            said = f"earns {_amount(current, period, currency)}"
         return f"Salary: {said}; the other figure was not given."
     hike = round((expected / current - 1) * 100)
     line = (
-        f"Salary: {_amount(current, period)} now, expects {_amount(expected, period)},"
-        f" a {hike}% hike"
+        f"Salary: {_amount(current, period, currency)} now, expects "
+        f"{_amount(expected, period, currency)}, a {hike}% hike"
     )
     if max_hike_percent is None:
         return f"{line}."
@@ -423,8 +443,9 @@ def salary_line(
     return f"{line}, {within} this opening's {max_hike_percent}% cap."
 
 
-def _amount(lpa: float, period: str | None) -> str:
-    """Lakhs a year, as the opening states its pay."""
+def _amount(yearly: float, period: str | None, currency: str) -> str:
+    """A year's salary as the opening states its pay: a month for a role paid
+    by the month, a year (in lakhs, for rupees) otherwise."""
     if period == SalaryPeriod.MONTH:
-        return amount_words(from_lpa(lpa, period), period)
-    return f"{lpa:g} LPA"
+        return amount_words(round(yearly / MONTHS_IN_A_YEAR), period, currency)
+    return amount_words(round(yearly), SalaryPeriod.YEAR, currency)

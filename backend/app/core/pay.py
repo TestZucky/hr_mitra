@@ -43,13 +43,6 @@ def as_lpa(rupees: int, period: str) -> Decimal:
     )
 
 
-def from_lpa(lpa: float, period: str) -> int:
-    """Lakhs a year (what the call's marking returns) as whole rupees per
-    `period`: 2.64 LPA is ₹22,000 a month."""
-    rupees = lpa * LAKH
-    return round(rupees / MONTHS_IN_A_YEAR) if period == SalaryPeriod.MONTH else round(rupees)
-
-
 def amount_words(rupees: int, period: str, currency: str = RUPEE) -> str:
     """One amount as an HR writes it: "₹25,000 a month", "18 LPA",
     "AED 8,000 a month", "USD 120,000 a year"."""
