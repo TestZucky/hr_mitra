@@ -559,8 +559,8 @@ export function OpeningForm({
                 required={!remote}
               />
             </FormField>
-            <FormField label="Currency" hint="Set by the country.">
-              <Input value={currencyText(currency)} readOnly disabled />
+            <FormField label="Currency" hint={`${currencyName(currency)}, set by the country.`}>
+              <Input value={currency} readOnly disabled />
             </FormField>
             <SalaryField
               currency={currency}
@@ -701,11 +701,11 @@ export function OpeningForm({
   );
 }
 
-/** "AED (UAE Dirham)": the code, and its name where the browser knows it. */
-function currencyText(currency: string): string {
+/** "United Arab Emirates Dirham" for AED, where the browser knows it: the
+ * code alone fits the box at phone width, the name goes under it. */
+function currencyName(currency: string): string {
   try {
-    const name = new Intl.DisplayNames(['en'], { type: 'currency' }).of(currency);
-    return name && name !== currency ? `${currency} (${name})` : currency;
+    return new Intl.DisplayNames(['en'], { type: 'currency' }).of(currency) ?? currency;
   } catch {
     return currency;
   }
