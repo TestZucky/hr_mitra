@@ -58,8 +58,8 @@ candidate's pay currency and the interviewer's voice, nothing about billing.
 
 | | India (INR) | Everyone else (USD) |
 | --- | --- | --- |
-| A CV screened | ₹10 | to decide, see below |
-| An AI phone screen | ₹29 (estimated cost + ₹5) | to decide, see below |
+| A CV screened | ₹10 | $0.25 |
+| An AI phone screen | ₹29 (estimated cost + ₹5) | $0.99 |
 | Free plan | the same allowances | the same allowances |
 
 In Dodo, each product's **base price is in USD** and has **one
@@ -83,9 +83,13 @@ most vendors only quote after a demo):
 HR Mitra's ₹29 call is about a fiftieth of an Indian AI interview's price, and
 ₹10 a CV is about a quarter of Mokka's. The closest model to ours is Mokka's
 usage-based option, at $0.49 a CV and $1.99 an interview with no monthly fee.
-**Proposed USD prices: $0.25 a CV and $1.49 a call**, half of Mokka's CV price
-and under every published per-interview price, still about five times what a
-call costs us (about $0.29). Indian prices stay as decided on 2026-09-30.
+**Decided 2026-10-07: abroad is half the cheapest published price, $0.25 a CV
+and $0.99 a call** (Mokka's $0.49 and $1.99). A call costs us about $0.25
+(₹24 at ₹96.5 to the dollar), so $0.99 covers a long call and Dodo's fee
+abroad with room to spare. Indian prices stay as decided on 2026-09-30. The
+same value as India in every currency (about $0.10 and $0.30) was weighed and
+not taken: at a small purchase abroad Dodo's fee is 13%, which would leave
+about ₹1 on a ₹29 call.
 
 ## The flow
 
@@ -270,6 +274,5 @@ the door open to the other.
 | Question | Why it matters |
 | --- | --- |
 | Option 1, 2 or 3 | Waits on Dodo's answer about GST for Indian buyers |
-| USD prices: $0.25 a CV and $1.49 a call, as proposed? | Sets what HRs abroad pay; competitors' published prices are above in "Prices" |
 | A minimum purchase: ₹500 and $10? | Dodo's fixed fee per payment makes small ones mostly fee |
 | Purchases behind a flag first (owner only), then for everyone? | A safe first week in production |
