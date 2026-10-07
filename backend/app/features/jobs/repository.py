@@ -12,6 +12,7 @@ from uuid import UUID
 from sqlalchemy import ColumnExpressionArgument, Select, func, null, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.countries import RUPEE, currency_of
 from app.core.ownership import Scope
 from app.core.pay import SalaryPeriod, as_lpa
 from app.features.jobs.model import DEFAULT_MIN_MATCH_PERCENT, Job, JobStatus, WorkMode
@@ -105,6 +106,7 @@ async def insert(
     department: str | None = None,
     location: str | None = None,
     work_mode: WorkMode | None = None,
+    country: str | None = None,
     salary_min: int | None = None,
     salary_max: int | None = None,
     salary_period: SalaryPeriod | None = None,
@@ -119,31 +121,28 @@ async def insert(
     those columns did have none, and a caller that does not know them should
     say so rather than invent them. `reviewed=False` is a draft made from a JD
     alone, whose form the HR has not checked yet (`jobs.reviewed_at`)."""
-    job = await scope.insert(
-        Job(
-            title=title,
-            description=description,
-            status=status,
-            department=department,
-            location=location,
-            work_mode=work_mode,
-            salary_min=salary_min,
-            salary_max=salary_max,
-            salary_period=salary_period,
-            # Legacy, kept in step for a rollback (`Job.salary_min_lpa`).
-            salary_min_lpa=_lpa(salary_min, salary_period),
-            salary_max_lpa=_lpa(salary_max, salary_period),
-            experience=experience,
-            notice_period=notice_period,
-            min_match_percent=min_match_percent,
-            max_hike_percent=max_hike_percent,
-            ai_calls_enabled=ai_calls_enabled,
-            # SQL NULL, not None: a None is left out of the INSERT on a
-            # column with a server default, and the default would stamp it.
-            **({} if reviewed else {"reviewed_at": null()}),
-        )
+    job = Job(
+        title=title,
+        description=description,
+        status=status,
+        department=department,
+        location=location,
+        work_mode=work_mode,
+        country=country,
+        salary_min=salary_min,
+        salary_max=salary_max,
+        salary_period=salary_period,
+        experience=experience,
+        notice_period=notice_period,
+        min_match_percent=min_match_percent,
+        max_hike_percent=max_hike_percent,
+        ai_calls_enabled=ai_calls_enabled,
+        # SQL NULL, not None: a None is left out of the INSERT on a
+        # column with a server default, and the default would stamp it.
+        **({} if reviewed else {"reviewed_at": null()}),
     )
-    return job
+    keep_pay_in_step(job)
+    return await scope.insert(job)
 
 
 def bars(scope: Scope) -> Select[tuple[UUID, int]]:
@@ -208,11 +207,15 @@ async def own_counts(scope: Scope) -> dict[str, int]:
     )
 
 
-def keep_lpa_in_step(job: Job) -> None:
-    """Write the legacy `salary_*_lpa` columns from the band in rupees, so the
-    previous release, if it is rolled back to, reads the band the HR set."""
-    job.salary_min_lpa = _lpa(job.salary_min, job.salary_period)
-    job.salary_max_lpa = _lpa(job.salary_max, job.salary_period)
+def keep_pay_in_step(job: Job) -> None:
+    """Write what follows the country and the band: the currency, from the
+    country (2026-10-07), and the legacy `salary_*_lpa` columns, from a band
+    in rupees, so the previous release, if it is rolled back to, reads the
+    band the HR set. A band in another currency has no lakhs."""
+    job.currency = None if job.country is None else currency_of(job.country)
+    rupees = currency_of(job.country) == RUPEE
+    job.salary_min_lpa = _lpa(job.salary_min, job.salary_period) if rupees else None
+    job.salary_max_lpa = _lpa(job.salary_max, job.salary_period) if rupees else None
 
 
 def _lpa(rupees: int | None, period: str | None) -> Decimal | None:

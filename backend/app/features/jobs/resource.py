@@ -7,7 +7,8 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validator
 from pydantic.alias_generators import to_camel
 
-from app.core.pay import MAX_YEARLY_RUPEES, SalaryPeriod, yearly
+from app.core.countries import COUNTRIES, INDIA, currency_of
+from app.core.pay import MAX_YEARLY_AMOUNT, SalaryPeriod, yearly
 from app.features.jobs.model import (
     DEFAULT_MIN_MATCH_PERCENT,
     MAX_DESCRIPTION_LENGTH,
@@ -38,7 +39,15 @@ from app.features.jobs.requirements import (
 MAX_TITLE_LENGTH = 200
 MAX_SHORT_TEXT_LENGTH = 100
 
-_TOO_HIGH = "must be at most ₹9.99 crore a year"
+_TOO_HIGH = "must be at most 99,999,000 a year"
+
+
+def _offered(country: str) -> str:
+    """A country on the list (`app.core.countries`), as its upper-case code."""
+    code = country.upper()
+    if code not in COUNTRIES:
+        raise ValueError("must be a country HR Mitra offers")
+    return code
 
 
 class JobForm(BaseModel):
@@ -57,13 +66,17 @@ class JobForm(BaseModel):
     department: str = Field(min_length=1, max_length=MAX_SHORT_TEXT_LENGTH)
     location: str = Field(min_length=1, max_length=MAX_SHORT_TEXT_LENGTH)
     work_mode: WorkMode
+    # Where the opening is, as an ISO 3166 code (2026-10-07). The currency
+    # follows it and is not sent. India when left out, as every opening was.
+    country: str = INDIA
 
-    # Whole rupees per month or per year (2026-10-05): a cook's ₹25,000 a
-    # month and a developer's ₹18,00,000 a year. The period comes first so
-    # the band's checks below can read it. `ge=0`: a negative band is not one.
+    # Whole units of the country's currency per month or per year
+    # (2026-10-05): a cook's ₹25,000 a month and a developer's ₹18,00,000 a
+    # year. The period comes first so the band's checks below can read it.
+    # `ge=0`: a negative band is not one.
     salary_period: SalaryPeriod
-    salary_min: int = Field(ge=0, le=MAX_YEARLY_RUPEES)
-    salary_max: int = Field(ge=0, le=MAX_YEARLY_RUPEES)
+    salary_min: int = Field(ge=0, le=MAX_YEARLY_AMOUNT)
+    salary_max: int = Field(ge=0, le=MAX_YEARLY_AMOUNT)
 
     experience: str | None = Field(default=None, max_length=MAX_SHORT_TEXT_LENGTH)
     notice_period: str | None = Field(default=None, max_length=MAX_SHORT_TEXT_LENGTH)
@@ -78,6 +91,11 @@ class JobForm(BaseModel):
     # The AI phone screen for this opening (2026-10-02): on unless the HR
     # says otherwise.
     ai_calls_enabled: bool = True
+
+    @field_validator("country")
+    @classmethod
+    def _a_country_offered(cls, country: str) -> str:
+        return _offered(country)
 
     @field_validator("salary_max")
     @classmethod
@@ -94,7 +112,7 @@ class JobForm(BaseModel):
         if minimum is not None and maximum < minimum:
             raise ValueError("must be at least the minimum salary")
         period = info.data.get("salary_period")
-        if period is not None and yearly(maximum, period) > MAX_YEARLY_RUPEES:
+        if period is not None and yearly(maximum, period) > MAX_YEARLY_AMOUNT:
             raise ValueError(_TOO_HIGH)
         return maximum
 
@@ -131,8 +149,11 @@ class JobResponse(BaseModel):
     department: str | None
     location: str | None
     work_mode: str | None
-    # Whole rupees per `salary_period`; all three null on an opening older
-    # than the period.
+    # Never null: an opening with no country yet is in India, paid in rupees.
+    country: str
+    currency: str
+    # Whole units of `currency` per `salary_period`; all three null on an
+    # opening older than the period.
     salary_min: int | None
     salary_max: int | None
     salary_period: str | None
@@ -168,6 +189,8 @@ class JobResponse(BaseModel):
             department=job.department,
             location=job.location,
             work_mode=job.work_mode,
+            country=job.country or INDIA,
+            currency=job.currency or currency_of(job.country),
             salary_min=job.salary_min,
             salary_max=job.salary_max,
             salary_period=job.salary_period,
@@ -360,9 +383,10 @@ class JobChanges(BaseModel):
     department: str | None = Field(default=None, min_length=1, max_length=MAX_SHORT_TEXT_LENGTH)
     location: str | None = Field(default=None, min_length=1, max_length=MAX_SHORT_TEXT_LENGTH)
     work_mode: WorkMode | None = None
+    country: str | None = None
     salary_period: SalaryPeriod | None = None
-    salary_min: int | None = Field(default=None, ge=0, le=MAX_YEARLY_RUPEES)
-    salary_max: int | None = Field(default=None, ge=0, le=MAX_YEARLY_RUPEES)
+    salary_min: int | None = Field(default=None, ge=0, le=MAX_YEARLY_AMOUNT)
+    salary_max: int | None = Field(default=None, ge=0, le=MAX_YEARLY_AMOUNT)
     experience: str | None = Field(default=None, max_length=MAX_SHORT_TEXT_LENGTH)
     notice_period: str | None = Field(default=None, max_length=MAX_SHORT_TEXT_LENGTH)
     min_match_percent: int | None = Field(default=None, ge=0, le=100)
@@ -402,6 +426,13 @@ class JobChanges(BaseModel):
         if value is None:
             raise ValueError("must be ONSITE, HYBRID or REMOTE")
         return value
+
+    @field_validator("country")
+    @classmethod
+    def _a_country_once_set(cls, country: str | None) -> str:
+        if country is None:
+            raise ValueError("must be a country HR Mitra offers")
+        return _offered(country)
 
     def changes(self) -> dict[str, Any]:
         """Only what was actually sent, `None` included, when it was meant."""

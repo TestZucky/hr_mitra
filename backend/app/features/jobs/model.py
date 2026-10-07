@@ -4,7 +4,7 @@ from enum import StrEnum
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import CheckConstraint, Integer, Numeric, SmallInteger, func, text
+from sqlalchemy import CheckConstraint, Integer, Numeric, SmallInteger, String, func, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -110,16 +110,25 @@ class Job(Owned, TimestampMixin, Base):
     location: Mapped[str | None]
     # Null only on openings made before the field existed and not remote.
     work_mode: Mapped[str | None]
+    # The country the opening is in, ISO 3166 (`app.core.countries`), and the
+    # currency its pay is in (2026-10-07). **The currency follows the country**
+    # and is never written on its own (`repository.keep_pay_in_step`). Null on
+    # a draft whose JD named no country yet, and on an opening the release
+    # before them made: both read as India and rupees.
+    country: Mapped[str | None] = mapped_column(String(2))
+    currency: Mapped[str | None] = mapped_column(String(3))
 
-    # The pay band as the HR typed it (2026-10-05): whole rupees, per month or
-    # per year, so a cook's "₹25,000 a month" is not squeezed into lakhs a
-    # year. Null only on openings older than the field (`app.core.pay`).
+    # The pay band as the HR typed it (2026-10-05): whole units of `currency`,
+    # per month or per year, so a cook's "₹25,000 a month" is not squeezed
+    # into lakhs a year. Null only on openings older than the field
+    # (`app.core.pay`).
     salary_min: Mapped[int | None] = mapped_column(Integer)
     salary_max: Mapped[int | None] = mapped_column(Integer)
     salary_period: Mapped[str | None]
     # **Legacy, still written, no longer read.** The band in lakhs per annum,
     # as it was before the period: kept in step with the three above so a
-    # rollback to the previous release reads the right band. Dropped in a
+    # rollback to the previous release reads the right band. Null for a band
+    # in any currency but rupees, which has no lakhs. Dropped in a
     # later release, once nothing running reads them.
     salary_min_lpa: Mapped[Decimal | None] = mapped_column(Numeric(5, 2))
     salary_max_lpa: Mapped[Decimal | None] = mapped_column(Numeric(5, 2))

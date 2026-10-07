@@ -1,21 +1,26 @@
 """Salary amounts and the period they are paid in (2026-10-05).
 
-An opening's pay is what the HR typed: whole rupees, per month or per year. A
-cook is hired at "₹25,000 a month" and a developer at "18 LPA", and each is
-shown back the way it was written. Anything that compares pay (the hike a
-candidate expects) works in a year, so the two periods never meet.
+An opening's pay is what the HR typed: whole units of its currency, per month
+or per year. A cook is hired at "₹25,000 a month" and a developer at "18 LPA",
+and each is shown back the way it was written. Lakhs (LPA) and the Indian
+grouping are the rupee's alone (2026-10-07): a role in Dubai pays "AED 8,000 a
+month". Anything that compares pay (the hike a candidate expects) works in a
+year, so the two periods never meet.
 """
 
 from decimal import ROUND_HALF_UP, Decimal
 from enum import StrEnum
 
+from app.core.countries import RUPEE
+
 LAKH = 100_000
 MONTHS_IN_A_YEAR = 12
 
-# The most an opening may pay in a year, ₹9.99 crore: 999.99 LPA, which is
-# also the most the old `salary_*_lpa` columns hold while they are still
-# written. Above it is a typo, not a salary.
-MAX_YEARLY_RUPEES = 99_999_000
+# The most an opening may pay in a year, in its own currency: ₹9.99 crore,
+# 999.99 LPA, which is also the most the old `salary_*_lpa` columns hold while
+# they are still written. Above it is a typo, not a salary, in every currency
+# offered (`countries.COUNTRIES`).
+MAX_YEARLY_AMOUNT = 99_999_000
 
 
 class SalaryPeriod(StrEnum):
@@ -45,18 +50,27 @@ def from_lpa(lpa: float, period: str) -> int:
     return round(rupees / MONTHS_IN_A_YEAR) if period == SalaryPeriod.MONTH else round(rupees)
 
 
-def amount_words(rupees: int, period: str) -> str:
-    """One amount as an Indian HR writes it: "₹25,000 a month", "18 LPA"."""
+def amount_words(rupees: int, period: str, currency: str = RUPEE) -> str:
+    """One amount as an HR writes it: "₹25,000 a month", "18 LPA",
+    "AED 8,000 a month", "USD 120,000 a year"."""
+    if currency != RUPEE:
+        return f"{currency} {rupees:,} {_per(period)}"
     if period == SalaryPeriod.MONTH:
         return f"₹{indian_digits(rupees)} a month"
     return f"{_lakhs(rupees)} LPA"
 
 
-def band_words(minimum: int | None, maximum: int | None, period: str | None) -> str | None:
+def band_words(
+    minimum: int | None, maximum: int | None, period: str | None, currency: str = RUPEE
+) -> str | None:
     """An opening's pay band as words: "₹25,000 to ₹32,000 a month",
-    "12 to 15 LPA", or `None` when it has none."""
+    "12 to 15 LPA", "AED 8,000 to AED 12,000 a month", or `None` when it has
+    none."""
     if maximum is None or period is None:
         return None
+    if currency != RUPEE:
+        top = f"{currency} {maximum:,} {_per(period)}"
+        return f"{currency} {minimum:,} to {top}" if minimum is not None else f"up to {top}"
     if period == SalaryPeriod.MONTH:
         top = f"₹{indian_digits(maximum)} a month"
         return f"₹{indian_digits(minimum)} to {top}" if minimum is not None else f"up to {top}"
@@ -75,6 +89,10 @@ def indian_digits(rupees: int) -> str:
         pairs.insert(0, head[-2:])
         head = head[:-2]
     return ",".join([head, *pairs, tail])
+
+
+def _per(period: str) -> str:
+    return "a month" if period == SalaryPeriod.MONTH else "a year"
 
 
 def _lakhs(rupees: int) -> str:

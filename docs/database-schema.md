@@ -120,11 +120,13 @@ erDiagram
         text department "T08.1a, nullable"
         text location "T08.1a, nullable"
         text work_mode "ONSITE, HYBRID or REMOTE; null only before 2026-09-29"
-        int salary_min "whole rupees per salary_period, CHECK: >= 0"
-        int salary_max "whole rupees per salary_period, CHECK: max >= min"
+        varchar country "ISO 3166 alpha-2; null reads as IN"
+        varchar currency "ISO 4217, follows country; null reads as INR"
+        int salary_min "whole units of currency per salary_period, CHECK: >= 0"
+        int salary_max "whole units of currency per salary_period, CHECK: max >= min"
         text salary_period "CHECK: MONTH or YEAR; null only before 2026-10-05"
-        numeric salary_min_lpa "LEGACY: written in step, never read, dropped later"
-        numeric salary_max_lpa "LEGACY: written in step, never read, dropped later"
+        numeric salary_min_lpa "LEGACY: written in step for INR, never read, dropped later"
+        numeric salary_max_lpa "LEGACY: written in step for INR, never read, dropped later"
         smallint max_hike_percent "1 to 200; what the AI interviewer offers over current salary; null: no negotiation"
         text experience "T08.1a, free text; T13 extracts the comparable form"
         text notice_period "T08.1a, nullable"
@@ -236,10 +238,10 @@ later change, once every row has been filled in.
 ### The pay band: rupees and a period (2026-10-05)
 
 An opening's pay is stored as the HR typed it: `salary_min` and `salary_max`
-are whole rupees (`integer`, never a float), per `salary_period`, `MONTH` or
-`YEAR`. A cook is hired at "₹25,000 a month" and a developer at "18 LPA", and
+are whole units of the opening's currency (`integer`, never a float; rupees
+for every opening before 2026-10-07), per `salary_period`, `MONTH` or `YEAR`. A cook is hired at "₹25,000 a month" and a developer at "18 LPA", and
 each is shown back the way it was written. Nothing else is supported: no daily
-or hourly pay, INR only. Anything that compares pay works in a year
+or hourly pay. Anything that compares pay works in a year
 (`app/core/pay.py`), so the two periods never meet. The API caps the band at
 ₹9.99 crore a year in either period (999.99 LPA, also the most the legacy
 columns hold).
@@ -258,6 +260,25 @@ rollback to the previous release reads the right band, but nothing reads it
 any more. A later release drops it, after repeating the backfill for any row
 the old release wrote in between (it touches only rows still without a
 period). `ck_jobs_salary_range` stays with them until then.
+
+### `jobs.country` and `jobs.currency`: openings outside India (2026-10-07)
+
+An opening is in one country from a fixed list (`app/core/countries.py`:
+India, the Gulf, Singapore, Malaysia, the US, the UK, Canada, Australia, New
+Zealand, Germany, the Netherlands, Ireland, France and Japan), and its pay band
+is in that country's currency. **The currency follows the country** and is
+never written on its own: the API takes the country and the repository sets
+the currency (`keep_pay_in_step`). It is stored rather than worked out each
+time because payments, later, charge in a currency too. The place within the
+country stays free text in `location` ("Dubai, United Arab Emirates").
+
+Migration `a6d1c8e4f273` set every existing opening to IN and INR. Both are
+nullable: a JD-first draft whose JD named no country has none until its form
+is saved, and an opening the previous release makes during a deploy has none
+either; both read as India and rupees. The country is fixed once the opening
+is published, like its location. Lakhs are the rupee's alone, so the legacy
+LPA pair is null for a band in any other currency, and the band's cap
+(99,999,000 a year) is in the opening's own currency.
 
 ### `jobs.reviewed_at`: a JD-first draft's checked form (2026-10-05)
 
