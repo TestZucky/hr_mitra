@@ -3,21 +3,20 @@
 How an HR, in India or abroad, buys Pay As You Scan (a number of CVs and AI
 phone screens) through Dodo Payments, and how a payment becomes a grant they
 can spend. The plans themselves, and how usage is counted against them, are in
-[`plans-and-credits.md`](plans-and-credits.md). This is the payment side, the
-alternative to [`payments-razorpay.md`](payments-razorpay.md). The work is T33
-in the implementation plan.
+[`plans-and-credits.md`](plans-and-credits.md), and what is sold at what price
+is in [`pricing-and-offer.md`](pricing-and-offer.md). This is the payment side.
+The work is T33 in the implementation plan.
 
-**Status (2026-10-07): a proposal, nothing built, gateway not yet chosen.**
-Billing still waits for the platform to be live. Details checked against Dodo
-Payments' documentation and pricing page on this date.
+**Status (2026-10-07): the chosen gateway, nothing built.** Billing still
+waits for the platform to be live. Details checked against Dodo Payments'
+documentation and pricing page on this date.
 
 ## Why Dodo
 
 Openings can be in 19 countries since 2026-10-07 (`app/core/countries.py`), so
-HRs abroad are likely to follow. Razorpay alone cannot sell to them yet:
-international payments are a separate activation it may not give an
-unregistered individual, and exports need GST registration and a Letter of
-Undertaking. Dodo removes both:
+HRs abroad are likely to follow. Selling to them directly would need GST
+registration and a Letter of Undertaking for exports, and tax registration in
+some of their countries. Dodo removes all of it:
 
 - **It accepts an individual** with no company registration or business tax
   ID: identity (KYC) with a government ID, then a bank account in the same
@@ -37,8 +36,8 @@ What it costs is in "Fees", and it is the main thing against it.
 ## What is being built
 
 - **One thing to buy, Pay As You Scan**, prepaid and one-off (no
-  subscriptions, nothing billed afterwards), exactly as with Razorpay: a number
-  of CVs and AI phone screens, never expiring. The estimator and the limits are
+  subscriptions, nothing billed afterwards): a number of CVs and AI phone
+  screens, never expiring. The estimator and the limits are
   in [`plans-and-credits.md`](plans-and-credits.md) and do not change.
 - **Two Dodo products**, "CV screening" and "AI phone screen", each a one-time
   product priced per unit. An order is one checkout with both in its cart,
@@ -122,9 +121,9 @@ sequenceDiagram
 ```
 
 **Confirm is one function, reached two ways**: the webhook, and a sweep of
-payments left CREATED that asks Dodo about each (a lost webhook). Unlike
-Razorpay, the page sends nothing to verify: it only polls our own order until
-the confirm has run. Whichever path gets there first creates the grant; the
+payments left CREATED that asks Dodo about each (a lost webhook). The page
+sends nothing to verify: it only polls our own order until the confirm has
+run. Whichever path gets there first creates the grant; the
 other finds it done. It is idempotent on the payment row, locked `FOR UPDATE`,
 and a grant has a unique `payment_id`, so a payment can never give two grants.
 
@@ -140,14 +139,15 @@ and a grant has a unique `payment_id`, so a payment can never give two grants.
 | Read a payment | `GET /payments/{payment_id}`: `status`, `total_amount` and `tax` in the smallest unit, `currency`, `metadata`, `product_cart`, `checkout_session_id` | What confirm trusts, never the webhook body alone |
 | Webhook | Standard Webhooks: `webhook-id`, `webhook-timestamp`, `webhook-signature` (`v1,` + base64 HMAC-SHA256 of `id.timestamp.body` with the webhook key); retried up to 8 times over about a day, 30 s timeout | `payment.succeeded` confirms, `payment.failed` is recorded, `refund.succeeded` and disputes update; ids kept to drop repeats; a timestamp more than 5 minutes off is refused |
 | Refund | From the dashboard or the API | Owner only, from `/admin` (no refunds is the policy, 2026-10-02) |
-| Test and live | Separate keys and products in Test and Live mode | **Real money in production only**: production refuses test-mode configuration, every other environment refuses live (as for Razorpay) |
+| Test and live | Separate keys and products in Test and Live mode | **Real money in production only**: production refuses test-mode configuration, every other environment refuses live |
 
 ## Data
 
-The design of [`payments-razorpay.md`](payments-razorpay.md) and
-`plans-and-credits.md` stays: one `plan_grants` row per purchase, with its own
-counters and 20% call buffer. **No credit ledger.** What changes is
-`payments`, which records the currency and the provider's ids:
+The design of [`plans-and-credits.md`](plans-and-credits.md) stays: one
+`plan_grants` row per purchase, with its own counters and 20% call buffer.
+**No credit ledger.** `payments` records the currency and Dodo's ids. The table
+already exists (migration `d4a7c2e9f531`, 2026-10-02, empty) with columns
+named for the gateway planned then; T33.1 renames them to the ones below.
 
 ```mermaid
 erDiagram
@@ -189,8 +189,8 @@ erDiagram
 
 - **The grant does not know the currency.** A CV is a CV wherever it was
   bought; only the payment records what it cost.
-- **`provider`** keeps Razorpay possible later (option 2 below) without a
-  second table.
+- **`provider`** keeps a second gateway possible later without a second
+  table.
 - **No invoice number of ours.** Dodo is the seller, so the tax invoice is
   Dodo's, sent by Dodo. Our email is a receipt for the grant.
 
@@ -220,11 +220,11 @@ erDiagram
 
 From Dodo's pricing page on 2026-10-07; no setup or monthly fee.
 
-| Purchase | Dodo's fee | Razorpay's (about 2%) |
-| --- | --- | --- |
-| India, ₹500 | 4% + 15¢ (about ₹13): about ₹33, 6.6% | about ₹10 |
-| India, ₹2,000 | about ₹93, 4.6% | about ₹40 |
-| Abroad, $20, card outside the US | 4% + 40¢ + 1.5%: about $1.50, 7.5% | not available yet |
+| Purchase | Dodo's fee |
+| --- | --- |
+| India, ₹500 | 4% + 15¢ (about ₹14): about ₹35, 6.9% |
+| India, ₹2,000 | about ₹95, 4.7% |
+| Abroad, $20, card outside the US | 4% + 40¢ + 1.5%: about $1.50, 7.5% |
 
 - **Payouts** are free at $1,000 or more and cost **$5 below it**, so payouts
   stay infrequent while revenue is small. Settle to the Indian bank account in
@@ -238,41 +238,27 @@ From Dodo's pricing page on 2026-10-07; no setup or monthly fee.
 ## Before it can go live (not code)
 
 - **Ask Dodo whether it adds 18% GST to Indian buyers.** As the seller, it
-  probably must, for an HR without a GSTIN. Through Razorpay, an unregistered
-  seller charges no GST, so with Dodo the same purchase could cost an Indian
-  HR 18% more. **This decides option 1 or 2 below.** Also ask whether tax-
-  inclusive pricing keeps the HR's price at ₹10 (Dodo's tax then comes out of
-  ours).
+  probably must, for an HR without a GSTIN, so an Indian HR could pay 18% on
+  top of ₹10 and ₹29. Also ask whether tax-inclusive pricing keeps the HR's
+  price at ₹10 (the tax then comes out of ours). This decides whether Indian
+  prices are shown with "+ GST" or with tax included.
 - **Check Dodo's Merchant Acceptance Policy** for HR and recruitment software
   and AI products.
 - **A Dodo account as an Individual**: identity verification with a government
   ID, and a bank account in the same name. Dodo reviews the product: the site,
   pricing, terms, privacy and `/refunds`.
 - **Income tax**: payouts are the owner's income until a business is
-  registered, the same as with Razorpay. Dodo's sales are not ours for GST,
+  registered. Dodo's sales are not ours for GST,
   which a CA should confirm.
 - **HTTPS on a real domain** for the webhook; locally, test-mode webhooks
   reach a laptop through a tunnel (for example `cloudflared`).
 - **Ask for the HR's country at signup** (a dropdown on the same list), so
   every account has a price list before billing starts.
 
-## Options
-
-| | What | For | Against |
-| --- | --- | --- | --- |
-| 1 | **Dodo for everyone** | One integration, abroad from day one, no tax work anywhere | 2 to 3 times Razorpay's fee in India; Indian HRs may pay 18% GST on top |
-| 2 | **Razorpay in India, Dodo abroad** | Cheapest in India, no GST added there while unregistered | Two checkouts, two webhooks, two sets of keys |
-| 3 | **Razorpay only**, as planned | Cheapest, already designed | India only until GST registration |
-
-**Proposed: option 1 if Dodo confirms Indian buyers are not charged GST on
-top (or a tax-inclusive price absorbs it acceptably); option 2 if they are.**
-Either way, the `payments.provider` column and the one confirm function keep
-the door open to the other.
-
 ## Decisions still open
 
 | Question | Why it matters |
 | --- | --- |
-| Option 1, 2 or 3 | Waits on Dodo's answer about GST for Indian buyers |
+| Indian prices with GST on top, or tax included | Waits on Dodo's answer about GST for Indian buyers |
 | A minimum purchase: ₹500 and $10? | Dodo's fixed fee per payment makes small ones mostly fee |
 | Purchases behind a flag first (owner only), then for everyone? | A safe first week in production |

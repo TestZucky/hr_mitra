@@ -222,7 +222,7 @@ erDiagram
 | `audit_logs` | Many per everything. Append-only. |
 | `feedback` | Many reports and ratings per HR, and contact messages from nobody in particular. |
 | `free_plan_usage` | One plan per person, spent by any account whose address is theirs (`name+x@`, Gmail's dots, or the same address signed up again). Not owned by an account, so deleting one leaves it; holds a hash, not the address (2026-09-28). |
-| `payments` | Many purchases per HR, each with its Razorpay order. Kept when the account is deleted (`hr_user_id` set to null): a financial record (2026-10-02). |
+| `payments` | Many purchases per HR, each with its checkout at the payment provider (Dodo Payments, `docs/payments-dodo.md`). Kept when the account is deleted (`hr_user_id` set to null): a financial record (2026-10-02). Its provider columns are renamed for Dodo when billing is built (T33.1). |
 | `plan_grants` | One per purchase (or given by the owner): the CVs and AI phone screens it gives, with its own counters, so a returned credit goes back to the grant that paid. Keyed by `email_key` like `free_plan_usage`, never expires. `applications.cv_grant_id` and `interviews.call_grant_id` say which grant paid, null when Free did (2026-10-02, `docs/plans-and-credits.md`). |
 
 ### The job detail columns (T08.1a)

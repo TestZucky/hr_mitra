@@ -115,7 +115,8 @@ stack with prod settings on one VM, not provisioned yet.
 - [How screening decides](how-screening-decides.md) — rules vs LLM, PASS / REVIEW / REJECT
 - [Architecture in detail](architecture-detailed.md) — LLM calls, concurrency, cost, dev vs prod
 - [Plans, credits and limits](plans-and-credits.md): Free and Pay As You Scan, how usage is counted, how the limits hold
-- [Payments with Razorpay](payments-razorpay.md): buying a plan, confirming a payment (signature, webhook, sweep), security, what must happen before go-live
+- [Payments with Dodo Payments](payments-dodo.md): buying credits, confirming a payment (signed webhook, sweep), security, fees, what must happen before go-live
+- [Pricing and what we offer](pricing-and-offer.md): prices in India and abroad, the free plan, packs, competitors, decisions open
 - [The AI phone screen](voice-interview.md): the call, how it is judged, busy candidates, expiry, scale
 - [Environments](environments.md)
 - [Database schema](database-schema.md)
