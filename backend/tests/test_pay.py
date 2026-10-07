@@ -14,6 +14,13 @@ def test_a_band_reads_the_way_it_was_typed() -> None:
     assert pay.band_words(None, None, None) is None
 
 
+def test_lakhs_are_the_rupees_alone() -> None:
+    assert pay.band_words(8_000, 12_000, "MONTH", "AED") == "AED 8,000 to AED 12,000 a month"
+    assert pay.band_words(None, 120_000, "YEAR", "USD") == "up to USD 120,000 a year"
+    assert pay.amount_words(1_800_000, "YEAR", "INR") == "18 LPA"
+    assert pay.amount_words(95_000, "YEAR", "GBP") == "GBP 95,000 a year"
+
+
 def test_rupees_are_grouped_the_indian_way() -> None:
     assert [pay.indian_digits(n) for n in (999, 1_000, 25_000, 2_500_000, 99_999_000)] == [
         "999",

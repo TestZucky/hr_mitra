@@ -18,6 +18,7 @@ from typing import NamedTuple
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import ConfigurationError, Settings, load_settings, require_dev
+from app.core.countries import INDIA
 from app.core.db import create_database_engine, create_session_factory
 from app.core.logs import configure_logging
 from app.core.ownership import Scope
@@ -177,6 +178,7 @@ async def seed(session: AsyncSession) -> Created:
                     department=job.department,
                     location=job.location,
                     work_mode=job.work_mode,
+                    country=INDIA,
                     salary_min=job.salary_min,
                     salary_max=job.salary_max,
                     salary_period=SalaryPeriod.YEAR,

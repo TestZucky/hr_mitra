@@ -19,8 +19,9 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
+from app.core.countries import COUNTRIES, RUPEE, currency_of, name_of
 from app.core.llm import ReasoningEffort
-from app.core.pay import MAX_YEARLY_RUPEES, SalaryPeriod, yearly
+from app.core.pay import MAX_YEARLY_AMOUNT, SalaryPeriod, yearly
 
 # What the worker's side of this is called on the queue (`tasks.py`). Here
 # rather than there because both the service that queues it and the worker that
@@ -41,7 +42,9 @@ PROMPT_NAME = "extract_requirements"
 # v6 (2026-10-05): also the `posting`, the form's details read from the JD
 # (title, department, work mode, city, pay), so an opening can start from a
 # JD alone and the HR only checks the form: the same one call, not a second.
-PROMPT_VERSION = "v6"
+# v7 (2026-10-07): also the country the work is in and the currency of the
+# pay, so an opening can be outside India.
+PROMPT_VERSION = "v7"
 
 # None: this is copying a list out of a document, not working anything out, and
 # at the provider's default the thinking took 34 s of a 37 s call. Measured on
@@ -187,9 +190,11 @@ class PostingDetails(BaseModel):
     department: str | None = Field(default=None, description="The team or function, if said.")
     work_mode: PostingWorkMode | None = None
     city: str | None = Field(default=None, description="The city or town of the work.")
-    salary_min: int | None = Field(default=None, description="Whole rupees per period.")
-    salary_max: int | None = Field(default=None, description="Whole rupees per period.")
+    country: str | None = Field(default=None, description="ISO 3166 alpha-2 code.")
+    salary_min: int | None = Field(default=None, description="Whole units per period.")
+    salary_max: int | None = Field(default=None, description="Whole units per period.")
     salary_period: SalaryPeriod | None = None
+    currency: str | None = Field(default=None, description="ISO 4217 code of the pay.")
 
 
 class ExtractedRequirements(BaseModel):
@@ -469,11 +474,18 @@ def form_from_jd(
         fields["department"] = department
     if posting.work_mode is not None:
         fields["work_mode"] = posting.work_mode.value
+    # A country not offered is no country: its city and pay are left for the
+    # HR rather than filed under India, in rupees.
+    named = (posting.country or "").strip().upper()
+    country = named if named in COUNTRIES else None
+    if country is not None:
+        fields["country"] = country
     city = (posting.city or "").strip()
-    if city and posting.work_mode != PostingWorkMode.REMOTE:
-        # India only at launch, and the form writes a place this way.
-        fields["location"] = f"{city}, India"[:MAX_POSTING_TEXT]
-    fields.update(_salary(posting))
+    if city and posting.work_mode != PostingWorkMode.REMOTE and (country or not named):
+        # The form writes a place this way: "Pune, India".
+        fields["location"] = f"{city}, {name_of(country)}"[:MAX_POSTING_TEXT]
+    if country or not named:
+        fields.update(_salary(posting, currency_of(country)))
     minimum = next(
         (item.get("minimum_years") for item in stored if _required_experience(item)), None
     )
@@ -486,14 +498,17 @@ def form_from_jd(
     return fields
 
 
-def _salary(posting: PostingDetails) -> dict[str, Any]:
-    """The pay band, or nothing: a period with at least a top, no end below
+def _salary(posting: PostingDetails, currency: str) -> dict[str, Any]:
+    """The pay band, or nothing: a period with at least a top, in the
+    opening's `currency` (a figure in any other is not its band), no end below
     nought, the ends the right way round, and nothing past the cap."""
     low, high, period = posting.salary_min, posting.salary_max, posting.salary_period
     if period is None or high is None:
         return {}
+    if (posting.currency or RUPEE).strip().upper() != currency:
+        return {}
     low = high if low is None else low
-    if low < 0 or high < low or yearly(high, period) > MAX_YEARLY_RUPEES:
+    if low < 0 or high < low or yearly(high, period) > MAX_YEARLY_AMOUNT:
         return {}
     return {"salary_min": low, "salary_max": high, "salary_period": period.value}
 

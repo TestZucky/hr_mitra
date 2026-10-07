@@ -195,6 +195,47 @@ def test_the_one_read_of_the_jd_fills_in_the_drafts_form() -> None:
     asyncio.run(check())
 
 
+def test_a_jd_abroad_fills_in_its_country_and_currency() -> None:
+    async def check() -> None:
+        async with transaction() as db:
+            scope = Scope(db, await register_hr(db, EMAIL))
+            job = await jobs.insert(
+                scope,
+                title=service.DRAFT_TITLE,
+                description="Chef in Dubai, AED 8,000 a month.",
+                status=JobStatus.DRAFT,
+                reviewed=False,
+            )
+            llm = FakeLlmClient()
+            llm.script(
+                COOK_ANSWER.model_copy(
+                    update={
+                        "posting": PostingDetails(
+                            city="Dubai",
+                            country="AE",
+                            salary_min=8_000,
+                            salary_max=8_000,
+                            salary_period=SalaryPeriod.MONTH,
+                            currency="AED",
+                        )
+                    }
+                )
+            )
+
+            await service.extract_requirements(db, scope, llm, job.id)
+
+            assert (job.location, job.country, job.currency) == (
+                "Dubai, United Arab Emirates",
+                "AE",
+                "AED",
+            )
+            assert (job.salary_max, job.salary_period) == (8_000, "MONTH")
+            # Lakhs are rupees: the legacy columns hold nothing for dirhams.
+            assert job.salary_max_lpa is None
+
+    asyncio.run(check())
+
+
 def test_a_reviewed_opening_is_never_refilled_from_its_jd() -> None:
     async def check() -> None:
         async with transaction() as db:
@@ -239,6 +280,35 @@ def test_the_review_counts_the_opening_and_lets_it_be_published() -> None:
 
             published = await client.patch(f"/jobs/{job_id}", json={"status": "OPEN"})
             assert published.status_code == HTTPStatus.OK
+
+    asyncio.run(check())
+
+
+def test_the_currency_follows_the_country_and_is_fixed_with_it() -> None:
+    async def check() -> None:
+        async with committing_api() as (client, db):
+            await _sign_in(client, db)
+            job_id = (await _draft(client))["id"]
+
+            unknown = await client.post(
+                f"/jobs/{job_id}/review", json={**THE_FORM, "country": "ZZ"}
+            )
+            assert unknown.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
+            assert [error["field"] for error in unknown.json()["errors"]] == ["country"]
+            # The currency is the server's to set, never the caller's.
+            sent = await client.post(f"/jobs/{job_id}/review", json={**THE_FORM, "currency": "USD"})
+            assert sent.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
+
+            reviewed = await client.post(
+                f"/jobs/{job_id}/review",
+                json={**THE_FORM, "location": "Singapore, Singapore", "country": "sg"},
+            )
+            assert (reviewed.json()["country"], reviewed.json()["currency"]) == ("SG", "SGD")
+
+            assert (await client.patch(f"/jobs/{job_id}", json={"status": "OPEN"})).is_success
+            moved = await client.patch(f"/jobs/{job_id}", json={"country": "IN"})
+            assert moved.status_code == HTTPStatus.CONFLICT
+            assert moved.json()["code"] == "JOB_PUBLISHED"
 
     asyncio.run(check())
 
@@ -288,6 +358,25 @@ def test_the_form_is_read_only_from_what_the_jd_says() -> None:
     assert (
         form_from_jd(
             PostingDetails(salary_min=1, salary_max=9_000_000, salary_period=SalaryPeriod.MONTH),
+            [],
+            None,
+        )
+        == {}
+    )
+    # Pay in a currency other than the country's is not its band, and a
+    # country not offered fills in neither its city nor its pay.
+    assert form_from_jd(
+        PostingDetails(
+            country="AE", salary_max=50_000, salary_period=SalaryPeriod.MONTH, currency="INR"
+        ),
+        [],
+        None,
+    ) == {"country": "AE"}
+    assert (
+        form_from_jd(
+            PostingDetails(
+                city="Lagos", country="NG", salary_max=1, salary_period=SalaryPeriod.MONTH
+            ),
             [],
             None,
         )

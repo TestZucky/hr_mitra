@@ -12,10 +12,11 @@ from sqlalchemy import Select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import documents, rate_limit
+from app.core.countries import INDIA
 from app.core.errors import ConflictError, ForbiddenError, NotFoundError, UnprocessableError
 from app.core.llm import LlmClient, LlmError, load_prompt
 from app.core.ownership import Scope
-from app.core.pay import MAX_YEARLY_RUPEES, SalaryPeriod, yearly
+from app.core.pay import MAX_YEARLY_AMOUNT, SalaryPeriod, yearly
 from app.core.queue import TaskQueue
 from app.core.storage import ObjectStore
 from app.features.audit_logs import service as audit_logs
@@ -118,7 +119,7 @@ _PUBLISHED = (
 # different role than the ones already screened. The bar, pay and department
 # stay editable: the bar applies to everyone at once, and the rest judge nobody.
 FIXED_ONCE_PUBLISHED = frozenset(
-    {"title", "description", "location", "work_mode", "experience", "notice_period"}
+    {"title", "description", "location", "work_mode", "country", "experience", "notice_period"}
 )
 _ARCHIVED = "This job is archived. Restore it to make changes."
 _NOT_REVIEWED = "Check and save this opening's details before publishing it."
@@ -127,8 +128,8 @@ _NO_JD_GIVEN = "Attach the job description, or type a few lines about the role."
 _BOTH_GIVEN = "Attach the job description or type it, not both."
 # What a draft made from a JD alone is called until the JD names the role.
 DRAFT_TITLE = "New opening"
-# The band's fields: changing any of them rewrites the legacy LPA pair.
-SALARY_FIELDS = frozenset({"salary_min", "salary_max", "salary_period"})
+# What the currency and the legacy LPA pair follow (`repository.keep_pay_in_step`).
+SALARY_FIELDS = frozenset({"salary_min", "salary_max", "salary_period", "country"})
 
 
 async def create(
@@ -151,6 +152,7 @@ async def create(
     min_match_percent: int = DEFAULT_MIN_MATCH_PERCENT,
     max_hike_percent: int | None = None,
     ai_calls_enabled: bool = True,
+    country: str = INDIA,
 ) -> Job:
     """Open a job, as a draft.
 
@@ -185,6 +187,7 @@ async def create(
         department=department,
         location=location,
         work_mode=work_mode,
+        country=country,
         salary_min=salary_min,
         salary_max=salary_max,
         salary_period=salary_period,
@@ -311,7 +314,7 @@ async def review(
 
     for field, value in fields.items():
         setattr(job, field, value)
-    repository.keep_lpa_in_step(job)
+    repository.keep_pay_in_step(job)
     job.reviewed_at = datetime.now(UTC)
     if job.requirements_status == RequirementsStatus.READY:
         _write_the_form_in(job)
@@ -468,7 +471,7 @@ async def update(
         for field, value in changes.items():
             setattr(job, field, value)
         if SALARY_FIELDS & changes.keys():
-            repository.keep_lpa_in_step(job)
+            repository.keep_pay_in_step(job)
         # A rewrite is read again below, and the worker writes the form in
         # after; pending ones get it the same way when the model answers.
         if reformed and not rewritten and job.requirements_status == RequirementsStatus.READY:
@@ -866,7 +869,7 @@ def _fill_the_draft(job: Job, posting: requirements.PostingDetails) -> None:
         current = getattr(job, field)
         if current is None or (field == "title" and current == DRAFT_TITLE):
             setattr(job, field, value)
-    repository.keep_lpa_in_step(job)
+    repository.keep_pay_in_step(job)
 
 
 def _write_the_form_in(job: Job) -> None:
@@ -933,10 +936,10 @@ def _check_band(job: Job, changes: dict[str, Any]) -> None:
             errors=[{"field": "salaryMax", "message": "must be at least the minimum salary"}],
         )
     # A band and a period that each pass alone can still say ₹9 crore a month.
-    if maximum is not None and period is not None and yearly(maximum, period) > MAX_YEARLY_RUPEES:
+    if maximum is not None and period is not None and yearly(maximum, period) > MAX_YEARLY_AMOUNT:
         raise UnprocessableError(
             "The salary is higher than any opening pays.",
-            errors=[{"field": "salaryMax", "message": "must be at most ₹9.99 crore a year"}],
+            errors=[{"field": "salaryMax", "message": "must be at most 99,999,000 a year"}],
         )
     # Amounts with no period, or a period with no amounts, mean nothing.
     if (maximum is None) != (period is None):
