@@ -210,7 +210,9 @@ GST with a "+ GST" note once registered, and as the whole price before.
 ## International customers (not at launch)
 
 HR Mitra sells in India only at launch: INR prices, Indian payment methods.
-Selling abroad later needs:
+**Dodo Payments, a merchant of record, is proposed for this
+([`payments-dodo.md`](payments-dodo.md), 2026-10-07)**: it would take on the
+tax work below. Selling abroad through Razorpay instead needs:
 
 - **Razorpay international payments**, a separate activation Razorpay reviews,
   and may not grant to an individual, unregistered account. Foreign cards
