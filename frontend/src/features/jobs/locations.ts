@@ -3,11 +3,14 @@ import type { WorkMode } from '@/types';
 /**
  * Where an opening can be, as the form offers it: a country, then a place in it.
  *
- * **Suggestions, not a closed list.** The place is a `ComboBox`, so a town that
- * is not here is typed and accepted; the lists exist so the common answer is
- * one pick away. India's covers every state and union territory, down to
- * district towns, because openings are not only in the metros, and old names
- * ("Bangalore") find the current one.
+ * **The countries are a closed list, the places are not** (2026-10-07). A
+ * country is offered only once its currency is known (`app/core/countries.py`
+ * on the server, which this mirrors), because the pay is stored in it. The
+ * place is a `ComboBox`, so a town that is not here is typed and accepted; the
+ * lists exist so the common answer is one pick away. India's covers every
+ * state and union territory, down to district towns, because openings are not
+ * only in the metros, and old names ("Bangalore") find the current one. The
+ * others list their major cities.
  *
  * Kept in the browser rather than fetched: it is a few kilobytes that change
  * about as often as the map does, and the server stores the answer as text.
@@ -301,14 +304,133 @@ const INDIA = [
   'Nadiad',
 ] as const;
 
-/** The places an opening can be, by country. **India only at launch**
- * (2026-10-01): the call, the salary in LPA and the payments are India's, so
- * the country is fixed and other countries come later, with their own rules. */
-export const PLACES_BY_COUNTRY: Record<string, readonly string[]> = {
-  India: [...INDIA].sort((a, b) => a.localeCompare(b)),
-};
+/** A country an opening can be in, mirroring `COUNTRIES` in
+ * `app/core/countries.py`: its ISO code, what the form calls it, and the
+ * currency its pay is in, which follows it and is never typed. */
+export interface Country {
+  code: string;
+  name: string;
+  currency: string;
+}
 
-export const COUNTRIES = [DEFAULT_COUNTRY];
+export const COUNTRY_LIST: readonly Country[] = [
+  { code: 'IN', name: 'India', currency: 'INR' },
+  { code: 'AE', name: 'United Arab Emirates', currency: 'AED' },
+  { code: 'SA', name: 'Saudi Arabia', currency: 'SAR' },
+  { code: 'QA', name: 'Qatar', currency: 'QAR' },
+  { code: 'KW', name: 'Kuwait', currency: 'KWD' },
+  { code: 'OM', name: 'Oman', currency: 'OMR' },
+  { code: 'BH', name: 'Bahrain', currency: 'BHD' },
+  { code: 'SG', name: 'Singapore', currency: 'SGD' },
+  { code: 'MY', name: 'Malaysia', currency: 'MYR' },
+  { code: 'US', name: 'United States', currency: 'USD' },
+  { code: 'GB', name: 'United Kingdom', currency: 'GBP' },
+  { code: 'CA', name: 'Canada', currency: 'CAD' },
+  { code: 'AU', name: 'Australia', currency: 'AUD' },
+  { code: 'NZ', name: 'New Zealand', currency: 'NZD' },
+  { code: 'DE', name: 'Germany', currency: 'EUR' },
+  { code: 'NL', name: 'Netherlands', currency: 'EUR' },
+  { code: 'IE', name: 'Ireland', currency: 'EUR' },
+  { code: 'FR', name: 'France', currency: 'EUR' },
+  { code: 'JP', name: 'Japan', currency: 'JPY' },
+];
+
+/** The countries as the dropdown lists them: India first, as most openings
+ * are, then the rest by name. */
+export const COUNTRIES = [
+  DEFAULT_COUNTRY,
+  ...COUNTRY_LIST.map((country) => country.name)
+    .filter((name) => name !== DEFAULT_COUNTRY)
+    .sort((a, b) => a.localeCompare(b)),
+];
+
+const BY_NAME = new Map(COUNTRY_LIST.map((country) => [country.name, country]));
+const BY_CODE = new Map(COUNTRY_LIST.map((country) => [country.code, country]));
+
+/** The country the form calls `name`, India's for one not on the list. */
+export function countryNamed(name: string): Country {
+  return BY_NAME.get(name) ?? COUNTRY_LIST[0];
+}
+
+/** The country the API calls `code`, India's for none: every opening made
+ * before countries is in India. */
+export function countryCoded(code: string | null | undefined): Country {
+  return BY_CODE.get(code ?? '') ?? COUNTRY_LIST[0];
+}
+
+/** The places an opening can be, by country name. */
+export const PLACES_BY_COUNTRY: Record<string, readonly string[]> = Object.fromEntries(
+  Object.entries({
+    India: INDIA,
+    'United Arab Emirates': [
+      'Dubai',
+      'Abu Dhabi',
+      'Sharjah',
+      'Ajman',
+      'Ras Al Khaimah',
+      'Fujairah',
+      'Al Ain',
+    ],
+    'Saudi Arabia': ['Riyadh', 'Jeddah', 'Dammam', 'Khobar', 'Mecca', 'Medina', 'Jubail', 'NEOM'],
+    Qatar: ['Doha', 'Al Wakrah', 'Lusail', 'Al Khor', 'Ras Laffan'],
+    Kuwait: ['Kuwait City', 'Ahmadi', 'Hawalli', 'Farwaniya', 'Jahra'],
+    Oman: ['Muscat', 'Salalah', 'Sohar', 'Nizwa', 'Duqm'],
+    Bahrain: ['Manama', 'Muharraq', 'Riffa', 'Isa Town'],
+    Singapore: ['Singapore'],
+    Malaysia: ['Kuala Lumpur', 'Penang', 'Johor Bahru', 'Cyberjaya', 'Petaling Jaya', 'Kuching'],
+    'United States': [
+      'New York',
+      'San Francisco',
+      'San Jose',
+      'Seattle',
+      'Los Angeles',
+      'Chicago',
+      'Boston',
+      'Austin',
+      'Dallas',
+      'Houston',
+      'Atlanta',
+      'Washington, D.C.',
+      'New Jersey',
+      'Phoenix',
+      'Denver',
+      'Miami',
+    ],
+    'United Kingdom': [
+      'London',
+      'Manchester',
+      'Birmingham',
+      'Edinburgh',
+      'Glasgow',
+      'Leeds',
+      'Bristol',
+      'Cambridge',
+      'Oxford',
+      'Reading',
+      'Belfast',
+      'Cardiff',
+    ],
+    Canada: [
+      'Toronto',
+      'Vancouver',
+      'Montreal',
+      'Calgary',
+      'Ottawa',
+      'Edmonton',
+      'Mississauga',
+      'Brampton',
+      'Waterloo',
+      'Winnipeg',
+    ],
+    Australia: ['Sydney', 'Melbourne', 'Brisbane', 'Perth', 'Adelaide', 'Canberra', 'Gold Coast'],
+    'New Zealand': ['Auckland', 'Wellington', 'Christchurch', 'Hamilton'],
+    Germany: ['Berlin', 'Munich', 'Frankfurt', 'Hamburg', 'Stuttgart', 'Cologne', 'Düsseldorf'],
+    Netherlands: ['Amsterdam', 'Rotterdam', 'The Hague', 'Utrecht', 'Eindhoven'],
+    Ireland: ['Dublin', 'Cork', 'Galway', 'Limerick'],
+    France: ['Paris', 'Lyon', 'Toulouse', 'Marseille', 'Nice', 'Lille'],
+    Japan: ['Tokyo', 'Osaka', 'Yokohama', 'Nagoya', 'Fukuoka', 'Kyoto'],
+  }).map(([country, places]) => [country, [...places].sort((a, b) => a.localeCompare(b))]),
+);
 
 /** Old and other names people still type, each to the name on the list: an
  * HR typing "Bangalore" and finding nothing would think the city is missing. */

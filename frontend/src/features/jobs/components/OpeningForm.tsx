@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router';
 import { Button } from '@/components/ui/Button';
 import { buttonStyles } from '@/components/ui/buttonStyles';
 import { Card, CardHeader } from '@/components/ui/Card';
-import { ComboBox, Dropdown, FormField, NumberField } from '@/components/ui/FormControls';
+import { ComboBox, Dropdown, FormField, Input, NumberField } from '@/components/ui/FormControls';
 import { Switch } from '@/components/ui/Switch';
 import { PaidPlanLink } from '@/features/plan/PaidPlanLink';
 import { ApiError } from '@/lib/api';
@@ -18,14 +18,17 @@ import {
   MAX_HIKE_PERCENT,
   MAX_REQUIREMENT_YEARS,
   MAX_SALARY_A_MONTH,
+  MAX_SALARY_A_YEAR,
   MAX_SALARY_LPA,
   NOTICE_PERIODS,
   SALARY_DECIMALS,
-  SALARY_PERIOD_LABELS,
+  salaryPeriodLabels,
   WORK_MODE_LABELS,
 } from '../constants';
 import {
   COUNTRIES,
+  countryCoded,
+  countryNamed,
   DEFAULT_COUNTRY,
   locationText,
   PLACE_ALIASES,
@@ -104,6 +107,7 @@ const DRAFT_TITLE = 'New opening';
  * left empty, to type again, rather than guessed. */
 function formFrom(job: Job): JobForm {
   const [place, country] = placeAndCountry(job);
+  const { currency } = countryCoded(job.country);
   const [experienceMin, experienceMax] = yearsFrom(job.experience);
   const unnamed = job.reviewedAt === null && job.title === DRAFT_TITLE;
   return {
@@ -114,8 +118,8 @@ function formFrom(job: Job): JobForm {
     country,
     place,
     salaryPeriod: job.salaryPeriod ?? 'YEAR',
-    salaryMin: typedAmount(job.salaryMin, job.salaryPeriod),
-    salaryMax: typedAmount(job.salaryMax, job.salaryPeriod),
+    salaryMin: typedAmount(job.salaryMin, job.salaryPeriod, currency),
+    salaryMax: typedAmount(job.salaryMax, job.salaryPeriod, currency),
     experienceMin,
     experienceMax,
     noticePeriod: job.noticePeriod ?? '',
@@ -126,27 +130,34 @@ function formFrom(job: Job): JobForm {
   };
 }
 
+/** The place and the country's name, from the location the form wrote
+ * ("Dubai, United Arab Emirates") and the opening's country. */
 function placeAndCountry(job: Job): [string, string] {
-  if (job.workMode === 'REMOTE' || !job.location) return ['', DEFAULT_COUNTRY];
-  const cut = job.location.lastIndexOf(', ');
-  const country = cut >= 0 ? job.location.slice(cut + 2) : '';
-  return COUNTRIES.includes(country)
-    ? [job.location.slice(0, cut), country]
-    : [job.location, DEFAULT_COUNTRY];
+  const country = countryCoded(job.country).name;
+  if (job.workMode === 'REMOTE' || !job.location) return ['', country];
+  const suffix = `, ${country}`;
+  return job.location.endsWith(suffix)
+    ? [job.location.slice(0, -suffix.length), country]
+    : [job.location, country];
 }
 
 const LAKH = 100_000;
 
-/** Rupees as the form types them: a month as they are, a year in lakhs
- * (1850000 is "18.5"). */
-function typedAmount(rupees: number | null, period: SalaryPeriod | null): string {
-  if (rupees === null) return '';
-  return period === 'MONTH' ? String(rupees) : String(rupees / LAKH);
+/** Lakhs a year are the rupee's alone: every other currency is typed whole. */
+function inLakhs(period: SalaryPeriod | null, currency: string): boolean {
+  return period === 'YEAR' && currency === 'INR';
 }
 
-/** What the form typed, as whole rupees: "18.5" lakhs a year is 1850000. */
-function rupees(typed: string, period: SalaryPeriod): number {
-  return period === 'MONTH' ? Number(typed) : Math.round(Number(typed) * LAKH);
+/** An amount as the form types it: a year in rupees in lakhs (1850000 is
+ * "18.5"), anything else as it is. */
+function typedAmount(units: number | null, period: SalaryPeriod | null, currency: string): string {
+  if (units === null) return '';
+  return inLakhs(period, currency) ? String(units / LAKH) : String(units);
+}
+
+/** What the form typed, as whole units: "18.5" lakhs a year is 1850000. */
+function wholeUnits(typed: string, period: SalaryPeriod, currency: string): number {
+  return inLakhs(period, currency) ? Math.round(Number(typed) * LAKH) : Number(typed);
 }
 
 /** `experienceText` read back: "Fresher", "3+ years", "Up to 3 years",
@@ -186,14 +197,16 @@ function toNewJob(form: JobForm, workMode: WorkMode): NewJob {
 /** The form without the description, which is all a draft's review sends. */
 function toDetails(form: JobForm, workMode: WorkMode): OpeningDetails {
   const experience = experienceText(form.experienceMin, form.experienceMax);
+  const { code, currency } = countryNamed(form.country);
   return {
     title: form.title.trim(),
     department: form.department.trim(),
     location: locationText(workMode === 'REMOTE', form.country, form.place),
     workMode,
+    country: code,
     salaryPeriod: form.salaryPeriod,
-    salaryMin: rupees(form.salaryMin, form.salaryPeriod),
-    salaryMax: rupees(form.salaryMax, form.salaryPeriod),
+    salaryMin: wholeUnits(form.salaryMin, form.salaryPeriod, currency),
+    salaryMax: wholeUnits(form.salaryMax, form.salaryPeriod, currency),
     ...(experience ? { experience } : {}),
     ...(form.noticePeriod ? { noticePeriod: form.noticePeriod } : {}),
     ...(form.maxHike ? { maxHikePercent: Number(form.maxHike) } : {}),
@@ -362,6 +375,7 @@ export function OpeningForm({
   const [launched, setLaunched] = useState<Job | null>(null);
 
   const remote = form.workMode === 'REMOTE';
+  const { currency } = countryNamed(form.country);
 
   const setField = (
     key: Exclude<keyof JobForm, 'minMatchPercent' | 'workMode' | 'salaryPeriod'>,
@@ -494,15 +508,27 @@ export function OpeningForm({
                 aria-invalid={fieldErrors.workMode ? true : undefined}
               />
             </FormField>
-            <FormField label="Country" hint="HR Mitra is in India for now." required={!remote}>
+            {/* Asked for a remote role too: the pay is in its currency. */}
+            <FormField
+              label="Country"
+              hint={remote ? 'Where the role is paid from.' : undefined}
+              required
+            >
               <Dropdown
                 value={form.country}
                 options={COUNTRIES}
-                // India only at launch: shown, not chosen.
-                disabled={remote || COUNTRIES.length === 1}
                 // A place belongs to its country: a new country starts empty.
+                // So do the amounts in a new currency: 18 lakhs is not 18
+                // dirhams.
                 onValueChange={(value) =>
-                  setForm((previous) => ({ ...previous, country: value, place: '' }))
+                  setForm((previous) => ({
+                    ...previous,
+                    country: value,
+                    place: '',
+                    ...(currency === countryNamed(value).currency
+                      ? {}
+                      : { salaryMin: '', salaryMax: '' }),
+                  }))
                 }
               />
             </FormField>
@@ -533,7 +559,11 @@ export function OpeningForm({
                 required={!remote}
               />
             </FormField>
+            <FormField label="Currency" hint={`${currencyName(currency)}, set by the country.`}>
+              <Input value={currency} readOnly disabled />
+            </FormField>
             <SalaryField
+              currency={currency}
               period={form.salaryPeriod}
               from={form.salaryMin}
               to={form.salaryMax}
@@ -671,11 +701,19 @@ export function OpeningForm({
   );
 }
 
-const PERIOD_BY_LABEL = Object.fromEntries(
-  Object.entries(SALARY_PERIOD_LABELS).map(([period, label]) => [label, period as SalaryPeriod]),
-);
+/** "United Arab Emirates Dirham" for AED, where the browser knows it: the
+ * code alone fits the box at phone width, the name goes under it. */
+function currencyName(currency: string): string {
+  try {
+    return new Intl.DisplayNames(['en'], { type: 'currency' }).of(currency) ?? currency;
+  } catch {
+    return currency;
+  }
+}
 
 interface SalaryFieldProps {
+  /** The country's currency: rupees are typed in lakhs a year, the rest whole. */
+  currency: string;
   period: SalaryPeriod;
   from: string;
   to: string;
@@ -697,12 +735,26 @@ interface SalaryFieldProps {
  * point, so the old form took `-5` and `1e9` and sent both. There is no
  * negative to reject here because there is no way to type one.
  */
-function SalaryField({ period, from, to, error, onFrom, onTo, onPeriod }: SalaryFieldProps) {
+function SalaryField({
+  currency,
+  period,
+  from,
+  to,
+  error,
+  onFrom,
+  onTo,
+  onPeriod,
+}: SalaryFieldProps) {
   const captionId = useId();
   const monthly = period === 'MONTH';
+  const lakhs = inLakhs(period, currency);
+  const labels = salaryPeriodLabels(currency);
+  const periodByLabel = Object.fromEntries(
+    Object.entries(labels).map(([key, label]) => [label, key as SalaryPeriod]),
+  );
   const amount = {
-    max: monthly ? MAX_SALARY_A_MONTH : MAX_SALARY_LPA,
-    decimals: monthly ? 0 : SALARY_DECIMALS,
+    max: monthly ? MAX_SALARY_A_MONTH : lakhs ? MAX_SALARY_LPA : MAX_SALARY_A_YEAR,
+    decimals: lakhs ? SALARY_DECIMALS : 0,
     'aria-invalid': error ? true : undefined,
     required: true,
   };
@@ -723,7 +775,7 @@ function SalaryField({ period, from, to, error, onFrom, onTo, onPeriod }: Salary
           aria-label="Salary from"
           value={from}
           onValueChange={onFrom}
-          placeholder={monthly ? '25000' : '18'}
+          placeholder={monthly ? '25000' : lakhs ? '18' : '90000'}
           {...amount}
         />
         <span className="text-[13px] text-ink-muted">to</span>
@@ -731,15 +783,15 @@ function SalaryField({ period, from, to, error, onFrom, onTo, onPeriod }: Salary
           aria-label="Salary to"
           value={to}
           onValueChange={onTo}
-          placeholder={monthly ? '32000' : '24'}
+          placeholder={monthly ? '32000' : lakhs ? '24' : '120000'}
           {...amount}
         />
         <div className="col-span-full sm:col-span-1">
           <Dropdown
             aria-label="Salary paid"
-            value={SALARY_PERIOD_LABELS[period]}
-            options={Object.values(SALARY_PERIOD_LABELS)}
-            onValueChange={(label) => onPeriod(PERIOD_BY_LABEL[label])}
+            value={labels[period]}
+            options={Object.values(labels)}
+            onValueChange={(label) => onPeriod(periodByLabel[label])}
           />
         </div>
       </div>
@@ -749,9 +801,11 @@ function SalaryField({ period, from, to, error, onFrom, onTo, onPeriod }: Salary
         </span>
       ) : (
         <span className="mt-1.5 block text-[12px] text-ink-muted">
-          {monthly
-            ? 'In rupees a month, e.g. 25000.'
-            : 'In lakhs a year, e.g. 18.5 for ₹18.5 lakh.'}
+          {currency !== 'INR'
+            ? `In ${currency} ${monthly ? 'a month, e.g. 8000' : 'a year, e.g. 90000'}.`
+            : monthly
+              ? 'In rupees a month, e.g. 25000.'
+              : 'In lakhs a year, e.g. 18.5 for ₹18.5 lakh.'}
         </span>
       )}
     </div>

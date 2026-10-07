@@ -48,6 +48,8 @@ const SAVED: Job = {
   department: 'Engineering',
   location: 'Pune',
   workMode: 'HYBRID',
+  country: 'IN',
+  currency: 'INR',
   salaryMin: 1800000,
   salaryMax: 2400000,
   salaryPeriod: 'YEAR',
@@ -197,6 +199,7 @@ describe('CreateJobPage', () => {
       description: 'Python and PostgreSQL.',
       location: 'Indore, India',
       workMode: 'HYBRID',
+      country: 'IN',
       salaryPeriod: 'YEAR',
       salaryMin: 1_800_000,
       salaryMax: 2_400_000,
@@ -249,6 +252,38 @@ describe('CreateJobPage', () => {
     expect(createJob).not.toHaveBeenCalled();
   });
 
+  it("pays an opening abroad in its country's currency, typed whole", async () => {
+    createJob.mockResolvedValue(SAVED);
+    renderForm();
+    const user = userEvent.setup();
+
+    await user.type(screen.getByLabelText(/salary from/i), '18');
+    await user.click(screen.getByRole('combobox', { name: /country/i }));
+    await user.click(screen.getByRole('option', { name: 'United Arab Emirates' }));
+    // Not typed: it follows the country. And 18 lakhs is not 18 dirhams.
+    expect(screen.getByLabelText(/currency/i)).toHaveAttribute('readonly');
+    expect((screen.getByLabelText(/currency/i) as HTMLInputElement).value).toMatch(/^AED/);
+    expect(screen.getByLabelText(/salary from/i)).toHaveValue('');
+
+    await user.type(screen.getByLabelText(/job title/i), 'Chef');
+    await user.type(screen.getByLabelText(/department/i), 'Kitchen');
+    await pickWorkMode('On-site');
+    await user.type(screen.getByLabelText(/city or town/i), 'Dubai');
+    await user.type(screen.getByLabelText(/salary from/i), '96000');
+    await user.type(screen.getByLabelText(/salary to/i), '120000');
+    await user.type(screen.getByLabelText(/^job description$/i), 'Cooking.');
+    await user.click(screen.getByRole('button', { name: /save as draft/i }));
+
+    await waitFor(() => expect(createJob).toHaveBeenCalled());
+    expect(createJob.mock.calls[0][0]).toMatchObject({
+      location: 'Dubai, United Arab Emirates',
+      country: 'AE',
+      salaryPeriod: 'YEAR',
+      salaryMin: 96_000,
+      salaryMax: 120_000,
+    });
+  });
+
   it('needs no city when the role is remote', async () => {
     createJob.mockResolvedValue(SAVED);
     renderForm();
@@ -256,7 +291,8 @@ describe('CreateJobPage', () => {
 
     await pickWorkMode('Remote');
     expect(screen.getByLabelText(/city or town/i)).toBeDisabled();
-    expect(screen.getByRole('combobox', { name: /country/i })).toBeDisabled();
+    // Still asked: a remote role is paid in its country's currency.
+    expect(screen.getByRole('combobox', { name: /country/i })).toBeEnabled();
 
     await user.type(screen.getByLabelText(/job title/i), 'Content Writer');
     await user.type(screen.getByLabelText(/department/i), 'Marketing');

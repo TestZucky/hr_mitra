@@ -54,6 +54,8 @@ const JOB: Job = {
   department: 'Engineering',
   location: 'Pune',
   workMode: 'HYBRID',
+  country: 'IN',
+  currency: 'INR',
   salaryMin: 1800000,
   salaryMax: 2400000,
   salaryPeriod: 'YEAR',

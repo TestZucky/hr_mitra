@@ -384,8 +384,12 @@ export interface Job {
   location: string | null;
   /** Null only on openings made before it was asked. */
   workMode: WorkMode | null;
-  /** Whole rupees per `salaryPeriod`: 25000 a month, 1800000 a year. All
-   * three are null on an opening older than the period. */
+  /** Where the opening is, as an ISO 3166 code (2026-10-07): `IN`, `AE`. */
+  country: string;
+  /** The ISO 4217 code its pay is in, which follows `country`: `INR`, `AED`. */
+  currency: string;
+  /** Whole units of `currency` per `salaryPeriod`: 25000 a month, 1800000 a
+   * year. All three are null on an opening older than the period. */
   salaryMin: number | null;
   salaryMax: number | null;
   salaryPeriod: SalaryPeriod | null;
