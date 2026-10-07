@@ -287,7 +287,7 @@ being arranged.
 | E5   | T30   | Data retention and deletion                   | 3 / 3     | Done        |
 | E5   | T34   | Transactional email                           | 4 / 4     | Done        |
 | —    | —     | **▶ Release 1 — everything but the interview** | —        | To do       |
-| E5   | T33   | Billing: Pay As You Scan via Razorpay         | 0 / 9     | Planned · after Release 1 |
+| E5   | T33   | Billing: Pay As You Scan via Dodo Payments    | 0 / 9     | Planned · after Release 1 |
 | —    | —     | **Pilot checkpoint** (go / no-go for the interview) | —   | To do       |
 | E4   | T43   | Voice agent spike                             | —         | After the pilot |
 | E4   | T44   | Schema: interviews                            | 0 / 1     | After the pilot |
@@ -5211,49 +5211,50 @@ rate limits in T29.2 and billing in T33. The ID is retired, never reused.
 recruiter scoping all belong to the company account model that no longer
 exists. The ID is retired, never reused.
 
-### T33 · Billing: Pay As You Scan, paid through Razorpay
+### T33 · Billing: Pay As You Scan, paid through Dodo Payments
 
-**Status:** To do · planned 2026-09-28, **replanned 2026-09-30** · **After
-Release 1**. Two plans only, **Free and Pay As You Scan**; Weekly and the
-1-Day Boost are dropped (they lost money used in full). The HR estimates how
-many CVs and what share will pass, and buys that many CVs (₹1 each) and AI
-phone screens (the call's cost + ₹5: ₹29 on the ₹24 estimate), prepaid and
-never expiring. A buffer of 20% extra calls, free, is the only money we can
-lose, and is measured. The provider is **Razorpay**, chosen over Cashfree on
-2026-09-28 because it accepts an individual, unregistered business (personal
-PAN, Aadhaar, own bank account, no GST). The design: how grants are bought,
-spent and enforced is `docs/plans-and-credits.md`; the payment flow, data and
-security checks are `docs/payments-razorpay.md`.
+**Status:** To do · planned 2026-09-28, **replanned 2026-09-30**, **gateway
+changed to Dodo Payments 2026-10-07** · **After Release 1**. Two plans only,
+**Free and Pay As You Scan**; Weekly and the 1-Day Boost are dropped (they
+lost money used in full). The HR estimates how many CVs and what share will
+pass, and buys that many CVs and AI phone screens, prepaid and never
+expiring: ₹10 a CV and ₹29 a call in India, $0.25 and $0.99 abroad, by the
+HR's country (`docs/pricing-and-offer.md`). A buffer of 20% extra calls,
+free, is the only money we can lose, and is measured. The provider is **Dodo
+Payments**, a merchant of record that accepts an individual with no
+registered business and handles tax in every country, so HRs abroad can pay
+from day one. The design: how grants are bought, spent and enforced is
+`docs/plans-and-credits.md`; the payment flow, data and security checks are
+`docs/payments-dodo.md`.
 
 **Blocked on things that are not code**: HR Mitra live in production (billing
-starts only after that), an approved Razorpay account (Individual /
-Unregistered), which reviews the website including the refund and
-cancellation policy (T33.8), a CA's word on GST, and HTTPS on a real domain
-for the webhook. T33.1 to T33.5 can be built and tested in Razorpay's test
-mode before any of that, behind a flag.
+starts only after that), an approved Dodo account (Individual), which reviews
+the website including the refund and cancellation policy (T33.8), Dodo's
+answer on GST for Indian buyers, and HTTPS on a real domain for the webhook.
+T33.1 to T33.5 can be built and tested in Dodo's test mode before any of
+that, behind a flag.
 
 **Description.** An HR fills in the estimator on a billing page (expected CVs,
 pass rate defaulting to 10% or their own past rate), sees the price, and pays
-through Razorpay Checkout. **A payment becomes a grant only once our server
-has confirmed it**: the payment signature checked with our key secret, or a
-signed webhook, then Razorpay's order fetched as paid for the amount our
-server worked out. A grant holds CVs, calls and a call buffer, belongs to the
-person like free usage, never expires, and is spent after Free, oldest grant
-first. Prepaid, one-off, no subscriptions and no saved cards.
+through Dodo's overlay checkout. **A payment becomes a grant only once our
+server has confirmed it**: a signed webhook, then Dodo's payment fetched as
+`succeeded` for the amount and currency our server worked out. A grant holds
+CVs, calls and a call buffer, belongs to the person like free usage, never
+expires, and is spent after Free, oldest grant first. Prepaid, one-off, no
+subscriptions and no saved cards.
 
 **Acceptance criteria**
 
 - Buying 100 CVs and 10 calls in test mode, with UPI and with a card, gives a
   grant of 100 CVs, 10 calls and a buffer of 2 within seconds of paying, and
-  the HR sees it on the billing page.
-- The price is worked out by the server from its own prices and the numbers
-  asked for; a tampered amount, or an order paid for any other amount, gives
-  no grant and raises an alert.
-- The page's verify call and the webhook at once, a webhook delivered twice
-  (the same event id), or a closed tab and a lost webhook (the sweep) each give
-  exactly one grant.
-- A payment result or webhook with a bad signature is refused before its body
-  is used.
+  the HR sees it on the billing page. An HR abroad is charged in USD.
+- The price is worked out by the server from its own price list for the HR's
+  country and the numbers asked for; a payment for any other amount or
+  currency gives no grant and raises an alert.
+- A webhook delivered twice (the same webhook id), or a lost webhook (the
+  sweep), each give exactly one grant.
+- A webhook with a bad signature, or a timestamp more than 5 minutes off, is
+  refused before its body is used.
 - **No limit is ever overrun**: claims are one conditional `UPDATE` each, so
   concurrent CVs and passing candidates never spend past `cvs` or past
   `ai_calls + ai_call_buffer`; bought calls are spent before any buffer; a
@@ -5265,20 +5266,19 @@ first. Prepaid, one-off, no subscriptions and no saved cards.
   grant that paid for it.
 - Payments survive account deletion (financial records); no candidate data is
   in them.
-- **Real payments in production only**: production refuses to start with a
-  `rzp_test_` key, or without keys when billing is on; local refuses to start
-  with a `rzp_live_` key.
+- **Real payments in production only**: production refuses to start with
+  test-mode settings, or without keys when billing is on; local refuses to
+  start with live ones.
 
 #### T33.1 · Schema: payments and grants
 
-**Status:** To do. `payments` (`hrm_` receipt, the CVs and calls asked for,
-the estimated pass rate, amount in paise, status, Razorpay's order and payment
-ids unique, invoice number, `hr_user_id` SET NULL on deletion),
-`plan_grants` (per `email_key`, one per payment or given by the owner, `cvs`,
-`ai_calls`, `ai_call_buffer`, `cvs_used`, `ai_calls_used`,
-`estimated_pass_pct`, `created_at`; no end date), `applications.cv_grant_id`
-and `interviews.call_grant_id` (null when Free paid), and `webhook_events`
-(seen event ids, purged after 30 days). Additive migration.
+**Status:** Tables built 2026-10-02 (migration `d4a7c2e9f531`, empty), with
+the provider columns named for the gateway planned then. To do: rename them
+for Dodo (`provider`, `provider_session_id`, `provider_payment_id`), add
+`currency`, `amount_minor` (replacing the amount in paise) and `tax_minor`,
+and drop `invoice_number` (Dodo, as the seller, issues the invoice).
+`plan_grants`, `applications.cv_grant_id` and `interviews.call_grant_id`
+stay as built. Add `webhook_events` (seen webhook ids, purged after 30 days).
 
 #### T33.2 · Spending across Free and grants
 
@@ -5291,60 +5291,61 @@ the "no link sent" pile say what to buy and link to the billing page with
 the numbers filled in. `GET /plan`: Free and each grant, used and left.
 Existing free-plan tests keep passing unchanged.
 
-#### T33.3 · The Razorpay client
+#### T33.3 · The Dodo Payments client
 
 **Status:** To do. `core/payments.py` behind a `Protocol`, like the LLM and
-voice clients: create order, fetch order, refund, and the two signature checks
-(payment: HMAC-SHA256 of `order_id|payment_id` with the key secret; webhook:
-HMAC-SHA256 of the raw body with the webhook secret; hex, constant-time). A
-fake for tests. Settings `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`,
-`RAZORPAY_WEBHOOK_SECRET`, the CV and call prices in paise, the call buffer
-(`PAY_AS_YOU_SCAN_CALL_BUFFER_PCT`, 20), the most one order may ask for, and
-`BILLING_ENABLED`. A test key outside production and a live key only in
-production, checked at startup both ways.
+voice clients: create a checkout session, fetch a payment, refund, and the
+webhook signature check (Standard Webhooks: HMAC-SHA256 of
+`id.timestamp.body` with the webhook key, base64, constant-time, timestamp
+within 5 minutes). A fake for tests. Settings `DODO_API_KEY`,
+`DODO_WEBHOOK_KEY`, `DODO_MODE` (test or live), the two product ids, the
+price lists (INR and USD, in minor units), the call buffer
+(`PAY_AS_YOU_SCAN_CALL_BUFFER_PCT`, 20), the most one order may ask for, the
+minimum purchase, and `BILLING_ENABLED`. Test mode outside production and
+live mode only in production, checked at startup both ways.
 
 #### T33.4 · Buying, confirming and the webhook
 
 **Status:** To do. `POST /billing/orders` (`cvs`, `ai_calls`,
-`estimated_pass_pct`; the server works out the amount, creates the payment and
-the Razorpay order, returns its id and the key id), `POST
-/billing/orders/{id}/verify` (the page's signed result), `POST
-/billing/razorpay/webhook` (no session, signature first, event id deduped,
-200 fast). One idempotent `confirm` behind all three: payment row `FOR
-UPDATE`, the order fetched as `paid` for our amount, the payment PAID and the
-grant in one transaction. A scheduler sweep confirms orders left CREATED.
-Auto-capture on in the dashboard. Audit rows for every state; the receipt
-email.
+`estimated_pass_pct`; the server works out the amount and currency for the
+HR's country, creates the payment and the Dodo checkout session, returns its
+checkout URL), `GET /billing/orders/{id}` (what the page polls), `POST
+/billing/dodo/webhook` (no session, signature first, webhook id deduped).
+One idempotent `confirm` behind the webhook and the sweep: payment row `FOR
+UPDATE`, the payment fetched from Dodo as `succeeded` for our amount and
+currency, the payment PAID and the grant in one transaction. A scheduler
+sweep confirms payments left CREATED. Audit rows for every state; the
+receipt email.
 
 #### T33.5 · Billing page, estimator and checkout
 
 **Status:** To do. `/billing`: the estimator (expected CVs and pass rate, 10%
 by default or the HR's own rate once they have 50 screened CVs; the call count
-editable, including calls alone), the price, Razorpay Checkout (modal), a
+editable, including calls alone), the price, Dodo's overlay checkout, a
 wait for confirmation, each grant with what is left ("86 CVs, 7 AI phone
 screens, plus 2 spare"), and payment history. The Pay As You Scan card's
 button goes live when `BILLING_ENABLED`; "ask about a paid plan" links become
 "buy CVs" or "buy calls". CSP adds Checkout's origins on the billing page
 only.
 
-#### T33.6 · Receipts, then GST invoices
+#### T33.6 · Receipts
 
-**Status:** To do. A numbered receipt by email and on the billing page while
-unregistered; a GST invoice (the business's GSTIN, the HR's if given) once
-registered. **Blocked** for the GST part on registration.
+**Status:** To do. A receipt for the grant by email and on the billing page.
+The tax invoice is Dodo's, sent by Dodo as the seller, so HR Mitra issues
+none.
 
 #### T33.7 · Refunds and owner tools
 
-**Status:** To do. On `/admin`: a payments tab, a refund (Razorpay's refund
-API; what is left on the grant is removed), and a grant given by hand for a
-pilot with no payment. Refund webhooks update the payment.
+**Status:** To do. On `/admin`: a payments tab, a refund (Dodo's refund API;
+what is left on the grant is removed), and a grant given by hand for a pilot
+with no payment. Refund webhooks update the payment.
 
 #### T33.8 · Refund and cancellation policy
 
 **Status:** Drafted 2026-09-28 (`/refunds`), rewritten for Pay As You Scan
 2026-09-30 (PR #369), awaiting the owner's approval of its terms. Public,
-linked from the footer and the pricing section, and the page Razorpay's
-website review looks for.
+linked from the footer and the pricing section, and the page Dodo's product
+review looks for.
 
 #### T33.9 · Estimates against what happened
 
@@ -5355,9 +5356,10 @@ the estimator's default pass rate, whether the buffer stays, and, with the
 measured cost of a call, the call price (cost + ₹5).
 
 **Order**: T33.1 and T33.3 first (independent), then T33.2, T33.4, T33.5;
-T33.6, T33.7 and T33.9 after. Go live: the Razorpay account approved, live
-keys, the webhook URL and secret set in the dashboard, auto-capture on, one
-real ₹1 test order refunded, then `BILLING_ENABLED` for everyone.
+T33.6, T33.7 and T33.9 after. Go live: the Dodo account approved, live
+products with their localized prices, live keys, the webhook URL and key set
+in the dashboard, one real minimum purchase refunded, then `BILLING_ENABLED`
+for everyone.
 
 ---
 

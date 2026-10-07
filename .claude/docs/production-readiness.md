@@ -62,7 +62,7 @@ when signing up), which can cover the first months.
 | --- | --- | --- |
 | OpenAI: CV screening (gpt-5.4-mini) | ~₹0.35 per CV | Hard monthly limit on the prod project, for example $20 (~₹1,750), see "Spend caps" |
 | OpenAI: voice interview (GPT-Live `gpt-live-1`, 10 min, since 2026-10-03) | ~₹44 per call | Same limit |
-| Razorpay (once billing is live; on hold) | ~2% + GST per payment, no monthly fee | None needed |
+| Dodo Payments (once billing is live; on hold) | 4% + 15¢ per payment in India, 4% + 40¢ + 1.5% abroad; no monthly fee; $5 per payout under $1,000 | None needed |
 
 Example: 5 HRs each screening 100 CVs and running 10 voice interviews is about
 ₹175 of screening plus ₹1,200 of calls, roughly ₹1,375 of OpenAI. A realistic
@@ -187,7 +187,7 @@ How the two protections work is under "Turnstile" and "The daily cap" below.
 | Daily disk snapshots | Restoring the VM itself, not only the database, would take too long by hand |
 | Refuse disposable email domains (mailinator and similar) | Fake signups get past Turnstile |
 | Postgres to Cloud SQL | Revenue pays for it; the first thing to move off the VM |
-| Paid plans and billing (T33, Razorpay) | After the pilot, per [`docs/payments-razorpay.md`](../../docs/payments-razorpay.md) |
+| Paid plans and billing (T33, Dodo Payments) | After the pilot, per [`docs/payments-dodo.md`](../../docs/payments-dodo.md) |
 
 ## Known issues, not blocking
 

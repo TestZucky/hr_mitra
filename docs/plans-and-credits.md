@@ -262,11 +262,13 @@ never ends, so a returned call always has somewhere to go.
 
 ## Paying
 
-The payment side, Razorpay and its checks, is in
-[`payments-razorpay.md`](payments-razorpay.md). In short: the server works out
-the price from the numbers asked for, Razorpay takes the money, and the grant
-is created only once the server has confirmed the payment itself (signed, and
-the order fetched as paid for that amount). Never because the browser says so.
+The payment side, Dodo Payments and its checks, is in
+[`payments-dodo.md`](payments-dodo.md), and what is sold at what price in
+[`pricing-and-offer.md`](pricing-and-offer.md). In short: the server works out
+the price from the numbers asked for, Dodo takes the money, and the grant is
+created only once the server has confirmed the payment itself (a signed
+webhook, then the payment fetched as succeeded for that amount). Never because
+the browser says so.
 
 ## Keeping it honest
 
@@ -298,9 +300,10 @@ the order fetched as paid for that amount). Never because the browser says so.
 7. **Prices are shown without GST, with a "+ GST" note**, once GST applies.
    While HR Mitra is not GST registered it cannot charge GST, so the price is
    the whole price and no note is shown.
-8. **India only at launch.** Prices are in INR and Razorpay takes Indian
-   payment methods only. Selling abroad is revisited after GST registration:
-   see "International customers" in [`payments-razorpay.md`](payments-razorpay.md).
+8. **India and abroad, through Dodo Payments** (2026-10-07, replacing "India
+   only at launch"). Dodo is the merchant of record, so it handles tax in
+   every country. Prices follow the HR's country: INR in India, USD
+   elsewhere ([`pricing-and-offer.md`](pricing-and-offer.md)).
 9. **An AI phone screen whose link was never used comes back** to the grant
    that paid for it (2026-09-29).
 
@@ -308,6 +311,6 @@ the order fetched as paid for that amount). Never because the browser says so.
 
 | Question | Why it matters |
 | --- | --- |
-| The measured cost of a call | Sets the call price (cost + ₹5); until then ₹29 rests on the ₹24 estimate, and a call nearer ₹42 would lose money. Razorpay's fee (about 2%) comes out of the ₹5 |
-| A minimum purchase (for example ₹100) | Razorpay's fee is a share of each payment; very small ones are mostly fee |
+| The measured cost of a call | Sets the call price (cost + ₹5); until then ₹29 rests on the ₹24 estimate, and a call nearer ₹42 would lose money. Dodo's fee (4.7 to 6.9% of a purchase in India) comes out of the ₹5 |
+| A minimum purchase (₹500 and $10 proposed) | Dodo's fee has a fixed part per payment; very small ones are mostly fee |
 | The buffer (20%) | Kept, cut or dropped once the dashboard shows how estimates compare |

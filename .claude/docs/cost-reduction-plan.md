@@ -57,13 +57,13 @@ How the plans are bought, counted and enforced:
 ### What each plan costs us
 
 At the costs above (a CV ≈ ₹0.35, a 10-minute phone screen ≈ ₹24), and
-Razorpay's fee at about 2% of the price:
+Dodo Payments' fee at about 5 to 7% of a purchase in India (2026-10-07):
 
 | Plan | Price | Cost to us | Margin |
 | --- | --- | --- | --- |
 | Free, used in full (50 CVs, 5 calls) | ₹0 | ~₹140 | -₹140 |
-| Pay As You Scan, per CV | ₹1 | ~₹0.37 | +₹0.63 |
-| Pay As You Scan, per call bought | ₹29 | ~₹24.58 | +₹4.42 |
+| Pay As You Scan, per CV | ₹10 | ~₹1.05 | +₹8.95 |
+| Pay As You Scan, per call bought | ₹29 | ~₹26 | +₹3 |
 | Pay As You Scan, per buffer call | ₹0 | ~₹24 | -₹24 |
 | 100 CVs + 10 calls, estimate right | ₹390 | ~₹283 | **+₹107** |
 | 100 CVs + 10 calls, both buffer calls used | ₹390 | ~₹331 | **+₹59** |
