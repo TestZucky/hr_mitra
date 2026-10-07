@@ -35,19 +35,26 @@ export function formatDateTime(iso: string): string {
 /**
  * An opening's pay band the way its job post writes it: `"₹18–24 LPA"` for a
  * year, `"₹25,000–32,000 a month"` for a month (2026-10-05), and `"-"` when
- * the band is unknown.
+ * the band is unknown. Lakhs are the rupee's alone (2026-10-07): a band in any
+ * other currency is its code and whole amounts, `"AED 8,000–12,000 a month"`,
+ * `"USD 100,000–120,000 a year"`.
  *
- * The API sends whole rupees and the period. A year is shown in lakhs, to at
- * most two places (`1850000` is 18.5), and a month in rupees grouped the
- * Indian way. Any of the three can be absent: an opening older than the
- * columns genuinely has no answer.
+ * The API sends whole units, the period and the currency. A year in rupees is
+ * shown in lakhs, to at most two places (`1850000` is 18.5), and a month in
+ * rupees grouped the Indian way. Any of the three can be absent: an opening
+ * older than the columns genuinely has no answer.
  */
 export function formatSalaryRange(
   min: number | null,
   max: number | null,
   period: SalaryPeriod | null,
+  currency = 'INR',
 ): string {
   if (min === null || max === null || period === null) return '-';
+  if (currency !== 'INR') {
+    const whole = (value: number) => value.toLocaleString('en-US');
+    return `${currency} ${whole(min)}–${whole(max)} ${period === 'MONTH' ? 'a month' : 'a year'}`;
+  }
   if (period === 'MONTH') return `₹${amount(min)}–${amount(max)} a month`;
   return `₹${amount(min / LAKH)}–${amount(max / LAKH)} LPA`;
 }

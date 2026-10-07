@@ -75,8 +75,10 @@ export interface OpeningDetails {
   department: string;
   location: string;
   workMode: WorkMode;
+  /** ISO 3166 code. The currency follows it on the server, never sent. */
+  country: string;
   salaryPeriod: SalaryPeriod;
-  /** Whole rupees per `salaryPeriod`. */
+  /** Whole units of the country's currency per `salaryPeriod`. */
   salaryMin: number;
   salaryMax: number;
   experience?: string;
