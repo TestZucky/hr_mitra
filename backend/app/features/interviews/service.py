@@ -34,6 +34,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import pay, rate_limit
 from app.core.config import Settings
+from app.core.countries import RUPEE
 from app.core.errors import ConflictError, ForbiddenError, NotFoundError, UnprocessableError
 from app.core.llm import LlmClient, load_prompt
 from app.core.mailer import Mailer, MailerError
@@ -1284,7 +1285,10 @@ async def score(
     prompt = load_prompt(assessment.PROMPT_NAME, assessment.PROMPT_VERSION)
     completion = await llm.complete(
         prompt=assessment.render(
-            prompt.text, job_title=job_title, salary_range=_range_words(subject)
+            prompt.text,
+            job_title=job_title,
+            salary_range=_range_words(subject),
+            currency=subject.currency if subject else RUPEE,
         ),
         # What the candidate said, as its own message (T16.2): never read as
         # part of the rules, whatever it says.
@@ -1340,6 +1344,7 @@ async def score(
             marked,
             subject.max_hike_percent if subject else None,
             subject.salary_period if subject else None,
+            subject.currency if subject else RUPEE,
         ),
         (
             _score_against_the_bar(score, bar, subject)
@@ -1545,7 +1550,9 @@ def _range_words(subject: applications.InterviewSubject | None) -> str:
     """The opening's salary range as the marking prompt reads it."""
     if subject is None:
         return "not stated"
-    words = pay.band_words(subject.salary_min, subject.salary_max, subject.salary_period)
+    words = pay.band_words(
+        subject.salary_min, subject.salary_max, subject.salary_period, subject.currency
+    )
     return words or "not stated"
 
 

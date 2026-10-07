@@ -29,9 +29,9 @@ class HrUser(TimestampMixin, Base):
     # exists without it.
     company_name: Mapped[str | None]
 
-    # Where the HR hires (2026-10-03), as an ISO 3166 code: the AI phone
-    # screen's voice and accent follow it (`interviews/script.VOICES`). India
-    # for every account until another country is offered.
+    # Where the HR is (2026-10-03), as an ISO 3166 code. India for every
+    # account. The AI phone screen's voice followed it until 2026-10-07, and
+    # follows the opening's country now (`jobs.country`); kept for payments.
     country: Mapped[str] = mapped_column(String(2), server_default=text("'IN'"))
 
     # Null for an HR who has only ever signed in through an identity provider.

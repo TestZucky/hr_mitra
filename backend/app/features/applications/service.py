@@ -14,6 +14,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core import documents, rate_limit
+from app.core.countries import INDIA, currency_of
 from app.core.documents import IncomingFile, UnreadableDocument
 from app.core.errors import (
     ConflictError,
@@ -1896,11 +1897,14 @@ class InterviewSubject:
     job_description: str
     job_experience: str | None
     job_notice_period: str | None
-    # Where the HR hires, as an ISO 3166 code: the interviewer's voice and
-    # accent follow it.
+    # Where the opening is, as an ISO 3166 code (2026-10-07; the HR's country
+    # before): the interviewer's voice and accent follow it.
     country: str
-    # The opening's salary band, whole rupees per `salary_period` (MONTH or
-    # YEAR), for the interview's scoring to compare an expectation with (D21).
+    # The ISO 4217 code its pay is in, which the call's salaries are read in.
+    currency: str
+    # The opening's salary band, whole units of `currency` per `salary_period`
+    # (MONTH or YEAR), for the interview's scoring to compare an expectation
+    # with (D21).
     # Unset on an old opening. Never sent to the candidate's page: the
     # interviewer holds them to the hike cap instead.
     salary_min: int | None
@@ -1944,7 +1948,8 @@ async def interview_subject(
         job_description=job.description,
         job_experience=job.experience,
         job_notice_period=job.notice_period,
-        country=profile.country if profile else "IN",
+        country=job.country or INDIA,
+        currency=job.currency or currency_of(job.country),
         salary_min=job.salary_min,
         salary_max=job.salary_max,
         salary_period=job.salary_period,

@@ -228,7 +228,7 @@ class Settings(BaseSettings):
 
     # The candidate's interview (D6, D21): since 2026-10-03 a GPT-Live session,
     # full duplex, from one prompt per candidate (`interviews/live_call.py`).
-    # The voice is the HR's country's (`interviews/script.VOICES`).
+    # The voice is the opening's country's (`interviews/script.VOICES`).
     openai_live_model: str = "gpt-live-1"
     openai_transcription_model: str = "whisper-1"
     # How long an interview link lasts if nobody completes it, and how long one
