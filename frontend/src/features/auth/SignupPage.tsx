@@ -3,11 +3,11 @@ import { Link, Navigate, useNavigate } from 'react-router';
 import { BrandMark } from '@/components/ui/BrandMark';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
-import { FormField, Input } from '@/components/ui/FormControls';
+import { Dropdown, FormField, Input } from '@/components/ui/FormControls';
 import { PasswordField } from '@/components/ui/PasswordField';
 import { ApiError, ErrorCode } from '@/lib/api';
 import { paths } from '@/routes/paths';
-import { fetchPasswordRules, register } from './api';
+import { fetchCountries, fetchPasswordRules, register, type CountryOption } from './api';
 import { ConfirmEmailCode } from './components/ConfirmEmailCode';
 import { PasswordRules } from './components/PasswordRules';
 import { useAuth } from './useAuth';
@@ -19,6 +19,7 @@ const FIELD_LABELS: Record<string, string> = {
   email: 'Work email',
   password: 'Password',
   companyName: 'Company',
+  country: 'Country',
 };
 
 /** Left out rather than sent empty: the API reads a blank string as an answer
@@ -33,6 +34,8 @@ export function SignupPage() {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [company, setCompany] = useState('');
+  const [countries, setCountries] = useState<CountryOption[]>([]);
+  const [country, setCountry] = useState('');
   const [password, setPassword] = useState('');
   const [rules, setRules] = useState<string[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -50,6 +53,16 @@ export function SignupPage() {
     fetchPasswordRules(controller.signal)
       .then((answer) => setRules(answer.rules))
       .catch(() => {});
+    // Not silent like the rules: without the list there is no country to
+    // pick, and the server will refuse the signup without one.
+    fetchCountries(controller.signal)
+      // No guess at the answer: a browser in India often says "en-US".
+      .then((answer) => setCountries(answer.countries))
+      .catch((cause: unknown) => {
+        if (!controller.signal.aborted) {
+          setFormError(cause instanceof ApiError ? cause.message : 'Could not load the countries.');
+        }
+      });
     return () => controller.abort();
   }, []);
 
@@ -70,6 +83,7 @@ export function SignupPage() {
         email,
         password,
         ...companyField(company),
+        country,
         turnstileToken: human.token,
       });
       // 202 with no body and no session: the code comes next, and signing in
@@ -104,7 +118,7 @@ export function SignupPage() {
           <ConfirmEmailCode
             email={submittedTo}
             // The account is made when the code comes back, with these.
-            details={{ password, name, ...companyField(company) }}
+            details={{ password, name, ...companyField(company), country }}
             title="Check your inbox"
             codeJustSent
             intro={
@@ -174,6 +188,20 @@ export function SignupPage() {
                   aria-invalid={fieldErrors.companyName ? true : undefined}
                 />
               </FormField>
+              {/* Every country, not only the ones the app works in: an HR
+                  elsewhere still signs up, and is told we will reach out
+                  once it does (2026-10-11). */}
+              <FormField label="Country" className="mb-4" error={fieldErrors.country} required>
+                <Dropdown
+                  value={countries.find(({ code }) => code === country)?.name ?? ''}
+                  onValueChange={(picked) =>
+                    setCountry(countries.find(({ name }) => name === picked)?.code ?? '')
+                  }
+                  options={countries.map(({ name }) => name)}
+                  placeholder="Where you are"
+                  aria-invalid={fieldErrors.country ? true : undefined}
+                />
+              </FormField>
               <PasswordField
                 label="Password"
                 className="mb-7"
@@ -210,7 +238,7 @@ export function SignupPage() {
                 </p>
               )}
 
-              <Button type="submit" size="lg" disabled={isSubmitting || !human.ready}>
+              <Button type="submit" size="lg" disabled={isSubmitting || !human.ready || !country}>
                 {isSubmitting ? 'Creating account…' : 'Create account'}
               </Button>
               <p className="text-center text-[12px] leading-[1.6] text-ink-muted">

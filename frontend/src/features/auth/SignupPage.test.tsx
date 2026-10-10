@@ -9,21 +9,33 @@ import { SignupPage } from './SignupPage';
 /**
  * Signing up, for the one thing that changed on 2026-09-27: **the account is
  * made when the code comes back**, so the code step has to send the password,
- * name and company the form held. Without them there is no account, and with
+ * name, company and country the form held. Without them there is no account, and with
  * somebody else's there would be the wrong one.
  */
 
-const { register, verifyEmail, fetchPasswordRules } = vi.hoisted(() => ({
+const { register, verifyEmail, fetchPasswordRules, fetchCountries } = vi.hoisted(() => ({
   register: vi.fn(),
   verifyEmail: vi.fn(),
   fetchPasswordRules: vi.fn(),
+  fetchCountries: vi.fn(),
 }));
 vi.mock('./api', () => ({
   register,
   verifyEmail,
   fetchPasswordRules,
+  fetchCountries,
   resendVerification: vi.fn(),
 }));
+
+const COUNTRIES = [
+  { code: 'IN', name: 'India', offered: true },
+  { code: 'KE', name: 'Kenya', offered: false },
+];
+
+async function pickCountry(user: ReturnType<typeof userEvent.setup>, name: string) {
+  await user.click(screen.getByLabelText(/^country/i));
+  await user.click(await screen.findByRole('option', { name }));
+}
 
 function renderSignup(login: AuthContextValue['login']) {
   const value: AuthContextValue = {
@@ -47,6 +59,7 @@ function renderSignup(login: AuthContextValue['login']) {
 describe('SignupPage', () => {
   it('sends the details with the code, then signs in with the same password', async () => {
     fetchPasswordRules.mockResolvedValue({ rules: [] });
+    fetchCountries.mockResolvedValue({ countries: COUNTRIES });
     register.mockResolvedValue(undefined);
     verifyEmail.mockResolvedValue(undefined);
     const login = vi.fn().mockResolvedValue({ codeRequired: false });
@@ -56,6 +69,7 @@ describe('SignupPage', () => {
     await user.type(screen.getByLabelText(/your name/i), 'Asha Menon');
     await user.type(screen.getByLabelText(/work email/i), 'asha@northwind.test');
     await user.type(screen.getByLabelText(/company/i), '  Northwind  ');
+    await pickCountry(user, 'Kenya');
     await user.type(screen.getByLabelText(/^password/i), 'Chosen-at-signup-1');
     await user.click(screen.getByRole('button', { name: /create account/i }));
 
@@ -67,12 +81,14 @@ describe('SignupPage', () => {
       password: 'Chosen-at-signup-1',
       name: 'Asha Menon',
       companyName: 'Northwind',
+      country: 'KE',
     });
     expect(login).toHaveBeenCalledWith('asha@northwind.test', 'Chosen-at-signup-1');
   });
 
   it('says so when the address already has an account, and points to sign in', async () => {
     fetchPasswordRules.mockResolvedValue({ rules: [] });
+    fetchCountries.mockResolvedValue({ countries: COUNTRIES });
     register.mockRejectedValue(
       new ApiError({
         status: 409,
@@ -85,6 +101,7 @@ describe('SignupPage', () => {
 
     await user.type(screen.getByLabelText(/your name/i), 'Asha Menon');
     await user.type(screen.getByLabelText(/work email/i), 'asha@northwind.test');
+    await pickCountry(user, 'India');
     await user.type(screen.getByLabelText(/^password/i), 'Chosen-at-signup-1');
     await user.click(screen.getByRole('button', { name: /create account/i }));
 

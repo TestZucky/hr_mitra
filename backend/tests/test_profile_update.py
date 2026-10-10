@@ -75,6 +75,8 @@ def test_a_name_and_a_company_can_be_changed() -> None:
                 "companyName": "Northwind Group",
                 "emailVerified": True,
                 "isOwner": False,
+                "country": "IN",
+                "canUseApp": True,
             }
             assert await _me(client) == response.json()
 

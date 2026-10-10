@@ -9,6 +9,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.countries import INDIA
 from app.features.hr_users.email_key import key_of
 from app.features.hr_users.model import FreePlanUsage, HrUser
 
@@ -25,6 +26,7 @@ async def insert(
     email: str,
     company_name: str | None = None,
     password_hash: str | None = None,
+    country: str = INDIA,
 ) -> HrUser:
     """`company_name` is filled in at onboarding, after the account exists, and
     `password_hash` is absent for an HR who only ever uses an identity
@@ -35,6 +37,7 @@ async def insert(
         email_key=key_of(email),
         company_name=company_name,
         password_hash=password_hash,
+        country=country,
     )
     session.add(hr_user)
     # Flush rather than commit: the row gets its id and defaults now, but the

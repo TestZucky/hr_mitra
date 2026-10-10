@@ -30,8 +30,11 @@ class HrUser(TimestampMixin, Base):
     company_name: Mapped[str | None]
 
     # Where the HR is (2026-10-03), as an ISO 3166 code. India for every
-    # account. The AI phone screen's voice followed it until 2026-10-07, and
-    # follows the opening's country now (`jobs.country`); kept for payments.
+    # account made before signup asked (2026-10-11); since then any country
+    # in `core.world.WORLD`, and only one in `core.countries.COUNTRIES` may
+    # use the app. The AI phone screen's voice followed it until 2026-10-07,
+    # and follows the opening's country now (`jobs.country`); kept for
+    # payments.
     country: Mapped[str] = mapped_column(String(2), server_default=text("'IN'"))
 
     # Null for an HR who has only ever signed in through an identity provider.

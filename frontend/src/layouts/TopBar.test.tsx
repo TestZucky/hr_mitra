@@ -18,6 +18,8 @@ const A_USER: User = {
   companyName: 'Northwind Analytics',
   emailVerified: true,
   isOwner: false,
+  country: 'IN',
+  canUseApp: true,
 };
 
 const logout = vi.fn();

@@ -515,6 +515,7 @@ async def resend_verification(
 # whether an account exists.
 _BAD_CODE = "That code is not right, or it has expired. Ask for a new one."
 _NAME_NEEDED = "Tell us your name to finish signing up."
+_COUNTRY_NEEDED = "Tell us your country to finish signing up."
 
 
 _SIGN_IN = "Sign in to continue."
@@ -577,6 +578,7 @@ async def verify(
     password: str,
     name: str | None = None,
     company_name: str | None = None,
+    country: str | None = None,
 ) -> None:
     """Confirm an address from the code emailed to it, and **make the account
     with the password sent alongside the code** (D4, revised 2026-09-27).
@@ -606,8 +608,16 @@ async def verify(
             # Reachable only by a client that left the name out with the right
             # code, which the signup page never does.
             raise UnprocessableError(_NAME_NEEDED, code="NAME_REQUIRED")
+        if not country:
+            # The same: the signup page always sends one (2026-10-11).
+            raise UnprocessableError(_COUNTRY_NEEDED, code="COUNTRY_REQUIRED")
         created = await hr_users.create(
-            db, name=name, email=email, password_hash=password_hash, company_name=company_name
+            db,
+            name=name,
+            email=email,
+            password_hash=password_hash,
+            company_name=company_name,
+            country=country,
         )
         if created is None:
             # Two confirmations of one address at the same moment: the other won.

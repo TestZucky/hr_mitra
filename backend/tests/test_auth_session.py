@@ -52,6 +52,8 @@ def test_the_cookie_says_who_the_caller_is() -> None:
                 "emailVerified": True,
                 # Nobody is an owner unless `OWNER_EMAILS` says so (D19).
                 "isOwner": False,
+                "country": "IN",
+                "canUseApp": True,
             }
 
     asyncio.run(check())

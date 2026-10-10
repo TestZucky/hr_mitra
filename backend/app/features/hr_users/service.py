@@ -15,6 +15,7 @@ from uuid import UUID
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.countries import COUNTRIES, INDIA
 from app.features.hr_users import repository
 from app.features.hr_users.model import HrUser
 
@@ -65,7 +66,7 @@ class Profile(NamedTuple):
     # Not the timestamp: when it happened is ours, and a client only ever asks
     # whether it has.
     email_verified: bool
-    # Where they hire, as an ISO 3166 code: the phone screen's voice follows it.
+    # Where they are, as an ISO 3166 code (`hr_users.model`).
     country: str
 
 
@@ -115,6 +116,7 @@ async def create(
     email: str,
     password_hash: str,
     company_name: str | None = None,
+    country: str = INDIA,
 ) -> UUID | None:
     """Register an HR, or `None` when the address is already taken.
 
@@ -133,6 +135,7 @@ async def create(
                 email=email,
                 company_name=company_name,
                 password_hash=password_hash,
+                country=country,
             )
     except IntegrityError:
         return None
@@ -163,6 +166,21 @@ async def has_verified_email(db: AsyncSession, hr_user_id: UUID) -> bool:
     """
     hr_user = await repository.get_by_id(db, hr_user_id)
     return hr_user is not None and hr_user.email_verified_at is not None
+
+
+def can_use_app(country: str) -> bool:
+    """Whether an HR in `country` may use the app (2026-10-11). Anybody may
+    sign up, from any country, so we see where interest comes from; only an
+    HR in a country we offer (`core.countries.COUNTRIES`) gets further. The
+    others see that we will reach out once it is."""
+    return country in COUNTRIES
+
+
+async def can_open_jobs(db: AsyncSession, hr_user_id: UUID) -> bool:
+    """`can_use_app` for an account, checked where an opening is made: without
+    one nothing else in the app can be done, so this is the one gate."""
+    hr_user = await repository.get_by_id(db, hr_user_id)
+    return hr_user is not None and can_use_app(hr_user.country)
 
 
 class Signups(NamedTuple):

@@ -443,6 +443,11 @@ export interface User {
   /** Whether this HR may also read the owner dashboard (D19). Only decides
    * whether the link is shown: `/admin` checks for itself on every request. */
   isOwner: boolean;
+  /** Where they are, as an ISO 3166 code, picked from every country at signup. */
+  country: string;
+  /** Whether the app can be used from `country` yet. False shows the waiting
+   * screen; making an opening is refused by the server either way. */
+  canUseApp: boolean;
 }
 
 /** `GET /admin/overview`: the whole product in numbers, across every HR (T41). */

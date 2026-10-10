@@ -32,6 +32,7 @@ from tests.database import (
     committing_api,
     prepare_test_database,
     register_hr,
+    sign_in,
 )
 
 EMAIL = "asha@northwind.test"
@@ -79,8 +80,14 @@ async def _register(
     email: str = EMAIL,
     password: str = PHRASE,
     company_name: str | None = None,
+    country: str = "IN",
 ) -> Response:
-    body: dict[str, object] = {"name": "Asha Menon", "email": email, "password": password}
+    body: dict[str, object] = {
+        "name": "Asha Menon",
+        "email": email,
+        "password": password,
+        "country": country,
+    }
     if company_name is not None:
         body["companyName"] = company_name
     return await client.post("/auth/register", json=body)
@@ -93,6 +100,7 @@ async def _confirm(
     email: str = EMAIL,
     password: str = PHRASE,
     company_name: str | None = None,
+    country: str = "IN",
 ) -> Response:
     """Type the code, as the page does, with the details from the form."""
     body: dict[str, object] = {
@@ -100,6 +108,7 @@ async def _confirm(
         "code": code,
         "password": password,
         "name": "Asha Menon",
+        "country": country,
     }
     if company_name is not None:
         body["companyName"] = company_name
@@ -272,6 +281,8 @@ def test_one_address_is_not_sent_more_than_its_allowance() -> None:
         {"name": "Asha", "email": EMAIL, "password": "Ab1!" * ((MIN_PASSWORD_LENGTH - 1) // 4)},
         {"name": "Asha", "email": EMAIL, "password": "onlylowercaseletters"},
         {"name": "Asha", "email": EMAIL, "password": PHRASE, "role": "ADMIN"},
+        {"name": "Asha", "email": EMAIL, "password": PHRASE},
+        {"name": "Asha", "email": EMAIL, "password": PHRASE, "country": "XX"},
     ],
     ids=[
         "no password",
@@ -280,6 +291,8 @@ def test_one_address_is_not_sent_more_than_its_allowance() -> None:
         "short password",
         "password missing most of the rules",
         "unknown field",
+        "no country",
+        "not a country",
     ],
 )
 def test_a_malformed_request_sends_nothing(body: dict[str, object]) -> None:
@@ -295,6 +308,44 @@ def test_a_malformed_request_sends_nothing(body: dict[str, object]) -> None:
 
             assert response.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
             assert inbox.verification_codes == []
+
+    asyncio.run(check())
+
+
+def test_an_hr_from_a_country_not_offered_signs_up_but_waits() -> None:
+    """Anybody may sign up, from any country, so we learn where interest comes
+    from (2026-10-11); only an HR in a country we offer can open a job. The
+    app shows the others that we will reach out, and the server holds the
+    line whatever a client does."""
+
+    async def check() -> None:
+        inbox = Inbox()
+        async with committing_api(mailer=inbox) as (client, db):
+            await _register(client, country="KE")
+            await _confirm(client, inbox.verification_codes[-1], country="KE")
+            await sign_in(client, inbox, EMAIL)
+
+            me = (await client.get("/auth/me")).json()
+            refused = await client.post("/jobs/drafts", data={"description": "A sous chef."})
+
+            assert (me["country"], me["canUseApp"]) == ("KE", False)
+            assert refused.status_code == HTTPStatus.FORBIDDEN
+            assert refused.json()["code"] == "COUNTRY_NOT_OFFERED"
+            db.expire_all()
+            assert (await db.scalars(select(HrUser.country))).one() == "KE"
+
+    asyncio.run(check())
+
+
+def test_the_countries_list_says_which_are_offered() -> None:
+    """The signup form's list: every country, and which can use the app."""
+
+    async def check() -> None:
+        async with committing_api() as (client, _):
+            listed = (await client.get("/auth/countries")).json()["countries"]
+
+            offered = {row["code"]: row["offered"] for row in listed}
+            assert (offered["IN"], offered["NZ"], offered["KE"]) == (True, True, False)
 
     asyncio.run(check())
 
