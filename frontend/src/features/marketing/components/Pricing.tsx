@@ -2,19 +2,15 @@ import { Check } from 'lucide-react';
 import { Link } from 'react-router';
 import { buttonStyles } from '@/components/ui/buttonStyles';
 import { cn } from '@/lib/cn';
-import {
-  CALL_PRICE_RUPEES,
-  CV_PRICE_RUPEES,
-  estimate,
-  FREE_PLAN,
-} from '@/features/plan/payAsYouScan';
+import { FREE_PLAN } from '@/features/plan/payAsYouScan';
 import { paths } from '@/routes/paths';
 import { Reveal } from './Reveal';
 import { SectionHeading } from './SectionHeading';
 
 interface Plan {
   name: string;
-  price: string;
+  /** Left out while the plan's price is not decided: the card shows a blank. */
+  price?: string;
   per?: string;
   note: string;
   /** How much of the product the plan includes: the lines that differ between
@@ -41,8 +37,8 @@ interface Plan {
  * asks the API nothing. **Pay As You Scan** is the only paid plan (decided
  * 2026-09-30, `docs/plans-and-credits.md`) and is not billed yet (T33): the HR
  * buys a number of CVs and AI phone screens, each priced above what it costs
- * us, and they never expire. A call is priced at its cost + ₹5: ₹29 on the
- * ₹24 estimate, moving to the measured cost once real calls are measured.
+ * us, and they never expire. **Its price is not shown** (2026-10-11): the
+ * product is free for now and the price is not final (`docs/pricing-and-offer.md`).
  */
 const CAPABILITIES = [
   'Bulk CV upload, 100 at a time',
@@ -52,8 +48,6 @@ const CAPABILITIES = [
 ];
 
 const COMING_SOON = 'Coming soon';
-
-const EXAMPLE = estimate(100);
 
 const PLANS: Plan[] = [
   {
@@ -70,9 +64,7 @@ const PLANS: Plan[] = [
   },
   {
     name: 'Pay As You Scan',
-    price: `₹${CV_PRICE_RUPEES}`,
-    per: '/CV',
-    note: `Plus ₹${CALL_PRICE_RUPEES} per AI phone screen. ${EXAMPLE.cvs} CVs with ${EXAMPLE.calls} phone screens is ₹${EXAMPLE.priceRupees}. Coming soon.`,
+    note: 'Pay only for the CVs and AI phone screens you use. Coming soon.',
     allowance: [
       'As many CVs as you buy',
       'Unlimited job openings',
@@ -110,7 +102,9 @@ function PlanCard({ plan }: { plan: Plan }) {
       >
         {plan.name}
       </h3>
-      <div className="mb-1 flex items-baseline gap-[3px]">
+      {/* The same height with or without a price, so the two cards' lists
+          start level. */}
+      <div className="mb-1 flex min-h-[63px] items-baseline gap-[3px]">
         <span
           className={cn(
             'text-[42px] font-extrabold tracking-[-2px] tabular-nums',
