@@ -24,6 +24,7 @@ const DRAFT: Job = {
   workMode: null,
   country: 'IN',
   currency: 'INR',
+  unofferedCountry: null,
   salaryMin: null,
   salaryMax: null,
   salaryPeriod: null,
@@ -120,6 +121,16 @@ describe('JobSetupPage', () => {
 
     expect(await screen.findByLabelText(/job title/i)).toHaveValue('');
     expect(screen.getByText(/couldn't find the details in your jd/i)).toBeVisible();
+  });
+
+  it('says when the JD is for a country we do not offer yet, and keeps the form', async () => {
+    fetchJob.mockResolvedValue({ ...READ, location: null, unofferedCountry: 'KE' });
+    renderSetup();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'HR Mitra is not available in Kenya yet. We will reach out to you as soon as it is.',
+    );
+    expect(screen.getByLabelText(/job title/i)).toHaveValue('Home Cook');
   });
 
   it('sends a reviewed opening to its own page', async () => {

@@ -169,3 +169,39 @@ def test_an_empty_product_is_all_zeros() -> None:
             }
 
     asyncio.run(check())
+
+
+def test_countries_not_offered_are_counted_by_signups_and_jds() -> None:
+    """Where interest comes from (2026-10-11): HRs who signed up from a
+    country not offered, and JDs that named one, the most asked for first.
+    An offered country is not waiting, however many HRs it has."""
+
+    async def check() -> None:
+        now = datetime.now(UTC)
+        inbox = Inbox()
+        async with api(mailer=inbox, owner_emails=frozenset({OWNER})) as (client, db):
+            owner = await _hr(db, OWNER, verified=True, joined=now)
+            for email, country in (
+                ("a@kenya.test", "KE"),
+                ("b@kenya.test", "KE"),
+                ("c@brazil.test", "BR"),
+                ("d@nz.test", "NZ"),
+            ):
+                hr = await _hr(db, email, verified=True, joined=now)
+                hr_user = await db.get(HrUser, hr.hr_user_id)
+                assert hr_user is not None
+                hr_user.country = country
+            jd = await owner.insert(Job(title="Chef", description="Lagos.", status=JobStatus.DRAFT))
+            jd.unoffered_country = "NG"
+            await db.flush()
+            await sign_in(client, inbox, OWNER)
+
+            body = (await client.get("/admin/overview")).json()
+
+            assert body["waitingCountries"] == [
+                {"code": "KE", "name": "Kenya", "hrUsers": 2, "jds": 0},
+                {"code": "BR", "name": "Brazil", "hrUsers": 1, "jds": 0},
+                {"code": "NG", "name": "Nigeria", "hrUsers": 0, "jds": 1},
+            ]
+
+    asyncio.run(check())

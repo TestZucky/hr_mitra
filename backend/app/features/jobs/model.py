@@ -117,6 +117,11 @@ class Job(Owned, TimestampMixin, Base):
     # before them made: both read as India and rupees.
     country: Mapped[str | None] = mapped_column(String(2))
     currency: Mapped[str | None] = mapped_column(String(3))
+    # The country the JD named when it is not one an opening can be in
+    # (2026-10-11), any country in `app.core.world`: the draft's form tells
+    # the HR we will reach out once it is, and the owner counts it as
+    # interest. The opening's own `country` stays one that is offered.
+    unoffered_country: Mapped[str | None] = mapped_column(String(2))
 
     # The pay band as the HR typed it (2026-10-05): whole units of `currency`,
     # per month or per year, so a cook's "₹25,000 a month" is not squeezed

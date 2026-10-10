@@ -50,6 +50,7 @@ const SAVED: Job = {
   workMode: 'HYBRID',
   country: 'IN',
   currency: 'INR',
+  unofferedCountry: null,
   salaryMin: 1800000,
   salaryMax: 2400000,
   salaryPeriod: 'YEAR',

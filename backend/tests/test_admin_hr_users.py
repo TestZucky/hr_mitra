@@ -65,6 +65,7 @@ def test_every_hr_is_listed_newest_first_with_their_own_counts() -> None:
                 "email",
                 "signedUpAt",
                 "verified",
+                "country",
                 "openings",
                 "cvs",
                 "lastActiveAt",

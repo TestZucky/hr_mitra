@@ -197,6 +197,11 @@ async def signups(db: AsyncSession) -> Signups:
     return Signups(*await repository.signup_counts(db))
 
 
+async def signups_per_country(db: AsyncSession) -> dict[str, int]:
+    """Accounts per country, every HR's, for the owner (2026-10-11)."""
+    return await repository.country_counts(db)
+
+
 class Account(NamedTuple):
     """One HR as the owner sees them (T41): who, since when, and whether the
     address is confirmed. Not the name or company, the address alone is what
@@ -206,6 +211,7 @@ class Account(NamedTuple):
     email: str
     signed_up_at: datetime
     verified: bool
+    country: str
 
 
 async def accounts_page(
@@ -218,7 +224,7 @@ async def accounts_page(
     """
     found = await repository.newest_page(db, after=after, limit=limit + 1)
     page = [
-        Account(row.id, row.email, row.created_at, row.email_verified_at is not None)
+        Account(row.id, row.email, row.created_at, row.email_verified_at is not None, row.country)
         for row in found[:limit]
     ]
     return page, page[-1].hr_user_id if len(found) > limit else None

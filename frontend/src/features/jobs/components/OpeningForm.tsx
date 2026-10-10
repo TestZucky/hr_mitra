@@ -457,6 +457,7 @@ export function OpeningForm({
 
       <form onSubmit={handleSubmit} noValidate>
         {draft && <ReadFromJd fields={readFromJd} />}
+        {draft?.unofferedCountry && <CountryNotOfferedYet country={draft.unofferedCountry} />}
         <Section flat={flat} title="The role">
           <div
             className={cn(
@@ -840,6 +841,22 @@ function ReadFromJd({ fields }: { fields: string[] }) {
       ) : (
         "We couldn't find the details in your JD. Fill them in below, then save."
       )}
+    </p>
+  );
+}
+
+/** A JD for a country no opening can be in yet (2026-10-11). Not a refusal:
+ * the HR can still pick an offered country below. */
+function CountryNotOfferedYet({ country }: { country: string }) {
+  const name = new Intl.DisplayNames(['en'], { type: 'region' }).of(country) ?? country;
+  return (
+    <p
+      role="alert"
+      className="mb-5 rounded-control border border-review-line bg-review-tint px-3.5 py-3 text-[13px] text-ink-body"
+    >
+      <span className="font-medium text-ink">HR Mitra is not available in {name} yet.</span> We will
+      reach out to you as soon as it is. Until then, an opening can only be in one of the countries
+      below.
     </p>
   );
 }

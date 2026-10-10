@@ -152,6 +152,8 @@ class JobResponse(BaseModel):
     # Never null: an opening with no country yet is in India, paid in rupees.
     country: str
     currency: str
+    # The country the JD named when no opening can be in it yet (2026-10-11).
+    unoffered_country: str | None
     # Whole units of `currency` per `salary_period`; all three null on an
     # opening older than the period.
     salary_min: int | None
@@ -191,6 +193,7 @@ class JobResponse(BaseModel):
             work_mode=job.work_mode,
             country=job.country or INDIA,
             currency=job.currency or currency_of(job.country),
+            unoffered_country=job.unoffered_country,
             salary_min=job.salary_min,
             salary_max=job.salary_max,
             salary_period=job.salary_period,

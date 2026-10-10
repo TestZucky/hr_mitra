@@ -27,6 +27,7 @@ function job(id: string): Job {
     workMode: null,
     country: 'IN',
     currency: 'INR',
+    unofferedCountry: null,
     salaryMin: null,
     salaryMax: null,
     salaryPeriod: null,

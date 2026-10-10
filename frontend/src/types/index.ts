@@ -388,6 +388,9 @@ export interface Job {
   country: string;
   /** The ISO 4217 code its pay is in, which follows `country`: `INR`, `AED`. */
   currency: string;
+  /** The country the JD named when no opening can be in it yet (2026-10-11):
+   * the draft's form says we will reach out once it is. */
+  unofferedCountry: string | null;
   /** Whole units of `currency` per `salaryPeriod`: 25000 a month, 1800000 a
    * year. All three are null on an opening older than the period. */
   salaryMin: number | null;
@@ -471,6 +474,9 @@ export interface AdminOverview {
   };
   /** The latest screening of each CV, every decision, zero included. */
   screenings: Record<ScreeningDecision, number>;
+  /** Countries not offered yet that HRs signed up from or JDs named
+   * (2026-10-11), the most asked for first. */
+  waitingCountries: { code: string; name: string; hrUsers: number; jds: number }[];
 }
 
 /** One HR in the owner's table: their address and their counts, nothing more. */
@@ -479,6 +485,8 @@ export interface AdminHrUser {
   email: string;
   signedUpAt: string;
   verified: boolean;
+  /** Where they are, as an ISO 3166 code. */
+  country: string;
   openings: number;
   cvs: number;
   /** Their latest audit-log entry; null if they have done nothing recorded. */

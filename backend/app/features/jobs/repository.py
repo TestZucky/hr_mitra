@@ -183,6 +183,17 @@ async def status_counts(db: AsyncSession) -> list[tuple[str, int, int]]:
     return [(str(status), int(total), int(archived)) for status, total, archived in rows.all()]
 
 
+async def unoffered_country_counts(db: AsyncSession) -> dict[str, int]:
+    """How many openings' JDs named each country not offered (2026-10-11).
+    **Not scoped**, for the owner dashboard: numbers per country, no rows."""
+    rows = await db.execute(
+        select(Job.unoffered_country, func.count())
+        .where(Job.unoffered_country.is_not(None))
+        .group_by(Job.unoffered_country)
+    )
+    return {str(country): int(count) for country, count in rows.all()}
+
+
 async def counts_per_owner(db: AsyncSession, hr_user_ids: Collection[UUID]) -> dict[UUID, int]:
     """How many openings each of these HRs has, archived included, in one
     grouped query. **Not scoped**, for the owner's per-HR table (T41): it names

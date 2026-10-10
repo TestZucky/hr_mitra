@@ -869,13 +869,15 @@ async def _still_waiting(db: AsyncSession, scope: Scope, job: Job) -> bool:
 def _fill_the_draft(job: Job, posting: requirements.PostingDetails) -> None:
     """A draft made from a JD alone, filled in with what the JD states
     (`requirements.form_from_jd`), for the HR to check: only fields still
-    empty, so nothing the HR already typed is overwritten."""
+    empty, so nothing the HR already typed is overwritten. A country the JD
+    names that is not offered is kept apart (`unoffered_country`)."""
     for field, value in requirements.form_from_jd(
         posting, job.requirements or [], job.profile
     ).items():
         current = getattr(job, field)
         if current is None or (field == "title" and current == DRAFT_TITLE):
             setattr(job, field, value)
+    job.unoffered_country = requirements.unoffered_country(posting)
     repository.keep_pay_in_step(job)
 
 
@@ -999,6 +1001,12 @@ async def openings(db: AsyncSession) -> Openings:
         by_status=by_status,
         archived=sum(archived for _, archived in found.values()),
     )
+
+
+async def jds_per_unoffered_country(db: AsyncSession) -> dict[str, int]:
+    """JDs that named a country no opening can be in yet, per country, every
+    HR's, for the owner (2026-10-11)."""
+    return await repository.unoffered_country_counts(db)
 
 
 async def openings_per_hr(db: AsyncSession, hr_user_ids: Collection[UUID]) -> dict[UUID, int]:
