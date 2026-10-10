@@ -1,4 +1,4 @@
-import { CV_PRICE_RUPEES, FREE_PLAN } from '@/features/plan/payAsYouScan';
+import { FREE_PLAN } from '@/features/plan/payAsYouScan';
 
 /**
  * The questions every HR user asks before signing up, each answer hidden until
@@ -48,7 +48,7 @@ export const FAQS = [
   },
   {
     question: 'What does it cost?',
-    answer: `Starting is free: ${FREE_PLAN.cvs} CVs, ${FREE_PLAN.openings} openings and ${FREE_PLAN.calls} AI phone screens, no credit card. After that, Pay As You Scan (coming soon) charges ₹${CV_PRICE_RUPEES} a CV, and credits you buy never expire.`,
+    answer: `Starting is free: ${FREE_PLAN.cvs} CVs, ${FREE_PLAN.openings} openings and ${FREE_PLAN.calls} AI phone screens, no credit card. After that, Pay As You Scan (coming soon) charges only for the CVs you screen, and credits you buy never expire.`,
   },
   {
     question: 'Is HR Mitra built for HR teams in India?',

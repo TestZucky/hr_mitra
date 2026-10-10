@@ -1,4 +1,4 @@
-import { CV_PRICE_RUPEES, FREE_PLAN } from '@/features/plan/payAsYouScan';
+import { FREE_PLAN } from '@/features/plan/payAsYouScan';
 import { paths } from '@/routes/paths';
 import { SCREENS, type Screen } from './screens';
 import { funnel, totalMinutes } from './timeModel';
@@ -220,7 +220,7 @@ export const USE_CASES: UseCase[] = [
       },
       {
         title: 'Priced per CV',
-        body: `Start free with ${FREE_PLAN.cvs} CVs. After that, Pay As You Scan (coming soon) is ₹${CV_PRICE_RUPEES} a CV.`,
+        body: `Start free with ${FREE_PLAN.cvs} CVs. After that, Pay As You Scan (coming soon) charges only for the CVs you screen.`,
       },
     ],
     faqs: [
@@ -235,7 +235,7 @@ export const USE_CASES: UseCase[] = [
       },
       {
         question: 'What does it cost?',
-        answer: `Starting is free: ${FREE_PLAN.cvs} CVs, ${FREE_PLAN.openings} openings and ${FREE_PLAN.calls} AI phone screens, no credit card. After that, Pay As You Scan (coming soon) charges ₹${CV_PRICE_RUPEES} a CV, and credits never expire.`,
+        answer: `Starting is free: ${FREE_PLAN.cvs} CVs, ${FREE_PLAN.openings} openings and ${FREE_PLAN.calls} AI phone screens, no credit card. After that, Pay As You Scan (coming soon) charges only for the CVs you screen, and credits never expire.`,
       },
       {
         question: 'Is candidate data used to train the AI?',
@@ -346,7 +346,7 @@ export const USE_CASES: UseCase[] = [
       },
       {
         title: 'Paid per CV, no seat licence',
-        body: `Start free with ${FREE_PLAN.cvs} CVs and ${FREE_PLAN.openings} openings. After that, Pay As You Scan (coming soon) is ₹${CV_PRICE_RUPEES} a CV, with credits that never expire.`,
+        body: `Start free with ${FREE_PLAN.cvs} CVs and ${FREE_PLAN.openings} openings. After that, Pay As You Scan (coming soon) charges only for the CVs you screen, with credits that never expire.`,
       },
     ],
     faqs: [
