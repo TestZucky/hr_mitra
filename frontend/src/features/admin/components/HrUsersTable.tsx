@@ -2,7 +2,15 @@ import { Table, TableCell, TableMessageRow, TableRow } from '@/components/ui/Tab
 import { formatDate, formatDateTime } from '@/lib/format';
 import type { AdminHrUser } from '@/types';
 
-const HEADERS = ['Email', 'Signed up', 'Verified', 'Openings', 'CVs', 'Last active'] as const;
+const HEADERS = [
+  'Email',
+  'Country',
+  'Signed up',
+  'Verified',
+  'Openings',
+  'CVs',
+  'Last active',
+] as const;
 
 /**
  * Every HR, newest first. Their address and their counts, the one place in
@@ -22,6 +30,7 @@ export function HrUsersTable({ hrUsers }: { hrUsers: AdminHrUser[] }) {
       {hrUsers.map((hr) => (
         <TableRow key={hr.id}>
           <TableCell className="font-medium max-md:pb-1.5">{hr.email}</TableCell>
+          <TableCell label="Country">{hr.country}</TableCell>
           <TableCell label="Signed up" className="whitespace-nowrap">
             {formatDate(hr.signedUpAt)}
           </TableCell>

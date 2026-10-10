@@ -51,6 +51,7 @@ const OVERVIEW: AdminOverview = {
     })),
   },
   screenings: { PASS: 100, REVIEW: 150, REJECT: 80 },
+  waitingCountries: [{ code: 'KE', name: 'Kenya', hrUsers: 3, jds: 1 }],
 };
 
 function hr(overrides: Partial<AdminHrUser> = {}): AdminHrUser {
@@ -59,6 +60,7 @@ function hr(overrides: Partial<AdminHrUser> = {}): AdminHrUser {
     email: 'rahul@bluepeak.test',
     signedUpAt: '2026-09-20T10:00:00Z',
     verified: true,
+    country: 'IN',
     openings: 2,
     cvs: 14,
     lastActiveAt: '2026-09-24T10:00:00Z',
@@ -147,6 +149,13 @@ describe('AdminPage', () => {
     expect(screen.getAllByTestId('cv-day')).toHaveLength(30);
     const table = screen.getByRole('table', { name: 'CVs uploaded per day, last 30 days' });
     expect(within(table).getAllByRole('row')).toHaveLength(31);
+    // Where interest comes from: countries not offered yet.
+    const kenya = screen.getByText('Kenya').closest('tr') as HTMLElement;
+    expect(
+      within(kenya)
+        .getAllByRole('cell')
+        .map((cell) => cell.textContent),
+    ).toEqual(['Kenya', '3', '1']);
   });
 
   it('lists every HR a page at a time', async () => {

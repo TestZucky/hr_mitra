@@ -123,6 +123,7 @@ erDiagram
         text work_mode "ONSITE, HYBRID or REMOTE; null only before 2026-09-29"
         varchar country "ISO 3166 alpha-2; null reads as IN"
         varchar currency "ISO 4217, follows country; null reads as INR"
+        varchar unoffered_country "ISO 3166, a JD's country not offered yet, else null"
         int salary_min "whole units of currency per salary_period, CHECK: >= 0"
         int salary_max "whole units of currency per salary_period, CHECK: max >= min"
         text salary_period "CHECK: MONTH or YEAR; null only before 2026-10-05"
@@ -280,6 +281,15 @@ either; both read as India and rupees. The country is fixed once the opening
 is published, like its location. Lakhs are the rupee's alone, so the legacy
 LPA pair is null for a band in any other currency, and the band's cap
 (99,999,000 a year) is in the opening's own currency.
+
+### `jobs.unoffered_country`: a JD for a country not offered (2026-10-11)
+
+When a JD names a country no opening can be in yet (in `app/core/world.py`
+but not `app/core/countries.py`), the draft keeps it here and gets no
+country, city or pay from it. The form tells the HR we will reach out once
+it is offered, and the owner dashboard counts it beside the HRs who signed up
+from there ("Countries waiting"). The opening's own `country` stays an
+offered one.
 
 ### `hr_users.country`: where the HR is (2026-10-11)
 

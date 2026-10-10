@@ -29,6 +29,7 @@ from app.features.jobs.requirements import (
     RequirementKind,
     RoleProfile,
     form_from_jd,
+    unoffered_country,
     usable,
 )
 from tests.database import PHRASE, committing_api, prepare_test_database, register_hr, transaction
@@ -234,6 +235,43 @@ def test_a_jd_abroad_fills_in_its_country_and_currency() -> None:
             assert job.salary_max_lpa is None
 
     asyncio.run(check())
+
+
+def test_a_jd_in_a_country_not_offered_is_kept_apart_for_the_hr_and_the_owner() -> None:
+    """The draft's form tells the HR we will reach out once the country is
+    offered (2026-10-11), and the owner counts it; the opening itself gets
+    no country, city or pay from it, so nothing is filed under India."""
+
+    async def check() -> None:
+        async with transaction() as db:
+            scope = Scope(db, await register_hr(db, EMAIL))
+            job = await jobs.insert(
+                scope,
+                title=service.DRAFT_TITLE,
+                description="Sous chef in Nairobi, KES 90,000 a month.",
+                status=JobStatus.DRAFT,
+                reviewed=False,
+            )
+            llm = FakeLlmClient()
+            llm.script(
+                COOK_ANSWER.model_copy(
+                    update={"posting": PostingDetails(city="Nairobi", country="KE")}
+                )
+            )
+
+            await service.extract_requirements(db, scope, llm, job.id)
+
+            assert (job.unoffered_country, job.country, job.location) == ("KE", None, None)
+            assert await service.jds_per_unoffered_country(db) == {"KE": 1}
+
+    asyncio.run(check())
+
+
+def test_only_a_real_country_not_offered_is_kept_apart() -> None:
+    assert unoffered_country(PostingDetails(country="ke")) == "KE"
+    assert unoffered_country(PostingDetails(country="NZ")) is None
+    assert unoffered_country(PostingDetails(country="ZZ")) is None
+    assert unoffered_country(PostingDetails()) is None
 
 
 def test_a_reviewed_opening_is_never_refilled_from_its_jd() -> None:

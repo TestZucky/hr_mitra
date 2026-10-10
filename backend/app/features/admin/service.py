@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import queue
 from app.core.config import Settings
+from app.core.countries import COUNTRIES
 from app.features.applications import service as applications
 from app.features.audit_logs import service as audit
 from app.features.cv_screenings import service as cv_screenings
@@ -69,6 +70,16 @@ async def owner_viewed(
 
 
 @dataclass(frozen=True, slots=True)
+class WaitingCountry:
+    """A country no opening can be in yet, and the interest in it (2026-10-11):
+    HRs who signed up from it, and JDs that named it."""
+
+    code: str
+    hr_users: int
+    jds: int
+
+
+@dataclass(frozen=True, slots=True)
 class Overview:
     """The whole product in numbers: counts, never contents (T41)."""
 
@@ -76,6 +87,19 @@ class Overview:
     openings: jobs.Openings
     uploads: applications.Uploads
     decisions: dict[ScreeningDecision, int]
+    waiting: list[WaitingCountry]
+
+
+async def _waiting_countries(db: AsyncSession) -> list[WaitingCountry]:
+    """Every country not offered that anybody signed up from or a JD named,
+    the most asked for first."""
+    signups = await hr_users.signups_per_country(db)
+    jds = await jobs.jds_per_unoffered_country(db)
+    waiting = [
+        WaitingCountry(code, signups.get(code, 0), jds.get(code, 0))
+        for code in (signups.keys() | jds.keys()) - COUNTRIES.keys()
+    ]
+    return sorted(waiting, key=lambda country: (-(country.hr_users + country.jds), country.code))
 
 
 async def overview(db: AsyncSession) -> Overview:
@@ -89,6 +113,7 @@ async def overview(db: AsyncSession) -> Overview:
         decisions=await cv_screenings.standing_decisions(
             db, applications.bar_of_every_application()
         ),
+        waiting=await _waiting_countries(db),
     )
 
 

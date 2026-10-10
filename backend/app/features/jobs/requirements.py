@@ -22,6 +22,7 @@ from pydantic import BaseModel, Field
 from app.core.countries import COUNTRIES, RUPEE, currency_of, name_of
 from app.core.llm import ReasoningEffort
 from app.core.pay import MAX_YEARLY_AMOUNT, SalaryPeriod, yearly
+from app.core.world import WORLD
 
 # What the worker's side of this is called on the queue (`tasks.py`). Here
 # rather than there because both the service that queues it and the worker that
@@ -456,6 +457,13 @@ def _plain(years: float) -> str:
 # How long the form's own fields may be, mirroring `jobs/resource.py`.
 MAX_POSTING_TITLE = 200
 MAX_POSTING_TEXT = 100
+
+
+def unoffered_country(posting: PostingDetails) -> str | None:
+    """The country the JD names when an opening cannot be in it yet
+    (2026-10-11), or None: none named, one offered, or not a country."""
+    named = (posting.country or "").strip().upper()
+    return named if named in WORLD and named not in COUNTRIES else None
 
 
 def form_from_jd(

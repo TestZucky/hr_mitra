@@ -128,6 +128,13 @@ async def signup_counts(db: AsyncSession) -> tuple[int, int, int, int]:
     return row[0], row[1], row[2], row[3]
 
 
+async def country_counts(db: AsyncSession) -> dict[str, int]:
+    """How many accounts are in each country, across every HR, for the owner
+    (2026-10-11): numbers per country and no rows."""
+    rows = await db.execute(select(HrUser.country, func.count()).group_by(HrUser.country))
+    return {str(country): int(count) for country, count in rows.all()}
+
+
 async def newest_page(db: AsyncSession, *, after: UUID | None, limit: int) -> Sequence[HrUser]:
     """Every HR, newest first, for the owner (T41), never for an HR.
 

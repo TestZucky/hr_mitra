@@ -11,6 +11,7 @@ import { paths } from '@/routes/paths';
 import type { AdminOverview } from '@/types';
 import { CvsPerDayChart } from './components/CvsPerDayChart';
 import { HrUsersTable } from './components/HrUsersTable';
+import { WaitingCountriesTable } from './components/WaitingCountriesTable';
 import { QueueTab } from './components/QueueTab';
 import { StatTile } from './components/StatTile';
 import { useAdminOverview } from './useAdminOverview';
@@ -96,6 +97,14 @@ function OverviewTab() {
         />
       )}
       {overview && <Overview overview={overview} />}
+      {overview && overview.waitingCountries.length > 0 && (
+        <>
+          <h2 className="mt-10 mb-3 text-[15px] font-semibold tracking-[-0.2px] text-ink">
+            Countries waiting
+          </h2>
+          <WaitingCountriesTable countries={overview.waitingCountries} />
+        </>
+      )}
 
       <h2 className="mt-10 mb-3 text-[15px] font-semibold tracking-[-0.2px] text-ink">HRs</h2>
       {hrUsers.status === 'loading' && (

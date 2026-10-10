@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict
 from pydantic.alias_generators import to_camel
 
 from app.core.queue import QueueDepth
+from app.core.world import WORLD
 from app.features.admin.service import HrRow, Overview, QueueNow, TaskRow
 from app.features.applications.screening import SCREENING_TASK
 from app.features.cv_screenings.model import ScreeningDecision
@@ -52,6 +53,15 @@ class CvCounts(_Camel):
     per_day: list[DayCount]
 
 
+class WaitingCountryCounts(_Camel):
+    """A country no opening can be in yet, and the interest in it."""
+
+    code: str
+    name: str
+    hr_users: int
+    jds: int
+
+
 class AdminOverview(_Camel):
     """`GET /admin/overview`: the whole product in one response."""
 
@@ -60,6 +70,9 @@ class AdminOverview(_Camel):
     cvs: CvCounts
     # The latest screening of each CV, every decision, zero included.
     screenings: dict[ScreeningDecision, int]
+    # Countries not offered yet that HRs signed up from or JDs named
+    # (2026-10-11), the most asked for first.
+    waiting_countries: list[WaitingCountryCounts]
 
     @classmethod
     def of(cls, overview: Overview) -> "AdminOverview":
@@ -82,6 +95,15 @@ class AdminOverview(_Camel):
                 per_day=[DayCount(day=day, count=count) for day, count in uploads.per_day],
             ),
             screenings=overview.decisions,
+            waiting_countries=[
+                WaitingCountryCounts(
+                    code=country.code,
+                    name=WORLD.get(country.code, country.code),
+                    hr_users=country.hr_users,
+                    jds=country.jds,
+                )
+                for country in overview.waiting
+            ],
         )
 
 
@@ -98,6 +120,9 @@ class HrUserRow(_Camel):
     email: str
     signed_up_at: datetime
     verified: bool
+    # Where they are (2026-10-11): an HR outside the offered countries is
+    # one to email once theirs is.
+    country: str
     openings: int
     cvs: int
     # Null for an HR who has done nothing the audit trail records.
@@ -110,6 +135,7 @@ class HrUserRow(_Camel):
             email=row.account.email,
             signed_up_at=row.account.signed_up_at,
             verified=row.account.verified,
+            country=row.account.country,
             openings=row.openings,
             cvs=row.cvs,
             last_active_at=row.last_active_at,
