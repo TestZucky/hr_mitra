@@ -1,6 +1,6 @@
 import { Link } from 'react-router';
 import { CtaButton } from '@/features/marketing/components/CtaButton';
-import { CV_PRICE_RUPEES, FREE_PLAN } from '@/features/plan/payAsYouScan';
+import { FREE_PLAN } from '@/features/plan/payAsYouScan';
 import { paths } from '@/routes/paths';
 import { LegalLayout, LegalSection } from './LegalLayout';
 
@@ -56,7 +56,8 @@ export function AboutPage() {
           </li>
           <li>
             <strong>You pay for what you use.</strong> Start free with {FREE_PLAN.cvs} CVs. Pay As
-            You Scan, coming soon, is &#8377;{CV_PRICE_RUPEES} a CV, with credits that never expire.
+            You Scan, coming soon, charges only for the CVs you screen, with credits that never
+            expire.
           </li>
         </ul>
       </LegalSection>

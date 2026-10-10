@@ -1,7 +1,7 @@
 import { ArrowRight, CircleCheck } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import { useScrollProgress } from '@/lib/useScrollProgress';
-import { CV_PRICE_RUPEES, FREE_PLAN } from '@/features/plan/payAsYouScan';
+import { FREE_PLAN } from '@/features/plan/payAsYouScan';
 import { funnel, totalMinutes } from '../timeModel';
 import { Reveal } from './Reveal';
 import { SectionHeading } from './SectionHeading';
@@ -120,14 +120,14 @@ export function Difference({ roomForVideo = false }: { roomForVideo?: boolean })
           <Reveal delay={200}>
             <div className={TILE}>
               <div className={`${BIG} text-white`}>
-                &#8377;{CV_PRICE_RUPEES}
+                {FREE_PLAN.cvs}
                 <span className="text-[22px] font-medium tracking-[-0.4px] text-white/50">
                   {' '}
-                  a CV
+                  CVs free
                 </span>
               </div>
               <p className={CAPTION}>
-                Pay only for what you screen. Start free with {FREE_PLAN.cvs} CVs.
+                To start, no card required. After that, pay only for what you screen.
               </p>
             </div>
           </Reveal>
