@@ -19,6 +19,7 @@ from app.core.turnstile import HumanCheckDep, require_human
 from app.features.admin.service import is_owner
 from app.features.auth import service
 from app.features.auth.resource import (
+    Countries,
     CurrentUser,
     LoginChallenge,
     LoginRequest,
@@ -103,6 +104,14 @@ async def password_rules() -> PasswordRules:
     return PasswordRules.current()
 
 
+@router.get("/countries")
+async def countries() -> Countries:
+    """Every country an HR can say they are in, and whether the app can be
+    used from it yet, for the signup form (2026-10-11). Unauthenticated, like
+    the password rules: it is on the signup page."""
+    return Countries.current()
+
+
 @router.post("/verify", status_code=status.HTTP_204_NO_CONTENT, responses=problems(422, 429, 503))
 async def verify(
     db: Session,
@@ -133,6 +142,7 @@ async def verify(
         password=body.password,
         name=body.name,
         company_name=body.company_name,
+        country=body.country,
     )
 
 

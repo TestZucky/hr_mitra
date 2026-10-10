@@ -107,7 +107,7 @@ def test_signing_up_hands_a_code_to_the_mailer() -> None:
 
             response = await client.post(
                 "/auth/register",
-                json={"name": "Asha Menon", "email": EMAIL, "password": PHRASE},
+                json={"name": "Asha Menon", "email": EMAIL, "password": PHRASE, "country": "IN"},
             )
 
             assert response.status_code == HTTPStatus.ACCEPTED

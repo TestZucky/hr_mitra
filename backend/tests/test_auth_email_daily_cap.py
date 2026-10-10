@@ -27,7 +27,7 @@ def cap_of_two(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 async def _sign_up(client: AsyncClient, email: str) -> int:
-    body = {"name": "Asha Menon", "email": email, "password": PASSWORD}
+    body = {"name": "Asha Menon", "email": email, "password": PASSWORD, "country": "IN"}
     return (await client.post("/auth/register", json=body)).status_code
 
 
@@ -40,7 +40,12 @@ def test_once_the_day_is_used_up_the_forms_say_so_and_send_nothing() -> None:
 
             refused = await client.post(
                 "/auth/register",
-                json={"name": "Asha Menon", "email": "three@northwind.test", "password": PASSWORD},
+                json={
+                    "name": "Asha Menon",
+                    "email": "three@northwind.test",
+                    "password": PASSWORD,
+                    "country": "IN",
+                },
             )
             # The same answer for an address with no account: the pause is
             # the site's, so it says nothing about who has one.

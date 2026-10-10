@@ -33,6 +33,8 @@ const OWNER: User = {
   companyName: 'Northwind Analytics',
   emailVerified: true,
   isOwner: true,
+  country: 'IN',
+  canUseApp: true,
 };
 
 const OVERVIEW: AdminOverview = {

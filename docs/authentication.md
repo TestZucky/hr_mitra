@@ -60,7 +60,7 @@ sequenceDiagram
     participant DB as PostgreSQL
     participant M as Resend / log
 
-    HR->>API: POST /auth/register (name, email, password)
+    HR->>API: POST /auth/register (name, email, password, country)
     API->>R: rate limit for this caller
     API->>DB: does the address have a confirmed account?
     alt no account yet
@@ -73,7 +73,7 @@ sequenceDiagram
         API->>M: "you already have an account" (after the response)
     end
     M-->>HR: "Your confirmation code is 042917"
-    HR->>API: POST /auth/verify (email, code, password, name, company)
+    HR->>API: POST /auth/verify (email, code, password, name, company, country)
     API->>R: rate limit, then check and delete the code
     API->>DB: create the account with this password, confirmed
     API-->>HR: 204

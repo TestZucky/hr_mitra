@@ -128,7 +128,10 @@ class Refuses:
 @pytest.mark.parametrize(
     ("path", "body"),
     [
-        ("/auth/register", {"name": "Asha Menon", "email": EMAIL, "password": "a-Long-pass-9!"}),
+        (
+            "/auth/register",
+            {"name": "Asha Menon", "email": EMAIL, "password": "a-Long-pass-9!", "country": "IN"},
+        ),
         ("/auth/resend-verification", {"email": EMAIL}),
         ("/auth/password-reset", {"email": EMAIL}),
     ],

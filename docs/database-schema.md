@@ -89,6 +89,7 @@ erDiagram
         timestamptz email_verified_at "null until verified, open signup needs it"
         timestamptz locked_until "T06.3, null when not locked"
         varchar email_key "indexed, the hashed normal form of email, whose free plan"
+        varchar country "ISO 3166 alpha-2, any country, picked at signup"
         timestamptz created_at
         timestamptz updated_at
     }
@@ -279,6 +280,17 @@ either; both read as India and rupees. The country is fixed once the opening
 is published, like its location. Lakhs are the rupee's alone, so the legacy
 LPA pair is null for a band in any other currency, and the band's cap
 (99,999,000 a year) is in the opening's own currency.
+
+### `hr_users.country`: where the HR is (2026-10-11)
+
+Picked at signup from every country (`app/core/world.py`), not only the ones
+an opening can be in, so we see where interest comes from. **Only an HR in a
+country an opening can be in (`app/core/countries.py`) can use the app**: the
+others sign in to a page saying we will reach out by email once their country
+is offered, and making an opening refuses them (403 `COUNTRY_NOT_OFFERED`).
+Accounts made before signup asked are India, the column's default. It sets
+nothing about an opening, whose own country is `jobs.country`; payments will
+read it.
 
 ### `jobs.reviewed_at`: a JD-first draft's checked form (2026-10-05)
 

@@ -99,6 +99,9 @@ JD_FOLDER = "job-descriptions"
 MAX_JD_BYTES = 5 * 1024 * 1024
 
 _UNVERIFIED = "Confirm your email address before creating a job."
+_COUNTRY_NOT_OFFERED = (
+    "HR Mitra is not available in your country yet. We will reach out to you as soon as it is."
+)
 _JOB_LIMIT = (
     "You've created all {allowance} openings the free plan includes. "
     "Everything you've already created is still here."
@@ -171,6 +174,8 @@ async def create(
     """
     if not await hr_users.has_verified_email(db, scope.hr_user_id):
         raise ForbiddenError(_UNVERIFIED, code="EMAIL_NOT_VERIFIED")
+    if not await hr_users.can_open_jobs(db, scope.hr_user_id):
+        raise ForbiddenError(_COUNTRY_NOT_OFFERED, code="COUNTRY_NOT_OFFERED")
     # Claimed rather than counted, so two creates at once cannot both fit.
     if not await hr_users.claim(db, scope.hr_user_id, Usage.JOBS, 1, free_job_allowance):
         raise ForbiddenError(
@@ -248,6 +253,8 @@ async def create_draft(
     await rate_limit.guard(client, limits.JD_UPLOAD, hr_user_id=scope.hr_user_id, ip=ip)
     if not await hr_users.has_verified_email(db, scope.hr_user_id):
         raise ForbiddenError(_UNVERIFIED, code="EMAIL_NOT_VERIFIED")
+    if not await hr_users.can_open_jobs(db, scope.hr_user_id):
+        raise ForbiddenError(_COUNTRY_NOT_OFFERED, code="COUNTRY_NOT_OFFERED")
 
     typed = description.strip()
     if data is None and not typed:

@@ -25,6 +25,22 @@ export function fetchPasswordRules(signal?: AbortSignal): Promise<{ rules: strin
   return request<{ rules: string[] }>('/auth/password-rules', { signal });
 }
 
+/** One country the signup form offers, and whether the app works there yet. */
+export interface CountryOption {
+  code: string;
+  name: string;
+  offered: boolean;
+}
+
+/**
+ * Every country an HR can say they are in, by name. Fetched for the same
+ * reason as the password rules: the list the form shows and the one the server
+ * checks are one list. Unauthenticated, it is on the signup page.
+ */
+export function fetchCountries(signal?: AbortSignal): Promise<{ countries: CountryOption[] }> {
+  return request<{ countries: CountryOption[] }>('/auth/countries', { signal });
+}
+
 /**
  * Start signing up: a code goes to the address, or, if it already has an
  * account, a note telling its owner so.
@@ -49,18 +65,21 @@ export interface Registration {
   email: string;
   password: string;
   companyName?: string;
+  /** ISO 3166 code: any country, so we see where interest comes from. */
+  country: string;
   /** Turnstile's proof that a browser is asking; see `useHumanCheck`. */
   turnstileToken?: string;
 }
 
 /**
  * What goes with a confirmation code: the password the account is made with,
- * and, from the signup form, the name and company.
+ * and, from the signup form, the name, company and country.
  */
 export interface AccountDetails {
   password: string;
   name?: string;
   companyName?: string;
+  country?: string;
 }
 
 /**

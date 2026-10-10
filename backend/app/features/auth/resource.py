@@ -8,7 +8,9 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from pydantic.alias_generators import to_camel
 from starlette.responses import Response
 
+from app.core.countries import COUNTRIES
 from app.core.turnstile import MAX_TOKEN_LENGTH
+from app.core.world import WORLD
 from app.features.auth.trusted_device import LIFETIME as DEVICE_LIFETIME
 from app.features.hr_users.passwords import (
     MAX_PASSWORD_LENGTH,
@@ -16,7 +18,7 @@ from app.features.hr_users.passwords import (
     PASSWORD_RULES,
     unmet_rules,
 )
-from app.features.hr_users.service import Profile
+from app.features.hr_users.service import Profile, can_use_app
 from app.features.sessions.service import SESSION_LIFETIME
 
 __all__ = [
@@ -24,6 +26,7 @@ __all__ = [
     "MAX_PASSWORD_LENGTH",
     "MIN_PASSWORD_LENGTH",
     "SESSION_COOKIE",
+    "Countries",
     "CurrentUser",
     "LoginRequest",
     "PasswordRules",
@@ -103,6 +106,40 @@ def new_password(password: str) -> str:
     return password
 
 
+def a_country(country: str) -> str:
+    """Any country in the world (`core.world`), as its upper-case code."""
+    code = country.strip().upper()
+    if code not in WORLD:
+        raise ValueError("must be a country")
+    return code
+
+
+class CountryOption(BaseModel):
+    """One country the signup form offers, and whether the app can be used
+    from it yet."""
+
+    code: str
+    name: str
+    offered: bool
+
+
+class Countries(BaseModel):
+    """Every country an HR can say they are in, by name, for the signup form.
+    Served rather than written out in the client so the list the form shows
+    and the one the server checks are the same."""
+
+    countries: list[CountryOption]
+
+    @classmethod
+    def current(cls) -> "Countries":
+        return cls(
+            countries=[
+                CountryOption(code=code, name=name, offered=code in COUNTRIES)
+                for code, name in sorted(WORLD.items(), key=lambda item: item[1])
+            ]
+        )
+
+
 def company_or_none(company_name: str | None) -> str | None:
     """A form posts what is in the box, and an empty box is somebody who did
     not answer, not a company called "". Nulled so the column holds one
@@ -135,6 +172,10 @@ class RegisterRequest(BaseModel):
     # to know who they work for.
     company_name: str | None = Field(default=None, max_length=MAX_COMPANY_NAME_LENGTH)
 
+    # Where the HR is (2026-10-11): any country, so we learn where interest
+    # comes from; only one we offer can use the app (`can_use_app`).
+    country: str = Field(min_length=2, max_length=2)
+
     @field_validator("password")
     @classmethod
     def _meets_the_rules(cls, password: str) -> str:
@@ -144,6 +185,11 @@ class RegisterRequest(BaseModel):
     @classmethod
     def _blank_means_absent(cls, company_name: str | None) -> str | None:
         return company_or_none(company_name)
+
+    @field_validator("country")
+    @classmethod
+    def _a_country(cls, country: str) -> str:
+        return a_country(country)
 
 
 class ResendVerificationRequest(BaseModel):
@@ -169,7 +215,7 @@ class VerifyRequest(BaseModel):
 
     The password comes here rather than at signup because this is the request
     that proves who reads the address, so only that person ever sets it. The
-    name and company come too, for a new account; they are ignored when an
+    name, company and country come too, for a new account; they are ignored when an
     address confirmed long ago already has them.
     """
 
@@ -180,6 +226,7 @@ class VerifyRequest(BaseModel):
     password: str = Field(min_length=1, max_length=MAX_PASSWORD_LENGTH)
     name: str | None = Field(default=None, min_length=1, max_length=MAX_NAME_LENGTH)
     company_name: str | None = Field(default=None, max_length=MAX_COMPANY_NAME_LENGTH)
+    country: str | None = Field(default=None, min_length=2, max_length=2)
 
     @field_validator("password")
     @classmethod
@@ -190,6 +237,11 @@ class VerifyRequest(BaseModel):
     @classmethod
     def _blank_means_absent(cls, company_name: str | None) -> str | None:
         return company_or_none(company_name)
+
+    @field_validator("country")
+    @classmethod
+    def _a_country(cls, country: str | None) -> str | None:
+        return None if country is None else a_country(country)
 
 
 class PasswordResetRequest(BaseModel):
@@ -311,6 +363,11 @@ class CurrentUser(BaseModel):
     # Whether this HR may also read `/admin` (D19), so the app knows whether to
     # link to it. Only a hint: `/admin` checks for itself on every request.
     is_owner: bool
+    # Where they are, and whether the app can be used from there yet
+    # (2026-10-11): false shows the waiting screen. Only a hint too: making
+    # an opening checks for itself.
+    country: str
+    can_use_app: bool
 
     @classmethod
     def of(cls, profile: Profile, *, is_owner: bool) -> "CurrentUser":
@@ -320,6 +377,8 @@ class CurrentUser(BaseModel):
             company_name=profile.company_name,
             email_verified=profile.email_verified,
             is_owner=is_owner,
+            country=profile.country,
+            can_use_app=can_use_app(profile.country),
         )
 
 

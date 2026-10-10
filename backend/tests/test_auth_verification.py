@@ -39,7 +39,8 @@ def database() -> None:
 
 async def _register(client: AsyncClient) -> None:
     response = await client.post(
-        "/auth/register", json={"name": "Asha Menon", "email": EMAIL, "password": PHRASE}
+        "/auth/register",
+        json={"name": "Asha Menon", "email": EMAIL, "password": PHRASE, "country": "IN"},
     )
     assert response.status_code == HTTPStatus.ACCEPTED
 
@@ -49,7 +50,13 @@ async def _verify(
 ) -> Any:
     return await client.post(
         "/auth/verify",
-        json={"email": email, "code": code, "password": password, "name": "Asha Menon"},
+        json={
+            "email": email,
+            "code": code,
+            "password": password,
+            "name": "Asha Menon",
+            "country": "IN",
+        },
     )
 
 

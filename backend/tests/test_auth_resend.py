@@ -48,7 +48,8 @@ def database() -> None:
 async def _signup_waiting(client: AsyncClient) -> None:
     """A signup whose code has not come back yet: no account exists."""
     response = await client.post(
-        "/auth/register", json={"name": "Asha Menon", "email": EMAIL, "password": PHRASE}
+        "/auth/register",
+        json={"name": "Asha Menon", "email": EMAIL, "password": PHRASE, "country": "IN"},
     )
     assert response.status_code == HTTPStatus.ACCEPTED
 
