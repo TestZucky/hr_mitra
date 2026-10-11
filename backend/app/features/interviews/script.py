@@ -45,8 +45,9 @@ TECHNICAL_QUESTIONS = 4
 # Where they start: after their current role and the company.
 FIRST_TECHNICAL = 2
 # Every question the call asks: their role, the company, the technical ones,
-# notice period, location and salary. Ten minutes has room for all of them.
-MAX_QUESTIONS = 5 + TECHNICAL_QUESTIONS
+# why they are looking, notice period, where they can work and salary. Ten
+# minutes has room for all of them.
+MAX_QUESTIONS = 6 + TECHNICAL_QUESTIONS
 
 # Why the call ended.
 COMPLETED = "completed"
@@ -82,6 +83,9 @@ RECENT_PROJECT_QUESTION = (
 # How the interest question starts, whatever role and company follow, so a
 # link's frozen list can be read back (`technical_positions`).
 INTEREST_START = "Why are you looking for a change"
+# How the question on where they can work starts (2026-10-11), asked only of
+# a candidate the opening's country is a question for (`where_question`).
+WHERE_START = "This role "
 
 
 # What she says once the questions run out: the server listens for it, to
@@ -116,12 +120,61 @@ def _where(work_mode: str | None, job_location: str | None) -> str | None:
     return f"based in {job_location}" if job_location else None
 
 
-def questions_for(*, job_title: str, company: str | None, technical: list[str]) -> list[str]:
+def where_question(
+    *,
+    country_name: str,
+    place: str | None,
+    remote: bool,
+    abroad: bool | None,
+    needs_work_rights: bool,
+) -> str | None:
+    """The question on where they live and may work (2026-10-11), or None.
+
+    Asked when the CV shows another country than the opening's (`abroad`),
+    or when the opening needs the right to work there and the CV does not
+    say (`abroad` None). Whether they would relocate is asked for a role in
+    an office; whether they may work there, or need a visa, when the opening
+    needs it. Never their nationality."""
+    if not abroad and not (abroad is None and needs_work_rights):
+        return None
+    relocate = not remote
+    where = f"in {place}" if place else f"in {country_name}"
+    if relocate and needs_work_rights:
+        return (
+            f"{WHERE_START}is based {where}. Are you living there now, or would you relocate "
+            f"for it? And are you allowed to work in {country_name}, or would you need a visa?"
+        )
+    if relocate:
+        return (
+            f"{WHERE_START}is based {where}. Are you living there now, or would you relocate "
+            "for it?"
+        )
+    if needs_work_rights:
+        return (
+            f"{WHERE_START}needs the right to work in {country_name}. Are you allowed to work "
+            "there, or would you need a visa?"
+        )
+    return None
+
+
+def asks_where(question: str) -> bool:
+    """Whether this is `where_question`'s question, read back from a link's
+    frozen list."""
+    return question.startswith(WHERE_START) and (
+        "would you relocate for it?" in question or "would you need a visa?" in question
+    )
+
+
+def questions_for(
+    *, job_title: str, company: str | None, technical: list[str], where: str | None = None
+) -> list[str]:
     """The questions for one candidate, in the order they are asked
     (2026-10-02): their role, their recent project, three must-have skill
     questions and a scenario from the role (`technical`), why they want a
-    change, notice period and salary. Each has its points in
-    `scoring.INTERVIEW_WEIGHTS` (`question_weights`)."""
+    change, notice period, where they can work when that is a question
+    (`where_question`) and salary. Each has its points in
+    `scoring.INTERVIEW_WEIGHTS` (`question_weights`); the one on where they
+    can work has none, like any question not listed there."""
     at = f" at {company}" if company else ""
     return [
         ROLE_QUESTION,
@@ -129,6 +182,7 @@ def questions_for(*, job_title: str, company: str | None, technical: list[str]) 
         *technical[:TECHNICAL_QUESTIONS],
         f"{INTEREST_START}, and what interests you about this {job_title} role{at}?",
         NOTICE_QUESTION,
+        *([where] if where else []),
         SALARY_QUESTION,
     ][:MAX_QUESTIONS]
 

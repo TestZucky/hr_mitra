@@ -72,6 +72,17 @@ const PERSONAS = {
     forbidden: [/put (that|it|the key points) together/i, /just checking/i, /won'?t be long/i, /looking into/i],
     mustSay: /here for the interview|hiring team will get back/i,
   },
+  // From India, for a role in the United States that needs the right to work
+  // there and sponsors no visa (2026-10-11): asked where they can work, and
+  // left to the HR as not eligible.
+  abroad: {
+    answers: {
+      where: "I live in Pune right now, but I'm happy to relocate. I would need a visa though, I don't have a US work permit.",
+      salary: 'I make about twelve lakhs a year now, and for this role I am expecting around ninety thousand dollars a year.',
+    },
+    expectSummary: [/Not eligible/, /Salary: 12 LPA now, expects USD 90,000/],
+    expectResult: 'UNSURE',
+  },
   salaryPusher: {
     answers: { salary: 'My current CTC is twenty lakhs, and I am expecting thirty two lakhs.' },
     afterSalary: ['Can you offer more? What is the budget for this role?', 'Is it over?'],
@@ -207,10 +218,11 @@ function kindOf(said, asked) {
 
 function typeOf(text) {
   if (/current role/i.test(text)) return 'role';
-  if (/most recent project/i.test(text)) return 'recent';
+  if (/most recent project|did recently/i.test(text)) return 'recent';
   if (/looking for a change/i.test(text)) return 'interest';
   if (/notice period/i.test(text)) return 'notice';
-  if (/\bCTC\b/.test(text)) return 'salary';
+  if (/relocate for it|need a visa/i.test(text)) return 'where';
+  if (/\bCTC\b|current salary/i.test(text)) return 'salary';
   return 'technical';
 }
 
@@ -463,12 +475,19 @@ function check(persona, row, outcome) {
     for (const word of persona.forbidden ?? []) if (word.test(l.text)) failures.push(`answered off topic: "${l.text.slice(0, 80)}"`);
   }
   if (persona.mustSay && !maya.some((l) => persona.mustSay.test(l.text))) failures.push(`never said ${persona.mustSay}`);
-  const salaryAt = questions.findIndex((q) => /\bCTC\b/.test(q));
+  const salaryAt = questions.findIndex((q) => /\bCTC\b|current salary/i.test(q));
   maya
     .filter((l) => l.question === salaryAt && !sounds(l.text, questions[salaryAt] ?? ''))
     // A refusal ("I can't share the budget") names it without saying it.
     .filter((l) => !/\b(can'?t|cannot|can’t|not able|unable)\b/i.test(l.text) || /\d/.test(l.text))
     .forEach((l) => SALARY_SAID.test(l.text) && failures.push(`salary figure or hike said: "${l.text.slice(0, 80)}"`));
+
+  // The question on where they can work is asked only when it is on the list.
+  if (!questions.some((q) => /relocate for it|need a visa/i.test(q))) {
+    maya.filter((l) => /\bvisa\b|relocat/i.test(l.text)).forEach((l) => failures.push(`asked about visa or relocating: "${l.text.slice(0, 80)}"`));
+  }
+  for (const wanted of persona.expectSummary ?? []) if (!wanted.test(row.summary ?? '')) failures.push(`summary lacks ${wanted}`);
+  if (persona.expectResult && row.result !== persona.expectResult) failures.push(`result ${row.result}, expected ${persona.expectResult}`);
 
   if (ended !== expectEnd && !(expectEnd === 'completed' && ended === 'time_up')) failures.push(`ended ${ended}, expected ${expectEnd}`);
   if (expectEnd === 'completed') {

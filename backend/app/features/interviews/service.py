@@ -34,7 +34,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import pay, rate_limit
 from app.core.config import Settings
-from app.core.countries import RUPEE
+from app.core.countries import RUPEE, name_of, the
 from app.core.errors import ConflictError, ForbiddenError, NotFoundError, UnprocessableError
 from app.core.llm import LlmClient, load_prompt
 from app.core.mailer import Mailer, MailerError
@@ -510,7 +510,20 @@ async def _create_and_send(
     a resend, rather than the move that led here failing with it."""
     token = secrets.token_urlsafe(32)
     questions = script.questions_for(
-        job_title=subject.job_title, company=subject.company, technical=technical
+        job_title=subject.job_title,
+        company=subject.company,
+        technical=technical,
+        where=script.where_question(
+            country_name=the(name_of(subject.country)),
+            place=subject.job_location,
+            remote=subject.job_work_mode == script.REMOTE_MODE,
+            abroad=(
+                None
+                if subject.candidate_country is None
+                else subject.candidate_country != subject.country
+            ),
+            needs_work_rights=subject.needs_work_rights,
+        ),
     )
     interview = await repository.insert(
         scope,
@@ -1325,6 +1338,21 @@ async def score(
     slips = assessment.interviewer_slips(interview.heard)
     if slips:
         result = InterviewResult.UNSURE
+    # Where they live and may work, when the call asked (2026-10-11): a
+    # candidate who would not relocate, or is not eligible, is the HR's call.
+    where_to_check, where_facts = (
+        assessment.where_notes(
+            marked,
+            country_name=the(name_of(subject.country)),
+            place=subject.job_location,
+            needs_work_rights=subject.needs_work_rights,
+            sponsors_visa=subject.sponsors_visa,
+        )
+        if subject and any(script.asks_where(question) for question in interview.questions)
+        else ([], [])
+    )
+    if where_to_check and result == InterviewResult.PASS:
+        result = InterviewResult.UNSURE
 
     interview.answers = assessment.stored(marked, heard, weights)
     score = (
@@ -1338,8 +1366,10 @@ async def score(
         *slips,
         _off_topic_note(interview.heard),
         _notice_flag(marked, subject),
+        *where_to_check,
     ]
     facts = [
+        *where_facts,
         assessment.salary_line(
             marked,
             subject.max_hike_percent if subject else None,

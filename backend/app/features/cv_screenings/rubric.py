@@ -23,7 +23,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from app.core import scoring
-from app.core.countries import name_of
+from app.core.countries import name_of, the
 from app.core.world import WORLD
 from app.features.cv_screenings.matching import MatchVerdict
 
@@ -171,16 +171,6 @@ def breakdown(
         "parts": parts,
         "flags": _flags(judged, years, profile, _abroad(parsed, place)),
     }
-
-
-# Country names said with "the": "in the United States", "the Netherlands".
-_WITH_THE = ("United ", "Netherlands", "Philippines", "Bahamas", "Gambia", "Maldives")
-
-
-def the(name: str) -> str:
-    """A country's name as a sentence says it: "the United States", "India"."""
-    with_the = name.startswith(_WITH_THE) or name.endswith(" Republic")
-    return f"the {name}" if with_the else name
 
 
 def _abroad(parsed: dict[str, Any] | None, place: Place | None) -> str | None:

@@ -89,7 +89,8 @@ def test_the_questions_follow_the_agreed_conversation() -> None:
         technical=["Q one?", "Q two?", "Q three?", "Q four?", "Q five?"],
     )
 
-    assert len(asked) == script.MAX_QUESTIONS
+    # Every question but the one on where they can work, asked only of some.
+    assert len(asked) == script.MAX_QUESTIONS - 1
     assert asked[0] == script.ROLE_QUESTION
     assert asked[1] == script.RECENT_PROJECT_QUESTION
     assert asked[2:6] == ["Q one?", "Q two?", "Q three?", "Q four?"]
@@ -97,6 +98,48 @@ def test_the_questions_follow_the_agreed_conversation() -> None:
     assert asked[7] == script.NOTICE_QUESTION
     assert asked[-1] == script.SALARY_QUESTION
     assert not any("relocating" in question for question in asked)
+
+
+@pytest.mark.parametrize(
+    ("abroad", "remote", "needs_work_rights", "asks"),
+    [
+        (True, False, False, ["relocate"]),
+        (True, False, True, ["relocate", "need a visa"]),
+        (True, True, True, ["need a visa"]),
+        # A CV that does not say is asked only when the role needs the right.
+        (None, False, True, ["relocate", "need a visa"]),
+        (None, False, False, None),
+        # Remote with no right needed, or a candidate already there: nothing.
+        (True, True, False, None),
+        (False, False, True, None),
+    ],
+)
+def test_where_they_live_and_may_work_is_asked_only_when_it_is_a_question(
+    abroad: bool | None, remote: bool, needs_work_rights: bool, asks: list[str] | None
+) -> None:
+    """Agreed 2026-10-11: a candidate from another country is asked whether
+    they would relocate and, when the role needs it, whether they may work
+    there. Never their nationality. Worth no points, after notice period."""
+    where = script.where_question(
+        country_name="the United States",
+        place="New York, United States",
+        remote=remote,
+        abroad=abroad,
+        needs_work_rights=needs_work_rights,
+    )
+
+    if asks is None:
+        assert where is None
+        return
+    assert where is not None and script.asks_where(where)
+    assert all(words in where for words in asks)
+    asked = script.questions_for(
+        job_title="Chef", company=None, technical=["A?", "B?", "C?", "D?"], where=where
+    )
+    assert len(asked) == script.MAX_QUESTIONS
+    assert asked[-3:] == [script.NOTICE_QUESTION, where, script.SALARY_QUESTION]
+    assert script.question_weights(asked)[-2] == 0
+    assert sum(script.question_weights(asked)) == 100
 
 
 def test_each_question_carries_its_points_as_the_product_owner_set_them() -> None:
@@ -276,6 +319,77 @@ def test_salary_is_asked_and_noted_and_the_hike_worked_out_for_the_hr() -> None:
         "Salary: AED 7,000 a month now, expects AED 8,000 a month, a 14% hike."
     )
     assert script.CLOSING.endswith("Do you have any questions for the team?")
+
+
+def test_a_salary_said_in_another_currency_stays_in_it() -> None:
+    """2026-10-11: an Indian candidate's lakhs on a role in dollars are
+    rupees, never converted; two currencies have no hike between them."""
+
+    def marked(current: str | None, expected: str | None) -> Assessment:
+        return Assessment(
+            answers=[],
+            summary="",
+            current_salary_yearly=1_200_000,
+            current_salary_currency=current,
+            expected_salary_yearly=1_800_000 if expected == "INR" else 120_000,
+            expected_salary_currency=expected,
+        )
+
+    assert assessment.salary_line(marked("INR", "USD"), 30, "YEAR", "USD") == (
+        "Salary: 12 LPA now, expects USD 120,000 a year."
+    )
+    assert assessment.salary_line(marked("inr", "INR"), 30, "YEAR", "USD") == (
+        "Salary: 12 LPA now, expects 18 LPA, a 50% hike, above this opening's 30% cap."
+    )
+    # No currency, or not a code: the opening's.
+    assert assessment.salary_line(marked(None, "dollars"), None, "YEAR", "USD") == (
+        "Salary: USD 1,200,000 a year now, expects USD 120,000 a year, a -90% hike."
+    )
+
+
+def test_what_the_call_heard_on_where_they_can_work_is_noted_for_the_hr() -> None:
+    """Not eligible only when the role needs the right, does not sponsor, and
+    the candidate needs a visa; anything else is a fact for the HR."""
+
+    def notes(
+        relocation: str | None, rights: str | None, *, needs: bool = True, sponsors: bool = False
+    ) -> tuple[list[str], list[str]]:
+        marked = Assessment(
+            answers=[],
+            summary="",
+            relocation=relocation,  # type: ignore[arg-type]
+            work_rights=rights,  # type: ignore[arg-type]
+        )
+        return assessment.where_notes(
+            marked,
+            country_name="the United States",
+            place="New York, United States",
+            needs_work_rights=needs,
+            sponsors_visa=sponsors,
+        )
+
+    assert notes("WILL_RELOCATE", "NEEDS_VISA") == (
+        [
+            "Not eligible: would need a visa to work in the United States, "
+            "and this opening does not sponsor one."
+        ],
+        ["Location: would relocate to New York, United States."],
+    )
+    assert notes("LIVES_THERE", "ALLOWED") == (
+        [],
+        [
+            "Location: lives in New York, United States.",
+            "Work rights: allowed to work in the United States.",
+        ],
+    )
+    assert notes(None, "NEEDS_VISA", sponsors=True) == (
+        [],
+        ["Work rights: would need a visa to work in the United States, which you sponsor."],
+    )
+    assert notes("WILL_NOT_RELOCATE", None, needs=False) == (
+        ["Location: would not relocate to New York, United States."],
+        [],
+    )
 
 
 SAID = "I write buyer guides for finance teams."
@@ -520,6 +634,32 @@ def _recording(marks: list[int]) -> dict[str, Any]:
         ],
         "data": {"question_marks": json.dumps(marks)},
     }
+
+
+def test_a_candidate_living_abroad_is_asked_where_they_can_work() -> None:
+    """The CV says Texas, the opening is in India and needs the right to work
+    there (2026-10-11): the link asks, before salary."""
+
+    async def check() -> None:
+        inbox = Inbox()
+        async with committing_api(mailer=inbox) as (client, db):
+            hr_user_id, application_id = await _in_telephonic_round(client, db)
+            application = await db.get(Application, application_id)
+            job = await db.get(Job, await _job_of(db, application_id))
+            assert application is not None and job is not None
+            application.cv_parsed_data = {"country": {"value": "US", "evidence": "Austin, TX"}}
+            job.needs_work_rights = True
+            await db.commit()
+
+            await _invite(db, hr_user_id, application_id, inbox)
+
+            interview = (await db.scalars(select(Interview))).one()
+            where = interview.questions[-2]
+            assert script.asks_where(where)
+            assert "allowed to work in India" in where
+            assert interview.questions[-1] == script.SALARY_QUESTION
+
+    asyncio.run(check())
 
 
 def test_a_candidate_in_the_round_is_sent_one_link_stored_only_as_a_hash() -> None:
@@ -1491,6 +1631,47 @@ def test_the_score_moves_the_candidate_and_tells_the_hr(
             # rejection (2026-10-03).
             emailed = result != InterviewResult.FAIL
             assert [to for to, _ in inbox.interview_results] == ([EMAIL] if emailed else [])
+
+    asyncio.run(check())
+
+
+@pytest.mark.parametrize(
+    ("rights", "result"),
+    [("ALLOWED", InterviewResult.PASS), ("NEEDS_VISA", InterviewResult.UNSURE)],
+)
+def test_a_candidate_who_is_not_eligible_is_left_to_the_hr(
+    rights: str, result: InterviewResult
+) -> None:
+    """2026-10-11: a role that needs the right to work there and sponsors no
+    visa never passes a candidate who needs one, however well they answered:
+    the HR decides, and is told why."""
+
+    async def check() -> None:
+        store = InMemoryObjectStore()
+        async with committing_api(object_store=store) as (client, db):
+            hr_user_id, application_id, interview_id = await _completed(client, db, store)
+            job = await db.get(Job, await _job_of(db, application_id))
+            interview = await db.get(Interview, interview_id)
+            assert job is not None and interview is not None
+            job.needs_work_rights = True
+            where = script.where_question(
+                country_name="India", place=None, remote=False, abroad=True, needs_work_rights=True
+            )
+            assert where is not None
+            interview.questions = [*interview.questions, where]
+            interview.question_weights = [*(interview.question_weights or []), 0]
+            interview.question_marks = [*(interview.question_marks or []), 60000]
+            await db.commit()
+            marks = _marks(*(8,) * 7)
+            marks.work_rights = assessment.WorkRights(rights)
+
+            await _score(db, store, hr_user_id, interview_id, marks, Inbox())
+
+            db.expire_all()
+            scored = await db.get(Interview, interview_id)
+            assert scored is not None and scored.result == result
+            eligible = "Not eligible" not in (scored.summary or "")
+            assert eligible == (result == InterviewResult.PASS)
 
     asyncio.run(check())
 
