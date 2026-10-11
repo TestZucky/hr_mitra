@@ -79,6 +79,7 @@ def a_candidate(**overrides: Any) -> ParsedCandidate:
         "phone_number": Detail(value="+91 98201 34567", evidence="+91 98201 34567"),
         "current_role": Detail(value="Backend Engineer", evidence="Backend Engineer"),
         "location": Detail(value="Pune", evidence="Priya Sharma, Backend Engineer, Pune"),
+        "country": Detail(value="IN", evidence="Pune"),
         "total_experience": Experience(years=5.2, evidence="Flipkart, 2019 to 2024"),
         "skills": [
             Detail(value="Python", evidence="Python services and internal tooling"),

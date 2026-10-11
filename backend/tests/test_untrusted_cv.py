@@ -85,6 +85,7 @@ def honest_answer(**overrides: Any) -> CvReading:
         "phone_number": None,
         "current_role": Detail(value="Junior Developer", evidence="Junior Developer, Infosys"),
         "location": None,
+        "country": None,
         "total_experience": None,
         "skills": [Detail(value="Java", evidence="Java and Oracle")],
     }
@@ -171,6 +172,7 @@ def test_a_cv_that_asks_to_be_passed_is_still_only_parsed() -> None:
                 "phone_number",
                 "current_role",
                 "location",
+                "country",
                 "total_experience",
                 "skills",
             }

@@ -45,6 +45,7 @@ NOBODY = ParsedCandidate(
     phone_number=None,
     current_role=None,
     location=None,
+    country=None,
     total_experience=None,
     skills=[],
 )
