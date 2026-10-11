@@ -407,6 +407,10 @@ export interface Job {
   /** Whether a candidate who reaches the telephonic round is sent an AI phone
    * screen link on their own. Off, the HR calls them or sends one by hand. */
   aiCallsEnabled: boolean;
+  /** Whether candidates must be allowed to work in `country` (2026-10-11),
+   * and whether the employer sponsors a visa for one who is not. */
+  needsWorkRights: boolean;
+  sponsorsVisa: boolean;
   /** The uploaded JD's name, or null when none was uploaded (T09.2b). */
   jdFileName: string | null;
   status: JobStatus;

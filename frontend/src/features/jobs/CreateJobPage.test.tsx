@@ -59,6 +59,8 @@ const SAVED: Job = {
   minMatchPercent: 60,
   maxHikePercent: 30,
   aiCallsEnabled: true,
+  needsWorkRights: false,
+  sponsorsVisa: false,
   jdFileName: null,
   status: 'DRAFT',
   requirementsStatus: 'PENDING',
@@ -184,6 +186,22 @@ describe('CreateJobPage', () => {
       experience: '2-4 years',
       aiCallsEnabled: false,
     });
+  });
+
+  it('asks about a visa only once the role needs the right to work there', async () => {
+    createJob.mockResolvedValue(SAVED);
+    renderForm();
+    const user = userEvent.setup();
+
+    expect(screen.queryByRole('switch', { name: /sponsor a visa/i })).toBeNull();
+    await user.click(
+      screen.getByRole('switch', { name: 'Candidates must be allowed to work in India' }),
+    );
+    await user.click(screen.getByRole('switch', { name: /sponsor a visa/i }));
+    await fillAndSubmit();
+
+    await waitFor(() => expect(createJob).toHaveBeenCalledTimes(1));
+    expect(createJob.mock.calls[0][0]).toMatchObject({ needsWorkRights: true, sponsorsVisa: true });
   });
 
   it('sends what was typed, and leaves the empty optional fields out', async () => {

@@ -152,6 +152,12 @@ class Job(Owned, TimestampMixin, Base):
     # Legacy: a per-opening call limit, taken out on 2026-10-05 and no longer
     # read or written. Kept for a rollback until a later migration drops it.
     ai_call_limit: Mapped[int | None] = mapped_column(SmallInteger)
+    # Whether a candidate must be allowed to work in `country` (2026-10-11): a
+    # work right, never a nationality, so asking it is fair anywhere. And
+    # whether the employer sponsors a visa for one who is not. A candidate
+    # living elsewhere is flagged on the screening and asked on the call.
+    needs_work_rights: Mapped[bool] = mapped_column(server_default=text("false"))
+    sponsors_visa: Mapped[bool] = mapped_column(server_default=text("false"))
 
     # Free text - "4 to 7 years", "Immediate", "60 days". The structured
     # version a machine can compare against lives in `requirements` (T13).

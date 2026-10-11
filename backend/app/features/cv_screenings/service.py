@@ -203,6 +203,7 @@ def decide_about(
     parsed_data: dict[str, Any] | None,
     answered: list[matching.Resolved],
     profile: dict[str, Any] | None = None,
+    place: rubric.Place | None = None,
 ) -> policy.Decision:
     """The three layers, and nothing written down.
 
@@ -231,6 +232,7 @@ def decide_about(
         [rubric.Judged(item.requirement, item.verdict, item.evidence) for item in outcomes],
         parsed_data,
         profile,
+        place,
     )
     return replace(decided, match_percent=scored["total"] if scored else None, breakdown=scored)
 
@@ -245,6 +247,7 @@ async def screen(
     model_name: str | None,
     prompt_version: str | None,
     profile: dict[str, Any] | None = None,
+    place: rubric.Place | None = None,
 ) -> CvScreening:
     """Decide one CV against one opening, and write the decision down.
 
@@ -263,7 +266,11 @@ async def screen(
     REVIEW for a person (`policy.against_bar`); a failed rule still rejects.
     """
     decided = decide_about(
-        requirements=requirements, parsed_data=parsed_data, answered=answered, profile=profile
+        requirements=requirements,
+        parsed_data=parsed_data,
+        answered=answered,
+        profile=profile,
+        place=place,
     )
     read_by_model = model_name is not None
     return await record(

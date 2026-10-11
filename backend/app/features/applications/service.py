@@ -35,10 +35,11 @@ from app.features.audit_logs import service as audit_logs
 from app.features.cv_screenings import matching
 from app.features.cv_screenings import service as cv_screenings
 from app.features.cv_screenings.model import ScreeningDecision
+from app.features.cv_screenings.rubric import Place
 from app.features.hr_users import service as hr_users
 from app.features.hr_users.service import Usage
 from app.features.jobs import service as jobs
-from app.features.jobs.model import Job, JobStatus
+from app.features.jobs.model import Job, JobStatus, WorkMode
 
 logger = logging.getLogger(__name__)
 
@@ -1167,6 +1168,12 @@ async def screen_cv(db: AsyncSession, scope: Scope, llm: LlmClient, application_
         model_name=read.model_name if read else None,
         prompt_version=read.prompt_version if read else None,
         profile=job.profile,
+        place=Place(
+            country=job.country or INDIA,
+            remote=job.work_mode == WorkMode.REMOTE,
+            needs_work_rights=job.needs_work_rights,
+            sponsors_visa=job.sponsors_visa,
+        ),
     )
     application.status = ApplicationStatus.SCREENED
     _advance_if_passing(scope, application, cv_screenings.stand(screening, job.min_match_percent))

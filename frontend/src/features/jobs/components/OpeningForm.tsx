@@ -76,6 +76,10 @@ interface JobForm {
   minMatchPercent: number;
   /** AI phone screens on by default (2026-10-02), with no limit. */
   aiCalls: boolean;
+  /** Candidates must be allowed to work in the country, and whether a visa
+   * is sponsored (2026-10-11). A work right, never a nationality. */
+  needsWorkRights: boolean;
+  sponsorsVisa: boolean;
 }
 
 const INITIAL_FORM: JobForm = {
@@ -96,6 +100,8 @@ const INITIAL_FORM: JobForm = {
   // The server's default too, so leaving the slider alone sends what it shows.
   minMatchPercent: 60,
   aiCalls: true,
+  needsWorkRights: false,
+  sponsorsVisa: false,
 };
 
 /** What the server calls a draft made from a JD until the JD names the role
@@ -127,6 +133,8 @@ function formFrom(job: Job): JobForm {
     jd: job.description,
     minMatchPercent: job.minMatchPercent,
     aiCalls: job.aiCallsEnabled,
+    needsWorkRights: job.needsWorkRights,
+    sponsorsVisa: job.sponsorsVisa,
   };
 }
 
@@ -213,6 +221,9 @@ function toDetails(form: JobForm, workMode: WorkMode): OpeningDetails {
     minMatchPercent: form.minMatchPercent,
     // On is the server's default, so only "off" is sent.
     ...(form.aiCalls ? {} : { aiCallsEnabled: false }),
+    needsWorkRights: form.needsWorkRights,
+    // Sponsoring means nothing for a role anybody may take.
+    sponsorsVisa: form.needsWorkRights && form.sponsorsVisa,
   };
 }
 
@@ -632,6 +643,25 @@ export function OpeningForm({
               checked={form.aiCalls}
               onChange={(on) => setForm((previous) => ({ ...previous, aiCalls: on }))}
             />
+            {/* A right to work there, never a nationality (2026-10-11):
+                turning people down for where they are from is unlawful in
+                most countries, asking if they may work there is not. */}
+            <Switch
+              className="col-span-full"
+              label={`Candidates must be allowed to work in ${theCountry(form.country)}`}
+              description="Citizens, residents or anyone with a valid work visa. A CV from another country is flagged, and the AI phone screen asks about it."
+              checked={form.needsWorkRights}
+              onChange={(on) => setForm((previous) => ({ ...previous, needsWorkRights: on }))}
+            />
+            {form.needsWorkRights && (
+              <Switch
+                className="col-span-full"
+                label="We can sponsor a visa"
+                description="A candidate who needs one is asked, and left for you to decide rather than marked as not eligible."
+                checked={form.sponsorsVisa}
+                onChange={(on) => setForm((previous) => ({ ...previous, sponsorsVisa: on }))}
+              />
+            )}
           </div>
         </Section>
 
@@ -704,6 +734,11 @@ export function OpeningForm({
 
 /** "United Arab Emirates Dirham" for AED, where the browser knows it: the
  * code alone fits the box at phone width, the name goes under it. */
+/** A country's name as a sentence says it: "the United States", "India". */
+function theCountry(name: string): string {
+  return /^(United |Netherlands)/.test(name) ? `the ${name}` : name;
+}
+
 function currencyName(currency: string): string {
   try {
     return new Intl.DisplayNames(['en'], { type: 'currency' }).of(currency) ?? currency;

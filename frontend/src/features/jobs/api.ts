@@ -89,6 +89,8 @@ export interface OpeningDetails {
   maxHikePercent?: number;
   /** Left out, AI phone screens are on. */
   aiCallsEnabled?: boolean;
+  needsWorkRights: boolean;
+  sponsorsVisa: boolean;
 }
 
 /** What `POST /jobs` accepts: the form and the pasted description. */

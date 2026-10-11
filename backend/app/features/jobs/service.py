@@ -156,6 +156,8 @@ async def create(
     max_hike_percent: int | None = None,
     ai_calls_enabled: bool = True,
     country: str = INDIA,
+    needs_work_rights: bool = False,
+    sponsors_visa: bool = False,
 ) -> Job:
     """Open a job, as a draft.
 
@@ -201,6 +203,8 @@ async def create(
         min_match_percent=min_match_percent,
         max_hike_percent=max_hike_percent,
         ai_calls_enabled=ai_calls_enabled,
+        needs_work_rights=needs_work_rights,
+        sponsors_visa=sponsors_visa,
     )
 
     # The caller's transaction: the row and the record of it being written

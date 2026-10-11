@@ -411,6 +411,32 @@ def test_the_hike_cap_is_optional_bounded_and_can_be_turned_off() -> None:
     asyncio.run(check())
 
 
+def test_the_work_rights_boxes_are_off_unless_ticked_and_stay_editable() -> None:
+    """Whether candidates must be allowed to work in the opening's country,
+    and whether a visa is sponsored (2026-10-11). Off by default; null is a
+    422, not a way to unset them."""
+
+    async def check() -> None:
+        async with committing_api() as (client, db):
+            await _sign_in(client, db)
+            left_out = await _a_job(client)
+            ticked = await client.post(
+                "/jobs", json={**A_JOB, "needsWorkRights": True, "sponsorsVisa": True}
+            )
+
+            plain = (await client.get(f"/jobs/{left_out}")).json()
+            assert (plain["needsWorkRights"], plain["sponsorsVisa"]) == (False, False)
+            assert (ticked.json()["needsWorkRights"], ticked.json()["sponsorsVisa"]) == (True, True)
+
+            changed = await _patch(client, left_out, needsWorkRights=True)
+            nulled = await _patch(client, left_out, sponsorsVisa=None)
+
+            assert changed.json()["needsWorkRights"] is True
+            assert nulled.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
+
+    asyncio.run(check())
+
+
 def test_a_published_opening_keeps_what_its_candidates_are_judged_against() -> None:
     """Agreed 2026-10-02: an edit after CVs arrive would judge new candidates
     against a different role than the ones already screened. Fixed once
