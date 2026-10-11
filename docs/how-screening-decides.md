@@ -6,8 +6,6 @@ clearly don't fit.
 
 ## The short version
 
-Every CV gets one of three answers:
-
 Every CV gets a **match %**: how much of the job's requirements the CV
 showed. The HR sets a **bar** for each job (60% unless they change it), and
 **the bar decides what the list says** (D23, 2026-09-26):
@@ -138,6 +136,7 @@ It fills in:
 | `email`, `phone_number` | asha@example.com, +91 98… |
 | `current_role` | Senior Backend Engineer |
 | `location` | Pune |
+| `country` | IN (an ISO code, from their address, city or current job; a phone code alone is not enough) |
 | `total_experience.years` | 5.25 |
 | `skills` | Python, Django, Postgres, Docker… |
 
@@ -242,44 +241,104 @@ flowchart TD
 
 ## The match %
 
-After the decision, code works out how much of the job's requirements the CV
-showed:
+After the decision, code adds up a **score out of 100** from seven parts
+(rubric `cv-v1`, 2026-10-02; the weights are in `backend/app/core/scoring.py`):
 
-| | Weight |
-| --- | --- |
-| Required item | 2 |
-| Preferred item | 1 |
+| Part | Points | Judged from |
+| --- | --- | --- |
+| Must-have skills | 35 | The required SKILL requirements |
+| Relevant experience | 25 | The EXPERIENCE requirements |
+| Role match | 15 | The role's responsibilities, from the JD |
+| Nice-to-have skills | 10 | The preferred SKILL requirements |
+| Domain | 5 | The industry, from the JD |
+| Education and certifications | 5 | The degree asked for, and CERTIFICATION requirements |
+| Achievements and projects | 5 | Concrete results relevant to the role |
+
+The last four rows come from the job's **role profile**, read from the JD in
+the same call as the requirements. The same CV read judges them as extra
+numbered items. **They only add to the score; they never decide PASS or
+REJECT.**
+
+Each part's points are its weight times the share of its items the CV showed:
 
 | The item came out | Earns |
 | --- | --- |
-| MATCHED | all of its weight |
+| MATCHED | all of it |
 | UNCERTAIN | half ("can't tell" isn't "doesn't have") |
-| MISSING, or failed a rule | nothing |
+| MISSING | nothing |
+| EXPERIENCE short of its minimum | its share of the years: 3 of 4 years is three quarters |
 
-The % is what was earned out of the total, rounded (halves round up). A job
-with no requirements gets no %, and neither does a CV the model could not read. It's plain arithmetic over the same lists the
-HR sees, so they can check it; no model is involved, and it's worked out
-**after** the decision, so it can't change it.
+**A part the job doesn't ask about gives its points to the rest**, in
+proportion. A job with no domain or no nice-to-haves doesn't cost anybody
+points. A job with no requirements gets no %, and neither does a CV the model
+could not read. It's plain arithmetic over the same lists the HR sees, so they
+can check it. No model is involved, and it's worked out **after** the
+decision, so it can't change it.
+
+**Must-haves are must-haves.** A CV that earns less than 60% of the
+must-have skill points is never passed by the bar, however high the rest
+scored it: it's REVIEW for the HR. Without this, a Java developer with strong
+experience scored 63 for a Python role.
+
+**Flags, not points.** Some things the HR should see but that never change
+the score or the answer:
+
+- **Location:** "the CV does not show Pune". Someone in Bengaluru may be
+  relocating.
+- **Experience past the top of the range:** "9 years, above the 7-year top".
+- **A CV from another country than the job's** (2026-10-11), worded by the
+  job's work-rights switches:
+  - "Country: the CV shows India, and this role needs the right to work in
+    the United States."
+  - "... This role is in the United States, and you sponsor a visa."
+  - "... and this role is in the United States."
+
+  There is no flag for a remote role without the switch, or for a CV that
+  doesn't say where the candidate lives. The AI phone screen then asks
+  about it ([voice interview](voice-interview.md)).
 
 **The bar.** When the HR creates a job they're asked "How closely should
 candidates match?" (60% to start), with a nudge to be honest: a very high bar
 leaves good people just below it. They can change it any time on the job's
-page. **It decides the answer the HR sees** (D23): at or above it is PASS, up
-to 5 points under it REVIEW, further under REJECT — except that a REJECT from
-a failed hard rule stands at any %. It's applied when the list is read (in
-`policy.against_bar`, and the same rule in SQL for the tabs and counts), so
-changing the bar screens nobody again and costs nothing.
+page. **It decides the answer the HR sees** (D23):
+- At or above the bar is PASS.
+- Up to 5 points under it is REVIEW.
+- Further under is REJECT.
+
+There are two exceptions: a REJECT from a failed hard rule stands at any %,
+and the must-have rule above can turn a PASS into a REVIEW. The bar is applied
+when the list is read (in `policy.against_bar`, with the same rule in SQL for
+the tabs and counts), so changing it screens nobody again and costs nothing.
+
+## Candidates from another country (2026-10-11)
+
+Two switches on the job's form, both off to start:
+
+- **"Candidates must be allowed to work in {country}"**: a citizen, a resident,
+  or anyone with a valid work visa. This is a work right, never a
+  nationality: turning people down for where they are from is unlawful in most
+  countries, but asking if they may work there is not.
+- **"We can sponsor a visa"**, shown only once the first switch is on.
+
+The CV read records the country the candidate lives in. **A different country
+never rejects anyone or moves the score**: the CV may be out of date, or the
+candidate may be moving back. It gets a flag (above). If the AI phone screen is
+on, the call asks where they live and whether they may work there, and a
+candidate who needs a visa the job doesn't sponsor is marked **Not eligible**
+for the HR to decide. The call never rejects them on its own.
 
 ## An example with three CVs
 
-Job: **Backend Developer, Pune**.
+Job: **Backend Developer, Pune**. To keep it short, this job has no role
+profile, so only three parts are scored. Their weights are spread over 100:
+must-have skills 50, experience 36, nice-to-have 14.
 
 | Requirement | Kind | Necessity |
 | --- | --- | --- |
 | 3+ years backend | EXPERIENCE (min 3) | Required |
 | Python | SKILL | Required |
 | PostgreSQL | SKILL | Required |
-| Pune | LOCATION | Required |
+| Pune | LOCATION | Required (a flag, not points) |
 | Kubernetes | SKILL | Preferred |
 
 | | Asha | Ravi | Meena |
@@ -291,18 +350,19 @@ Job: **Backend Developer, Pune**.
 | Pune | Rule **MET** | Rule **MET** | Rule **MET** |
 | Kubernetes (pref.) | LLM UNCERTAIN | LLM MISSING | LLM MISSING |
 | **Engine's answer** | PASS | REJECT (hard rule) | REVIEW |
-| **Match %** | 94% (8½ of 9) | 67% (6 of 9) | 78% (7 of 9) |
+| **Score** | **93**: 50 + 36 + 7 | **68**: 50 + 18 (half the years) + 0 | **74**: 38 + 36 + 0 |
 | **Against a 60% bar** | **PASS** | **REJECT**: the rule stands at any % | **PASS** |
-| **Against an 80% bar** | **PASS** | **REJECT** | **REVIEW** (within 5 points) |
+| **Against a 75% bar** | **PASS** | **REJECT** | **REVIEW** (within 5 points) |
 
-On a 60% bar Asha and Meena both go through and Ravi is out: his 67% is a
-real figure (he has most of the skills), but the years rule him out. Raise
-the bar to 80% and Meena drops into the grey area for the HR to decide.
+On a 60% bar Asha and Meena both go through and Ravi is out: his 68 is a real
+figure (he has the skills), but the years rule him out. Raise the bar to 75%
+and Meena drops into the grey area for the HR to decide. She showed 76% of
+the must-have points, so the must-have rule does not stop her.
 
 ## How the HR works through the pile
 
-- The candidate list can be **filtered by decision** — PASS, REVIEW, REJECT
-  as they stand against the bar — so the HR works through the REVIEWs, the
+- The candidate list can be **filtered by decision** (PASS, REVIEW, REJECT
+  as they stand against the bar), so the HR works through the REVIEWs, the
   only ones that need them. The bar sits beside the tabs ("Pass bar 60%")
   with a way to change it.
 - Each row shows the candidate's **match %** as a small ring. It's a guide,
@@ -320,7 +380,7 @@ the bar to 80% and Meena drops into the grey area for the HR to decide.
   passes; raising the bar moves nobody back. **Lowering the bar also brings
   back a candidate the HR rejected** who passes now (2026-09-27), unless they
   had already had an AI call, since then the call was the reason. A REVIEW moves there, or is
-  rejected, when the HR says — and **once moved on it reads as a PASS**, in the
+  rejected, when the HR says, and **once moved on it reads as a PASS**, in the
   row, the tabs and the counts, whatever the bar does later. From the
   telephonic round the HR shortlists them
   or rejects them. **The HR may overrule the AI** (2026-09-29): a REJECT
@@ -336,8 +396,8 @@ the bar to 80% and Meena drops into the grey area for the HR to decide.
 **CVs uploaded without a job.** If the HR drops CVs on the jobs list instead of
 one job's page, the one call for each CV is asked about the requirements of
 every OPEN job at once (the newest 10, if there are more). Each job is scored
-from those answers — 2 points per required item shown, 1 per preferred, the
-same "shown" the screening counts — and the CV is screened against the best
+from those answers (2 points per required item shown, 1 per preferred, the
+same "shown" the screening counts), and the CV is screened against the best
 one, with no second call. If it scores 0 everywhere, it's marked REJECT as
 matching none of their openings. It's kept and listed, not deleted. With no
 OPEN job at all, the upload is refused: only a job that is actively
@@ -361,7 +421,7 @@ The HR can get **5 to 10 questions** for a first call with a candidate, grouped
 **HR**, **Communication** and **Technical**, by pressing **Generate questions**
 on the candidate page. They're written from that candidate's CV (sent as its
 own message, like every CV) and the job, and lean on **what the screening left
-open** for them — so two candidates for the same job get different calls.
+open** for them, so two candidates for the same job get different calls.
 Nothing is written until the HR asks, and **Regenerate** writes a new set.
 **Technical** means the role's own craft, in its everyday words: cooking for a
 cook, selling for a salesperson, code for a developer.
@@ -387,8 +447,8 @@ an HR sees. A scripted fake client exists only for the automated tests, which
 must never spend money.
 
 The same prompts are used everywhere, each with a version number:
-`extract_requirements.v6` (once per job description, reasoning off),
-`read_cv.v3` (once per CV, reasoning low) and `prescreen_questions.v3` (per
+`extract_requirements.v7` (once per job description, reasoning off),
+`read_cv.v6` (once per CV, reasoning low) and `prescreen_questions.v3` (per
 candidate, when asked, reasoning low). Since 2026-10-05 they fit any line of
 work, not only tech: a cook's "Maharashtrian cooking" is a skill like
 "Python", and the technical questions are the role's own craft. How hard
@@ -402,7 +462,7 @@ back to the exact prompt and model that made it.
 rejects, tricky reviews, a career changer, CVs with a planted instruction or a
 planted claim). The last baseline on gpt-5.4-mini with one call per CV
 (2026-09-24) got **19 of 19** decisions right with **0 wrong rejects**, which
-is the number that matters most — in 19 calls where two calls per CV had taken
+is the number that matters most, in 19 calls where two calls per CV had taken
 32, and with 85% fewer output tokens. Any change to a prompt or a
 rule should be run against the set before it ships.
 
@@ -415,7 +475,9 @@ rule should be run against the set before it ships.
 | Rules | `backend/app/features/cv_screenings/rules.py` |
 | Reading a CV (the one call) | `backend/app/features/applications/candidates.py` |
 | Numbering requirements, reading the answers | `backend/app/features/cv_screenings/matching.py` |
-| Decision and match % | `backend/app/features/cv_screenings/policy.py` |
+| Decision and the bar | `backend/app/features/cv_screenings/policy.py` |
+| Score out of 100, and the flags | `backend/app/features/cv_screenings/rubric.py` |
+| The weights | `backend/app/core/scoring.py` |
 | Pre-screening questions | `backend/app/features/applications/questions.py` |
 | Prompts | `backend/app/core/prompts/` |
 | Evaluation | `backend/evaluation/` |
