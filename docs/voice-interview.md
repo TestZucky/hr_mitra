@@ -156,6 +156,13 @@ the candidate, the opening and the HR's country:
    and "project", words a cook or a driver may not know. The weights are saved
    with the link when it is made, so a link sent with the old wording still
    scores the same.
+
+   **Where they can work** (2026-10-11): between notice period and salary,
+   one more question, worth no points, for a candidate whose CV shows another
+   country than the opening's, or who does not say where they live when the
+   opening needs the right to work there (`jobs.needs_work_rights`). It asks
+   whether they would relocate (a role in an office) and whether they may
+   work there or need a visa (when the opening needs it). Never nationality.
 4. **The closing**: "That's all my questions. Do you have any questions for
    the team?", then thanks and "Goodbye, have a nice day."
 
@@ -290,6 +297,15 @@ flowchart TD
   "twenty-two thousand" is ₹22,000 a month. The salary line the HR reads
   (current, expected, the hike against `max_hike_percent`) is written back in
   the same period.
+- **Salary in the currency it was said in** (`assess_interview.v11`,
+  2026-10-11): never converted. An Indian candidate's "twelve lakhs" on a role
+  in dollars reads "12 LPA now, expects USD 90,000 a year", with no hike
+  between two currencies.
+- **Not eligible** (2026-10-11): an opening that needs the right to work
+  there, sponsors no visa, and a candidate who said they need one is never a
+  PASS: UNSURE, with "Not eligible: ..." first in what the HR checks. Would
+  not relocate to an office role is the same. Lives there, would relocate,
+  or is allowed to work there are facts beside the salary.
 
 What is **not** judged: network quality, accent, or how the candidate sounds.
 Only what they said, against the question it answered.

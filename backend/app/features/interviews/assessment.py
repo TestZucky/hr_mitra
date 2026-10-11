@@ -9,6 +9,7 @@ the rule.
 
 import re
 from dataclasses import dataclass
+from enum import StrEnum
 from typing import Any
 
 from pydantic import BaseModel, Field
@@ -39,7 +40,9 @@ PROMPT_NAME = "assess_interview"
 # and a figure said with no period is read in the budget's period.
 # v10 (2026-10-07): the salaries in the opening's currency, as whole units a
 # year, so a role abroad is marked in dirhams or dollars, not lakhs.
-PROMPT_VERSION = "v10"
+# v11 (2026-10-11): each salary in the currency the candidate said it in,
+# never converted, and their answer on where they live and may work.
+PROMPT_VERSION = "v11"
 
 # Marks out of ten. A PASS answers everything and averages the pass mark or
 # better; a FAIL averages under the fail mark or leaves half the questions
@@ -78,6 +81,21 @@ class MarkedAnswer(BaseModel):
     )
 
 
+class Relocation(StrEnum):
+    """Their answer on where they live, when the call asked (2026-10-11)."""
+
+    LIVES_THERE = "LIVES_THERE"
+    WILL_RELOCATE = "WILL_RELOCATE"
+    WILL_NOT_RELOCATE = "WILL_NOT_RELOCATE"
+
+
+class WorkRights(StrEnum):
+    """Their answer on whether they may work in the opening's country."""
+
+    ALLOWED = "ALLOWED"
+    NEEDS_VISA = "NEEDS_VISA"
+
+
 class Assessment(BaseModel):
     """The model's whole answer."""
 
@@ -85,8 +103,23 @@ class Assessment(BaseModel):
     current_salary_yearly: float | None = Field(
         default=None, description="Their current salary, whole units a year, null if not said."
     )
+    # The currency each figure was said in, never converted (2026-10-11): an
+    # Indian candidate's "twelve lakhs" for a role in dollars is INR. Null is
+    # the opening's own.
+    current_salary_currency: str | None = Field(
+        default=None, description="ISO 4217 code of the current salary, null if not said."
+    )
     expected_salary_yearly: float | None = Field(
         default=None, description="The salary they expect, whole units a year, null if not said."
+    )
+    expected_salary_currency: str | None = Field(
+        default=None, description="ISO 4217 code of the expected salary, null if not said."
+    )
+    relocation: Relocation | None = Field(
+        default=None, description="Where they live, if asked and answered; null otherwise."
+    )
+    work_rights: WorkRights | None = Field(
+        default=None, description="Whether they may work there, if asked and answered."
     )
     notice_period_days: int | None = Field(
         default=None, description="Their notice period in days, null if not said."
@@ -422,25 +455,79 @@ def salary_line(
     the opening's cap (2026-10-01): worked out here, after the call, rather
     than negotiated on it. None when they gave neither number. In the
     opening's own period and currency: a cook's "₹22,000 a month", not "2.64
-    LPA"; a chef in Dubai's "AED 8,000 a month"."""
+    LPA"; a chef in Dubai's "AED 8,000 a month". **A figure said in another
+    currency stays in it** (2026-10-11), and two figures in different
+    currencies have no hike: nothing here knows the rate."""
     current, expected = assessment.current_salary_yearly, assessment.expected_salary_yearly
     if current is None and expected is None:
         return None
+    now = _currency(assessment.current_salary_currency, currency)
+    wants = _currency(assessment.expected_salary_currency, currency)
     if current is None or expected is None or current <= 0:
         if expected is not None:
-            said = f"expects {_amount(expected, period, currency)}"
+            said = f"expects {_amount(expected, period, wants)}"
         elif current is not None:
-            said = f"earns {_amount(current, period, currency)}"
+            said = f"earns {_amount(current, period, now)}"
         return f"Salary: {said}; the other figure was not given."
+    if now != wants:
+        return (
+            f"Salary: {_amount(current, period, now)} now, expects "
+            f"{_amount(expected, period, wants)}."
+        )
     hike = round((expected / current - 1) * 100)
     line = (
-        f"Salary: {_amount(current, period, currency)} now, expects "
-        f"{_amount(expected, period, currency)}, a {hike}% hike"
+        f"Salary: {_amount(current, period, now)} now, expects "
+        f"{_amount(expected, period, wants)}, a {hike}% hike"
     )
     if max_hike_percent is None:
         return f"{line}."
     within = "within" if hike <= max_hike_percent else "above"
     return f"{line}, {within} this opening's {max_hike_percent}% cap."
+
+
+def _currency(said: str | None, opening: str) -> str:
+    """The code a figure was said in, or the opening's when none, or one that
+    is not a code."""
+    code = (said or "").strip().upper()
+    return code if re.fullmatch(r"[A-Z]{3}", code) else opening
+
+
+def where_notes(
+    assessment: Assessment,
+    *,
+    country_name: str,
+    place: str | None,
+    needs_work_rights: bool,
+    sponsors_visa: bool,
+) -> tuple[list[str], list[str]]:
+    """What the call heard on where they live and may work (2026-10-11), as
+    things for the HR to check and plain facts. **Not eligible** is a role
+    that needs the right to work there, does not sponsor a visa, and a
+    candidate who needs one: the HR's to decide, never a PASS."""
+    to_check: list[str] = []
+    facts: list[str] = []
+    where = place or country_name
+    if assessment.relocation is Relocation.LIVES_THERE:
+        facts.append(f"Location: lives in {where}.")
+    elif assessment.relocation is Relocation.WILL_RELOCATE:
+        facts.append(f"Location: would relocate to {where}.")
+    elif assessment.relocation is Relocation.WILL_NOT_RELOCATE:
+        to_check.append(f"Location: would not relocate to {where}.")
+    if assessment.work_rights is WorkRights.ALLOWED:
+        facts.append(f"Work rights: allowed to work in {country_name}.")
+    elif assessment.work_rights is WorkRights.NEEDS_VISA:
+        if not needs_work_rights:
+            facts.append(f"Work rights: would need a visa to work in {country_name}.")
+        elif sponsors_visa:
+            facts.append(
+                f"Work rights: would need a visa to work in {country_name}, which you sponsor."
+            )
+        else:
+            to_check.append(
+                f"Not eligible: would need a visa to work in {country_name}, and this opening "
+                "does not sponsor one."
+            )
+    return to_check, facts
 
 
 def _amount(yearly: float, period: str | None, currency: str) -> str:

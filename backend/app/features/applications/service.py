@@ -1925,6 +1925,11 @@ class InterviewSubject:
     max_notice_days: int | None
     # The opening's AI phone screen switch (2026-10-02).
     ai_calls_enabled: bool
+    # Where the CV says the candidate lives, an ISO 3166 code, or None when it
+    # does not say (2026-10-11); and the opening's work-rights switches.
+    candidate_country: str | None
+    needs_work_rights: bool
+    sponsors_visa: bool
     # The opening's bar, which also sets how strictly its calls are marked.
     min_match_percent: int
     # Where the opening is: a closed one has filled the role, and one that is
@@ -1963,10 +1968,18 @@ async def interview_subject(
         max_hike_percent=job.max_hike_percent,
         max_notice_days=(job.profile or {}).get("max_notice_days"),
         ai_calls_enabled=job.ai_calls_enabled,
+        candidate_country=_country_of(application.cv_parsed_data),
+        needs_work_rights=job.needs_work_rights,
+        sponsors_visa=job.sponsors_visa,
         min_match_percent=job.min_match_percent,
         job_closed=job.status == JobStatus.CLOSED,
         job_recruiting=job.status == JobStatus.OPEN and job.archived_at is None,
     )
+
+
+def _country_of(parsed: dict[str, Any] | None) -> str | None:
+    country = ((parsed or {}).get("country") or {}).get("value")
+    return country if isinstance(country, str) else None
 
 
 async def in_round_without_a_link(

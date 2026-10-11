@@ -58,3 +58,13 @@ def name_of(country: str | None) -> str:
     """The country's name as an opening's location writes it: "Pune, India"."""
     found = COUNTRIES.get((country or "").upper())
     return found.name if found else COUNTRIES[INDIA].name
+
+
+# Country names said with "the": "in the United States", "the Netherlands".
+_WITH_THE = ("United ", "Netherlands", "Philippines", "Bahamas", "Gambia", "Maldives")
+
+
+def the(name: str) -> str:
+    """A country's name as a sentence says it: "the United States", "India"."""
+    with_the = name.startswith(_WITH_THE) or name.endswith(" Republic")
+    return f"the {name}" if with_the else name
