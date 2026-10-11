@@ -124,6 +124,8 @@ erDiagram
         varchar country "ISO 3166 alpha-2; null reads as IN"
         varchar currency "ISO 4217, follows country; null reads as INR"
         varchar unoffered_country "ISO 3166, a JD's country not offered yet, else null"
+        boolean needs_work_rights "candidates must be allowed to work in country"
+        boolean sponsors_visa "the employer sponsors a visa"
         int salary_min "whole units of currency per salary_period, CHECK: >= 0"
         int salary_max "whole units of currency per salary_period, CHECK: max >= min"
         text salary_period "CHECK: MONTH or YEAR; null only before 2026-10-05"
@@ -290,6 +292,16 @@ country, city or pay from it. The form tells the HR we will reach out once
 it is offered, and the owner dashboard counts it beside the HRs who signed up
 from there ("Countries waiting"). The opening's own `country` stays an
 offered one.
+
+### `jobs.needs_work_rights`, `jobs.sponsors_visa` (2026-10-11)
+
+Two switches on the opening's form, both off by default. The first says a
+candidate must be allowed to work in the opening's country: a work right,
+never a nationality. The second, shown only with the first, says the
+employer sponsors a visa. A CV whose country (`cv_parsed_data.country`, an
+ISO code read off the CV) is not the opening's gets a flag on its screening
+naming both; it never changes the verdict. Both stay editable once published,
+since a flag judges nobody.
 
 ### `hr_users.country`: where the HR is (2026-10-11)
 

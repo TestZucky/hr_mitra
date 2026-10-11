@@ -91,6 +91,10 @@ class JobForm(BaseModel):
     # The AI phone screen for this opening (2026-10-02): on unless the HR
     # says otherwise.
     ai_calls_enabled: bool = True
+    # Candidates must be allowed to work in `country`, and whether the
+    # employer sponsors a visa for one who is not (2026-10-11).
+    needs_work_rights: bool = False
+    sponsors_visa: bool = False
 
     @field_validator("country")
     @classmethod
@@ -164,6 +168,8 @@ class JobResponse(BaseModel):
     min_match_percent: int
     max_hike_percent: int | None
     ai_calls_enabled: bool
+    needs_work_rights: bool
+    sponsors_visa: bool
 
     # The name HR uploaded, so a client can say which file is attached.
     # `jd_storage_uri` is deliberately **not** here: the object's name is ours,
@@ -202,6 +208,8 @@ class JobResponse(BaseModel):
             min_match_percent=job.min_match_percent,
             max_hike_percent=job.max_hike_percent,
             ai_calls_enabled=job.ai_calls_enabled,
+            needs_work_rights=job.needs_work_rights,
+            sponsors_visa=job.sponsors_visa,
             jd_file_name=job.jd_file_name,
             status=job.status,
             requirements_status=job.requirements_status,
@@ -398,6 +406,8 @@ class JobChanges(BaseModel):
     # Editable once published: whether a call happens judges nobody. Null is
     # a 422.
     ai_calls_enabled: bool | None = None
+    needs_work_rights: bool | None = None
+    sponsors_visa: bool | None = None
 
     # An unknown value here is a typo, and 422 says which field. Whether a
     # *known* one is reachable from where the job is now is a rule, not a
@@ -414,7 +424,7 @@ class JobChanges(BaseModel):
             raise ValueError("must be a number from 0 to 100")
         return value
 
-    @field_validator("ai_calls_enabled")
+    @field_validator("ai_calls_enabled", "needs_work_rights", "sponsors_visa")
     @classmethod
     def _calls_on_or_off(cls, value: bool | None) -> bool:
         if value is None:

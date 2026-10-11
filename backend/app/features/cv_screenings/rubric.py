@@ -15,14 +15,16 @@ of the CV** (`scoring_items`), so there is no second call and no second way
 of judging. These items only score: they never decide PASS or REJECT.
 
 Location is not scored: it is a flag for the HR, with experience past the top
-of the range. A part the opening does not ask about gives its points to the
-rest in proportion.
+of the range, and a CV from another country than the opening's. A part the
+opening does not ask about gives its points to the rest in proportion.
 """
 
 from dataclasses import dataclass
 from typing import Any
 
 from app.core import scoring
+from app.core.countries import name_of
+from app.core.world import WORLD
 from app.features.cv_screenings.matching import MatchVerdict
 
 # The kinds that only score, beside the four a requirement can be.
@@ -58,6 +60,17 @@ def scoring_items(profile: dict[str, Any] | None) -> list[dict[str, Any]]:
         items.append(item(EDUCATION, profile["education"]))
     items.append(item(ACHIEVEMENT, _ACHIEVEMENTS))
     return items
+
+
+@dataclass(frozen=True, slots=True)
+class Place:
+    """Where an opening is, for the flag on a CV from elsewhere (2026-10-11):
+    its country's ISO code, whether it is remote, and its work-rights boxes."""
+
+    country: str
+    remote: bool = False
+    needs_work_rights: bool = False
+    sponsors_visa: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -108,7 +121,10 @@ def _shares(present: list[str]) -> dict[str, int]:
 
 
 def breakdown(
-    judged: list[Judged], parsed: dict[str, Any] | None, profile: dict[str, Any] | None
+    judged: list[Judged],
+    parsed: dict[str, Any] | None,
+    profile: dict[str, Any] | None,
+    place: Place | None = None,
 ) -> dict[str, Any] | None:
     """The score, its parts, and the flags beside it, as saved on the
     screening. None when nothing could be scored: an opening that asks for
@@ -153,11 +169,44 @@ def breakdown(
         if must["weight"]
         else None,
         "parts": parts,
-        "flags": _flags(judged, years, profile),
+        "flags": _flags(judged, years, profile, _abroad(parsed, place)),
     }
 
 
-def _flags(judged: list[Judged], years: float | None, profile: dict[str, Any] | None) -> list[str]:
+# Country names said with "the": "in the United States", "the Netherlands".
+_WITH_THE = ("United ", "Netherlands", "Philippines", "Bahamas", "Gambia", "Maldives")
+
+
+def the(name: str) -> str:
+    """A country's name as a sentence says it: "the United States", "India"."""
+    with_the = name.startswith(_WITH_THE) or name.endswith(" Republic")
+    return f"the {name}" if with_the else name
+
+
+def _abroad(parsed: dict[str, Any] | None, place: Place | None) -> str | None:
+    """The flag for a CV from another country than the opening's, or None.
+    Never a verdict: the CV may be out of date, or the candidate moving back.
+    A remote role with no work-rights box does not mind where they are."""
+    country = ((parsed or {}).get("country") or {}).get("value")
+    if place is None or country not in WORLD or country == place.country:
+        return None
+    shows = f"Country: the CV shows {the(WORLD[country])}"
+    there = the(name_of(place.country))
+    if place.needs_work_rights and not place.sponsors_visa:
+        return f"{shows}, and this role needs the right to work in {there}."
+    if place.needs_work_rights:
+        return f"{shows}. This role is in {there}, and you sponsor a visa."
+    if place.remote:
+        return None
+    return f"{shows}, and this role is in {there}."
+
+
+def _flags(
+    judged: list[Judged],
+    years: float | None,
+    profile: dict[str, Any] | None,
+    abroad: str | None = None,
+) -> list[str]:
     """What the HR should see beside the score, never in it."""
     flags = [
         f"Location: the CV does not show {item.requirement.get('label')}."
@@ -167,4 +216,6 @@ def _flags(judged: list[Judged], years: float | None, profile: dict[str, Any] | 
     top = (profile or {}).get("experience_max_years")
     if years is not None and top is not None and years > top:
         flags.append(f"Experience: {years:g} years, above the {top:g}-year top of the range.")
+    if abroad:
+        flags.append(abroad)
     return flags

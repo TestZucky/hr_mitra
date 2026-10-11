@@ -115,6 +115,8 @@ async def insert(
     min_match_percent: int = DEFAULT_MIN_MATCH_PERCENT,
     max_hike_percent: int | None = None,
     ai_calls_enabled: bool = True,
+    needs_work_rights: bool = False,
+    sponsors_visa: bool = False,
     reviewed: bool = True,
 ) -> Job:
     """The detail fields default to `None` because the rows that existed before
@@ -137,6 +139,8 @@ async def insert(
         min_match_percent=min_match_percent,
         max_hike_percent=max_hike_percent,
         ai_calls_enabled=ai_calls_enabled,
+        needs_work_rights=needs_work_rights,
+        sponsors_visa=sponsors_visa,
         # SQL NULL, not None: a None is left out of the INSERT on a
         # column with a server default, and the default would stamp it.
         **({} if reviewed else {"reviewed_at": null()}),

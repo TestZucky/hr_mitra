@@ -136,3 +136,29 @@ def test_too_few_must_haves_are_never_passed_by_the_bar() -> None:
     assert "only 51% of the must-have skills" in said
     scored = rubric.breakdown([item("SKILL", "Python", X), item("SKILL", "Docker", M)], None, None)
     assert scored is not None and scored["must_have_percent"] == 50
+
+
+def test_a_cv_from_another_country_is_a_flag_that_says_what_the_role_needs() -> None:
+    """Never points or a verdict: the CV may be out of date, or the candidate
+    moving back. The words follow the opening's work-rights boxes."""
+    judged = [item("SKILL", "Python", M)]
+    india = {"country": {"value": "IN", "evidence": "Pune"}}
+
+    def flags(place: rubric.Place, parsed: dict[str, Any] | None = india) -> list[str]:
+        scored = rubric.breakdown(judged, parsed, None, place)
+        assert scored is not None and scored["total"] == 100
+        return scored["flags"]
+
+    assert flags(rubric.Place("US")) == [
+        "Country: the CV shows India, and this role is in the United States."
+    ]
+    assert flags(rubric.Place("US", needs_work_rights=True)) == [
+        "Country: the CV shows India, and this role needs the right to work in the United States."
+    ]
+    assert flags(rubric.Place("US", needs_work_rights=True, sponsors_visa=True)) == [
+        "Country: the CV shows India. This role is in the United States, and you sponsor a visa."
+    ]
+    # Remote with no box, the same country, or a CV that does not say: nothing.
+    assert flags(rubric.Place("US", remote=True)) == []
+    assert flags(rubric.Place("IN", needs_work_rights=True)) == []
+    assert flags(rubric.Place("US", needs_work_rights=True), parsed=None) == []
