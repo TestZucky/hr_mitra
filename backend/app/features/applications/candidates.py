@@ -39,6 +39,7 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 from app.core.llm import LlmClient, ReasoningEffort, load_prompt
+from app.core.world import WORLD
 from app.features.cv_screenings import matching
 
 # What the worker's side of this is called, by name and version. The version is
@@ -54,7 +55,9 @@ PROMPT_NAME = "read_cv"
 # be placed in.
 # v5 (2026-10-05): first says whether the file is a CV at all, so a job
 # description or an offer letter uploaded with the CVs is skipped.
-PROMPT_VERSION = "v5"
+# v6 (2026-10-11): also the country the candidate lives in, as a code, for
+# an opening in another country to ask about relocation and work rights.
+PROMPT_VERSION = "v6"
 
 # Low, not none. A CV needs a little working out, years added up across roles
 # with a career break or two jobs at once, and with no thinking at all the
@@ -117,6 +120,8 @@ class ParsedCandidate(BaseModel):
     phone_number: Detail | None
     current_role: Detail | None
     location: Detail | None
+    # The ISO 3166 code of the country they live in (2026-10-11), "IN".
+    country: Detail | None
     total_experience: Experience | None
     skills: list[Detail]
 
@@ -161,6 +166,7 @@ def usable(parsed: ParsedCandidate) -> dict[str, Any]:
         "phone_number": _kept(parsed.phone_number),
         "current_role": _kept(parsed.current_role),
         "location": _kept(parsed.location),
+        "country": _kept_country(parsed.country),
         "total_experience": _kept_experience(parsed.total_experience),
         "skills": [detail for detail in map(_kept, parsed.skills[:MAX_SKILLS]) if detail],
     }
@@ -180,6 +186,16 @@ def _kept(detail: Detail | None) -> dict[str, str] | None:
     if not value or not evidence:
         return None
     return {"value": value, "evidence": evidence}
+
+
+def _kept_country(detail: Detail | None) -> dict[str, str] | None:
+    """The country as a code we know, or nothing: a name or a made-up code
+    would never equal an opening's country, and would read as abroad."""
+    kept = _kept(detail)
+    if kept is None:
+        return None
+    code = kept["value"].upper()
+    return {"value": code, "evidence": kept["evidence"]} if code in WORLD else None
 
 
 def _kept_experience(experience: Experience | None) -> dict[str, Any] | None:

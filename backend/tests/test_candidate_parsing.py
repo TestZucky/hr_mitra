@@ -71,6 +71,7 @@ def answer(**overrides: Any) -> ParsedCandidate:
         "phone_number": detail("+91 (98201) 34-567"),
         "current_role": detail("Backend Engineer"),
         "location": detail("Pune"),
+        "country": detail("IN", "Pune"),
         "total_experience": Experience(years=5.25, evidence="Flipkart, 2019 to 2024"),
         "skills": [detail("Python"), detail("PostgreSQL")],
     }
@@ -135,6 +136,17 @@ class TestUsable:
 
         assert parsed["location"] is None
         assert parsed["total_experience"] is None
+
+    def test_the_country_is_kept_as_a_code(self) -> None:
+        parsed = usable(answer(country=detail("us", "Austin, Texas")))
+
+        assert parsed["country"] == {"value": "US", "evidence": "Austin, Texas"}
+
+    def test_a_country_that_is_not_a_code_is_dropped(self) -> None:
+        """A name, or a code nobody has, would never equal an opening's
+        country, and the candidate would read as living abroad."""
+        assert usable(answer(country=detail("India", "Pune")))["country"] is None
+        assert usable(answer(country=detail("XX", "Pune")))["country"] is None
 
     def test_experience_arrives_as_a_number_for_the_rule_layer(self) -> None:
         """T17.1 compares this against a requirement's `minimum_years`. A rule
