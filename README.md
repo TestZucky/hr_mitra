@@ -1,6 +1,74 @@
-# hr_mitra
+# HR Mitra
 
-HR Mitra — AI-assisted hiring: job openings, CV screening and AI phone screens.
+AI-assisted hiring for independent HRs: post an opening, drop in a pile of CVs,
+and get back a ranked shortlist with reasons, then let an AI voice interviewer
+run the first phone screen in the candidate's browser.
+
+> **Status: archived.** HR Mitra ran in production at hrmitra.online from
+> October to December 2026 and has since been shut down. The code is public as
+> a portfolio project. It still runs fully on a laptop with `make up`.
+
+## What it does
+
+- **Openings from a JD.** Upload or paste a job description and the opening is
+  drafted from it: title, skills, years, salary with its period, country and
+  currency, work rights. Openings move DRAFT, OPEN, HOLD, CLOSED.
+- **CV screening.** Each CV (PDF or DOCX) is read by an LLM into structured
+  facts, then plain Python decides. Every CV gets a match % against the job; a
+  per-opening bar turns it into PASS, REVIEW (a 5-point grey area) or REJECT,
+  and hard rules such as minimum years always hold. The model reads, the code
+  decides, so the same CV gets the same answer every time. Files that are not
+  CVs (a JD or an offer letter dropped in by mistake) are skipped and the credit
+  goes back. See [how screening decides](docs/how-screening-decides.md).
+- **AI voice interview.** A candidate who passes gets an emailed link to a
+  10-minute call in the browser, no phone line needed. A realtime OpenAI voice
+  model asks technical questions written from that JD and that CV, follows up,
+  and checks work mode, notice, salary and work rights. The server listens in
+  on a sideband connection, records and transcribes the call, and code scores
+  it. The HR can override any AI reject. See
+  [the voice interview](docs/voice-interview.md).
+- **The HR's day.** An attention panel for what needs a decision, a full
+  candidate funnel per opening, a time-saved calculator, and links that follow
+  the opening (closing a role quietly cancels unused interview links).
+- **Accounts and plans.** Self sign-up with email codes, a new-device sign-in
+  code, a free allowance, and a pay-as-you-scan credit design
+  ([plans and credits](docs/plans-and-credits.md)).
+- **Owner tools.** An admin dashboard, a background-task monitor, and Grafana
+  dashboards with real alert rules.
+
+## Stack
+
+| Layer | Built with |
+| --- | --- |
+| Frontend | React 19, TypeScript, Vite, Tailwind CSS, React Router |
+| API | Python, FastAPI, SQLAlchemy (async) on PostgreSQL 16, Alembic migrations |
+| Background work | Taskiq workers and a scheduler on Redis |
+| AI | OpenAI models for CV reading and the realtime voice interview, Whisper for transcripts |
+| Files | Google Cloud Storage with signed URLs (a GCS emulator locally) |
+| Email | Resend in prod, a logging mailer locally |
+| Observability | Prometheus, Grafana, Sentry, structured JSON logs |
+| Deploy | Docker Compose on one VM behind Caddy, HTTPS by Let's Encrypt |
+
+The backend is organised by feature, each folder layered routes, resource,
+service, repository, model. The design is written up in
+[architecture](docs/architecture-hld.md), [the database schema](docs/database-schema.md),
+[authentication](docs/authentication.md) and [where data goes](docs/data-processing.md).
+
+## Try it locally
+
+You need Docker, [uv](https://docs.astral.sh/uv/) and Node 22+. Set
+`OPENAI_API_KEY` in the `.env` that `make up` creates to turn on screening and
+the voice interview.
+
+```bash
+make install     # dependencies and commit hooks
+make up          # the whole stack in containers
+make dev-reset   # a fresh database with the owner account admin@email.com / Admin@12345
+make seed        # optional demo HRs and openings
+```
+
+Then open <http://localhost:13000>. Sample job descriptions and synthetic CVs
+to upload are in [testdata/](testdata/).
 
 ## Repository layout
 

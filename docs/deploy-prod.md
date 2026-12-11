@@ -201,7 +201,7 @@ HTTPS certificate on the first request once DNS points here.
 ### Check it works
 
 1. Open **https://hrmitra.online**: the landing page, with a padlock.
-2. Sign up with `zuckyneeraj@gmail.com` (the owner address): the code
+2. Sign up with the owner address (the one in `OWNER_EMAILS`): the code
    arrives by email.
 3. Open **/admin**: the owner dashboard loads.
 4. Create an opening, upload one CV, wait for the verdict, and **download the
